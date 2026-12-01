@@ -2,6 +2,7 @@ import { icon } from "./components/ui.js";
 import { mountCart } from "./pages/cart.page.js";
 import { retailOrderLinkId } from "./data/retail-status.js";
 import { mountAccount } from "./pages/login.page.js";
+import { mountNotificationBell } from "./components/notification-bell.js";
 import { homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
@@ -17,6 +18,7 @@ const pages = new Map([
   [sitePaths.news, { id: "tin-tuc", titleId: "news-title", className: "section-shell wholesale", title: "Tin cộng đồng" }],
   [sitePaths.notifications, { id: "thong-bao", titleId: "notifications-title", className: "section-shell wholesale", title: "Thông báo" }],
   [sitePaths.administration, { id: "quan-ly-xuong", titleId: "admin-title", className: "section-shell wholesale", title: "Quản lý xưởng" }],
+  [sitePaths.dashboard, { id: "quan-tri", titleId: "dashboard-title", className: "section-shell wholesale", title: "Tổng quan quản trị" }],
 ]);
 const requestedPath = location.pathname.toLowerCase().replace(/\/+$/, "");
 const productPage = matchProductPage(requestedPath);
@@ -55,9 +57,11 @@ function renderPage() {
         <a href="${sitePaths.catalog}">Danh mục</a>
         <a data-trade href="${sitePaths.wholesale}">Đặt sỉ</a>
         <a href="${sitePaths.retailOrders}" hidden>Đơn lẻ</a>
+        <a href="${sitePaths.dashboard}" data-admin-nav hidden>Tổng quan</a>
       </nav>
       <div class="header-actions">
         <button class="icon-button" type="button" id="search-button" aria-label="Tìm sản phẩm">${icon("search")}</button>
+        <button class="icon-button notification-trigger" type="button" id="notification-button" aria-label="Mở thông báo" aria-haspopup="dialog" hidden>${icon("bell")}<span id="notification-count" aria-hidden="true" hidden>0</span></button>
         <button class="icon-button" type="button" id="account-button" aria-label="Hồ sơ" aria-haspopup="dialog">${icon("user")}</button>
         <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
       </div>
@@ -83,6 +87,13 @@ function renderPage() {
   const cartButton = header.querySelector("#cart-button");
   const badge = header.querySelector("#cart-count");
   const account = mountAccount(document.querySelector("#account-dialog"), header.querySelector("#account-button"));
+  mountNotificationBell(
+    document.querySelector("#notification-dialog"),
+    header.querySelector("#notification-button"),
+    header.querySelector("#notification-count"),
+    account,
+    notify,
+  );
   const cart = mountCart(document.querySelector("#cart-dialog"), count => {
     badge.textContent = count;
     cartButton.setAttribute("aria-label", `Mở giỏ hàng (${count})`);
@@ -108,12 +119,15 @@ function renderPage() {
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
   const tradeLink = header.querySelector("[data-trade]");
+  const dashboardLink = header.querySelector("[data-admin-nav]");
   function syncNavigation(profile) {
     const artisan = profile?.role === "ARTISAN";
-    retailLink.hidden = !artisan && profile?.role !== "ADMIN";
+    const admin = profile?.role === "ADMIN";
+    retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
+    dashboardLink.hidden = !admin;
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;
-    tradeLink.textContent = artisan ? "Đấu thầu" : profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : "Đặt sỉ";
+    tradeLink.textContent = artisan ? "Đấu thầu" : admin ? "Điều phối đặt sỉ" : "Đặt sỉ";
     if (path === sitePaths.wholesale || path === sitePaths.bidding) tradeLink.setAttribute("aria-current", "page");
   }
   account.onChange(syncNavigation);
@@ -188,6 +202,8 @@ async function mountContent(section, account, cart) {
       return (await import("./pages/notifications.page.js")).mountNotifications(section, account);
     case sitePaths.administration:
       return (await import("./pages/admin.page.js")).mountArtisanAdministration(section, account);
+    case sitePaths.dashboard:
+      return (await import("./pages/admin-dashboard.page.js")).mountAdminDashboard(section, account);
   }
 }
 

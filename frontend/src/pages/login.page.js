@@ -141,6 +141,7 @@ export function mountAccount(dialog, trigger) {
           ${navItem(sitePaths.bidding, "Đấu thầu đặt sỉ", "ARTISAN")}
           ${navItem(sitePaths.retailOrders, "Đơn bán của xưởng", "ARTISAN")}
           ${navItem(sitePaths.administration, "Duyệt và cấp tài khoản xưởng", "ADMIN")}
+          ${navItem(sitePaths.dashboard, "Tổng quan thống kê", "ADMIN")}
           ${navItem(sitePaths.wholesale, "Điều phối đặt sỉ", "ADMIN")}
           ${navItem(sitePaths.retailOrders, "Đơn bán lẻ", "ADMIN")}
           ${navItem(sitePaths.news, "Quản lý tin cộng đồng", "ADMIN")}

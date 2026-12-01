@@ -1,6 +1,7 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
-import { keepFocus } from "../components/ui.js";
+import { icon, keepFocus } from "../components/ui.js";
+import { sitePaths } from "../site-paths.js";
 
 function evidencePhoto(value, label, lazy = true) {
   const src = mediaUrl(value);
@@ -165,7 +166,10 @@ function reviewPanel(item, decide, listStatus) {
 
 export function mountArtisanAdministration(section, account) {
   section.innerHTML = `
-    <h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1>
+    <div class="section-heading">
+      <h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1>
+      <a class="button button-outline" href="${sitePaths.dashboard}">${icon("chart")} Tổng quan thống kê</a>
+    </div>
     <p role="status"></p>
     <button class="button button-outline" type="button" data-sign-in>Đăng nhập</button>
     <div class="admin-content" hidden>

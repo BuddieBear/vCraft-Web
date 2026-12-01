@@ -11,6 +11,7 @@ export const sitePaths = Object.freeze({
   news: "/tin-tuc",
   notifications: "/thong-bao",
   administration: "/quan-ly-xuong",
+  dashboard: "/quan-tri",
 });
 
 export const signInPath = "/dang-nhap";

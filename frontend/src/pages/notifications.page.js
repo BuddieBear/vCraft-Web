@@ -1,20 +1,114 @@
 import { request } from "../api/http.js";
-import { retailOrderLink, retailOrderLinkId } from "../data/retail-status.js";
-import { biddingPagePath, pageSegment, quotePagePath, quotePageRoot, sitePaths } from "../site-paths.js";
+import { keepFocus } from "../components/ui.js";
+import { resolveNotificationLink } from "../data/notification-links.js";
+
+const timeFormat = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
 
 export function mountNotifications(section, account) {
   section.innerHTML = `
-    <h1 id="notifications-title" class="page-title">Thông báo</h1>
+    <div class="section-heading">
+      <h1 id="notifications-title" class="page-title">Thông báo</h1>
+      <div class="trade-toolbar">
+        <button class="button button-outline" type="button" data-mark-all hidden>Đánh dấu tất cả đã đọc</button>
+      </div>
+    </div>
     <p role="status"></p>
     <button class="button button-outline" type="button" data-sign-in>Đăng nhập để xem thông báo</button>
     <div class="trade-content"></div>
     <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>`;
   const status = section.querySelector("[role=status]");
   const signIn = section.querySelector("[data-sign-in]");
+  const markAll = section.querySelector("[data-mark-all]");
   const more = section.querySelector("[data-more]");
   const list = section.querySelector(".trade-content");
   let page = 1;
   let version = 0;
+
+  function syncMarkAllButton() {
+    markAll.hidden = !account.profile || !list.querySelector(".trade-card.is-unread");
+  }
+
+  function buildCard(item) {
+    const card = document.createElement("article");
+    card.className = "trade-card" + (item.isRead ? "" : " is-unread");
+    card.dataset.id = item.id;
+
+    const head = document.createElement("div");
+    head.className = "notification-item-title";
+    if (!item.isRead) {
+      const dot = document.createElement("span");
+      dot.className = "notification-unread-dot";
+      dot.setAttribute("aria-hidden", "true");
+      const badge = document.createElement("span");
+      badge.className = "notification-unread-label";
+      badge.textContent = "Chưa đọc";
+      head.append(dot, badge);
+    }
+    const heading = document.createElement("h2");
+    heading.textContent = item.title;
+    head.append(heading);
+
+    const body = document.createElement("p");
+    body.textContent = item.message;
+    const time = document.createElement("time");
+    time.dateTime = item.createdAt;
+    time.textContent = timeFormat.format(new Date(item.createdAt));
+    card.append(head, body, time);
+
+    const actions = document.createElement("div");
+    actions.className = "trade-toolbar notification-item-actions";
+    const resolved = resolveNotificationLink(item, account.profile?.role);
+    if (resolved) {
+      const link = document.createElement("a");
+      link.className = "text-link notification-link";
+      link.href = resolved.href;
+      link.textContent = resolved.label;
+      link.addEventListener("click", () => {
+        if (card.classList.contains("is-unread")) {
+          request("/notifications/" + encodeURIComponent(item.id) + "/read", {
+            method: "PATCH",
+            auth: true,
+            keepalive: true,
+          }).catch(() => {});
+        }
+      });
+      actions.append(link);
+    }
+    if (!item.isRead) {
+      const read = document.createElement("button");
+      read.className = "button button-outline";
+      read.type = "button";
+      read.textContent = "Đánh dấu đã đọc";
+      read.addEventListener("click", async () => {
+        const restoreFocus = keepFocus(status, markAll);
+        read.disabled = true;
+        try {
+          await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
+          markCardRead(card);
+          syncMarkAllButton();
+        } catch (error) {
+          if (card.isConnected) status.textContent = error.message;
+        } finally {
+          read.disabled = false;
+          restoreFocus();
+        }
+      });
+      actions.append(read);
+    }
+    if (actions.childElementCount) card.append(actions);
+    return card;
+  }
+
+  function markCardRead(card) {
+    card.classList.remove("is-unread");
+    card.querySelector(".notification-unread-dot")?.remove();
+    card.querySelector(".notification-unread-label")?.remove();
+    card.querySelector("button")?.remove();
+  }
 
   async function load() {
     const current = ++version;
@@ -23,50 +117,14 @@ export function mountNotifications(section, account) {
       const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true });
       if (version !== current) return;
       for (const item of data) {
-        const card = document.createElement("article");
-        card.className = "trade-card";
-        const heading = document.createElement("h2");
-        heading.textContent = item.title;
-        const body = document.createElement("p");
-        body.textContent = item.message;
-        const time = document.createElement("time");
-        time.dateTime = item.createdAt;
-        time.textContent = new Date(item.createdAt).toLocaleString("vi-VN");
-        card.append(heading, body, time);
-        const artisan = account.profile?.role === "ARTISAN";
-        const canFollow = artisan || account.profile?.role === "BUYER";
-        const quoteId = canFollow && typeof item.linkUrl === "string" && pageSegment(item.linkUrl, artisan ? sitePaths.bidding : quotePageRoot);
-        const retailId = account.profile?.role === "BUYER" && retailOrderLinkId(item.linkUrl);
-        if (retailId || (quoteId && /^[a-f0-9-]{36}$/i.test(quoteId))) {
-          const link = document.createElement("a");
-          link.className = "text-link notification-link";
-          link.href = retailId ? retailOrderLink(retailId) : artisan ? biddingPagePath(quoteId) : quotePagePath(quoteId);
-          link.textContent = retailId ? "Xem đơn hàng" : "Xem yêu cầu báo giá";
-          card.append(link);
+        if (!list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) {
+          list.append(buildCard(item));
         }
-        if (!item.isRead) {
-          const read = document.createElement("button");
-          read.className = "button button-outline";
-          read.type = "button";
-          read.textContent = "Đánh dấu đã đọc";
-          read.addEventListener("click", async () => {
-            read.disabled = true;
-            try {
-              await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
-              read.remove();
-            } catch (error) {
-              if (card.isConnected) status.textContent = error.message;
-            } finally {
-              read.disabled = false;
-            }
-          });
-          card.append(read);
-        }
-        list.append(card);
       }
       status.textContent = list.children.length ? "" : "Chưa có thông báo.";
       more.hidden = data.length < 24;
       page++;
+      syncMarkAllButton();
     } catch (error) {
       if (version === current) {
         status.textContent = error.message;
@@ -82,10 +140,47 @@ export function mountNotifications(section, account) {
     page = 1;
     list.replaceChildren();
     more.hidden = true;
+    markAll.hidden = true;
     signIn.hidden = Boolean(account.profile);
     status.textContent = account.profile ? "Đang tải thông báo…" : "";
     if (account.profile) load();
   }
+
+  markAll.addEventListener("click", async () => {
+    const restoreFocus = keepFocus(status);
+    markAll.disabled = true;
+    try {
+      await request("/notifications/read-all", { method: "PATCH", auth: true });
+      for (const card of list.querySelectorAll(".trade-card.is-unread")) markCardRead(card);
+      syncMarkAllButton();
+      status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      markAll.disabled = false;
+      restoreFocus();
+    }
+  });
+
+  function onLiveNotification(event) {
+    if (!section.isConnected || !account.profile) return;
+    const item = event.detail;
+    if (!item?.id || list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) return;
+    list.prepend(buildCard(item));
+    status.textContent = "";
+    syncMarkAllButton();
+  }
+
+  function onUnreadSync(event) {
+    if (!section.isConnected) return;
+    if (event.detail?.unreadCount === 0) {
+      for (const card of list.querySelectorAll(".trade-card.is-unread")) markCardRead(card);
+      syncMarkAllButton();
+    }
+  }
+
+  window.addEventListener("vcraft:notification", onLiveNotification);
+  window.addEventListener("vcraft:unread-count", onUnreadSync);
   signIn.addEventListener("click", account.open);
   more.addEventListener("click", load);
   account.onChange(sync);
