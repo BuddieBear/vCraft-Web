@@ -4,9 +4,23 @@ import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
 import { validate } from "../middlewares/validate-request.js";
 import { byId, listPage, pageArgs, pageQuery } from "./schemas.js";
-import { issueArtisan, pendingArtisans, managedArtisans, artisanReviewDetails, reviewArtisan, changeArtisanSuspension } from "../services/admin.service.js";
+import { issueArtisan, pendingArtisans, managedArtisans, artisanReviewDetails, reviewArtisan, changeArtisanSuspension, getAnalyticsDashboard, exportAnalyticsReport } from "../services/admin.service.js";
 const router = Router();
 router.use(authenticate, authorize("ADMIN"));
+const analyticsDays = z.coerce.number().int().refine(v => [7, 30, 90, 365].includes(v), "Khoảng thời gian chỉ nhận 7, 30, 90 hoặc 365 ngày.").default(30);
+router.get("/analytics", validate({ query: z.object({ days: analyticsDays }).strict() }), async (req, res) => {
+    const data = await getAnalyticsDashboard(req.validatedQuery);
+    res.set("Cache-Control", "private, no-store").json({ data });
+});
+router.get("/analytics/export", validate({ query: z.object({ days: analyticsDays, format: z.enum(["csv", "json"]).default("csv") }).strict() }), async (req, res) => {
+    const { contentType, filename, body } = await exportAnalyticsReport(req.validatedQuery);
+    res.set({
+        "Cache-Control": "private, no-store",
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
+    }).send(body);
+});
 router.get("/artisans/pending", validate({ query: pageQuery }), async (req, res) => res.json({ data: await pendingArtisans(pageArgs(req.validatedQuery)) }));
 router.get("/artisans", validate({ query: pageQuery.extend({ status: z.enum(["PENDING", "APPROVED", "SUSPENDED", "REJECTED", "IDENTITY_REVIEW"]).default("PENDING") }) }), async (req, res) => {
     res.json(await listPage(req.validatedQuery, (options) => managedArtisans({ ...options, status: req.validatedQuery.status })));
