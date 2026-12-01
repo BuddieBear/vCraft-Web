@@ -22,8 +22,9 @@ const authUsernameTest = fileURLToPath(new URL("./auth-username.test.js", import
 const privateTraceabilityTest = fileURLToPath(new URL("./traceability-private-qr.test.js", import.meta.url));
 const workshopMatchingTest = fileURLToPath(new URL("./workshop-matching.test.js", import.meta.url));
 const deployReadinessTest = fileURLToPath(new URL("./deploy-readiness.test.js", import.meta.url));
+const adminAnalyticsSseTest = fileURLToPath(new URL("./admin-analytics-and-sse.test.js", import.meta.url));
 
-test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 240_000 }, async () => {
+test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 360_000 }, async () => {
     const { url, name } = testDatabase();
     assertSeparateTestDatabase(name);
 
@@ -142,6 +143,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("private-qr-traceability", privateTraceabilityTest);
         runTestSuite("workshop-matching", workshopMatchingTest);
         runTestSuite("deploy-readiness", deployReadinessTest);
+        runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
     } finally {
         await prisma.$disconnect();
     }
