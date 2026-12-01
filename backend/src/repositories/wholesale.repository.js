@@ -3,6 +3,9 @@ import { lockQuotation, lockArtisanAssignment, lockTradingArtisan } from "../dat
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
+import { sitePaths } from "../../../frontend/src/site-paths.js";
+import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
+import { publishNotificationsCreated } from "../services/notification-stream.js";
 
 const biddingStates = ["SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
 const expiredQuote = () => new ApiError(409, "QUOTE_EXPIRED", "Yêu cầu báo giá đã hết hạn.");
@@ -141,8 +144,10 @@ async function quoteWorkshops(tx, { targetArtisanId, artisanIds, preferredWeaveT
     };
 }
 
-export function createQuote(data) {
-    return prisma.$transaction(async (tx) => {
+export async function createQuote(data) {
+    let createdNotifications = [];
+    const quote = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, data.userId, "BUYER")) throw new Error("Buyer is not active");
         const selected = data.targetArtisanId ? [data.targetArtisanId] : data.artisanIds;
         let artisans = [];
@@ -163,10 +168,29 @@ export function createQuote(data) {
         } });
         if (data.submitMode === "SEND" && artisans.length) {
             const linkUrl = data.linkForQuote ? data.linkForQuote(quote.id) : null;
-            await tx.notification.createMany({ data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })) });
+            createdNotifications = await tx.notification.createManyAndReturn({
+                data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })),
+                select: notificationSelect,
+            });
+        } else if (data.submitMode === "DISPATCH") {
+            const admins = await findActiveAdminUserIds(tx);
+            if (admins.length) {
+                createdNotifications = await tx.notification.createManyAndReturn({
+                    data: admins.map(({ id: recipient }) => ({
+                        userId: recipient,
+                        title: "Yêu cầu điều phối đặt sỉ mới",
+                        message: quote.title,
+                        type: "QUOTE_REQUEST",
+                        linkUrl: sitePaths.wholesale,
+                    })),
+                    select: notificationSelect,
+                });
+            }
         }
         return quote;
     });
+    publishNotificationsCreated(createdNotifications);
+    return quote;
 }
 
 export function replaceDraftWorkshops(userId, quoteId, artisanIds) {
@@ -181,19 +205,39 @@ export function replaceDraftWorkshops(userId, quoteId, artisanIds) {
     });
 }
 
-export function submitForDispatch(userId, quoteId, deadlinePassed) {
-    return prisma.$transaction(async (tx) => {
+export async function submitForDispatch(userId, quoteId, deadlinePassed) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (quote.targetArtisanId || await tx.quoteRecipient.count({ where: { quotationRequestId: quoteId } })) throw new Error("Quote not found or invalid state");
-        return tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "PENDING_DISPATCH" } });
+        const updated = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "PENDING_DISPATCH" } });
+        const admins = await findActiveAdminUserIds(tx);
+        if (admins.length) {
+            createdNotifications = await tx.notification.createManyAndReturn({
+                data: admins.map(({ id: recipient }) => ({
+                    userId: recipient,
+                    title: "Yêu cầu điều phối đặt sỉ mới",
+                    message: quote.title,
+                    type: "QUOTE_REQUEST",
+                    linkUrl: sitePaths.wholesale,
+                })),
+                select: notificationSelect,
+            });
+        }
+        return updated;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
-    return prisma.$transaction(async (tx) => {
+export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
@@ -209,13 +253,20 @@ export function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
             data: routed.recipientIds.map(artisanId => ({ quotationRequestId: quoteId, artisanId })),
         });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "SENT_TO_ARTISANS" } });
-        await tx.notification.createMany({ data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })) });
+        createdNotifications = await tx.notification.createManyAndReturn({
+            data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })),
+            select: notificationSelect,
+        });
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed, linkUrl) {
-    return prisma.$transaction(async (tx) => {
+export async function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed, linkUrl) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "PENDING_DISPATCH") throw new Error("Quote not found or invalid state");
@@ -226,26 +277,40 @@ export function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed, linkU
         if (artisans.length !== artisanIds.length) throw new Error("Artisan is unavailable");
         await tx.quoteRecipient.createMany({ data: artisans.map((artisan) => ({ quotationRequestId: quoteId, artisanId: artisan.id })) });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "SENT_TO_ARTISANS" } });
-        await tx.notification.createMany({ data: artisans.map((artisan) => ({ userId: artisan.userId, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })) });
+        createdNotifications = await tx.notification.createManyAndReturn({
+            data: artisans.map((artisan) => ({ userId: artisan.userId, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })),
+            select: notificationSelect,
+        });
         await tx.auditLog.create({ data: { userId, action: "QUOTE_DISPATCHED", targetTable: "quotation_requests", targetRecordId: quoteId, metadata: { artisanIds } } });
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function closeExpiredDispatch(userId, quoteId, deadlinePassed, linkUrl) {
-    return prisma.$transaction(async tx => {
+export async function closeExpiredDispatch(userId, quoteId, deadlinePassed, linkUrl) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async tx => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "PENDING_DISPATCH" || !deadlinePassed(quote.deadline)) throw new Error("Quote not found or invalid state");
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "CANCELLED" } });
         await tx.auditLog.create({ data: { userId, action: "QUOTE_EXPIRED_CLOSED", targetTable: "quotation_requests", targetRecordId: quoteId } });
-        await tx.notification.create({ data: { userId: quote.buyerId, title: "Yêu cầu điều phối đã hết hạn", message: quote.title, type: "ORDER_STATUS", linkUrl } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title: "Yêu cầu điều phối đã hết hạn", message: quote.title, type: "ORDER_STATUS", linkUrl },
+            select: notificationSelect,
+        }));
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function submitBid(data, deadlinePassed, linkUrl, action = "create") {
-    return prisma.$transaction(async (tx) => {
+export async function submitBid(data, deadlinePassed, linkUrl, action = "create") {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         const quote = await lockQuote(tx, data.quoteId);
         if (!quote || !biddingStates.includes(quote.status)) throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
@@ -268,13 +333,20 @@ export function submitBid(data, deadlinePassed, linkUrl, action = "create") {
         const hasBids = !withdrawing || await tx.bid.count({ where: { quotationRequestId: data.quoteId, status: "SUBMITTED" } });
         await tx.quotationRequest.update({ where: { id: data.quoteId }, data: { status: hasBids ? "ARTISANS_BIDDING" : "SENT_TO_ARTISANS" } });
         const title = { create: "Có báo giá mới", edit: "Báo giá đã được cập nhật", withdraw: "Xưởng đã rút báo giá" }[action];
-        await tx.notification.create({ data: { userId: quote.buyerId, title, message: quote.title, type: "BID_RECEIVED", linkUrl } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title, message: quote.title, type: "BID_RECEIVED", linkUrl },
+            select: notificationSelect,
+        }));
         return bid;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions) {
-    return prisma.$transaction(async (tx) => {
+export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "ARTISANS_BIDDING") throw new Error("Quote not found or invalid state");
@@ -293,9 +365,14 @@ export function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, all
         await tx.bid.updateMany({ where: { quotationRequestId: quoteId, status: "SUBMITTED", id: { notIn: bidIds } }, data: { status: "REJECTED" } });
         await tx.bid.updateMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, data: { status: "ACCEPTED" } });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "BUYER_ACCEPTED" } });
-        await tx.notification.createMany({ data: bids.map((bid) => ({ userId: bid.artisan.userId, title: "Báo giá được chấp nhận", message: quote.title, type: "BID_ACCEPTED", linkUrl })) });
+        createdNotifications = await tx.notification.createManyAndReturn({
+            data: bids.map((bid) => ({ userId: bid.artisan.userId, title: "Báo giá được chấp nhận", message: quote.title, type: "BID_ACCEPTED", linkUrl })),
+            select: notificationSelect,
+        });
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
 async function createAssignments(tx, quote, bids, allocations) {
@@ -329,8 +406,10 @@ export function assignBids(userId, quoteId, allocations) {
     });
 }
 
-export function advanceAssignment(userId, assignmentId, status, linkForQuote) {
-    return prisma.$transaction(async (tx) => {
+export async function advanceAssignment(userId, assignmentId, status, linkForQuote) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         const initial = await tx.orderAssignment.findUnique({ where: { id: assignmentId }, select: { quotationRequestId: true } });
         if (!initial) throw new Error("Assignment not found");
         const quote = await lockQuote(tx, initial.quotationRequestId);
@@ -355,7 +434,12 @@ export function advanceAssignment(userId, assignmentId, status, linkForQuote) {
         if (updated.count !== 1) throw new Error("Assignment not found or invalid state");
         const remaining = await tx.orderAssignment.count({ where: { quotationRequestId: quote.id, status: { not: "COMPLETED" } } });
         await tx.quotationRequest.update({ where: { id: quote.id }, data: { status: remaining === 0 ? "DELIVERED" : "IN_PRODUCTION" } });
-        await tx.notification.create({ data: { userId: quote.buyerId, title: "Tiến độ đơn hàng", message: quote.title, type: "ORDER_STATUS", linkUrl: linkForQuote(quote.id) } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title: "Tiến độ đơn hàng", message: quote.title, type: "ORDER_STATUS", linkUrl: linkForQuote(quote.id) },
+            select: notificationSelect,
+        }));
         return tx.orderAssignment.findUnique({ where: { id: assignmentId } });
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }

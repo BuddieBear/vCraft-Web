@@ -2,6 +2,9 @@ import { prisma } from "../database/prisma.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
 import { Prisma } from "@prisma/client";
 import { lockWorkshopForUser } from "../database/postgresql/row-locks.js";
+import { sitePaths } from "../../../frontend/src/site-paths.js";
+import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
+import { publishNotificationsCreated } from "../services/notification-stream.js";
 
 export const tradingWorkshop = { verificationStatus: "APPROVED", isSuspended: false, user: { isActive: true, role: "ARTISAN" } };
 const publicWorkshop = tradingWorkshop;
@@ -45,8 +48,10 @@ export function findArtisanForReview(id) {
 export function findOwnWorkshop(userId) {
     return prisma.artisanProfile.findFirst({ where: { userId, user: { isActive: true, role: "ARTISAN" } }, include: { certificates: true } });
 }
-export function updateOwnWorkshop(userId, { workshopName, address, latitude, longitude, ...profile }) {
-    return prisma.$transaction(async tx => {
+export async function updateOwnWorkshop(userId, { workshopName, address, latitude, longitude, ...profile }) {
+    let createdNotifications = [];
+    const updated = await prisma.$transaction(async tx => {
+        createdNotifications = [];
         const [row] = await lockWorkshopForUser(tx, userId);
         if (!row) return null;
         const workshop = await tx.artisanProfile.findUniqueOrThrow({ where: { id: row.id } });
@@ -60,15 +65,58 @@ export function updateOwnWorkshop(userId, { workshopName, address, latitude, lon
             }
             data.pendingIdentity = Object.keys(released).some(key => released[key] !== candidate[key]) ? candidate : Prisma.DbNull;
         } else Object.assign(data, changes);
-        return tx.artisanProfile.update({ where: { id: row.id }, data, include: { certificates: true } });
+        const saved = await tx.artisanProfile.update({ where: { id: row.id }, data, include: { certificates: true } });
+        if (data.pendingIdentity && data.pendingIdentity !== Prisma.DbNull) {
+            const admins = await findActiveAdminUserIds(tx);
+            if (admins.length) {
+                createdNotifications = await tx.notification.createManyAndReturn({
+                    data: admins.map(({ id: recipient }) => ({
+                        userId: recipient,
+                        title: "Xưởng đề nghị đổi định danh",
+                        message: workshop.workshopName,
+                        type: "SYSTEM",
+                        linkUrl: sitePaths.administration,
+                    })),
+                    select: notificationSelect,
+                });
+            }
+        }
+        return saved;
     });
+    publishNotificationsCreated(createdNotifications);
+    return updated;
 }
 
-export function resubmitWorkshop(userId) {
-    return prisma.artisanProfile.updateMany({
-        where: { userId, verificationStatus: "REJECTED", user: { isActive: true, role: "ARTISAN" } },
-        data: { verificationStatus: "PENDING", reviewVersion: { increment: 1 } },
+export async function resubmitWorkshop(userId) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async tx => {
+        createdNotifications = [];
+        const [row] = await lockWorkshopForUser(tx, userId);
+        if (!row) return { count: 0 };
+        const workshop = await tx.artisanProfile.findUnique({ where: { id: row.id }, select: { workshopName: true } });
+        const updated = await tx.artisanProfile.updateMany({
+            where: { id: row.id, userId, verificationStatus: "REJECTED", user: { isActive: true, role: "ARTISAN" } },
+            data: { verificationStatus: "PENDING", reviewVersion: { increment: 1 } },
+        });
+        if (updated.count === 1 && workshop) {
+            const admins = await findActiveAdminUserIds(tx);
+            if (admins.length) {
+                createdNotifications = await tx.notification.createManyAndReturn({
+                    data: admins.map(({ id: recipient }) => ({
+                        userId: recipient,
+                        title: "Hồ sơ xưởng nộp lại chờ duyệt",
+                        message: workshop.workshopName,
+                        type: "SYSTEM",
+                        linkUrl: sitePaths.administration,
+                    })),
+                    select: notificationSelect,
+                });
+            }
+        }
+        return updated;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 export function addOwnCertificate(userId, data) {
     return prisma.$transaction(async (tx) => {

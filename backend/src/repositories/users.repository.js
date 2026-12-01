@@ -3,6 +3,9 @@ import { lockActiveUserPassword, lockWorkshopForUser } from "../database/postgre
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../middlewares/api-error.js";
+import { sitePaths } from "../../../frontend/src/site-paths.js";
+import { notificationSelect } from "./notifications.repository.js";
+import { publishNotificationsCreated } from "../services/notification-stream.js";
 
 export function createBuyer({ email, username = null, fullName, passwordHash }) {
     return prisma.user.create({ data: { email, username, fullName, passwordHash, role: "BUYER" }, select: { id: true, email: true, username: true, fullName: true, role: true } });
@@ -26,8 +29,10 @@ export function listAdminArtisans({ skip, take, status }) {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take,
     });
 }
-export function decideArtisan(adminId, id, { status, expectedVersion, reason }) {
-    return prisma.$transaction(async (tx) => {
+export async function decideArtisan(adminId, id, { status, expectedVersion, reason }) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         const workshop = await tx.artisanProfile.findFirst({ where: { id, user: { isActive: true, role: "ARTISAN" } } });
         const identity = workshop?.verificationStatus === "APPROVED" && workshop.pendingIdentity;
         if (!identity && workshop?.verificationStatus !== "PENDING") return { count: 0 };
@@ -43,8 +48,22 @@ export function decideArtisan(adminId, id, { status, expectedVersion, reason }) 
             userId: adminId, action: `ARTISAN_${identity ? "IDENTITY_" : ""}${status}`, targetTable: "artisan_profiles", targetRecordId: id,
             metadata: { expectedVersion, ...(reason && { reason }), ...(identity && { proposedIdentity: workshop.pendingIdentity }) },
         } });
+        createdNotifications.push(await tx.notification.create({
+            data: {
+                userId: workshop.userId,
+                title: accepted
+                    ? (identity ? "Thay đổi định danh xưởng đã được duyệt" : "Hồ sơ xưởng đã được duyệt")
+                    : (identity ? "Thay đổi định danh xưởng bị từ chối" : "Hồ sơ xưởng cần bổ sung"),
+                message: accepted ? workshop.workshopName : `${workshop.workshopName} · ${reason}`,
+                type: "SYSTEM",
+                linkUrl: sitePaths.workshop,
+            },
+            select: notificationSelect,
+        }));
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
 export function setArtisanSuspension(adminId, id, isSuspended) {

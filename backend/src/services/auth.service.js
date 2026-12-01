@@ -6,6 +6,7 @@ import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
 import { recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
+import { revokeSessionStreams } from "./notification-stream.js";
 
 const dummyHash = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6Ttx1g0skAUsV/2jU3BZid7jKkDmO";
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
@@ -53,6 +54,7 @@ export async function authenticateSession(userId, jti) {
 
 export async function logout(userId, jti) {
     await revokeAuthSession(userId, jti);
+    revokeSessionStreams(userId, jti);
     return { success: true };
 }
 
@@ -64,6 +66,7 @@ export async function changePassword(userId, currentPassword, newPassword) {
     if (!await updatePasswordAndRevokeSessions(userId, record.passwordHash, await hash(newPassword, 12))) {
         throw new ApiError(409, "PASSWORD_CHANGED", "Mật khẩu đã thay đổi. Hãy đăng nhập lại.");
     }
+    revokeSessionStreams(userId);
     return { success: true };
 }
 
@@ -93,6 +96,7 @@ export async function resetPassword(token, newPassword) {
     const record = await findValidPasswordResetToken(token);
     if (!record) throw new ApiError(400, "INVALID_RESET_TOKEN", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
     if (!await consumePasswordResetToken(record.id, record.userId, await hash(newPassword, 12))) throw new ApiError(400, "INVALID_RESET_TOKEN", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
+    revokeSessionStreams(record.userId);
     return { success: true };
 }
 
@@ -120,5 +124,6 @@ export async function updateProfile(userId, data) {
 
 export async function revokeAllSessions(userId) {
     await revokeAllAuthSessions(userId);
+    revokeSessionStreams(userId);
     return { success: true };
 }

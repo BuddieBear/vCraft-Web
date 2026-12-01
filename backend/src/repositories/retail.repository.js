@@ -5,6 +5,9 @@ import { lockRetailOrder } from "../database/postgresql/row-locks.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { retailStatusLabels, retailOrderLink } from "../../../frontend/src/data/retail-status.js";
+import { sitePaths } from "../../../frontend/src/site-paths.js";
+import { notificationSelect } from "./notifications.repository.js";
+import { publishNotificationsCreated } from "../services/notification-stream.js";
 
 export function findCheckoutBuyer(tx, userId) {
         return tx.user.findFirst({ where: { id: userId, isActive: true, role: "BUYER" }, select: { id: true } });
@@ -45,8 +48,10 @@ export function setCartItem(userId, productId, quantity) {
     });
 }
 
-export function checkoutOrder(userId, details, confirmedItems) {
-    return prisma.$transaction(async (tx) => {
+export async function checkoutOrder(userId, details, confirmedItems) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await findCheckoutBuyer(tx, userId)) throw new Error("Buyer is not active");
         const items = await findCheckoutItems(tx, userId);
         if (!items.length) throw new Error("Cart is empty");
@@ -74,11 +79,29 @@ export function checkoutOrder(userId, details, confirmedItems) {
             items: { create: lines },
             fulfillments: { create: [...artisanIds].map(artisanId => ({ artisanId })) },
         });
+        const artisanUsers = await tx.artisanProfile.findMany({
+            where: { id: { in: [...artisanIds] } },
+            select: { userId: true },
+        });
+        if (artisanUsers.length) {
+            createdNotifications = await tx.notification.createManyAndReturn({
+                data: artisanUsers.map(({ userId: recipient }) => ({
+                    userId: recipient,
+                    title: "Đơn bán lẻ mới",
+                    message: `${order.orderCode} · ${order.recipientName}`,
+                    type: "ORDER_STATUS",
+                    linkUrl: sitePaths.retailOrders,
+                })),
+                select: notificationSelect,
+            });
+        }
         for (const item of items) {
             if ((await removePurchasedItem(tx, userId, item)).count !== 1) throw new Error("Cart changed during checkout");
         }
         return order;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
 export async function listBuyerCart(userId) {
@@ -147,11 +170,14 @@ async function restoreStock(tx, items) {
 }
 
 function notifyBuyer(tx, order, status, workshopName) {
-    return tx.notification.create({ data: {
-        userId: order.buyerId, title: "Tiến độ đơn bán lẻ",
-        message: `${order.orderCode}${workshopName ? ` · ${workshopName}` : ""}: ${retailStatusLabels[status]}`,
-        type: "ORDER_STATUS", linkUrl: retailOrderLink(order.id),
-    } });
+    return tx.notification.create({
+        data: {
+            userId: order.buyerId, title: "Tiến độ đơn bán lẻ",
+            message: `${order.orderCode}${workshopName ? ` · ${workshopName}` : ""}: ${retailStatusLabels[status]}`,
+            type: "ORDER_STATUS", linkUrl: retailOrderLink(order.id),
+        },
+        select: notificationSelect,
+    });
 }
 
 function nextPayment(order, part, status, paymentCollected) {
@@ -165,8 +191,10 @@ function nextPayment(order, part, status, paymentCollected) {
     return collectingCod ? "PAID" : part.paymentStatus;
 }
 
-export function transitionWorkshopOrder(actor, orderId, artisanId, status, paymentCollected) {
-    return prisma.$transaction(async tx => {
+export async function transitionWorkshopOrder(actor, orderId, artisanId, status, paymentCollected) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async tx => {
+        createdNotifications = [];
         await lockRetailOrder(tx, orderId);
         if (actor.role !== "ARTISAN" && actor.role !== "ADMIN") return null;
         const part = await tx.retailFulfillment.findFirst({
@@ -193,46 +221,73 @@ export function transitionWorkshopOrder(actor, orderId, artisanId, status, payme
             paymentStatus: parts.length && parts.every(part => part.paymentStatus === "PAID") ? "PAID" : "UNPAID",
             ...(status === "CANCELLED" && { totalAmount: order.items.reduce((total, item) => activeArtisans.has(item.artisanId) ? total.add(item.subtotal) : total, new Prisma.Decimal(0)) }),
         } });
-        await notifyBuyer(tx, order, status, updated.artisan.workshopName);
+        createdNotifications.push(await notifyBuyer(tx, order, status, updated.artisan.workshopName));
         return updated;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function transitionOrder(actor, orderId, status, paymentCollected) {
-        return prisma.$transaction(async (tx) => {
-                await lockRetailOrder(tx, orderId);
-                const order = await tx.retailOrder.findUnique({ where: { id: orderId }, include: {
-                    fulfillments: true,
-                    items: { orderBy: { productId: "asc" }, select: { productId: true, quantity: true, artisanId: true } },
-                } });
-                if (!order) return null;
-                if (actor.role === "BUYER") {
-                        if (actor.id !== order.buyerId || status !== "CANCELLED") return null;
-                        if (order.status !== "PENDING") throw new Error("Invalid order transition");
-                } else if (actor.role === "ARTISAN") {
-                        const workshop = await tx.artisanProfile.findFirst({ where: assignedArtisan(actor.id), select: { id: true } });
-                        if (!workshop || order.fulfillments.length !== 1 || order.fulfillments[0].artisanId !== workshop.id) return null;
-                } else if (actor.role !== "ADMIN") return null;
-                let paymentStatus = order.paymentStatus;
-                if (status === "CANCELLED") {
-                        const parts = order.fulfillments.filter(part => part.status !== "CANCELLED");
-                        if (paymentCollected) throw new Error("Invalid payment confirmation");
-                        if (!["PENDING", "CONFIRMED"].includes(order.status) || order.paymentStatus !== "UNPAID" ||
-                            parts.some(part => !cancellable(part)) ||
-                            (actor.role === "BUYER" && parts.some(part => part.status !== "PENDING"))) {
-                            throw new Error("Invalid order transition");
-                        }
-                        const activeArtisans = new Set(parts.map(part => part.artisanId));
-                        await restoreStock(tx, order.items.filter(item => activeArtisans.has(item.artisanId)));
-                } else {
-                        paymentStatus = nextPayment(order, order, status, paymentCollected);
-                        if (order.fulfillments.some(part => part.status !== order.status || part.paymentStatus !== order.paymentStatus)) {
-                            throw new Error("Invalid order transition");
-                        }
-                }
-                await tx.retailFulfillment.updateMany({ where: { orderId }, data: { status, paymentStatus } });
-                const updated = await tx.retailOrder.update({ where: { id: orderId }, data: { status, paymentStatus, ...(status === "CANCELLED" && { totalAmount: new Prisma.Decimal(0) }) } });
-                await notifyBuyer(tx, order, status);
-                return updated;
-        });
+export async function transitionOrder(actor, orderId, status, paymentCollected) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
+        await lockRetailOrder(tx, orderId);
+        const order = await tx.retailOrder.findUnique({ where: { id: orderId }, include: {
+            fulfillments: true,
+            items: { orderBy: { productId: "asc" }, select: { productId: true, quantity: true, artisanId: true } },
+        } });
+        if (!order) return null;
+        if (actor.role === "BUYER") {
+            if (actor.id !== order.buyerId || status !== "CANCELLED") return null;
+            if (order.status !== "PENDING") throw new Error("Invalid order transition");
+        } else if (actor.role === "ARTISAN") {
+            const workshop = await tx.artisanProfile.findFirst({ where: assignedArtisan(actor.id), select: { id: true } });
+            if (!workshop || order.fulfillments.length !== 1 || order.fulfillments[0].artisanId !== workshop.id) return null;
+        } else if (actor.role !== "ADMIN") return null;
+        let paymentStatus = order.paymentStatus;
+        let cancelledArtisanIds = [];
+        if (status === "CANCELLED") {
+            const parts = order.fulfillments.filter(part => part.status !== "CANCELLED");
+            if (paymentCollected) throw new Error("Invalid payment confirmation");
+            if (!["PENDING", "CONFIRMED"].includes(order.status) || order.paymentStatus !== "UNPAID" ||
+                parts.some(part => !cancellable(part)) ||
+                (actor.role === "BUYER" && parts.some(part => part.status !== "PENDING"))) {
+                throw new Error("Invalid order transition");
+            }
+            const activeArtisans = new Set(parts.map(part => part.artisanId));
+            cancelledArtisanIds = [...activeArtisans];
+            await restoreStock(tx, order.items.filter(item => activeArtisans.has(item.artisanId)));
+        } else {
+            paymentStatus = nextPayment(order, order, status, paymentCollected);
+            if (order.fulfillments.some(part => part.status !== order.status || part.paymentStatus !== order.paymentStatus)) {
+                throw new Error("Invalid order transition");
+            }
+        }
+        await tx.retailFulfillment.updateMany({ where: { orderId }, data: { status, paymentStatus } });
+        const updated = await tx.retailOrder.update({ where: { id: orderId }, data: { status, paymentStatus, ...(status === "CANCELLED" && { totalAmount: new Prisma.Decimal(0) }) } });
+        createdNotifications.push(await notifyBuyer(tx, order, status));
+        if (actor.role === "BUYER" && status === "CANCELLED" && cancelledArtisanIds.length) {
+            const artisanUsers = await tx.artisanProfile.findMany({
+                where: { id: { in: cancelledArtisanIds } },
+                select: { userId: true },
+            });
+            if (artisanUsers.length) {
+                const artisanNotes = await tx.notification.createManyAndReturn({
+                    data: artisanUsers.map(({ userId: recipient }) => ({
+                        userId: recipient,
+                        title: "Đơn bán lẻ đã bị hủy",
+                        message: order.orderCode,
+                        type: "ORDER_STATUS",
+                        linkUrl: sitePaths.retailOrders,
+                    })),
+                    select: notificationSelect,
+                });
+                createdNotifications.push(...artisanNotes);
+            }
+        }
+        return updated;
+    });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
