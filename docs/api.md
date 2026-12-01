@@ -48,6 +48,9 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | GET, POST | `/news/admin/list`, `/news` | ADMIN; danh sách quản trị và đăng tin. |
 | PUT, DELETE | `/news/:id` | ADMIN; thay nội dung hoặc xóa tin. |
 | GET | `/notifications` | Đăng nhập; `page`, `limit`. |
+| GET | `/notifications/unread-count` | Đăng nhập; trả `{ unreadCount }`. |
+| PATCH | `/notifications/read-all` | Đăng nhập; đánh dấu tất cả thông báo của tài khoản là đã đọc, trả `{ updatedCount }`. |
+| GET | `/notifications/stream` | Đăng nhập; kênh SSE (`text/event-stream`) đẩy sự kiện thời gian thực (`connected`, `notification`, `unread-count`, `revoked`). Phản hồi `Cache-Control: private, no-store`. |
 | PATCH | `/notifications/:id/read` | Đăng nhập; trả `updated: false` nếu không tìm thấy hoặc đã đọc. |
 | GET | `/retail/cart` | BUYER; `product.isAvailable` cho biết sản phẩm còn được phép bán. Đối chiếu số lượng với `stockQuantity`. |
 | PUT | `/retail/cart/:id` | BUYER; `quantity` nguyên, 0 xóa mục. Có thể giảm số lượng mục đã lưu khi tồn kho giảm. `id` là mã sản phẩm. `409 INSUFFICIENT_STOCK` khi số lượng vượt tồn kho hoặc sản phẩm không còn được bán. |
@@ -74,6 +77,8 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | PATCH | `/wholesale/assignments/:id` | ARTISAN phụ trách; `status`: `IN_PRODUCTION`, `READY_FOR_DELIVERY`, `COMPLETED` theo thứ tự. Để sẵn sàng giao, các lô phải hoàn thành và tổng số lượng phải bằng số lượng được phân công. |
 | POST | `/reviews` | BUYER; `targetType`, `artisanId`, `rating`, `comment`, một trong `retailOrderId` hoặc `quotationRequestId`; `productId` bắt buộc cho PRODUCT. |
 | GET | `/reviews/products/:slug`, `/reviews/artisans/:id` | Công khai; đánh giá sản phẩm hoặc xưởng được công bố. Trả `summary` (điểm trung bình, số đánh giá) và `pagination` cùng `data`. |
+| GET | `/admin/analytics` | ADMIN; thống kê tổng quan Ban quản lý (`days`: `7`, `30`, `90`, hoặc `365`, mặc định `30`): xưởng theo trạng thái, đơn & doanh thu bán lẻ theo trạng thái/ngày, luồng đặt sỉ, top xưởng và chỉ số cần xử lý. |
+| GET | `/admin/analytics/export` | ADMIN; tải báo cáo tổng hợp (`format`: `csv` hoặc `json`, `days`: `7`/`30`/`90`/`365`), trả `Content-Disposition: attachment`. |
 | GET, POST | `/admin/artisans` | ADMIN; lọc `status` theo `PENDING`, `APPROVED`, `SUSPENDED`, `REJECTED` hoặc `IDENTITY_REVIEW`, hoặc cấp tài khoản nghệ nhân (có thể kèm `username` tùy chọn 3–32 ký tự) với hồ sơ `PENDING`. |
 | GET | `/admin/artisans/pending` | ADMIN; danh sách hồ sơ chờ duyệt. |
 | GET | `/admin/artisans/:id` | ADMIN; thông tin hồ sơ, ảnh xưởng và chứng nhận, gồm cả hồ sơ chờ duyệt. |
