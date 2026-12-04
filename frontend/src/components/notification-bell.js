@@ -31,6 +31,17 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     window.dispatchEvent(new CustomEvent("vcraft:unread-count", { detail: { unreadCount: count } }));
   }
 
+  window.addEventListener("vcraft:unread-count", event => {
+    const next = event.detail?.unreadCount;
+    if (typeof next === "number" && next !== unreadCount) {
+      const count = Math.max(0, next);
+      unreadCount = count;
+      badge.textContent = count > 99 ? "99+" : String(count);
+      badge.hidden = count <= 0;
+      trigger.setAttribute("aria-label", count > 0 ? `Mở thông báo (${count} chưa đọc)` : "Mở thông báo");
+    }
+  });
+
   function updateConnectionPill() {
     if (!dialog.open) return;
     const pill = dialog.querySelector(".notification-status-pill");
@@ -81,11 +92,16 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       link.addEventListener("click", () => {
         if (!item.isRead) {
           item.isRead = true;
+          setUnreadCount(Math.max(0, unreadCount - 1));
           request("/notifications/" + encodeURIComponent(item.id) + "/read", {
             method: "PATCH",
             auth: true,
             keepalive: true,
-          }).catch(() => {});
+          })
+            .then(res => {
+              if (typeof res?.data?.unreadCount === "number") setUnreadCount(res.data.unreadCount);
+            })
+            .catch(() => {});
         }
       });
       actions.append(link);
@@ -106,7 +122,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
           });
           if (data?.updated) {
             item.isRead = true;
-            setUnreadCount(Math.max(0, unreadCount - 1));
+            setUnreadCount(typeof data?.unreadCount === "number" ? data.unreadCount : Math.max(0, unreadCount - 1));
             renderDrawerBody();
           }
         } catch (error) {
@@ -180,9 +196,9 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       const restoreFocus = keepFocus(status, dialog.querySelector("[data-close-drawer]"));
       btn.disabled = true;
       try {
-        await request("/notifications/read-all", { method: "PATCH", auth: true });
+        const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
         drawerItems = drawerItems.map(item => ({ ...item, isRead: true }));
-        setUnreadCount(0);
+        setUnreadCount(res?.data?.unreadCount ?? 0);
         renderDrawerBody();
         status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
       } catch (error) {

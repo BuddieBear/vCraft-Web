@@ -7,6 +7,39 @@ import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-pa
 import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteLabel, write } from "./view.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 
+async function uploadBidImages(files) {
+  const selected = files.filter(file => file?.name);
+  if (selected.length > 4 || selected.some(file => file.size <= 0 || file.size > 5 * 1024 * 1024)) {
+    throw new Error("Chọn tối đa 4 ảnh, mỗi ảnh có dung lượng từ trên 0 đến 5 MB.");
+  }
+  if (!selected.length) return [];
+  const body = new FormData();
+  selected.forEach(file => body.append("images", file));
+  const { data } = await write("/media/images", body);
+  return data.urls;
+}
+
+function bidImageGallery(urls) {
+  const gallery = document.createElement("div");
+  gallery.className = "bid-sample-gallery";
+  urls.forEach((url, index) => {
+    const address = mediaUrl(url);
+    if (!address) return;
+    const link = document.createElement("a");
+    link.href = address;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const image = document.createElement("img");
+    image.src = address;
+    image.alt = `Ảnh mẫu ${index + 1}`;
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    link.append(image);
+    gallery.append(link);
+  });
+  return gallery;
+}
+
 export function artisanView(root, tools) {
   const quotes = listSection(root, "Đang mời chào giá");
   const history = listSection(root, "Báo giá của tôi");
@@ -70,6 +103,7 @@ export async function artisanBidView(root, { bidQuoteId, button, form, signal, i
   if (bid) {
     panel.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày · ${labels[bid.status]}`));
     if (bid.note) panel.append(paragraph(bid.note));
+    if (bid.sampleImages?.length) panel.append(bidImageGallery(bid.sampleImages));
     if (bid.status === "ACCEPTED") {
       const link = document.createElement("a");
       link.className = "text-link";
@@ -85,11 +119,16 @@ export async function artisanBidView(root, { bidQuoteId, button, form, signal, i
     <p>Chào giá cho đủ ${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" required></label>
-    <label>Ghi chú<textarea name="note" maxlength="10000"></textarea></label>`, editing ? "Lưu báo giá đã sửa" : "Gửi báo giá", values =>
-    write(path, {
+    <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+    <label>Ghi chú<textarea name="note" maxlength="10000"></textarea></label>`, editing ? "Lưu báo giá đã sửa" : "Gửi báo giá", async values => {
+    const uploadedImages = await uploadBidImages(values.getAll("sampleImages"));
+    const sampleImages = uploadedImages.length ? uploadedImages : (bid?.sampleImages || []);
+    return write(path, {
       proposedPrice: values.get("proposedPrice"), proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
+      ...(sampleImages.length && { sampleImages }),
       ...(editing && { expectedRevision: bid.revision }),
-    }, editing ? "PATCH" : "POST"));
+    }, editing ? "PATCH" : "POST");
+  });
   if (bid) {
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;

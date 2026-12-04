@@ -3,6 +3,7 @@ import { mediaUrl, request } from "../api/http.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, sitePaths } from "../site-paths.js";
 import { renderProductionGuide } from "../components/production-guide.js";
+import { batchQr } from "../components/batch-qr.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 
@@ -37,11 +38,34 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
   if (returnToCatalog) section.querySelector(".product-back").href = previous.href;
   try {
     const product = await getCatalogProduct(slug, reference);
-    const src = (reference ? [product.image] : product.mediaUrls).map(mediaUrl).find(Boolean);
+    const images = (reference ? [product.image] : product.mediaUrls).map(mediaUrl).filter(Boolean);
+    const src = images[0];
     if (src) image.src = src;
     image.parentElement.hidden = !src;
     grid.classList.toggle("detail-no-image", !src);
     image.alt = product.name;
+    if (images.length > 1) {
+      const thumbs = document.createElement("div");
+      thumbs.className = "detail-gallery-thumbs";
+      images.forEach((thumbSrc, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "detail-thumb-btn";
+        button.setAttribute("aria-pressed", String(index === 0));
+        const thumb = document.createElement("img");
+        thumb.src = thumbSrc;
+        thumb.alt = product.name + " — ảnh " + (index + 1);
+        thumb.loading = "lazy";
+        thumb.referrerPolicy = "no-referrer";
+        button.append(thumb);
+        button.addEventListener("click", () => {
+          image.src = thumbSrc;
+          for (const item of thumbs.children) item.setAttribute("aria-pressed", String(item === button));
+        });
+        thumbs.append(button);
+      });
+      image.parentElement.append(thumbs);
+    }
     if (src && product.imageCredit) {
       const caption = image.parentElement.querySelector("figcaption");
       caption.textContent = product.imageCredit;
@@ -49,6 +73,12 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     }
     workshopName.textContent = reference ? product.workshopName : product.artisan.workshopName;
     title.textContent = product.name;
+    if (!reference && product.isUniquePiece) {
+      const badge = document.createElement("span");
+      badge.className = "unique-badge";
+      badge.textContent = "Sản phẩm độc bản";
+      title.before(badge);
+    }
     document.title = product.name + " · vCraft";
     price.textContent = reference ? referenceProductPrice(product) : formatPrice(product.price, saleUnits[product.saleUnit]);
     status.textContent = "";
@@ -150,9 +180,16 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         log.href = "/trace/" + encodeURIComponent(select.value);
         qr.href = sitePaths.journal + "?" + new URLSearchParams({ lo: select.value });
       };
-      select.addEventListener("change", updateLinks);
+      const qrTarget = document.createElement("div");
+      qrTarget.className = "detail-batch-qr";
+      const updateQr = () => qrTarget.replaceChildren(batchQr(select.value, { initiallyOpen: false }));
+      select.addEventListener("change", () => {
+        updateLinks();
+        updateQr();
+      });
       updateLinks();
-      target.replaceChildren(label, links);
+      updateQr();
+      target.replaceChildren(label, links, qrTarget);
     } catch {
       const retry = document.createElement("button");
       retry.className = "text-button";

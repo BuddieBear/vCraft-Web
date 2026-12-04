@@ -2,6 +2,7 @@ import { formatPrice, saleUnits } from "../../components/ui.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
+import { mediaUrl } from "../../api/http.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
@@ -72,6 +73,39 @@ function selectedWorkshopIds(selected) {
   return [...selected.keys()];
 }
 
+async function uploadWholesaleImages(files) {
+  const selected = files.filter(file => file?.name);
+  if (selected.length > 4 || selected.some(file => file.size <= 0 || file.size > 5 * 1024 * 1024)) {
+    throw new Error("Chọn tối đa 4 ảnh, mỗi ảnh có dung lượng từ trên 0 đến 5 MB.");
+  }
+  if (!selected.length) return [];
+  const body = new FormData();
+  selected.forEach(file => body.append("images", file));
+  const { data } = await write("/media/images", body);
+  return data.urls;
+}
+
+function imageGallery(urls, altPrefix) {
+  const gallery = document.createElement("div");
+  gallery.className = "bid-sample-gallery";
+  urls.forEach((url, index) => {
+    const address = mediaUrl(url);
+    if (!address) return;
+    const link = document.createElement("a");
+    link.href = address;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const image = document.createElement("img");
+    image.src = address;
+    image.alt = `${altPrefix} ${index + 1}`;
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    link.append(image);
+    gallery.append(link);
+  });
+  return gallery;
+}
+
 async function draftSource(query, signal) {
   const sample = query.get("mau");
   const slug = sample || query.get("san-pham");
@@ -117,6 +151,8 @@ export async function buyerView(root, { form, query, list, signal }) {
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
     <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" required></label>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
+    <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>
+    <label>Ảnh mẫu / logo đính kèm (tối đa 4 ảnh)<input name="attachments" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
     <label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Màu, kích thước, yêu cầu cá nhân hóa hoặc thời gian mong muốn"></textarea></label>
     <fieldset class="quote-workshops">
       <legend>Hình thức gửi yêu cầu</legend>
@@ -130,6 +166,8 @@ export async function buyerView(root, { form, query, list, signal }) {
     const notes = values.get("specifications").trim();
     if (!notes) throw new Error("Nhập ghi chú hoặc quy cách của sản phẩm cần đặt.");
     const isDraft = actionMode === "DRAFT";
+    const budgetRaw = values.get("maxBudget")?.trim();
+    const attachmentUrls = await uploadWholesaleImages(values.getAll("attachments"));
     const submitMode = isDraft ? "DRAFT" : routing === "dispatch" ? "DISPATCH" : "SEND";
     const artisanIds = routing === "direct"
       ? (!isDraft || selectedWorkshops.size ? selectedWorkshopIds(selectedWorkshops) : undefined)
@@ -139,6 +177,8 @@ export async function buyerView(root, { form, query, list, signal }) {
       specifications: priceNote + notes,
       deadline: values.get("deadline"),
       targetQuantity: Number(values.get("targetQuantity")),
+      ...(budgetRaw && { maxBudget: budgetRaw }),
+      ...(attachmentUrls.length && { attachmentUrls }),
       ...(values.get("preferredWeaveType") && { preferredWeaveType: values.get("preferredWeaveType") }),
       ...(artisanIds && { artisanIds }),
       submitMode,
@@ -202,6 +242,10 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   panel.append(quoteProgress(quote.status), notes);
   panel.append(paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
+  if (quote.attachmentUrls?.length) {
+    const gallery = imageGallery(quote.attachmentUrls, "Ảnh yêu cầu");
+    if (gallery.childElementCount) panel.append(gallery);
+  }
   const selected = new Map(quote.recipients.map(({ artisanId, artisan }) => [artisanId, artisan.workshopName]));
   if (quote.targetArtisan) selected.set(quote.targetArtisan.id, quote.targetArtisan.workshopName);
   const workshops = [...selected.values()];
@@ -274,6 +318,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       choice.value = bid.id;
       const late = today + bid.proposedCompletionDays * 86400000 > due;
       label.append(choice, bidText(bid) + (bid.note ? " · " + bid.note : "") + (late ? " · Thời gian sản xuất vượt ngày cần hàng" : ""));
+      if (bid.sampleImages?.length) label.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
       const allocation = document.createElement("label");
       const quantity = document.createElement("input");
       quantity.type = "number";
@@ -297,7 +342,12 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     syncQuantities();
     panel.append(bids);
   } else {
-    for (const bid of quote.bids) panel.append(paragraph(bidText(bid) + " · " + labels[bid.status]));
+    for (const bid of quote.bids) {
+      const block = document.createElement("div");
+      block.append(paragraph(bidText(bid) + " · " + labels[bid.status]));
+      if (bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
+      panel.append(block);
+    }
   }
   for (const assignment of quote.assignments) {
     panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}`));

@@ -414,12 +414,17 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     if (catalog.status === "fulfilled") references = catalog.value.data.map(workshop => ({
       ...workshop.location,
       workshopName: workshop.name,
-      hours: workshop.location?.workingHours ? "Giờ làm việc · " + workshop.location.workingHours : "Giờ tham quan chưa công bố",
+      isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
+      hours: workshop.isOpenForVisitors
+        ? workshop.location?.workingHours
+          ? "Giờ làm việc · " + workshop.location.workingHours
+          : "Đón khách tham quan"
+        : "Chưa xác nhận đón khách tham quan",
       action: "Xem showroom",
       href: referenceWorkshopPath(workshop.slug),
     }));
     incomplete = accounts.status === "rejected" || catalog.status === "rejected";
-    visitsOnly.disabled = accounts.status !== "fulfilled";
+    visitsOnly.disabled = accounts.status !== "fulfilled" && catalog.status !== "fulfilled";
     if (visitsOnly.disabled) visitsOnly.checked = false;
     refreshDirectory();
   }

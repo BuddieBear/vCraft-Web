@@ -177,6 +177,8 @@ export function mountAdminDashboard(section, account) {
 
   function renderSnapshot(data) {
     const { workshops, retail, wholesale, topWorkshops, platform } = data;
+    const periodLabel = `Theo kỳ ${data.rangeDays} ngày qua${data.periodStart && data.periodEnd ? ` (${data.periodStart} – ${data.periodEnd})` : ""}`;
+    const liveLabel = "Hiện trạng hiện tại";
     const actionCount =
       platform.actionRequired.pendingWorkshops
       + platform.actionRequired.identityReviews
@@ -186,25 +188,25 @@ export function mountAdminDashboard(section, account) {
       kpiCard(
         "Xưởng đang hoạt động",
         String(workshops.approved),
-        `Đón khách: ${workshops.openForVisitors} · Chờ duyệt mới: ${workshops.pending} · Chờ đổi định danh: ${workshops.identityReview}`,
+        `${liveLabel} · Đón khách: ${workshops.openForVisitors} · Chờ duyệt mới: ${workshops.pending} · Chờ đổi định danh: ${workshops.identityReview}`,
         { href: sitePaths.administration, label: "Quản lý hồ sơ xưởng" },
       ),
       kpiCard(
         "Doanh thu bán lẻ",
         formatPrice(retail.grossRevenue),
-        `${retail.activeOrders} đơn hợp lệ · Đã thu COD: ${formatPrice(retail.paidRevenue)}`,
+        `${periodLabel} · ${retail.activeOrders} đơn hợp lệ · Đã thu COD: ${formatPrice(retail.paidRevenue)}`,
         { href: sitePaths.retailOrders, label: "Xem đơn bán lẻ" },
       ),
       kpiCard(
         "Giá trị đặt sỉ đã chốt",
         formatPrice(wholesale.committedValue),
-        `${wholesale.totalAssignments} phân công · Hoàn thành: ${formatPrice(wholesale.completedValue)}`,
+        `${periodLabel} · ${wholesale.totalAssignments} phân công · Hoàn thành: ${formatPrice(wholesale.completedValue)}`,
         { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" },
       ),
       kpiCard(
         "Cần BQL xử lý",
         String(actionCount),
-        `Duyệt xưởng: ${platform.actionRequired.pendingWorkshops + platform.actionRequired.identityReviews} · Điều phối sỉ: ${platform.actionRequired.pendingDispatch}`,
+        `${liveLabel} · Duyệt xưởng: ${platform.actionRequired.pendingWorkshops + platform.actionRequired.identityReviews} · Điều phối sỉ: ${platform.actionRequired.pendingDispatch}`,
         platform.actionRequired.pendingDispatch > 0
           ? { href: sitePaths.wholesale, label: "Điều phối ngay" }
           : { href: sitePaths.administration, label: "Kiểm duyệt xưởng" },
@@ -216,7 +218,7 @@ export function mountAdminDashboard(section, account) {
     trendEl.replaceChildren(
       panelCard(
         `Xu hướng bán lẻ ${data.rangeDays} ngày`,
-        `${periodOrders} đơn hợp lệ · Tổng ${formatPrice(periodRevenue.toFixed(2))} trong giai đoạn`,
+        `${periodLabel} · ${periodOrders} đơn hợp lệ · Tổng ${formatPrice(periodRevenue.toFixed(2))} trong giai đoạn`,
         renderDailyRevenueChart(retail.dailySeries),
       ),
     );
@@ -238,13 +240,13 @@ export function mountAdminDashboard(section, account) {
     breakdownEl.replaceChildren(
       panelCard(
         "Trạng thái hồ sơ xưởng",
-        `Tổng ${workshops.total} hồ sơ xưởng · ${workshops.openForVisitors} xưởng mở cửa tham quan`,
+        `${liveLabel} · Tổng ${workshops.total} hồ sơ xưởng · ${workshops.openForVisitors} xưởng mở cửa tham quan`,
         renderDonutChart(workshopSegments, { centerLabel: "Tổng xưởng", centerValue: workshops.total }),
         { href: sitePaths.administration, label: "Mở danh sách xưởng" },
       ),
       panelCard(
         "Đơn bán lẻ theo trạng thái",
-        `${retail.totalOrders} đơn toàn hệ thống · Doanh thu đã giao: ${formatPrice(retail.deliveredRevenue)}`,
+        `${periodLabel} · ${retail.totalOrders} đơn trong kỳ · Doanh thu đã giao: ${formatPrice(retail.deliveredRevenue)}`,
         renderHorizontalFunnel(retailItems),
         { href: sitePaths.retailOrders, label: "Quản lý đơn bán lẻ" },
       ),
@@ -258,7 +260,7 @@ export function mountAdminDashboard(section, account) {
     wholesaleEl.replaceChildren(
       panelCard(
         "Luồng đặt sỉ (Quotation State Machine)",
-        `${wholesale.totalRequests} yêu cầu đã gửi · ${wholesale.activePipeline} đang xử lý · ${wholesale.totalBids} lượt chào giá`,
+        `${periodLabel} · ${wholesale.totalRequests} yêu cầu đã gửi · ${wholesale.activePipeline} đang xử lý · ${wholesale.totalBids} lượt chào giá`,
         renderHorizontalFunnel(quoteItems),
         { href: sitePaths.wholesale, label: "Mở trang điều phối đặt sỉ" },
       ),
@@ -285,12 +287,12 @@ export function mountAdminDashboard(section, account) {
     bottomEl.replaceChildren(
       panelCard(
         "Top xưởng nổi bật",
-        "Xếp hạng theo tổng giá trị đơn bán lẻ hợp lệ và phân công đặt sỉ.",
+        `${periodLabel} · Xếp hạng theo tổng giá trị đơn bán lẻ hợp lệ và phân công đặt sỉ.`,
         buildTopWorkshopsTable(topWorkshops),
       ),
       panelCard(
         "Chỉ số hệ sinh thái vCraft",
-        `Cập nhật lúc ${timestampFormat.format(new Date(data.generatedAt))}`,
+        `${liveLabel} · Cập nhật lúc ${timestampFormat.format(new Date(data.generatedAt))}`,
         pulseList,
         { href: sitePaths.news, label: "Quản lý tin cộng đồng" },
       ),

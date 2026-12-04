@@ -21,6 +21,7 @@ export function mountCatalog(container) {
           <label class="sort-field"><span class="sr-only">Sắp xếp sản phẩm</span>
             <select id="catalog-sort"><option value="">Mặc định</option><option value="asc">Giá thấp đến cao</option><option value="desc">Giá cao đến thấp</option></select>
           </label>
+          <label class="sort-field"><span class="sr-only">Lọc theo xưởng</span><select id="catalog-workshop"><option value="">Tất cả xưởng</option></select></label>
         </div>
       </aside>
       <div class="catalog-body">
@@ -41,6 +42,7 @@ export function mountCatalog(container) {
   const search = container.querySelector("#catalog-search");
   const showMatches = mountSearchSuggestions(search, () => resetPage());
   const sort = container.querySelector("#catalog-sort");
+  const workshopSelect = container.querySelector("#catalog-workshop");
   const grid = container.querySelector(".product-grid");
   const pagination = container.querySelector(".pagination");
   const previous = pagination.querySelector('[data-step="-1"]');
@@ -58,6 +60,24 @@ export function mountCatalog(container) {
   const originalTitle = title.innerHTML;
   const originalPageTitle = document.title;
   let backToWorkshops;
+  function updateWorkshopHeading(workshopName) {
+    if (workshopId && workshopName) {
+      title.textContent = workshopName;
+      document.title = workshopName + " · vCraft";
+      if (!backToWorkshops) {
+        backToWorkshops = document.createElement("a");
+        backToWorkshops.className = "text-link artisan-all";
+        backToWorkshops.href = sitePaths.artisans;
+        backToWorkshops.textContent = "Xem tất cả xưởng";
+        container.prepend(backToWorkshops);
+      }
+    } else if (!workshopId) {
+      title.innerHTML = originalTitle;
+      document.title = originalPageTitle;
+      backToWorkshops?.remove();
+      backToWorkshops = undefined;
+    }
+  }
   if (workshopId) {
     backToWorkshops = document.createElement("a");
     backToWorkshops.className = "text-link artisan-all";
@@ -67,8 +87,7 @@ export function mountCatalog(container) {
     const id = workshopId;
     request("/artisans/" + encodeURIComponent(id) + "?storefront=true").then(({ data }) => {
       if (workshopId !== id) return;
-      title.textContent = data.workshopName;
-      document.title = data.workshopName + " · vCraft";
+      updateWorkshopHeading(data.workshopName);
     }).catch(() => { /* The product list reports its own loading errors. */ });
   }
   const requestedPage = url.searchParams.get("page") || "";
@@ -107,6 +126,12 @@ export function mountCatalog(container) {
     if (src) card.querySelector("img").src = src;
     card.querySelector(".product-tag").textContent = product.category?.name || "Lụa Nha Xá";
     card.querySelector(".product-name").textContent = product.name;
+    if (product.isUniquePiece) {
+      const badge = document.createElement("span");
+      badge.className = "unique-badge";
+      badge.textContent = "Độc bản";
+      card.querySelector(".product-info").append(badge);
+    }
     card.querySelector(".product-workshop").textContent = product.artisan.workshopName;
     card.querySelector("strong").textContent = formatPrice(product.price, saleUnits[product.saleUnit]);
     return card;
@@ -175,6 +200,13 @@ export function mountCatalog(container) {
   }
 
   addCategory("Tất cả", "");
+  request("/artisans?storefront=true&limit=100").then(({ data }) => {
+    for (const item of data) workshopSelect.add(new Option(item.workshopName, item.id));
+    if (workshopId) workshopSelect.value = workshopId;
+    if (workshopId && workshopSelect.selectedOptions[0]?.textContent) {
+      updateWorkshopHeading(workshopSelect.selectedOptions[0].textContent);
+    }
+  }).catch(() => {});
   request("/categories").then(({ data }) => {
     data.forEach(item => addCategory(item.name, item.slug));
   }).catch(() => {
@@ -197,12 +229,19 @@ export function mountCatalog(container) {
   search.addEventListener("compositionend", scheduleSearch);
   retry.addEventListener("click", () => update());
   sort.addEventListener("change", resetPage);
+  workshopSelect.addEventListener("change", () => {
+    workshopId = workshopSelect.value || null;
+    updateWorkshopHeading(workshopSelect.selectedOptions[0]?.textContent);
+    resetPage();
+  });
   clear.addEventListener("click", () => {
     category = "";
     workshopId = null;
+    workshopSelect.value = "";
     title.innerHTML = originalTitle;
     document.title = originalPageTitle;
     backToWorkshops?.remove();
+    backToWorkshops = undefined;
     search.value = "";
     sort.value = "";
     resetPage();

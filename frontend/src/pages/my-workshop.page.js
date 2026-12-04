@@ -167,6 +167,7 @@ function productForm(form, categories, product) {
     <label>Đơn vị bán<select name="saleUnit"></select></label>
     <label>Số lượng còn hàng<input name="stockQuantity" type="number" min="0" max="2147483647" required></label>
     <label>Ảnh sản phẩm mới, tối đa 4 ảnh<input name="images" type="file" accept="${imageTypes}" multiple></label>
+    <label class="trade-choice"><input name="isUniquePiece" type="checkbox"> Sản phẩm độc bản</label>
     <label class="trade-choice"><input name="isPublished" type="checkbox"> Hiển thị trong danh mục</label>`, product ? "Lưu sản phẩm" : "Đăng sản phẩm", async values => {
     const name = values.get("name").trim();
     const slug = values.get("slug").trim() || productSlug(name);
@@ -183,7 +184,7 @@ function productForm(form, categories, product) {
       name, slug, mediaUrls, productionSteps, categoryId: values.get("categoryId") || null, weaveType: values.get("weaveType"),
       rawMaterial, description: values.get("description").trim() || null,
       culturalStory: values.get("culturalStory").trim() || null, pricingMode: values.get("pricingMode"), price: values.get("price"),
-      saleUnit: values.get("saleUnit"), stockQuantity: Number(values.get("stockQuantity")), isPublished: values.has("isPublished"),
+      saleUnit: values.get("saleUnit"), stockQuantity: Number(values.get("stockQuantity")), isUniquePiece: values.has("isUniquePiece"), isPublished: values.has("isPublished"),
     };
     if (!product) return write("/products", data);
     return write("/products/" + encodeURIComponent(product.id), { ...data, expectedStockQuantity: product.stockQuantity, expectedRevision: product.revision }, "PUT");
@@ -202,6 +203,7 @@ function productForm(form, categories, product) {
     fields.namedItem("stockQuantity").value = "0";
     fields.namedItem("rawMaterial").value = "Tơ tằm";
   }
+  fields.namedItem("isUniquePiece").checked = Boolean(product?.isUniquePiece);
   fields.namedItem("isPublished").checked = product?.isPublished ?? true;
   const price = fields.namedItem("price");
   const pricing = fields.namedItem("pricingMode");
@@ -217,7 +219,7 @@ function productForm(form, categories, product) {
 
 function renderProduct(target, product, categories, tools, pageSignal, isSuspended) {
   const visibility = product.isPublished && !isSuspended ? "Đang công bố" : "Đang ẩn";
-  const panel = card(target, product.name, `${formatPrice(product.price, saleUnits[product.saleUnit])} · Tồn ${product.stockQuantity} · ${visibility}`);
+  const panel = card(target, product.name, `${formatPrice(product.price, saleUnits[product.saleUnit])} · Tồn ${product.stockQuantity}${product.isUniquePiece ? " · Độc bản" : ""} · ${visibility}`);
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
     const link = document.createElement("a");
@@ -225,6 +227,11 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     link.className = "text-link";
     link.textContent = "Xem trang sản phẩm";
     panel.append(link);
+    panel.append(tools.button("Ẩn sản phẩm", () => {
+      if (window.confirm("Ẩn sản phẩm khỏi danh mục công khai?")) {
+        return write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
+      }
+    }));
   }
   if (!isSuspended) tools.expand(panel, {
     key: "edit-product-" + product.id, label: "Sửa sản phẩm",

@@ -2,6 +2,16 @@ import { request } from "../api/http.js";
 import { keepFocus } from "../components/ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
 
+let activeCleanup = null;
+let currentAccountSync = null;
+let accountBound = false;
+
+function notifyUnreadCount(unreadCount) {
+  if (typeof unreadCount === "number") {
+    window.dispatchEvent(new CustomEvent("vcraft:unread-count", { detail: { unreadCount } }));
+  }
+}
+
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -9,6 +19,8 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 
 export function mountNotifications(section, account) {
+  activeCleanup?.();
+
   section.innerHTML = `
     <div class="section-heading">
       <h1 id="notifications-title" class="page-title">Thông báo</h1>
@@ -73,7 +85,9 @@ export function mountNotifications(section, account) {
             method: "PATCH",
             auth: true,
             keepalive: true,
-          }).catch(() => {});
+          })
+            .then(res => notifyUnreadCount(res?.data?.unreadCount))
+            .catch(() => {});
         }
       });
       actions.append(link);
@@ -87,7 +101,8 @@ export function mountNotifications(section, account) {
         const restoreFocus = keepFocus(status, markAll);
         read.disabled = true;
         try {
-          await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
+          const res = await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
+          notifyUnreadCount(res?.data?.unreadCount);
           markCardRead(card);
           syncMarkAllButton();
         } catch (error) {
@@ -150,7 +165,8 @@ export function mountNotifications(section, account) {
     const restoreFocus = keepFocus(status);
     markAll.disabled = true;
     try {
-      await request("/notifications/read-all", { method: "PATCH", auth: true });
+      const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
+      notifyUnreadCount(res?.data?.unreadCount ?? 0);
       for (const card of list.querySelectorAll(".trade-card.is-unread")) markCardRead(card);
       syncMarkAllButton();
       status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
@@ -183,6 +199,23 @@ export function mountNotifications(section, account) {
   window.addEventListener("vcraft:unread-count", onUnreadSync);
   signIn.addEventListener("click", account.open);
   more.addEventListener("click", load);
-  account.onChange(sync);
+
+  let active = true;
+  const accountHandler = () => {
+    if (active) sync();
+  };
+  currentAccountSync = accountHandler;
+  if (!accountBound) {
+    accountBound = true;
+    account.onChange(() => currentAccountSync?.());
+  }
+
+  activeCleanup = () => {
+    active = false;
+    window.removeEventListener("vcraft:notification", onLiveNotification);
+    window.removeEventListener("vcraft:unread-count", onUnreadSync);
+    if (currentAccountSync === accountHandler) currentAccountSync = null;
+  };
+
   sync();
 }

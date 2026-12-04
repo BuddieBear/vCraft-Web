@@ -13,7 +13,14 @@ const publishedDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", ti
 function articleMeta(item) {
   const meta = document.createElement("p");
   meta.className = "news-meta";
-  meta.textContent = categories[item.category] + " · " + publishedDate.format(new Date(item.publishedAt));
+  const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
+  if (Number.isNaN(ts)) {
+    meta.textContent = `${categories[item.category] || item.category} · Bản nháp (chưa hẹn đăng)`;
+  } else if (ts > Date.now()) {
+    meta.textContent = `${categories[item.category] || item.category} · Hẹn đăng ${publishedDate.format(new Date(ts))}`;
+  } else {
+    meta.textContent = `${categories[item.category] || item.category} · ${publishedDate.format(new Date(ts))}`;
+  }
   return meta;
 }
 
@@ -73,6 +80,7 @@ export function mountNews(section, account) {
   const options = Object.entries(categories).map(([key, label]) => `<option value="${key}">${label}</option>`).join("");
   section.innerHTML = `
     <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
+    <div class="category-list news-filter-tabs" role="group" aria-label="Lọc tin theo danh mục"></div>
     <details class="trade-card news-editor" hidden>
       <summary>Quản lý tin</summary>
       <form class="account-form">
@@ -81,6 +89,7 @@ export function mountNews(section, account) {
         <label>Danh mục<select name="category">${options}</select></label>
         <label>Nội dung<textarea name="content" maxlength="50000" required></textarea></label>
         <label>URL ảnh bìa<input name="thumbnailUrl" type="url" maxlength="500"></label>
+        <label>Hoặc tải ảnh bìa từ máy (JPG/PNG/WebP, tối đa 5 MB)<input name="thumbnailFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <label>Thời điểm đăng<input name="publishedAt" type="datetime-local"></label>
         <label class="trade-choice"><input name="isPinned" type="checkbox">Ghim bài viết</label>
         <p role="status" data-form-status></p>
@@ -101,6 +110,31 @@ export function mountNews(section, account) {
   const status = section.querySelector("[data-list-status]");
   const list = section.querySelector(".trade-content");
   const more = section.querySelector("[data-more]");
+  const categoryTabs = section.querySelector(".news-filter-tabs");
+  const categoryEntries = [["", "Tất cả"], ...Object.entries(categories)];
+  const searchParams = new URLSearchParams(location.search);
+  let selectedCategory = categories[searchParams.get("category")] ? searchParams.get("category") : "";
+  for (const [value, label] of categoryEntries) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "button button-outline";
+    tab.textContent = label;
+    tab.dataset.category = value;
+    tab.setAttribute("aria-pressed", String(value === selectedCategory));
+    tab.addEventListener("click", () => {
+      selectedCategory = value;
+      for (const candidate of categoryTabs.children) {
+        candidate.setAttribute("aria-pressed", String(candidate.dataset.category === selectedCategory));
+      }
+      const nextUrl = new URL(location.href);
+      if (selectedCategory) nextUrl.searchParams.set("category", selectedCategory);
+      else nextUrl.searchParams.delete("category");
+      history.replaceState(null, "", nextUrl);
+      page = 1;
+      load(false);
+    });
+    categoryTabs.append(tab);
+  }
   let editing;
   let version = 0;
   let page = 1;
@@ -127,7 +161,8 @@ export function mountNews(section, account) {
     body.textContent = item.content;
     const actions = document.createElement("div");
     actions.className = "trade-toolbar";
-    if (Date.parse(item.publishedAt) <= Date.now()) actions.append(articleLink(item, "Xem bài đã đăng"));
+    const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
+    if (!Number.isNaN(ts) && ts <= Date.now()) actions.append(articleLink(item, "Xem bài đã đăng"));
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "button button-outline";
@@ -136,9 +171,14 @@ export function mountNews(section, account) {
       editing = item;
       formStatus.textContent = "";
       for (const name of ["title", "slug", "category", "content", "thumbnailUrl"]) form.elements.namedItem(name).value = item[name] || "";
-      const date = new Date(item.publishedAt);
-      date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-      form.elements.namedItem("publishedAt").value = date.toISOString().slice(0, 16);
+      const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
+      if (!Number.isNaN(ts)) {
+        const date = new Date(ts);
+        date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+        form.elements.namedItem("publishedAt").value = date.toISOString().slice(0, 16);
+      } else {
+        form.elements.namedItem("publishedAt").value = "";
+      }
       form.elements.namedItem("isPinned").checked = item.isPinned;
       submit.textContent = "Lưu thay đổi";
       editor.open = true;
@@ -178,9 +218,11 @@ export function mountNews(section, account) {
     more.disabled = true;
     status.textContent = "Đang tải tin…";
     try {
-      const { data } = await request(`/news${admin ? "/admin/list" : ""}?page=${page}&limit=24`, { auth: admin });
+      const categoryQuery = !admin && selectedCategory ? `&category=${encodeURIComponent(selectedCategory)}` : "";
+      const { data } = await request(`/news${admin ? "/admin/list" : ""}?page=${page}&limit=24${categoryQuery}`, { auth: admin });
       if (current !== version) return;
-      list.append(...data.map(item => render(item, admin)));
+      const items = admin && selectedCategory ? data.filter(item => item.category === selectedCategory) : data;
+      list.append(...items.map(item => render(item, admin)));
       status.textContent = message || (list.children.length ? "" : "Chưa có tin cộng đồng.");
       more.textContent = "Xem thêm";
       more.hidden = data.length < 24;
@@ -207,12 +249,22 @@ export function mountNews(section, account) {
     event.preventDefault();
     clearFormErrors(form);
     formStatus.textContent = "";
-    const { publishedAt, thumbnailUrl, ...values } = Object.fromEntries(new FormData(form));
+    const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
     const { id } = editing || {};
-    const body = { ...values, thumbnailUrl: thumbnailUrl || null, isPinned: form.elements.namedItem("isPinned").checked };
+    const body = { ...values, thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
+    const file = form.elements.namedItem("thumbnailFile").files?.[0];
     const restoreFocus = keepFocus(formStatus);
     form.inert = true;
     try {
+      if (file) {
+        if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+          throw Object.assign(new Error("Ảnh bìa phải có dung lượng từ 1 byte đến tối đa 5 MB."), { fields: { thumbnailFile: "Ảnh bìa phải có dung lượng từ 1 byte đến tối đa 5 MB." } });
+        }
+        const fd = new FormData();
+        fd.append("images", file);
+        const uploadRes = await request("/media/images", { method: "POST", auth: true, body: fd });
+        body.thumbnailUrl = uploadRes.data.urls[0];
+      }
       if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
       await request(id ? "/news/" + encodeURIComponent(id) : "/news", { method: id ? "PUT" : "POST", auth: true, body });
       form.reset();
