@@ -1,0 +1,324 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { app } from "../../src/app.js";
+import { prisma } from "../../src/database/prisma.js";
+import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
+import { assertIsolatedTestDatabase } from "../test-env.js";
+
+const ONE_BY_ONE_PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+);
+
+test("audit fixes: assignments, media, analytics periods, workshop references, and notification counts", async () => {
+    assertIsolatedTestDatabase();
+
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+
+    async function request(path, { method = "GET", body, token, headers = {} } = {}) {
+        const requestHeaders = { ...headers };
+        if (token) requestHeaders.Authorization = `Bearer ${token}`;
+        if (body !== undefined) requestHeaders["Content-Type"] = "application/json";
+
+        const response = await fetch(base + "/api" + path, {
+            method,
+            headers: requestHeaders,
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+
+        const contentType = response.headers.get("content-type") || "";
+        const payload = response.status === 204
+            ? null
+            : contentType.includes("application/json")
+                ? await response.json()
+                : await response.text();
+
+        return { status: response.status, headers: response.headers, body: payload };
+    }
+
+    async function uploadImage(token) {
+        const form = new FormData();
+        form.append("images", new Blob([ONE_BY_ONE_PNG], { type: "image/png" }), "one-by-one.png");
+
+        const response = await fetch(base + "/api/media/images", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: form,
+        });
+
+        const contentType = response.headers.get("content-type") || "";
+        return {
+            status: response.status,
+            body: contentType.includes("application/json") ? await response.json() : await response.text(),
+        };
+    }
+
+    const login = async (identifier, password = process.env.SEED_DEMO_PASSWORD) => {
+        const result = await request("/auth/login", {
+            method: "POST",
+            body: { identifier, password },
+        });
+        assert.equal(result.status, 200);
+        return result.body.data.accessToken;
+    };
+
+    try {
+        const adminToken = await login("admin@nhaxa.example");
+        const buyerToken = await login("buyer@nhaxa.example");
+
+        const artisanProfile = await prisma.artisanProfile.findFirstOrThrow({
+            where: {
+                verificationStatus: "APPROVED",
+                isSuspended: false,
+                user: { role: "ARTISAN", isActive: true },
+            },
+            include: { user: true },
+        });
+        const artisanToken = await login(artisanProfile.user.email);
+
+        const futureDeadline = new Date(Date.now() + 5 * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+
+        // W-03: buyers may upload public quote attachments, but not private batch media.
+        const upload = await uploadImage(buyerToken);
+        assert.equal(upload.status, 201);
+        assert.ok(Array.isArray(upload.body.data.urls));
+        assert.equal(upload.body.data.urls.length, 1);
+        assert.match(upload.body.data.urls[0], /^\/uploads\/.+\.webp$/);
+
+        const attachmentQuote = await request("/wholesale/quotes", {
+            method: "POST",
+            token: buyerToken,
+            body: {
+                title: "Quote with uploaded attachment",
+                specifications: "Public attachment regression test",
+                targetQuantity: 10,
+                deadline: futureDeadline,
+                targetArtisanId: artisanProfile.id,
+                attachmentUrls: upload.body.data.urls,
+                submitMode: "DRAFT",
+            },
+        });
+        assert.equal(attachmentQuote.status, 201);
+        assert.deepEqual(attachmentQuote.body.data.attachmentUrls, upload.body.data.urls);
+
+        const privateUpload = await uploadImage(`${buyerToken}`);
+        assert.equal(privateUpload.status, 201);
+
+        const batchId = (await prisma.productBatch.findFirst({ select: { id: true } }))?.id ?? "00000000-0000-0000-0000-000000000000";
+        const privateAttempt = await fetch(`${base}/api/media/images?batchId=${batchId}`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${buyerToken}` },
+            body: (() => {
+                const form = new FormData();
+                form.append("images", new Blob([ONE_BY_ONE_PNG], { type: "image/png" }), "private.png");
+                return form;
+            })(),
+        });
+        assert.equal(privateAttempt.status, 404);
+
+        // W-06: accepting a bid leaves allocation to the admin, and allocation is idempotently guarded.
+        const quote = await request("/wholesale/quotes", {
+            method: "POST",
+            token: buyerToken,
+            body: {
+                title: "Assignment idempotency regression test",
+                specifications: "Accept one artisan bid and assign it once",
+                targetQuantity: 10,
+                deadline: futureDeadline,
+                targetArtisanId: artisanProfile.id,
+                submitMode: "SEND",
+            },
+        });
+        assert.equal(quote.status, 201);
+        const quoteId = quote.body.data.id;
+
+        const bid = await request(`/wholesale/quotes/${quoteId}/bids`, {
+            method: "POST",
+            token: artisanToken,
+            body: {
+                proposedPrice: "1000000.00",
+                proposedCompletionDays: 3,
+                note: "Regression bid",
+            },
+        });
+        assert.equal(bid.status, 201);
+        const bidId = bid.body.data.id;
+
+        const accepted = await request(`/wholesale/quotes/${quoteId}/accept`, {
+            method: "POST",
+            token: buyerToken,
+            body: { bidIds: [bidId] },
+        });
+        assert.equal(accepted.status, 200);
+
+        const allocation = {
+            allocations: [{ bidId, quantity: 10 }],
+        };
+        const firstAssignment = await request(`/wholesale/quotes/${quoteId}/assignments`, {
+            method: "POST",
+            token: adminToken,
+            body: allocation,
+        });
+        assert.equal(firstAssignment.status, 201);
+
+        const secondAssignment = await request(`/wholesale/quotes/${quoteId}/assignments`, {
+            method: "POST",
+            token: adminToken,
+            body: allocation,
+        });
+        assert.equal(secondAssignment.status, 409);
+        assert.equal(secondAssignment.body.error.code, "ALREADY_ASSIGNED");
+
+        // A-01: period-scoped metrics differ, while actionRequired is a live snapshot.
+        const product = await prisma.product.findFirstOrThrow({
+            where: { isPublished: true, stockQuantity: { gt: 1 } },
+            select: { id: true, price: true },
+        });
+
+        async function createRetailOrder() {
+            const cart = await request(`/retail/cart/${product.id}`, {
+                method: "PUT",
+                token: buyerToken,
+                body: { quantity: 1 },
+            });
+            assert.equal(cart.status, 200);
+
+            const checkout = await request("/retail/checkout", {
+                method: "POST",
+                token: buyerToken,
+                body: {
+                    recipientName: "Nguyễn Văn An",
+                    recipientPhone: "0912345678",
+                    shippingAddress: "Số 10 Hàng Đào, Hoàn Kiếm, Hà Nội",
+                    paymentMethod: "COD",
+                    confirmedItems: [{
+                        productId: product.id,
+                        unitPrice: String(product.price),
+                        quantity: 1,
+                    }],
+                },
+            });
+            assert.equal(checkout.status, 201);
+            return checkout.body.data.id;
+        }
+
+        const recentOrderId = await createRetailOrder();
+        const oldOrderId = await createRetailOrder();
+        assert.ok(recentOrderId);
+
+        const baselinePendingDispatch = await prisma.quotationRequest.count({
+            where: { status: "PENDING_DISPATCH" },
+        });
+
+        const dispatchQuoteBodies = [
+            {
+                title: "Current pending dispatch quote",
+                specifications: "Current analytics period",
+                targetQuantity: 5,
+                deadline: futureDeadline,
+                submitMode: "DISPATCH",
+            },
+            {
+                title: "Old pending dispatch quote",
+                specifications: "Outside seven-day analytics period",
+                targetQuantity: 5,
+                deadline: futureDeadline,
+                submitMode: "DISPATCH",
+            },
+        ];
+
+        const dispatchQuotes = [];
+        for (const body of dispatchQuoteBodies) {
+            const result = await request("/wholesale/quotes", {
+                method: "POST",
+                token: buyerToken,
+                body,
+            });
+            assert.equal(result.status, 201);
+            dispatchQuotes.push(result.body.data.id);
+        }
+
+        const oldDate = new Date(Date.now() - 20 * 86_400_000);
+        await prisma.retailOrder.update({
+            where: { id: oldOrderId },
+            data: { createdAt: oldDate },
+        });
+        await prisma.quotationRequest.update({
+            where: { id: dispatchQuotes[1] },
+            data: { createdAt: oldDate },
+        });
+
+        const analytics7 = await request("/admin/analytics?days=7", { token: adminToken });
+        const analytics30 = await request("/admin/analytics?days=30", { token: adminToken });
+        assert.equal(analytics7.status, 200);
+        assert.equal(analytics30.status, 200);
+
+        const shortPeriod = analytics7.body.data;
+        const longPeriod = analytics30.body.data;
+
+        assert.notEqual(shortPeriod.retail.totalOrders, longPeriod.retail.totalOrders);
+        assert.notEqual(shortPeriod.retail.grossRevenue, longPeriod.retail.grossRevenue);
+        assert.notEqual(shortPeriod.wholesale.totalRequests, longPeriod.wholesale.totalRequests);
+        assert.notEqual(shortPeriod.periodStart, longPeriod.periodStart);
+        assert.equal(shortPeriod.periodEnd, longPeriod.periodEnd);
+        const expectedPendingDispatch = baselinePendingDispatch + 2;
+        assert.equal(shortPeriod.platform.actionRequired.pendingDispatch, expectedPendingDispatch);
+        assert.equal(longPeriod.platform.actionRequired.pendingDispatch, expectedPendingDispatch);
+
+        // M-01: every reference workshop exposes a boolean visitor-opening flag.
+        const references = await request("/artisans/reference");
+        assert.equal(references.status, 200);
+        const referenceBySlug = new Map(references.body.data.map((workshop) => [workshop.slug, workshop]));
+        for (const workshop of references.body.data) {
+            assert.equal(typeof workshop.isOpenForVisitors, "boolean");
+        }
+        assert.equal(referenceBySlug.get("vu-viet-silk").isOpenForVisitors, true);
+        assert.equal(referenceBySlug.get("htx-hong-tien").isOpenForVisitors, true);
+        assert.equal(referenceBySlug.get("nhaxasilk").isOpenForVisitors, false);
+
+        // R-02/R-03: read operations return transactionally computed unread counts.
+        const buyer = await prisma.user.findUniqueOrThrow({
+            where: { email: "buyer@nhaxa.example" },
+        });
+        const baselineUnread = await prisma.notification.count({ where: { userId: buyer.id, isRead: false } });
+        const notifications = await prisma.notification.createManyAndReturn({
+            data: [
+                {
+                    userId: buyer.id,
+                    title: "Regression notification 1",
+                    message: "Unread notification",
+                    type: "ORDER_STATUS",
+                },
+                {
+                    userId: buyer.id,
+                    title: "Regression notification 2",
+                    message: "Unread notification",
+                    type: "ORDER_STATUS",
+                },
+            ],
+            select: { id: true },
+        });
+
+        const readOne = await request(`/notifications/${notifications[0].id}/read`, {
+            method: "PATCH",
+            token: buyerToken,
+        });
+        assert.equal(readOne.status, 200);
+        assert.deepEqual(readOne.body.data, { updated: true, unreadCount: baselineUnread + 1 });
+
+        const readAll = await request("/notifications/read-all", {
+            method: "PATCH",
+            token: buyerToken,
+        });
+        assert.equal(readAll.status, 200);
+        assert.deepEqual(readAll.body.data, { updatedCount: baselineUnread + 1, unreadCount: 0 });
+    } finally {
+        closeAllNotificationStreams();
+        server.closeAllConnections?.();
+        await new Promise((resolve) => server.close(resolve));
+    }
+});
