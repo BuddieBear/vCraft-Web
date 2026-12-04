@@ -27,12 +27,12 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | GET, POST | `/products/mine`, `/products` | ARTISAN; xem sản phẩm của mình, tạo sản phẩm của xưởng đã duyệt. Khi tạo hoặc sửa có thể gửi `productionSteps`, từ 1 đến 12 tên công đoạn theo thứ tự. |
 | PUT, DELETE | `/products/:id` | ARTISAN sở hữu. Khi dùng PUT, gửi `expectedStockQuantity` và `expectedRevision` lấy từ sản phẩm lúc mở form. Tồn kho hoặc dữ liệu đã đổi trả `409`. Slug cũ vẫn mở được trang QR sản phẩm. |
 | GET | `/artisans` | Công khai; `page`, `limit`, `visitorsOnly=true` hoặc `false`. |
-| GET | `/artisans/reference`, `/artisans/reference/:slug` | Danh sách và chi tiết cơ sở tham khảo. `location` có địa chỉ, giờ, liên hệ và tọa độ theo thông tin công bố. `areaPoint` đánh dấu vị trí khu vực cần xác nhận trước khi đến. |
+| GET | `/artisans/reference`, `/artisans/reference/:slug` | Danh sách và chi tiết cơ sở tham khảo. Mỗi workshop trong danh sách có trường boolean `isOpenForVisitors`, cho biết cơ sở có mở cửa đón khách hay không. `location` có địa chỉ, giờ, liên hệ và tọa độ theo thông tin công bố. `areaPoint` đánh dấu vị trí khu vực cần xác nhận trước khi đến. |
 | GET | `/artisans/:id` | Công khai. |
 | GET, PATCH | `/artisans/me` | ARTISAN; xem và cập nhật hồ sơ. Xưởng đã duyệt gửi thay đổi tên, địa chỉ và tọa độ vào `pendingIdentity`. Dữ liệu công khai đổi sau khi Admin duyệt. |
 | POST | `/artisans/me/resubmit` | ARTISAN; đưa hồ sơ đã bị từ chối về hàng chờ duyệt. |
 | POST, DELETE | `/artisans/me/certificates`, `/artisans/me/certificates/:id` | ARTISAN; thêm hoặc xóa chứng nhận. |
-| POST | `/media/images` | ARTISAN hoặc ADMIN; multipart `images`, tối đa 4 ảnh JPEG/PNG/WebP, mỗi ảnh tối đa 5 MB. Nghệ nhân thêm `?batchId=...` để tải ảnh cho lô riêng đang sản xuất của mình. |
+| POST | `/media/images` | BUYER, ARTISAN hoặc ADMIN; multipart `images`, tối đa 4 ảnh JPEG/PNG/WebP, mỗi ảnh tối đa 5 MB. BUYER có thể tải ảnh đính kèm công khai cho yêu cầu/báo giá hoặc chào giá khi không gửi `batchId`. Tham số riêng `?batchId=...` chỉ dành cho ARTISAN và chỉ hợp lệ với lô riêng đang sản xuất của xưởng đó. |
 | GET | `/media/batches/:id/:filename`, `/media/batches/:id/legacy/:filename` | Ảnh riêng cần Bearer token của xưởng sở hữu hoặc người mua có quyền xem nhật ký. API trả ảnh với `Cache-Control: private, no-store`. |
 | GET | `/traceability/:code`, `/traceability/by-code/:code` | Công khai; nhật ký lô độc lập được phép công bố. Lô gắn với đơn sỉ dùng API nhật ký của người mua. |
 | GET | `/traceability/public/recent` | Công khai; tối đa 24 lô gần đây và tên sản phẩm. |
@@ -49,9 +49,9 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | PUT, DELETE | `/news/:id` | ADMIN; thay nội dung hoặc xóa tin. |
 | GET | `/notifications` | Đăng nhập; `page`, `limit`. |
 | GET | `/notifications/unread-count` | Đăng nhập; trả `{ unreadCount }`. |
-| PATCH | `/notifications/read-all` | Đăng nhập; đánh dấu tất cả thông báo của tài khoản là đã đọc, trả `{ updatedCount }`. |
+| PATCH | `/notifications/read-all` | Đăng nhập; trong một giao dịch đánh dấu tất cả thông báo chưa đọc của tài khoản là đã đọc và trả `{ updatedCount, unreadCount }`, trong đó `unreadCount` là số chưa đọc còn lại sau cập nhật. |
 | GET | `/notifications/stream` | Đăng nhập; kênh SSE (`text/event-stream`) đẩy sự kiện thời gian thực (`connected`, `notification`, `unread-count`, `revoked`). Phản hồi `Cache-Control: private, no-store`. |
-| PATCH | `/notifications/:id/read` | Đăng nhập; trả `updated: false` nếu không tìm thấy hoặc đã đọc. |
+| PATCH | `/notifications/:id/read` | Đăng nhập; trong một giao dịch đánh dấu thông báo là đã đọc nếu thông báo thuộc tài khoản và còn chưa đọc. Trả `{ updated, unreadCount }`; `updated: false` nếu không tìm thấy hoặc đã đọc, và `unreadCount` là số chưa đọc còn lại sau cập nhật. |
 | GET | `/retail/cart` | BUYER; `product.isAvailable` cho biết sản phẩm còn được phép bán. Đối chiếu số lượng với `stockQuantity`. |
 | PUT | `/retail/cart/:id` | BUYER; `quantity` nguyên, 0 xóa mục. Có thể giảm số lượng mục đã lưu khi tồn kho giảm. `id` là mã sản phẩm. `409 INSUFFICIENT_STOCK` khi số lượng vượt tồn kho hoặc sản phẩm không còn được bán. |
 | POST | `/retail/checkout` | BUYER; gửi `recipientName`, `recipientPhone`, `shippingAddress` (tối thiểu 8 ký tự sau khi cắt khoảng trắng), `confirmedItems: [{ productId, unitPrice, quantity }]` và tùy chọn `shippingNote`, `paymentMethod`. Đơn giá là chuỗi thập phân lấy từ giỏ. `409 CART_CHANGED` yêu cầu tải lại giỏ và xác nhận giá. |
@@ -77,7 +77,7 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | PATCH | `/wholesale/assignments/:id` | ARTISAN phụ trách; `status`: `IN_PRODUCTION`, `READY_FOR_DELIVERY`, `COMPLETED` theo thứ tự. Để sẵn sàng giao, các lô phải hoàn thành và tổng số lượng phải bằng số lượng được phân công. |
 | POST | `/reviews` | BUYER; `targetType`, `artisanId`, `rating`, `comment`, một trong `retailOrderId` hoặc `quotationRequestId`; `productId` bắt buộc cho PRODUCT. |
 | GET | `/reviews/products/:slug`, `/reviews/artisans/:id` | Công khai; đánh giá sản phẩm hoặc xưởng được công bố. Trả `summary` (điểm trung bình, số đánh giá) và `pagination` cùng `data`. |
-| GET | `/admin/analytics` | ADMIN; thống kê tổng quan Ban quản lý (`days`: `7`, `30`, `90`, hoặc `365`, mặc định `30`): xưởng theo trạng thái, đơn & doanh thu bán lẻ theo trạng thái/ngày, luồng đặt sỉ, top xưởng và chỉ số cần xử lý. |
+| GET | `/admin/analytics` | ADMIN; thống kê tổng quan Ban quản lý (`days`: `7`, `30`, `90`, hoặc `365`, mặc định `30`): xưởng theo trạng thái, đơn & doanh thu bán lẻ theo trạng thái/ngày, luồng đặt sỉ, top xưởng và chỉ số cần xử lý. Các chỉ số `retail`, `wholesale` và `topWorkshops` được giới hạn trong khoảng `periodStart`..`periodEnd`. Các snapshot `workshops`, `platform` và `actionRequired` phản ánh trạng thái hiện tại (live), không bị giới hạn bởi khoảng thời gian báo cáo. |
 | GET | `/admin/analytics/export` | ADMIN; tải báo cáo tổng hợp (`format`: `csv` hoặc `json`, `days`: `7`/`30`/`90`/`365`), trả `Content-Disposition: attachment`. |
 | GET, POST | `/admin/artisans` | ADMIN; lọc `status` theo `PENDING`, `APPROVED`, `SUSPENDED`, `REJECTED` hoặc `IDENTITY_REVIEW`, hoặc cấp tài khoản nghệ nhân (có thể kèm `username` tùy chọn 3–32 ký tự) với hồ sơ `PENDING`. |
 | GET | `/admin/artisans/pending` | ADMIN; danh sách hồ sơ chờ duyệt. |
