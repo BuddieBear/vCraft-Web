@@ -56,6 +56,8 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         publishedProducts,
         completedBatches,
         publishedNews,
+        livePendingDispatch,
+        liveAwaitingAllocation,
     ] = await Promise.all([
         prisma.artisanProfile.count({ where: { verificationStatus: "APPROVED", isSuspended: false } }),
         prisma.artisanProfile.count({ where: { verificationStatus: "PENDING" } }),
@@ -65,11 +67,12 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         prisma.artisanProfile.count({ where: { verificationStatus: "APPROVED", isSuspended: false, isOpenForVisitors: true } }),
         prisma.retailOrder.groupBy({
             by: ["status"],
+            where: { createdAt: { gte: startUtc } },
             _count: { _all: true },
             _sum: { totalAmount: true },
         }),
         prisma.retailOrder.aggregate({
-            where: { paymentStatus: "PAID", status: { not: "CANCELLED" } },
+            where: { paymentStatus: "PAID", status: { not: "CANCELLED" }, createdAt: { gte: startUtc } },
             _sum: { totalAmount: true },
         }),
         prisma.$queryRaw`
@@ -85,16 +88,17 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         `,
         prisma.quotationRequest.groupBy({
             by: ["status"],
+            where: { createdAt: { gte: startUtc } },
             _count: { _all: true },
         }),
-        prisma.bid.count({ where: { status: { not: "WITHDRAWN" } } }),
+        prisma.bid.count({ where: { status: { not: "WITHDRAWN" }, createdAt: { gte: startUtc } } }),
         prisma.orderAssignment.aggregate({
-            where: { status: { not: "CANCELLED" } },
+            where: { status: { not: "CANCELLED" }, createdAt: { gte: startUtc } },
             _count: { _all: true },
             _sum: { agreedPrice: true },
         }),
         prisma.orderAssignment.aggregate({
-            where: { status: "COMPLETED" },
+            where: { status: "COMPLETED", createdAt: { gte: startUtc } },
             _sum: { agreedPrice: true },
         }),
         prisma.$queryRaw`
@@ -103,14 +107,17 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
                 COALESCE(SUM(roi.subtotal), 0) AS retail_revenue,
                 COUNT(*)::int AS retail_item_count
             FROM retail_order_items roi
+            JOIN retail_orders ro
+                ON ro.id = roi.order_id
             JOIN retail_fulfillments rf
                 ON rf.order_id = roi.order_id AND rf.artisan_id = roi.artisan_id
             WHERE rf.status <> 'CANCELLED'
+                AND ro.created_at >= ${startUtc}
             GROUP BY roi.artisan_id
         `,
         prisma.orderAssignment.groupBy({
             by: ["artisanId"],
-            where: { status: { not: "CANCELLED" } },
+            where: { status: { not: "CANCELLED" }, createdAt: { gte: startUtc } },
             _count: { _all: true },
             _sum: { agreedPrice: true },
         }),
@@ -118,6 +125,8 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         prisma.product.count({ where: { isPublished: true, artisan: tradingWorkshop } }),
         prisma.productBatch.count({ where: { status: "COMPLETED" } }),
         prisma.communityNews.count({ where: { publishedAt: { lte: now } } }),
+        prisma.quotationRequest.count({ where: { status: "PENDING_DISPATCH" } }),
+        prisma.quotationRequest.count({ where: { status: "BUYER_ACCEPTED" } }),
     ]);
 
     const workshops = {
@@ -268,9 +277,18 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         actionRequired: {
             pendingWorkshops: workshops.pending,
             identityReviews: workshops.identityReview,
-            pendingDispatch: wholesale.byStatus.PENDING_DISPATCH,
+            pendingDispatch: livePendingDispatch,
+            awaitingAllocation: liveAwaitingAllocation,
         },
     };
 
-    return { workshops, retail, wholesale, topWorkshops, platform };
+    return {
+        workshops,
+        retail,
+        wholesale,
+        topWorkshops,
+        platform,
+        periodStart: dates[0],
+        periodEnd: dates[dates.length - 1],
+    };
 }

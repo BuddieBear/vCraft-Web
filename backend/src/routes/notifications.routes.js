@@ -9,5 +9,5 @@ router.get("/unread-count", async (req, res) => res.json({ data: { unreadCount: 
 router.patch("/read-all", async (req, res) => res.json({ data: await readAllNotifications(req.user.id) }));
 router.get("/stream", async (req, res) => openNotificationStream({ userId: req.user.id, jti: req.user.jti, request: req, response: res }));
 router.get("/", validate({ query: pageQuery }), async (req, res) => res.json({ data: await listNotifications(req.user.id, pageArgs(req.validatedQuery)) }));
-router.patch("/:id/read", validate({ params: byId }), async (req, res) => res.json({ data: { updated: await readNotification(req.user.id, req.validatedParams.id) } }));
+router.patch("/:id/read", validate({ params: byId }), async (req, res) => res.json({ data: await readNotification(req.user.id, req.validatedParams.id) }));
 export default router;

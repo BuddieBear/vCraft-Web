@@ -14,7 +14,7 @@ const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { files: 4, fileSize: 5 * 1024 * 1024, fields: 0, parts: 4 } });
 const receiveImages = upload.array("images", 4);
 const missing = () => new ApiError(404, "NOT_FOUND", "Không tìm thấy ảnh.");
-router.post("/images", authenticate, authorize("ARTISAN", "ADMIN"), validate({ query: z.object({ batchId: uuid.optional() }).strict() }), async (req, _res, next) => {
+router.post("/images", authenticate, authorize("BUYER", "ARTISAN", "ADMIN"), validate({ query: z.object({ batchId: uuid.optional() }).strict() }), async (req, _res, next) => {
     const { batchId } = req.validatedQuery;
     if (batchId && (req.user.role !== "ARTISAN" || !await findPrivateImageBatch(req.user, batchId))) throw missing();
     next();

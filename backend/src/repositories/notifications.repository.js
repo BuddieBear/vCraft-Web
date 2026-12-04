@@ -31,6 +31,25 @@ export function markAllNotificationsRead(userId) {
     return prisma.notification.updateMany({ where: { userId, isRead: false, user: { isActive: true } }, data: { isRead: true } });
 }
 
+export function markNotificationReadWithCount(userId, id) {
+    requireId(userId);
+    requireId(id);
+    return prisma.$transaction(async (tx) => {
+        const updated = await tx.notification.updateMany({ where: { id, userId, isRead: false, user: { isActive: true } }, data: { isRead: true } });
+        const unreadCount = await tx.notification.count({ where: { userId, isRead: false, user: { isActive: true } } });
+        return { updated: updated.count === 1, unreadCount };
+    });
+}
+
+export function markAllNotificationsReadWithCount(userId) {
+    requireId(userId);
+    return prisma.$transaction(async (tx) => {
+        const updated = await tx.notification.updateMany({ where: { userId, isRead: false, user: { isActive: true } }, data: { isRead: true } });
+        const unreadCount = await tx.notification.count({ where: { userId, isRead: false, user: { isActive: true } } });
+        return { updatedCount: updated.count, unreadCount };
+    });
+}
+
 export function findActiveAdminUserIds(tx = prisma) {
     return tx.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } });
 }

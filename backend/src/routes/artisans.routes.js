@@ -10,7 +10,7 @@ import { findReferenceProduct, findReferenceWorkshop, workshopReferences } from 
 const router = Router();
 const own = [authenticate, authorize("ARTISAN")];
 router.get("/reference", (_req, res) => res.json({
-    data: workshopReferences.map(({ slug, name, description, location, products }) => ({ slug, name, description, location, productCount: products.length })),
+    data: workshopReferences.map(({ slug, name, description, location, isOpenForVisitors, products }) => ({ slug, name, description, location, isOpenForVisitors: Boolean(isOpenForVisitors), productCount: products.length })),
 }));
 router.get("/reference/products", (_req, res) => res.json({
     data: workshopReferences.flatMap(({ name, products }) => products.map(product => ({ ...product, workshopName: name }))),

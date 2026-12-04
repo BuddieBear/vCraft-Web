@@ -1,4 +1,4 @@
-import { countUnreadNotifications, listUserNotifications, markAllNotificationsRead, markNotificationRead } from "../repositories/notifications.repository.js";
+import { countUnreadNotifications, listUserNotifications, markAllNotificationsReadWithCount, markNotificationReadWithCount } from "../repositories/notifications.repository.js";
 import { publishNotificationEvent, subscribeNotificationStream } from "./notification-stream.js";
 
 export function listNotifications(userId, options) {
@@ -10,18 +10,15 @@ export function getUnreadNotificationCount(userId) {
 }
 
 export async function readNotification(userId, id) {
-    const updated = (await markNotificationRead(userId, id)).count === 1;
-    if (updated) {
-        const unreadCount = await countUnreadNotifications(userId);
-        publishNotificationEvent(userId, "unread-count", { unreadCount });
-    }
-    return updated;
+    const { updated, unreadCount } = await markNotificationReadWithCount(userId, id);
+    if (updated) publishNotificationEvent(userId, "unread-count", { unreadCount });
+    return { updated, unreadCount };
 }
 
 export async function readAllNotifications(userId) {
-    const result = await markAllNotificationsRead(userId);
-    publishNotificationEvent(userId, "unread-count", { unreadCount: 0 });
-    return { updatedCount: result.count };
+    const { updatedCount, unreadCount } = await markAllNotificationsReadWithCount(userId);
+    publishNotificationEvent(userId, "unread-count", { unreadCount });
+    return { updatedCount, unreadCount };
 }
 
 export async function openNotificationStream({ userId, jti, request, response }) {

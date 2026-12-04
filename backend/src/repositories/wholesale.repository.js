@@ -397,10 +397,13 @@ export function assignBids(userId, quoteId, allocations) {
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "BUYER_ACCEPTED") throw new Error("Quote not found or invalid state");
+        const existingCount = await tx.orderAssignment.count({ where: { quotationRequestId: quoteId } });
+        if (existingCount > 0) throw new ApiError(409, "ALREADY_ASSIGNED", "Yêu cầu này đã được phân công cho các xưởng.");
         const bids = await tx.bid.findMany({
             where: { quotationRequestId: quoteId, status: "ACCEPTED" },
             include: { artisan: { select: { verificationStatus: true, user: { select: { isActive: true, role: true } } } } },
         });
+        if (!bids.length) throw new Error("Quote not found or invalid state");
         if (bids.some(({ artisan }) => artisan.verificationStatus !== "APPROVED" || !artisan.user.isActive || artisan.user.role !== "ARTISAN")) throw new Error("Artisan is unavailable");
         return createAssignments(tx, quote, bids, allocations);
     });
