@@ -68,6 +68,48 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
         const adminToken = await login("admin@nhaxa.example");
         const buyerToken = await login("buyer@nhaxa.example");
 
+        // NEWS-DRAFT-001: null publishedAt creates an unpublished admin draft.
+        const draft = await request("/news", {
+            method: "POST",
+            token: adminToken,
+            body: {
+                title: "Draft regression article",
+                slug: "draft-regression-article",
+                category: "PRICE_ANNOUNCEMENT",
+                content: "Draft content",
+                publishedAt: null,
+            },
+        });
+        assert.equal(draft.status, 201);
+        assert.equal(draft.body.data.publishedAt, null);
+
+        const draftId = draft.body.data.id;
+        try {
+            const publicDraft = await request("/news/draft-regression-article");
+            assert.equal(publicDraft.status, 404);
+
+            const publicNews = await request("/news");
+            assert.equal(publicNews.status, 200);
+            assert.equal(
+                publicNews.body.data.some((article) => article.slug === "draft-regression-article"),
+                false,
+            );
+
+            const adminNews = await request("/news/admin/list", { token: adminToken });
+            assert.equal(adminNews.status, 200);
+            const adminDraft = adminNews.body.data.find(
+                (article) => article.slug === "draft-regression-article",
+            );
+            assert.ok(adminDraft);
+            assert.equal(adminDraft.publishedAt, null);
+        } finally {
+            const deletedDraft = await request(`/news/${draftId}`, {
+                method: "DELETE",
+                token: adminToken,
+            });
+            assert.equal(deletedDraft.status, 204);
+        }
+
         const artisanProfile = await prisma.artisanProfile.findFirstOrThrow({
             where: {
                 verificationStatus: "APPROVED",

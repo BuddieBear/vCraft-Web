@@ -45,7 +45,7 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | POST | `/traceability/batches/:id/complete` | ARTISAN sở hữu; hoàn thành sau khi ghi đủ công đoạn theo quy trình của lô. |
 | POST | `/traceability/batches/:id/cancel` | ARTISAN sở hữu; hủy lô của đơn sỉ khi phân công còn `IN_PRODUCTION`. Số lượng của lô hủy được sử dụng để tạo lô thay thế. |
 | GET | `/news`, `/news/:slug` | Công khai; danh sách hỗ trợ `page`, `limit`, `category`. |
-| GET, POST | `/news/admin/list`, `/news` | ADMIN; danh sách quản trị và đăng tin. |
+| GET, POST | `/news/admin/list`, `/news` | ADMIN; danh sách quản trị và đăng tin. Khi gửi `publishedAt: null` sẽ tạo bản nháp chưa xuất bản; bỏ qua `publishedAt` sẽ xuất bản ngay; dùng thời điểm ISO trong tương lai để lên lịch xuất bản. |
 | PUT, DELETE | `/news/:id` | ADMIN; thay nội dung hoặc xóa tin. |
 | GET | `/notifications` | Đăng nhập; `page`, `limit`. |
 | GET | `/notifications/unread-count` | Đăng nhập; trả `{ unreadCount }`. |
