@@ -36,7 +36,7 @@ export async function registerBuyer({ email, username, password, fullName }) {
 }
 
 export async function login({ identifier, email, username, password }) {
-    const lookup = (identifier ?? username ?? email ?? "").trim();
+    const lookup = (identifier ?? username ?? email ?? "").trim().toLowerCase();
     if (!lookup) throw new ApiError(400, "INVALID_CREDENTIALS", "Nhập email hoặc tên đăng nhập.");
     const user = await findActiveCredentialsByIdentifier(lookup);
     const valid = await compare(password, user?.passwordHash ?? dummyHash);

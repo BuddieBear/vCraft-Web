@@ -56,8 +56,11 @@ function renderPage() {
         <a href="${sitePaths.artisans}">Hồ sơ xưởng</a>
         <a href="${sitePaths.catalog}">Danh mục</a>
         <a data-trade href="${sitePaths.wholesale}">Đặt sỉ</a>
-        <a href="${sitePaths.retailOrders}" hidden>Đơn lẻ</a>
-        <a href="${sitePaths.dashboard}" data-admin-nav hidden>Tổng quan</a>
+        <a href="${sitePaths.retailOrders}" data-role-nav hidden>Đơn lẻ</a>
+        <a href="${sitePaths.workshop}" data-workshop-nav hidden>Xưởng của tôi</a>
+        <a href="${sitePaths.dashboard}" data-dashboard-nav hidden>Tổng quan</a>
+        <a href="${sitePaths.administration}" data-administration-nav hidden>Quản lý xưởng</a>
+        <a href="${sitePaths.news}" data-news-nav hidden>Quản lý tin</a>
       </nav>
       <div class="header-actions">
         <button class="icon-button" type="button" id="search-button" aria-label="Tìm sản phẩm">${icon("search")}</button>
@@ -119,16 +122,33 @@ function renderPage() {
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
   const tradeLink = header.querySelector("[data-trade]");
-  const dashboardLink = header.querySelector("[data-admin-nav]");
+  const workshopLink = header.querySelector("[data-workshop-nav]");
+  const dashboardLink = header.querySelector("[data-dashboard-nav]");
+  const administrationLink = header.querySelector("[data-administration-nav]");
+  const newsLink = header.querySelector("[data-news-nav]");
   function syncNavigation(profile) {
     const artisan = profile?.role === "ARTISAN";
     const admin = profile?.role === "ADMIN";
     retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
+    workshopLink.hidden = !artisan;
     dashboardLink.hidden = !admin;
+    administrationLink.hidden = !admin;
+    newsLink.hidden = !admin;
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;
     tradeLink.textContent = artisan ? "Đấu thầu" : admin ? "Điều phối đặt sỉ" : "Đặt sỉ";
-    if (path === sitePaths.wholesale || path === sitePaths.bidding) tradeLink.setAttribute("aria-current", "page");
+    const currentLinks = [
+      [tradeLink, path === sitePaths.wholesale || path === sitePaths.bidding],
+      [retailLink, path === sitePaths.retailOrders],
+      [workshopLink, path === sitePaths.workshop],
+      [dashboardLink, path === sitePaths.dashboard],
+      [administrationLink, path === sitePaths.administration],
+      [newsLink, path === sitePaths.news],
+    ];
+    for (const [link, current] of currentLinks) {
+      if (current && !link.hidden) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
   }
   account.onChange(syncNavigation);
   syncNavigation(account.profile);
@@ -158,7 +178,10 @@ function renderPage() {
     }
   });
 
-  nav.querySelector(`a[href="${path}"]`)?.setAttribute("aria-current", "page");
+  for (const link of nav.querySelectorAll("a")) {
+    if (link.hidden) link.removeAttribute("aria-current");
+  }
+  nav.querySelector(`a[href="${path}"]:not([hidden])`)?.setAttribute("aria-current", "page");
 }
 
 async function mountContent(section, account, cart) {
