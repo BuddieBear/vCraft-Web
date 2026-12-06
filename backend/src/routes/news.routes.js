@@ -8,7 +8,7 @@ import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
 const router = Router();
 const admin = [authenticate, authorize("ADMIN")];
-const newsBody = z.object({ title: z.string().trim().min(1).max(255), slug: z.string().min(1).max(280).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), category: z.enum(["PRICE_ANNOUNCEMENT", "POWER_OUTAGE", "POLICY_SUPPORT", "FESTIVAL_EVENT"]), content: z.string().trim().min(1).max(50000), thumbnailUrl: mediaUrl.nullable().optional(), isPinned: z.boolean().optional(), publishedAt: z.string().datetime({ offset: true }).transform((v) => new Date(v)).optional() }).strict();
+const newsBody = z.object({ title: z.string().trim().min(1).max(255), slug: z.string().min(1).max(280).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), category: z.enum(["PRICE_ANNOUNCEMENT", "POWER_OUTAGE", "POLICY_SUPPORT", "FESTIVAL_EVENT"]), content: z.string().trim().min(1).max(50000), thumbnailUrl: mediaUrl.nullable().optional(), isPinned: z.boolean().optional(), publishedAt: z.string().datetime({ offset: true }).transform((v) => new Date(v)).nullable().optional() }).strict();
 router.get("/admin/list", ...admin, validate({ query: pageQuery }), async (req, res) => res.json({ data: await getAdminNews(pageArgs(req.validatedQuery)) }));
 router.post("/", ...admin, validate({ body: newsBody }), async (req, res) => res.status(201).json({ data: await publishNews(req.user.id, req.validatedBody) }));
 router.put("/:id", ...admin, validate({ params: byId, body: newsBody }), async (req, res) => res.json({ data: await editNews(req.user.id, req.validatedParams.id, req.validatedBody) }));

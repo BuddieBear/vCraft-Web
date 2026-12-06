@@ -88,13 +88,14 @@ export function mountNews(section, account) {
         <label>Đường dẫn bài viết<input name="slug" placeholder="lich-le-hoi-nha-xa" maxlength="280" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="${slugError}" required></label>
         <label>Danh mục<select name="category">${options}</select></label>
         <label>Nội dung<textarea name="content" maxlength="50000" required></textarea></label>
-        <label>URL ảnh bìa<input name="thumbnailUrl" type="url" maxlength="500"></label>
+        <label>URL ảnh bìa<input name="thumbnailUrl" type="text" inputmode="url" maxlength="500" placeholder="https://... hoặc /uploads/..."></label>
         <label>Hoặc tải ảnh bìa từ máy (JPG/PNG/WebP, tối đa 5 MB)<input name="thumbnailFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
-        <label>Thời điểm đăng<input name="publishedAt" type="datetime-local"></label>
+        <label>Thời điểm đăng (để trống để lưu bản nháp)<input name="publishedAt" type="datetime-local"></label>
         <label class="trade-choice"><input name="isPinned" type="checkbox">Ghim bài viết</label>
         <p role="status" data-form-status></p>
         <div class="trade-toolbar">
-          <button class="button button-primary" type="submit">Đăng bài</button>
+          <button class="button button-primary" type="submit" data-mode="save">Đăng bài</button>
+          <button class="button button-outline" type="submit" data-mode="publish-now">Đăng ngay</button>
           <button class="button button-outline" type="reset">Tạo bài mới</button>
         </div>
       </form>
@@ -170,6 +171,7 @@ export function mountNews(section, account) {
     edit.addEventListener("click", () => {
       editing = item;
       formStatus.textContent = "";
+      form.elements.namedItem("thumbnailFile").value = "";
       for (const name of ["title", "slug", "category", "content", "thumbnailUrl"]) form.elements.namedItem(name).value = item[name] || "";
       const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
       if (!Number.isNaN(ts)) {
@@ -247,6 +249,7 @@ export function mountNews(section, account) {
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    const publishNow = event.submitter?.dataset.mode === "publish-now";
     clearFormErrors(form);
     formStatus.textContent = "";
     const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
@@ -265,7 +268,9 @@ export function mountNews(section, account) {
         const uploadRes = await request("/media/images", { method: "POST", auth: true, body: fd });
         body.thumbnailUrl = uploadRes.data.urls[0];
       }
-      if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
+      if (publishNow) body.publishedAt = new Date().toISOString();
+      else if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
+      else body.publishedAt = null;
       await request(id ? "/news/" + encodeURIComponent(id) : "/news", { method: id ? "PUT" : "POST", auth: true, body });
       form.reset();
       await load(false, "Đã lưu bài viết.");
