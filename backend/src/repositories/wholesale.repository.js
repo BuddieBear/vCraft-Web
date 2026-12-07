@@ -74,7 +74,7 @@ function artisanQuoteFields(artisanId) {
     return {
         id: true, title: true, specifications: true, targetQuantity: true, deadline: true, maxBudget: true,
         preferredWeaveType: true, attachmentUrls: true, status: true,
-        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, revision: true } },
+        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, sampleImages: true, revision: true } },
     };
 }
 export function listOpenQuotes(artisanId, { skip, take, today, view }) {
