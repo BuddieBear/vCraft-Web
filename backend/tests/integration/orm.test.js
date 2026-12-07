@@ -23,6 +23,7 @@ const privateTraceabilityTest = fileURLToPath(new URL("./traceability-private-qr
 const workshopMatchingTest = fileURLToPath(new URL("./workshop-matching.test.js", import.meta.url));
 const deployReadinessTest = fileURLToPath(new URL("./deploy-readiness.test.js", import.meta.url));
 const adminAnalyticsSseTest = fileURLToPath(new URL("./admin-analytics-and-sse.test.js", import.meta.url));
+const wholesaleBatchE2eTest = fileURLToPath(new URL("./wholesale-batch-e2e.test.js", import.meta.url));
 const specAuditFixesTest = fileURLToPath(new URL("./spec-audit-fixes.test.js", import.meta.url));
 
 test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 360_000 }, async () => {
@@ -145,6 +146,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("workshop-matching", workshopMatchingTest);
         runTestSuite("deploy-readiness", deployReadinessTest);
         runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
+        runTestSuite("wholesale-batch-e2e", wholesaleBatchE2eTest);
         runTestSuite("spec-audit-fixes", specAuditFixesTest);
     } finally {
         await prisma.$disconnect();
