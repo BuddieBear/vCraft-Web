@@ -10,6 +10,7 @@ import {
   addGuestCartItem,
   clearGuestCart,
   isPurchasableRetailProduct,
+  isTransientGuestCartMergeError,
   readGuestCart,
   setGuestCartItemQuantity,
   writeGuestCart,
@@ -81,7 +82,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
           });
           mergedCount += 1;
         } catch (error) {
-          if (!error.status || error.status >= 500) {
+          if (isTransientGuestCartMergeError(error)) {
             transientFailures.push(guestItem);
           } else {
             adjustedOrSkipped += 1;

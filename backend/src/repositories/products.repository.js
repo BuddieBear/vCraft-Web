@@ -41,9 +41,9 @@ const summaryFields = {
     artisan: { select: { id: true, workshopName: true } },
 };
 
-async function searchPublicProducts({ skip, take, category, artisanId, q, sort, storefront }) {
+async function searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront }) {
     return prisma.$transaction(async tx => {
-        const matches = await findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, storefront });
+        const matches = await findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
         if (!matches.length) return [];
         const products = await tx.product.findMany({
             where: { id: { in: matches.map(({ id }) => id) } },
@@ -54,15 +54,29 @@ async function searchPublicProducts({ skip, take, category, artisanId, q, sort, 
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
-export function listPublicProducts({ skip, take, category, artisanId, q, sort, storefront }) {
-    if (q) return searchPublicProducts({ skip, take, category, artisanId, q, sort, storefront });
+export function listPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock = false, storefront }) {
+    if (q) return searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
     const where = { ...publicProductFilter(storefront) };
     if (category) where.category = { slug: category };
     if (artisanId) where.artisanId = artisanId;
+    if (minPrice !== undefined || maxPrice !== undefined || inStock) {
+        where.price = {
+            ...(minPrice !== undefined || maxPrice !== undefined || inStock ? { not: null } : {}),
+            ...(minPrice !== undefined ? { gte: minPrice } : {}),
+            ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+        };
+    }
+    if (inStock) {
+        where.pricingMode = "FIXED";
+        where.stockQuantity = { gt: 0 };
+    }
+    const orderBy = sort === "newest"
+        ? [{ createdAt: "desc" }, { slug: "asc" }]
+        : sort ? [{ price: { sort, nulls: "last" } }, { slug: "asc" }] : { slug: "asc" };
     return prisma.product.findMany({
         where,
         select: summaryFields,
-        orderBy: sort ? [{ price: { sort, nulls: "last" } }, { slug: "asc" }] : { slug: "asc" },
+        orderBy,
         skip,
         take,
     });

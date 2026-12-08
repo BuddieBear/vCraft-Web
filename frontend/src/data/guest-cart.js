@@ -1,5 +1,9 @@
 export const GUEST_CART_STORAGE_KEY = "vcraft-guest-cart-v1";
 
+export function isTransientGuestCartMergeError(error) {
+  return !error?.status || error.status >= 500 || error.code !== "INSUFFICIENT_STOCK";
+}
+
 function getStorage(storage) {
   return storage ?? globalThis.localStorage;
 }
