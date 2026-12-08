@@ -243,6 +243,24 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .product-open:hover .card-arrow { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
 
 .empty-results { display: grid; justify-items: start; gap: 12px; grid-column: 1 / -1; padding: 32px 16px; border: 1px dashed var(--line); color: var(--soft-ink); }
+.admin-filter-bar { display: grid; gap: 12px; margin-block: 14px 12px; }
+.admin-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.admin-search-row .search-field { flex: 1 1 260px; }
+.admin-search-row input { width: 100%; }
+.admin-status-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-status-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--indigo); font: inherit; font-size: .84rem; font-weight: 650; cursor: pointer; }
+.admin-status-tab[aria-pressed="true"] { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
+.admin-status-tab .tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--cream); color: var(--indigo); font-size: .76rem; font-weight: 750; text-align: center; }
+.admin-status-tab[aria-pressed="true"] .tab-count { background: rgba(255,255,255,.18); color: var(--white); }
+.workshop-card-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.workshop-status-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.workshop-status-badge { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
+.workshop-status-badge.is-pending { background: var(--gold); color: var(--indigo-deep); }
+.workshop-status-badge.is-approved { background: var(--mist); color: var(--indigo-deep); }
+.workshop-status-badge.is-rejected { background: var(--rust); color: var(--white); }
+.workshop-status-badge.is-suspended { background: var(--indigo-deep); color: var(--white); }
+.workshop-status-badge.is-identity { background: var(--cream); color: var(--indigo-deep); }
+@media (max-width: 480px) { .admin-search-row .search-field { flex-basis: 100%; } }
 .product-badges { display: flex; flex-wrap: wrap; gap: 5px; min-height: 0; }
 .product-stock-badge { display: inline-flex; width: fit-content; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: .72rem; font-weight: 700; }
 .product-stock-badge.is-contact { background: var(--cream); color: var(--indigo); }

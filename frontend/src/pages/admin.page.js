@@ -183,6 +183,26 @@ function reviewPanel(item, decide, listStatus) {
   return details;
 }
 
+const ADMIN_STATUS_LABELS = new Map([
+  ["ALL", "Tất cả"],
+  ["PENDING", "Chờ duyệt"],
+  ["IDENTITY_REVIEW", "Chờ duyệt đổi định danh"],
+  ["APPROVED", "Đang hoạt động"],
+  ["REJECTED", "Bị từ chối"],
+  ["SUSPENDED", "Đang đình chỉ"],
+]);
+
+function workshopBadges(item) {
+  const badges = [];
+  if (item.verificationStatus === "PENDING") badges.push(["Chờ duyệt", "is-pending"]);
+  if (item.verificationStatus === "REJECTED") badges.push(["Bị từ chối", "is-rejected"]);
+  if (item.verificationStatus === "APPROVED" && !item.isSuspended) badges.push(["Đang hoạt động", "is-approved"]);
+  if (item.verificationStatus === "APPROVED" && item.isSuspended) badges.push(["Đang đình chỉ", "is-suspended"]);
+  if (item.verificationStatus === "APPROVED" && item.pendingIdentity) badges.push(["Chờ duyệt đổi định danh", "is-identity"]);
+  if (!item.user.isActive) badges.push(["Tài khoản đã khóa", "is-suspended"]);
+  return badges;
+}
+
 export function mountArtisanAdministration(section, account) {
   section.innerHTML = `
     <div class="section-heading">
@@ -214,16 +234,9 @@ export function mountArtisanAdministration(section, account) {
           <button class="button button-primary" type="submit">Cấp tài khoản</button>
         </form>
       </details>
-      <div class="trade-toolbar" data-workshop-filter>
-        <label>Trạng thái xưởng
-          <select name="workshopStatus">
-            <option value="PENDING">Chờ duyệt</option>
-            <option value="IDENTITY_REVIEW">Chờ duyệt thay đổi định danh</option>
-            <option value="REJECTED">Đã từ chối</option>
-            <option value="APPROVED">Đang hoạt động</option>
-            <option value="SUSPENDED">Đang đình chỉ</option>
-          </select>
-        </label>
+      <div class="admin-filter-bar" data-workshop-filter>
+        <div class="admin-search-row"><label class="search-field">Tìm kiếm xưởng<input id="admin-workshop-search" type="search" maxlength="100" placeholder="Tìm tên xưởng, nghệ nhân, email, @username…" aria-label="Tìm kiếm xưởng"></label><button class="button button-outline" id="clear-admin-search" type="button" hidden>Xóa tìm kiếm</button></div>
+        <div class="admin-status-tabs" role="group" aria-label="Lọc xưởng theo trạng thái"></div>
       </div>
       <div class="trade-content"></div>
       <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>
@@ -234,11 +247,81 @@ export function mountArtisanAdministration(section, account) {
   const form = content.querySelector("form");
   const signIn = section.querySelector("[data-sign-in]");
   const more = section.querySelector("[data-more]");
-  const filter = section.querySelector("[name=workshopStatus]");
+  const search = section.querySelector("#admin-workshop-search");
+  const clearSearch = section.querySelector("#clear-admin-search");
+  const tabs = section.querySelector(".admin-status-tabs");
+  const validStatuses = new Set(ADMIN_STATUS_LABELS.keys());
+  const url = new URL(location.href);
+  let activeStatus = validStatuses.has(url.searchParams.get("status")) ? url.searchParams.get("status") : "PENDING";
+  search.value = (url.searchParams.get("q") || "").slice(0, 100);
   let page = 1;
   let version = 0;
+  let debounce;
+  let currentController;
+  let composing = false;
+
+  function syncUrl() {
+    const next = new URL(location.href);
+    next.search = "";
+    next.searchParams.set("status", activeStatus);
+    const query = search.value.trim().slice(0, 100);
+    if (query) next.searchParams.set("q", query);
+    history.replaceState(null, "", next);
+  }
+
+  function renderTabs(counts = {}) {
+    tabs.replaceChildren();
+    for (const [value, label] of ADMIN_STATUS_LABELS) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "admin-status-tab";
+      button.dataset.status = value;
+      button.setAttribute("aria-pressed", String(value === activeStatus));
+      const text = document.createElement("span");
+      text.className = "tab-label";
+      text.textContent = label;
+      const count = document.createElement("span");
+      count.className = "tab-count";
+      count.dataset.count = value;
+      count.textContent = String(counts[value] ?? 0);
+      button.append(text, count);
+      button.addEventListener("click", () => { activeStatus = value; syncUrl(); load(); });
+      tabs.append(button);
+    }
+  }
+
+  function renderEmpty(query, counts) {
+    const empty = document.createElement("div");
+    empty.className = "empty-results";
+    empty.setAttribute("role", "status");
+    const message = document.createElement("p");
+    message.textContent = query ? `Không tìm thấy xưởng phù hợp với từ khóa "${query}" ở mục hiện tại.` : "Chưa có xưởng nào ở trạng thái này.";
+    empty.append(message);
+    if (query && activeStatus !== "ALL" && (counts?.ALL ?? 0) > 0) {
+      const all = document.createElement("button");
+      all.type = "button";
+      all.className = "button button-primary";
+      all.textContent = `Xem ${counts.ALL} kết quả ở mục Tất cả`;
+      all.addEventListener("click", () => { activeStatus = "ALL"; syncUrl(); load(); });
+      empty.append(all);
+    }
+    if (query) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "button button-outline";
+      clear.textContent = "Xóa từ khóa tìm kiếm";
+      clear.addEventListener("click", () => { search.value = ""; syncUrl(); load(); });
+      empty.append(clear);
+    }
+    list.append(empty);
+  }
 
   async function load(append = false, message = "") {
+    clearTimeout(debounce);
+    currentController?.abort();
+    const controller = new AbortController();
+    currentController = controller;
+    const signal = controller.signal;
     const restoreFocus = keepFocus(status);
     const current = ++version;
     const allowed = account.profile?.role === "ADMIN";
@@ -250,28 +333,44 @@ export function mountArtisanAdministration(section, account) {
       return;
     }
     if (!append) page = 1;
-    const kind = filter.value;
+    const query = search.value.trim().slice(0, 100);
+    search.value = search.value.slice(0, 100);
+    clearSearch.hidden = !query;
+    syncUrl();
     status.textContent = "Đang tải hồ sơ…";
     more.disabled = true;
     try {
-      const params = new URLSearchParams({ page, limit: 24, status: kind });
-      const { data, pagination } = await request("/admin/artisans?" + params, { auth: true });
-      if (current !== version) return;
+      const params = new URLSearchParams({ page, limit: 24, status: activeStatus });
+      if (query) params.set("q", query);
+      const response = await request("/admin/artisans?" + params, { auth: true, signal });
+      if (signal.aborted || current !== version) return;
+      renderTabs(response.counts);
       if (!append) list.replaceChildren();
-      for (const item of data) {
+      for (const item of response.data) {
         const card = document.createElement("article");
         card.className = "trade-card";
+        const header = document.createElement("div");
+        header.className = "workshop-card-header";
         const heading = document.createElement("h3");
         heading.textContent = item.workshopName;
+        const badges = document.createElement("div");
+        badges.className = "workshop-status-badges";
+        for (const [text, tone] of workshopBadges(item)) {
+          const badge = document.createElement("span");
+          badge.className = `workshop-status-badge ${tone}`;
+          badge.textContent = text;
+          badges.append(badge);
+        }
+        header.append(heading, badges);
         const body = document.createElement("p");
         body.textContent = [item.user.fullName, item.user.username ? "@" + item.user.username : null, item.user.email, item.address].filter(Boolean).join(" · ");
         const actions = document.createElement("div");
         actions.className = "trade-toolbar";
-        const review = kind === "PENDING" || kind === "IDENTITY_REVIEW";
-        const actionOptions = kind === "APPROVED"
-          ? [["Đình chỉ xưởng", "/suspension", { isSuspended: true }, "Đã đình chỉ xưởng."]]
-          : kind === "SUSPENDED" ? [["Mở lại xưởng", "/suspension", { isSuspended: false }, "Đã mở lại xưởng."]] : [];
-        for (const [label, endpoint, body, message] of actionOptions) {
+        const review = item.verificationStatus === "PENDING" || (item.verificationStatus === "APPROVED" && Boolean(item.pendingIdentity));
+        const actionOptions = item.verificationStatus === "APPROVED"
+          ? [[item.isSuspended ? "Mở lại xưởng" : "Đình chỉ xưởng", "/suspension", { isSuspended: !item.isSuspended }, item.isSuspended ? "Đã mở lại xưởng." : "Đã đình chỉ xưởng."]]
+          : [];
+        for (const [label, endpoint, body, actionMessage] of actionOptions) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "button button-outline";
@@ -287,7 +386,7 @@ export function mountArtisanAdministration(section, account) {
               auth: true,
               body: payload,
             });
-            await load(false, message);
+            await load(false, actionMessage);
           }, error => {
             if (error.status !== 409) return false;
             load(false, error.message);
@@ -295,25 +394,32 @@ export function mountArtisanAdministration(section, account) {
           }));
           actions.append(button);
         }
-        card.append(heading, body, reviewPanel(item, review ? async decision => {
+        card.append(header, body, reviewPanel(item, review ? async decision => {
           await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
-          await load(false, decision.status === "APPROVED" ? "Đã duyệt hồ sơ." : "Đã từ chối hồ sơ.");
+          await load(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.");
         } : null, status));
+        if (item.rejectionReason) {
+          const reason = document.createElement("p");
+          reason.className = "field-hint";
+          reason.textContent = `Lý do từ chối gần nhất: ${item.rejectionReason}`;
+          card.append(reason);
+        }
         if (actionOptions.length) card.append(actions);
         list.append(card);
       }
-      status.textContent = message || (list.children.length ? "" : "Chưa có xưởng ở trạng thái này.");
+      if (!append && response.data.length === 0) renderEmpty(query, response.counts);
+      status.textContent = message || (response.data.length ? `Đang hiển thị ${list.querySelectorAll(".trade-card").length} xưởng.` : "");
       more.textContent = "Xem thêm";
-      more.hidden = !pagination.hasNext;
+      more.hidden = !response.pagination.hasNext;
       page++;
     } catch (error) {
-      if (current === version) {
+      if (!signal.aborted && current === version) {
         status.textContent = error.message;
         more.textContent = "Thử tải lại";
         more.hidden = false;
       }
     } finally {
-      if (current === version) more.disabled = false;
+      if (!signal.aborted && current === version) more.disabled = false;
       restoreFocus();
     }
   }
@@ -351,15 +457,20 @@ export function mountArtisanAdministration(section, account) {
       await request("/admin/artisans", { method: "POST", auth: true, body });
       form.reset();
       if (issueSection) issueSection.open = false;
-      filter.value = "PENDING";
+      activeStatus = "PENDING";
+      search.value = "";
       await load(false, "Đã cấp tài khoản. Hồ sơ đang chờ duyệt.");
     }, error => showFormErrors(form, error.fields));
   });
   signIn.addEventListener("click", account.open);
-  filter.addEventListener("change", () => {
-    list.replaceChildren();
-    more.hidden = true;
-    load();
+  clearSearch.addEventListener("click", () => { search.value = ""; syncUrl(); load(); });
+  search.addEventListener("compositionstart", () => { composing = true; clearTimeout(debounce); currentController?.abort(); });
+  search.addEventListener("compositionend", () => { composing = false; clearTimeout(debounce); debounce = setTimeout(() => load(), 250); });
+  search.addEventListener("input", event => {
+    clearSearch.hidden = !search.value.trim();
+    if (event.isComposing || composing) return;
+    clearTimeout(debounce);
+    debounce = setTimeout(() => load(), 250);
   });
   more.addEventListener("click", () => load(true));
   account.onChange(() => load());

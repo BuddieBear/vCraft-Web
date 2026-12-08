@@ -1,5 +1,5 @@
 import { hash } from "bcryptjs";
-import { createArtisanAccount, listAdminArtisans, decideArtisan, setArtisanSuspension } from "../repositories/users.repository.js";
+import { createArtisanAccount, listAdminArtisans, listAdminArtisansWithCounts, decideArtisan, setArtisanSuspension } from "../repositories/users.repository.js";
 import { getAdminAnalyticsSnapshot } from "../repositories/admin-analytics.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { findArtisanForReview } from "../repositories/artisans.repository.js";
@@ -20,6 +20,14 @@ export function pendingArtisans(options) {
     return listAdminArtisans({ ...options, status: "PENDING" });
 }
 export const managedArtisans = listAdminArtisans;
+export async function managedArtisansWithCounts({ page, limit, status = "PENDING", q }) {
+    const { rows, counts } = await listAdminArtisansWithCounts({ skip: (page - 1) * limit, take: limit + 1, status, q });
+    return {
+        data: rows.slice(0, limit),
+        pagination: { page, limit, hasNext: page < 10000 && rows.length > limit },
+        counts,
+    };
+}
 
 export async function artisanReviewDetails(id) {
     const workshop = await findArtisanForReview(id);

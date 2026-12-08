@@ -3,8 +3,8 @@ import { z } from "zod";
 import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
 import { validate } from "../middlewares/validate-request.js";
-import { byId, listPage, pageArgs, pageQuery } from "./schemas.js";
-import { issueArtisan, pendingArtisans, managedArtisans, artisanReviewDetails, reviewArtisan, changeArtisanSuspension, getAnalyticsDashboard, exportAnalyticsReport } from "../services/admin.service.js";
+import { byId, pageArgs, pageQuery } from "./schemas.js";
+import { issueArtisan, pendingArtisans, managedArtisansWithCounts, artisanReviewDetails, reviewArtisan, changeArtisanSuspension, getAnalyticsDashboard, exportAnalyticsReport } from "../services/admin.service.js";
 const router = Router();
 router.use(authenticate, authorize("ADMIN"));
 const analyticsDays = z.coerce.number().int().refine(v => [7, 30, 90, 365].includes(v), "Khoảng thời gian chỉ nhận 7, 30, 90 hoặc 365 ngày.").default(30);
@@ -22,8 +22,11 @@ router.get("/analytics/export", validate({ query: z.object({ days: analyticsDays
     }).send(body);
 });
 router.get("/artisans/pending", validate({ query: pageQuery }), async (req, res) => res.json({ data: await pendingArtisans(pageArgs(req.validatedQuery)) }));
-router.get("/artisans", validate({ query: pageQuery.extend({ status: z.enum(["PENDING", "APPROVED", "SUSPENDED", "REJECTED", "IDENTITY_REVIEW"]).default("PENDING") }) }), async (req, res) => {
-    res.json(await listPage(req.validatedQuery, (options) => managedArtisans({ ...options, status: req.validatedQuery.status })));
+router.get("/artisans", validate({ query: pageQuery.extend({
+    status: z.enum(["ALL", "PENDING", "APPROVED", "SUSPENDED", "REJECTED", "IDENTITY_REVIEW"]).default("PENDING"),
+    q: z.string().max(100).refine((value) => value.trim().length > 0, "Từ khóa tìm kiếm không hợp lệ.").optional(),
+}) }), async (req, res) => {
+    res.set("Cache-Control", "private, no-store").json(await managedArtisansWithCounts({ ...req.validatedQuery, q: req.validatedQuery.q?.trim() }));
 });
 router.get("/artisans/:id", validate({ params: byId }), async (req, res) => {
     const data = await artisanReviewDetails(req.validatedParams.id);

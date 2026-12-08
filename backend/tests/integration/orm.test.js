@@ -29,6 +29,7 @@ const specAuditFixesTest = fileURLToPath(new URL("./spec-audit-fixes.test.js", i
 const batchLookup11Test = fileURLToPath(new URL("./batch-lookup-1-1.test.js", import.meta.url));
 const guestPublicAccess12Test = fileURLToPath(new URL("./guest-public-access-1-2.test.js", import.meta.url));
 const catalogFilter14Test = fileURLToPath(new URL("./catalog-filter-1-4.test.js", import.meta.url));
+const adminArtisanFilter15Test = fileURLToPath(new URL("./admin-artisan-filter-1-5.test.js", import.meta.url));
 
 test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 480_000 }, async () => {
     const { url, name } = testDatabase();
@@ -156,6 +157,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("batch-lookup-1-1", batchLookup11Test);
         runTestSuite("guest-public-access-1-2", guestPublicAccess12Test);
         runTestSuite("catalog-filter-1-4", catalogFilter14Test);
+        runTestSuite("admin-artisan-filter-1-5", adminArtisanFilter15Test);
     } finally {
         await prisma.$disconnect();
     }
