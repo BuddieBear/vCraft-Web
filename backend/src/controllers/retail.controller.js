@@ -1,15 +1,15 @@
 import { ApiError } from "../middlewares/api-error.js";
-import { setCartItem, listCart, checkout, listOrders, getOrder, listSales, listAdminSales, changeOrderStatus, changeWorkshopOrderStatus } from "../services/retail.service.js";
+import { setCartItem, listCart, checkout, listOrders, getOrder, listSalesWithCounts, listAdminSalesWithCounts, changeOrderStatus, changeWorkshopOrderStatus } from "../services/retail.service.js";
 import { listPage } from "../routes/schemas.js";
 
 export async function adminOrderList(req, res) {
     const query = req.validatedQuery;
-    res.json(await listPage(query, options => listAdminSales({ ...options, status: query.status })));
+    res.set("Cache-Control", "private, no-store").json(await listAdminSalesWithCounts({ ...query, q: query.q?.trim() }));
 }
 
 export async function artisanSales(req, res) {
     const query = req.validatedQuery;
-    res.json(await listPage(query, options => listSales(req.user.id, { ...options, status: query.status })));
+    res.set("Cache-Control", "private, no-store").json(await listSalesWithCounts(req.user.id, { ...query, q: query.q?.trim() }));
 }
 
 export async function setOrderStatus(req, res) {

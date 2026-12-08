@@ -260,7 +260,18 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .workshop-status-badge.is-rejected { background: var(--rust); color: var(--white); }
 .workshop-status-badge.is-suspended { background: var(--indigo-deep); color: var(--white); }
 .workshop-status-badge.is-identity { background: var(--cream); color: var(--indigo-deep); }
-@media (max-width: 480px) { .admin-search-row .search-field { flex-basis: 100%; } }
+.retail-filter-bar { display: grid; gap: 12px; margin-block: 14px 12px; }
+.retail-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.retail-search-row .search-field { flex: 1 1 260px; }
+.retail-search-row input { width: 100%; }
+.retail-status-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.retail-status-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--indigo); font: inherit; font-size: .84rem; font-weight: 650; cursor: pointer; }
+.retail-status-tab[aria-pressed="true"] { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
+.retail-status-tab .tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--cream); color: var(--indigo); font-size: .76rem; font-weight: 750; text-align: center; }
+.retail-status-tab[aria-pressed="true"] .tab-count { background: var(--white); color: var(--indigo); }
+.retail-sort-field { display: flex; align-items: center; min-width: 0; min-height: 42px; border: 1px solid var(--line); border-radius: 2px; background: var(--white); }
+.retail-sort-field select { min-width: 0; width: 100%; min-height: 40px; padding: 0 8px; color: inherit; background: transparent; border: 0; }
+@media (max-width: 480px) { .admin-search-row .search-field, .retail-search-row .search-field { flex-basis: 100%; } }
 .product-badges { display: flex; flex-wrap: wrap; gap: 5px; min-height: 0; }
 .product-stock-badge { display: inline-flex; width: fit-content; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: .72rem; font-weight: 700; }
 .product-stock-badge.is-contact { background: var(--cream); color: var(--indigo); }
@@ -930,8 +941,6 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .trade-feedback:empty { display: none; }
 .retail-pagination { margin-top: 16px; }
 .retail-access .button { margin-top: 12px; }
-.retail-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.retail-toolbar select { min-height: 40px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--white); border: 1px solid var(--line); }
 .retail-order-list { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .retail-order { padding: clamp(16px, 4vw, 28px); border-top: 3px solid var(--rust); }
 .retail-order > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }

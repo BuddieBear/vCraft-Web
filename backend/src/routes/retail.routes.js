@@ -10,7 +10,11 @@ import { shippingAddressMin } from "../../../frontend/src/data/input-values.js";
 const router = Router();
 const fulfillmentStatus = z.enum(["CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"]);
 const confirmedItem = z.object({ productId: uuid, quantity: z.number().int().positive().max(2147483647), unitPrice: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/) }).strict();
-const salesQuery = pageQuery.extend({ status: z.enum(["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"]).optional() });
+const salesQuery = pageQuery.extend({
+    status: z.enum(["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"]).optional(),
+    q: z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional(),
+    sort: z.enum(["newest", "oldest", "total_desc", "total_asc"]).default("newest"),
+});
 router.use(authenticate);
 router.get("/admin/orders", authorize("ADMIN"), validate({ query: salesQuery }), actions.adminOrderList);
 router.get("/sales", authorize("ARTISAN"), validate({ query: salesQuery }), actions.artisanSales);

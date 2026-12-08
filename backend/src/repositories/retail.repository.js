@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { lockRetailOrder } from "../database/postgresql/row-locks.js";
+import { countAdminOrdersByStatus, countArtisanOrdersByStatus, findMatchingAdminOrderIds, findMatchingArtisanOrderIds } from "../database/postgresql/retail-order-search.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { retailStatusLabels, retailOrderLink } from "../../../frontend/src/data/retail-status.js";
@@ -137,24 +138,65 @@ export function listBuyerOrders(userId, { skip = 0, take = 24 } = {}) {
 export function findBuyerOrder(userId, id) {
         return prisma.retailOrder.findFirst({ where: { id, buyerId: userId, buyer: { isActive: true, role: "BUYER" } }, include: { items: { include: lineWithName }, fulfillments: fulfillmentWithWorkshop, reviews: { select: { targetType: true, productId: true, artisanId: true } } } });
 }
-export async function listArtisanOrders(userId, { skip, take, status }) {
+const recentOrders = [{ createdAt: "desc" }, { id: "desc" }];
+const orderRelations = { fulfillments: fulfillmentWithWorkshop, items: { include: lineWithName } };
+const repeatableRead = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
+
+function preserveOrder(ids, rows) {
+    const byId = new Map(rows.map(row => [row.id, row]));
+    return ids.flatMap(({ id }) => byId.has(id) ? [byId.get(id)] : []);
+}
+
+async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest" }) {
     const own = { artisan: assignedArtisan(userId) };
-    const orders = await prisma.retailOrder.findMany({
-        where: { fulfillments: { some: { ...own, ...(status && { status }) } } },
+    const ids = q || sort !== "newest" ? await findMatchingArtisanOrderIds(tx, { userId, skip, take, status, q, sort }) : null;
+    if (ids && !ids.length) return [];
+    const rows = await tx.retailOrder.findMany({
+        where: { ...(ids && { id: { in: ids.map(({ id }) => id) } }), fulfillments: { some: { ...own, ...(status && { status }) } } },
         select: {
             id: true, orderCode: true, recipientName: true, recipientPhone: true, shippingAddress: true,
             shippingNote: true, paymentMethod: true, createdAt: true,
             fulfillments: { where: own, select: { artisanId: true, status: true, paymentStatus: true } },
             items: { where: own, select: { id: true, productId: true, quantity: true, unitPrice: true, subtotal: true, product: lineWithName.product } },
         },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
+        ...(!ids && { orderBy: recentOrders, skip, take }),
     });
+    const orders = ids ? preserveOrder(ids, rows) : rows;
     return orders.flatMap(({ fulfillments: [part], ...order }) => part ? [{
         ...order, ...part, totalAmount: part.status === "CANCELLED" ? new Prisma.Decimal(0) : order.items.reduce((total, item) => total.add(item.subtotal), new Prisma.Decimal(0)),
     }] : []);
 }
-export function listAdminOrders({ skip, take, status }) {
-        return prisma.retailOrder.findMany({ where: status ? { status } : {}, include: { fulfillments: fulfillmentWithWorkshop, items: { include: lineWithName } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+
+async function adminOrders(tx, { skip, take, status, q, sort = "newest" }) {
+    if (!q && sort === "newest") {
+        return tx.retailOrder.findMany({ where: status ? { status } : {}, include: orderRelations, orderBy: recentOrders, skip, take });
+    }
+    const ids = await findMatchingAdminOrderIds(tx, { skip, take, status, q, sort });
+    if (!ids.length) return [];
+    const rows = await tx.retailOrder.findMany({ where: { id: { in: ids.map(({ id }) => id) } }, include: orderRelations });
+    return preserveOrder(ids, rows);
+}
+
+export function listArtisanOrders(userId, options) {
+    return prisma.$transaction(tx => artisanOrders(tx, userId, options), repeatableRead);
+}
+
+export function listAdminOrders(options) {
+    return prisma.$transaction(tx => adminOrders(tx, options), repeatableRead);
+}
+
+export function listArtisanOrdersWithCounts(userId, options) {
+    return prisma.$transaction(async tx => ({
+        rows: await artisanOrders(tx, userId, options),
+        counts: await countArtisanOrdersByStatus(tx, { userId, q: options.q }),
+    }), repeatableRead);
+}
+
+export function listAdminOrdersWithCounts(options) {
+    return prisma.$transaction(async tx => ({
+        rows: await adminOrders(tx, options),
+        counts: await countAdminOrdersByStatus(tx, { q: options.q }),
+    }), repeatableRead);
 }
 const progress = ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED"];
 const cancellable = part => ["PENDING", "CONFIRMED"].includes(part.status) && part.paymentStatus === "UNPAID";

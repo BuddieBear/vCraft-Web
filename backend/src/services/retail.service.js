@@ -1,9 +1,17 @@
-import { checkoutOrder, findBuyerOrder, listArtisanOrders, listAdminOrders, transitionOrder, transitionWorkshopOrder, listBuyerCart, listBuyerOrders, setCartItem as setCartItemRecord } from "../repositories/retail.repository.js";
+import { checkoutOrder, findBuyerOrder, listArtisanOrders, listArtisanOrdersWithCounts, listAdminOrders, listAdminOrdersWithCounts, transitionOrder, transitionWorkshopOrder, listBuyerCart, listBuyerOrders, setCartItem as setCartItemRecord } from "../repositories/retail.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { shippingAddressMin, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 
 export function listSales(userId, options) { return listArtisanOrders(userId, options); }
 export function listAdminSales(options) { return listAdminOrders(options); }
+
+async function listSalesPage({ page, limit, ...filters }, list) {
+    const { rows, counts } = await list({ ...filters, skip: (page - 1) * limit, take: limit + 1 });
+    return { data: rows.slice(0, limit), pagination: { page, limit, hasNext: page < 10000 && rows.length > limit }, counts };
+}
+
+export const listSalesWithCounts = (userId, query) => listSalesPage(query, options => listArtisanOrdersWithCounts(userId, options));
+export const listAdminSalesWithCounts = query => listSalesPage(query, listAdminOrdersWithCounts);
 export async function changeOrderStatus(actor, id, status, paymentCollected = false) {
     const result = await transitionOrder(actor, id, status, paymentCollected);
     if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy đơn hàng.");
