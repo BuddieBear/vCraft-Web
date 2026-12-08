@@ -26,6 +26,7 @@ export async function saveImages(files, batchId) {
     const created = [];
     try {
         for (const file of files) {
+            if (!file.size || !file.buffer?.length) throw new ApiError(400, "EMPTY_FILE", "Tệp ảnh rỗng (0 byte). Vui lòng chọn ảnh hợp lệ.");
             let output;
             try {
                 const image = sharp(file.buffer, { limitInputPixels: 25000000, failOn: "error", animated: false });
@@ -36,7 +37,7 @@ export async function saveImages(files, batchId) {
                 }
                 output = await image.rotate().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
             } catch {
-                throw new ApiError(400, "INVALID_IMAGE", "Ảnh không hợp lệ hoặc không được hỗ trợ.");
+                throw new ApiError(400, "INVALID_IMAGE", "Ảnh không hợp lệ hoặc không đúng định dạng JPEG, PNG, WebP.");
             }
             const filename = `${randomUUID()}.webp`;
             await writeFile(join(directory, filename), output, { flag: "wx" });

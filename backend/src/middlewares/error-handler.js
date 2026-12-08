@@ -61,7 +61,15 @@ export function errorHandler(error, _request, response, next) {
     if (error.message === "Stale product revision") return response.status(409).json({ error: { code: "STALE_PRODUCT", message: "Sản phẩm đã thay đổi. Hãy tải lại trước khi lưu." } });
     if (error.message === "Stock limit exceeded on cancellation") return response.status(409).json({ error: { code: "STOCK_LIMIT_EXCEEDED", message: "Hoàn tồn sẽ vượt giới hạn tồn kho. Hãy kiểm tra lại tồn kho trước khi hủy đơn." } });
     if (error.message === "Invalid payment confirmation") return response.status(409).json({ error: { code: "PAYMENT_CONFIRMATION_REQUIRED", message: "Kiểm tra và xác nhận đã thu tiền trước khi hoàn tất giao hàng COD." } });
-    if (error instanceof multer.MulterError) return response.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: { code: "INVALID_UPLOAD", message: "Tệp tải lên vượt giới hạn hoặc không hợp lệ." } });
+    if (error instanceof multer.MulterError) {
+        if (error.code === "LIMIT_FILE_SIZE") {
+            return response.status(413).json({ error: { code: "FILE_TOO_LARGE", message: "Mỗi ảnh không được vượt quá 5 MB." } });
+        }
+        if (["LIMIT_FILE_COUNT", "LIMIT_UNEXPECTED_FILE", "LIMIT_PART_COUNT"].includes(error.code)) {
+            return response.status(400).json({ error: { code: "TOO_MANY_FILES", message: "Chỉ được tải lên tối đa 4 ảnh mỗi lần." } });
+        }
+        return response.status(400).json({ error: { code: "INVALID_UPLOAD", message: "Tệp tải lên vượt giới hạn hoặc không hợp lệ." } });
+    }
     if (error instanceof ZodError || error.type === "entity.parse.failed" || invalid.has(error.message)) {
         const fields = error instanceof ZodError ? validationFields(error.issues) : [];
         return response.status(400).json({ error: { code: "INVALID_REQUEST", message: "Dữ liệu gửi lên không hợp lệ.", ...(fields.length && { fields }) } });

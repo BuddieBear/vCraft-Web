@@ -1,6 +1,7 @@
 import { mediaUrl, request } from "../api/http.js";
 import { formatPrice, saleUnits } from "../components/ui.js";
 import { weaveTypes } from "../data/weave-types.js";
+import { validateImageFiles } from "../data/upload-validation.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
@@ -12,8 +13,7 @@ const verificationLabels = { PENDING: "Hồ sơ chờ duyệt", APPROVED: "Xư�
 async function upload(files) {
   const selected = files.filter(file => file?.name);
   if (!selected.length) return [];
-  if (selected.length > 4) throw new Error("Chọn tối đa 4 ảnh mỗi lần.");
-  if (selected.some(file => !file.size || file.size > 5 * 1024 * 1024)) throw new Error("Mỗi ảnh phải có dung lượng từ trên 0 đến 5 MB.");
+  await validateImageFiles(selected);
   const body = new FormData();
   for (const file of selected) body.append("images", file);
   return (await write("/media/images", body)).data.urls;

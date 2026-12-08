@@ -3,16 +3,15 @@ import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { vietnamToday } from "../../data/input-values.js";
+import { validateImageFiles } from "../../data/upload-validation.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
 import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteLabel, write } from "./view.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 
 async function uploadBidImages(files) {
   const selected = files.filter(file => file?.name);
-  if (selected.length > 4 || selected.some(file => file.size <= 0 || file.size > 5 * 1024 * 1024)) {
-    throw new Error("Chọn tối đa 4 ảnh, mỗi ảnh có dung lượng từ trên 0 đến 5 MB.");
-  }
   if (!selected.length) return [];
+  await validateImageFiles(selected);
   const body = new FormData();
   selected.forEach(file => body.append("images", file));
   const { data } = await write("/media/images", body);
@@ -300,10 +299,7 @@ function logForm(form, uploadPath, title, submit, entry) {
     const files = [...editor.elements.namedItem("evidence").files];
     if (files.length > 4 || retained.length + files.length > 20) throw new Error("Chọn tối đa 4 ảnh mới và 20 ảnh tổng cộng.");
     if (files.length && (files.length !== uploadedFiles.length || files.some((file, index) => file !== uploadedFiles[index]))) {
-      if (files.some(file => file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
-        throw new Error("Chọn ảnh định dạng JPEG, PNG hoặc WebP.");
-      }
-      if (files.some(file => !file.size || file.size > 5 * 1024 * 1024)) throw new Error("Mỗi ảnh minh chứng phải có dung lượng từ trên 0 đến 5 MB.");
+      await validateImageFiles(files);
       const body = new FormData();
       for (const file of files) body.append("images", file);
       const { data } = await write(uploadPath, body);

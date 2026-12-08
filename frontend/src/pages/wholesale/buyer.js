@@ -4,6 +4,7 @@ import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
 import { vietnamToday } from "../../data/input-values.js";
+import { validateImageFiles } from "../../data/upload-validation.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
@@ -75,10 +76,8 @@ function selectedWorkshopIds(selected) {
 
 async function uploadWholesaleImages(files) {
   const selected = files.filter(file => file?.name);
-  if (selected.length > 4 || selected.some(file => file.size <= 0 || file.size > 5 * 1024 * 1024)) {
-    throw new Error("Chọn tối đa 4 ảnh, mỗi ảnh có dung lượng từ trên 0 đến 5 MB.");
-  }
   if (!selected.length) return [];
+  await validateImageFiles(selected);
   const body = new FormData();
   selected.forEach(file => body.append("images", file));
   const { data } = await write("/media/images", body);

@@ -3,6 +3,7 @@ import { newsArticlePath, sitePaths } from "../site-paths.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { slugError } from "../data/input-values.js";
+import { validateImageFiles } from "../data/upload-validation.js";
 
 const categories = {
   PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
@@ -260,9 +261,7 @@ export function mountNews(section, account) {
     form.inert = true;
     try {
       if (file) {
-        if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
-          throw Object.assign(new Error("Ảnh bìa phải có dung lượng từ 1 byte đến tối đa 5 MB."), { fields: { thumbnailFile: "Ảnh bìa phải có dung lượng từ 1 byte đến tối đa 5 MB." } });
-        }
+        await validateImageFiles([file], { maxCount: 1 });
         const fd = new FormData();
         fd.append("images", file);
         const uploadRes = await request("/media/images", { method: "POST", auth: true, body: fd });
