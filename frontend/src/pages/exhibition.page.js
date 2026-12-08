@@ -1,5 +1,6 @@
 import { request } from "../api/http.js";
 import { batchQr } from "../components/batch-qr.js";
+import { keepFocus } from "../components/ui.js";
 import { productionStepTitles } from "../data/production-steps.js";
 import { privateBatchTracePath, signInPath, sitePaths } from "../site-paths.js";
 
@@ -21,24 +22,42 @@ export function parseBatchLookupInput(raw) {
 
   let candidate = trimmed;
   let scope = "auto";
+  let skipTraceChecks = false;
 
-  const privateMatch = trimmed.match(/(?:^|\/)trace\/private\/([^/?#]+)\/?(?:[?#].*)?$/i);
-  if (privateMatch) {
-    const decoded = decodeSegment(privateMatch[1]);
-    if (!decoded) {
-      return { error: "Đường dẫn mã lô riêng tư không hợp lệ." };
+  if (trimmed.startsWith("/") || /^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsedUrl = new URL(trimmed, "https://vcraft.local");
+      if (/^\/trace\/product(?:\/|$)/i.test(parsedUrl.pathname)) {
+        return { error: "Đường dẫn hướng dẫn sản xuất không phải mã lô. Hãy nhập mã lô cụ thể (vd: NX-004)." };
+      }
+      if (parsedUrl.pathname.replace(/\/+$/, "").toLowerCase() === sitePaths.journal && parsedUrl.searchParams.get("lo")) {
+        candidate = parsedUrl.searchParams.get("lo").trim();
+        skipTraceChecks = true;
+      }
+    } catch {
+      // Fall back to the regular trace-path checks for malformed URLs.
     }
-    candidate = decoded.trim();
-    scope = "private";
-  } else {
-    const publicMatch = trimmed.match(/(?:^|\/)trace\/([^/?#]+)\/?(?:[?#].*)?$/i);
-    if (publicMatch && publicMatch[1].toLowerCase() !== "product" && publicMatch[1].toLowerCase() !== "private") {
-      const decoded = decodeSegment(publicMatch[1]);
+  }
+
+  if (!skipTraceChecks) {
+    const privateMatch = trimmed.match(/(?:^|\/)trace\/private\/([^/?#]+)\/?(?:[?#].*)?$/i);
+    if (privateMatch) {
+      const decoded = decodeSegment(privateMatch[1]);
       if (!decoded) {
-        return { error: "Đường dẫn mã lô không hợp lệ." };
+        return { error: "Đường dẫn mã lô riêng tư không hợp lệ." };
       }
       candidate = decoded.trim();
-      scope = "public";
+      scope = "private";
+    } else {
+      const publicMatch = trimmed.match(/(?:^|\/)trace\/([^/?#]+)\/?(?:[?#].*)?$/i);
+      if (publicMatch && publicMatch[1].toLowerCase() !== "product" && publicMatch[1].toLowerCase() !== "private") {
+        const decoded = decodeSegment(publicMatch[1]);
+        if (!decoded) {
+          return { error: "Đường dẫn mã lô không hợp lệ." };
+        }
+        candidate = decoded.trim();
+        scope = "public";
+      }
     }
   }
 
@@ -223,7 +242,7 @@ export function mountExhibition(container, account) {
     select.value = "";
     input.value = data.batchCode;
     target.replaceChildren(createSummaryCard(data, { isPrivate: true }));
-    setCodeQuery(data.batchCode);
+    setCodeQuery(null);
   }
 
   function privateSignInHref(code) {
@@ -329,6 +348,7 @@ export function mountExhibition(container, account) {
     const parsed = parseBatchLookupInput(rawInput);
     if (parsed.error) {
       lastLookupInput = null;
+      find.disabled = false;
       setStatus(parsed.error, { isError: true });
       return;
     }
@@ -338,6 +358,7 @@ export function mountExhibition(container, account) {
     if (abortController) abortController.abort();
     abortController = new AbortController();
     const { signal } = abortController;
+    const restoreFocus = keepFocus(input, status);
 
     find.disabled = true;
     setStatus("Đang tra cứu mã lô…");
@@ -354,7 +375,10 @@ export function mountExhibition(container, account) {
       if (current !== revision || error.name === "AbortError") return;
       setStatus(error.message || "Không thể tra cứu mã lô. Vui lòng thử lại.", { isError: true });
     } finally {
-      if (current === revision) find.disabled = false;
+      if (current === revision) {
+        find.disabled = false;
+        restoreFocus();
+      }
     }
   }
 
@@ -420,6 +444,8 @@ export function mountExhibition(container, account) {
       previousRole = nextRole;
       if (lastLookupInput) {
         lookupCode(lastLookupInput, ++revision);
+      } else if (url.searchParams.get("lo")) {
+        lookupCode(url.searchParams.get("lo"), ++revision, { updateUrl: false });
       }
     });
   }

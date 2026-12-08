@@ -36,10 +36,9 @@ router.get("/purchased/:code", authenticate, authorize("BUYER"), validate({ para
     res.set("Cache-Control", "private, no-store").json({ data: batch });
 });
 router.get("/private/:code/qr", authenticate, authorize("BUYER", "ARTISAN"), validate({ params: codeParams }), async (req, res) => {
-    if (!await findPrivateTimelineByBatchCode(req.validatedParams.code, req.user)) {
-        throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô được phép xem.");
-    }
-    res.set("Cache-Control", "private, no-store").type("png").send(await QRCode.toBuffer(privateBatchLandingUrl(req.validatedParams.code), { type: "png", width: 320, margin: 2 }));
+    const batch = await findPrivateTimelineByBatchCode(req.validatedParams.code, req.user);
+    if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô được phép xem.");
+    res.set("Cache-Control", "private, no-store").type("png").send(await QRCode.toBuffer(privateBatchLandingUrl(batch.batchCode), { type: "png", width: 320, margin: 2 }));
 });
 router.get("/private/:code/timeline", authenticate, authorize("BUYER", "ARTISAN"), validate({ params: codeParams }), async (req, res) => {
     const batch = await findPrivateTimelineByBatchCode(req.validatedParams.code, req.user);
@@ -66,7 +65,7 @@ router.post("/batches/:id/logs", ...own, validate({ params: byId, body: newLog }
 router.put("/batches/:id/logs/:logId", ...own, validate({ params: z.object({ id: uuid, logId: uuid }), body: logContent }), async (req, res) => res.json({ data: await updateBatchLog(req.user.id, req.validatedParams.id, req.validatedParams.logId, req.validatedBody) }));
 router.post("/batches/:id/complete", ...own, validate({ params: byId }), async (req, res) => res.json({ data: await finishBatch(req.user.id, req.validatedParams.id) }));
 router.post("/batches/:id/cancel", ...own, validate({ params: byId }), async (req, res) => res.json({ data: await cancelBatch(req.user.id, req.validatedParams.id) }));
-router.get("/:code/qr", validate({ params: codeParams }), async (req, res) => { if (!await getPublicTimeline(req.validatedParams.code)) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô sản phẩm."); res.type("png").send(await QRCode.toBuffer(batchLandingUrl(req.validatedParams.code), { type: "png", width: 320, margin: 2 })); });
+router.get("/:code/qr", validate({ params: codeParams }), async (req, res) => { const batch = await getPublicTimeline(req.validatedParams.code); if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô sản phẩm."); res.type("png").send(await QRCode.toBuffer(batchLandingUrl(batch.batchCode), { type: "png", width: 320, margin: 2 })); });
 router.get("/by-code/:code", validate({ params: codeParams }), timeline);
 router.get("/:code", validate({ params: codeParams }), timeline);
 export default router;

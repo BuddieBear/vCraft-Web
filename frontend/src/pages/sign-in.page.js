@@ -1,5 +1,5 @@
 import { request, setToken } from "../api/http.js";
-import { pageSegment, quotePageRoot, signInPath, sitePaths } from "../site-paths.js";
+import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInPath, sitePaths } from "../site-paths.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 
 const form = document.querySelector("#sign-in-form");
@@ -23,18 +23,24 @@ const params = new URLSearchParams(location.search);
 const requestedReturn = params.get("returnTo");
 let returnTo = "/";
 let quoteSignIn = false;
-if (requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//")) {
+let privateBatchSignIn = false;
+if (requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !requestedReturn.includes("\\")) {
   try {
     const url = new URL(requestedReturn, location.origin);
     const path = url.pathname.toLowerCase().replace(/\/+$/, "");
     if (url.origin === location.origin && ![signInPath, "/login.html"].includes(path)) {
-      returnTo = url.href;
+      returnTo = url.pathname + url.search + url.hash;
       quoteSignIn = params.get("reason") === "quote" && Boolean(pageSegment(path, quotePageRoot));
+      privateBatchSignIn = Boolean(pageSegment(url.pathname.replace(/\/+$/, ""), privateBatchTraceRoot));
     }
   } catch { /* Use the home page for an invalid destination. */ }
 }
-document.querySelector(".sign-in-back").href = quoteSignIn ? sitePaths.wholesale : returnTo;
-if (quoteSignIn) status.textContent = "Vui lòng đăng nhập để xem yêu cầu báo giá.";
+document.querySelector(".sign-in-back").href = quoteSignIn ? sitePaths.wholesale : privateBatchSignIn ? sitePaths.journal : returnTo;
+if (quoteSignIn) {
+  status.textContent = "Vui lòng đăng nhập để xem yêu cầu báo giá.";
+} else if (privateBatchSignIn) {
+  status.textContent = "Vui lòng đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt để xem nhật ký lô riêng tư.";
+}
 
 let registration = false;
 let resetToken;

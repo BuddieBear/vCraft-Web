@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomBytes } from "node:crypto";
+import QRCode from "qrcode";
 import { app } from "../../src/app.js";
+import { batchLandingUrl, privateBatchLandingUrl } from "../../src/config/trace-url.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
@@ -21,10 +23,15 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
             headers,
             body: body === undefined ? undefined : JSON.stringify(body),
         });
+        const contentType = response.headers.get("content-type") || "";
+        const bytes = Buffer.from(await response.arrayBuffer());
         return {
             status: response.status,
             headers: response.headers,
-            json: response.status === 204 ? null : await response.json(),
+            bytes,
+            json: response.status === 204 || /image\/png/i.test(contentType)
+                ? null
+                : JSON.parse(bytes.toString("utf8")),
         };
     }
 
@@ -61,12 +68,56 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
         });
         assert.equal(createdPublic.status, 201, createdPublic.json.error?.message);
 
+        const caseCollision = await api("/traceability/batches", {
+            method: "POST",
+            token: artisan,
+            body: { productId: product.id, batchCode: publicCode.toLowerCase(), totalQuantity: 5 },
+        });
+        assert.equal(caseCollision.status, 409);
+        assert.equal(caseCollision.json.error?.code, "BATCH_CODE_TAKEN");
+
         for (const variant of [publicCode, publicCode.toLowerCase(), publicCode.toUpperCase(), `  ${publicCode.toLowerCase()}  `]) {
             const res = await api(`/traceability/by-code/${encodeURIComponent(variant)}`);
             assert.equal(res.status, 200, `Expected 200 for ${JSON.stringify(variant)}, got ${res.status}`);
             assert.equal(res.json.data.batchCode, publicCode);
             assert.ok(res.json.data.product?.name);
             assert.ok(res.json.data.product?.artisan?.workshopName);
+        }
+
+        const publicQr = await api(`/traceability/${encodeURIComponent(publicCode.toLowerCase())}/qr`);
+        assert.equal(publicQr.status, 200);
+        assert.match(publicQr.headers.get("content-type") || "", /^image\/png/i);
+        assert.deepEqual(
+            publicQr.bytes,
+            await QRCode.toBuffer(batchLandingUrl(publicCode), { type: "png", width: 320, margin: 2 }),
+        );
+
+        try {
+            await prisma.artisanProfile.update({
+                where: { id: workshop.id },
+                data: { isSuspended: true },
+            });
+            const suspendedWorkshopLookup = await api(`/traceability/by-code/${publicCode.toLowerCase()}`);
+            assert.equal(suspendedWorkshopLookup.status, 200);
+        } finally {
+            await prisma.artisanProfile.update({
+                where: { id: workshop.id },
+                data: { isSuspended: false },
+            });
+        }
+
+        try {
+            await prisma.product.update({
+                where: { id: product.id },
+                data: { isPublished: false },
+            });
+            const unpublishedProductLookup = await api(`/traceability/by-code/${publicCode.toLowerCase()}`);
+            assert.equal(unpublishedProductLookup.status, 404);
+        } finally {
+            await prisma.product.update({
+                where: { id: product.id },
+                data: { isPublished: true },
+            });
         }
 
         // 2. SSR /trace/:code supports lowercase & rejects XSS/malformed codes with 404 HTML
@@ -145,10 +196,46 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
             }
         }
 
-        // Non-owning BUYER & ARTISAN receive 404; Guest receives 401
+        const privateQr = await QRCode.toBuffer(
+            privateBatchLandingUrl(privateCode),
+            { type: "png", width: 320, margin: 2 },
+        );
+        for (const token of [buyer, artisan]) {
+            const res = await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token });
+            assert.equal(res.status, 200);
+            assert.match(res.headers.get("content-type") || "", /^image\/png/i);
+            assert.match(res.headers.get("cache-control") || "", /no-store/i);
+            assert.deepEqual(res.bytes, privateQr);
+        }
+
+        // Non-owning BUYER & ARTISAN receive 404; admin receives 403; Guest receives 401
         assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token: otherBuyer })).status, 404);
         assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token: otherArtisan })).status, 404);
+        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token: otherBuyer })).status, 404);
+        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token: otherArtisan })).status, 404);
+        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token: admin })).status, 403);
+        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token: admin })).status, 403);
         assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`)).status, 401);
+        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`)).status, 401);
+
+        assert.equal(
+            (await api(`/traceability/batches/${createdPrivate.json.data.id}/cancel`, {
+                method: "POST",
+                token: artisan,
+            })).status,
+            200,
+        );
+
+        for (const token of [buyer, artisan]) {
+            assert.equal(
+                (await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token })).status,
+                404,
+            );
+            assert.equal(
+                (await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token })).status,
+                404,
+            );
+        }
     } finally {
         await new Promise(resolve => server.close(resolve));
     }
