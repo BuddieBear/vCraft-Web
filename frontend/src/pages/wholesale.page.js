@@ -82,6 +82,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     const fields = control.closest("form");
     const feedback = fields?.querySelector(".trade-feedback") || status;
     let failure;
+    let conflictReload = false;
     restoreFocus ??= keepFocus(status);
     busy = control.disabled = true;
     syncControls();
@@ -98,12 +99,25 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         await load("Đã lưu.");
       }
     } catch (error) {
-      if (profile === account.profile) failure = error;
+      if (profile === account.profile) {
+        failure = error;
+        conflictReload = error.status === 409 && [
+          "BID_STATE_CHANGED",
+          "STALE_STOCK",
+          "STALE_PRODUCT",
+          "ALREADY_ASSIGNED",
+          "QUOTE_EXPIRED",
+        ].includes(error.code);
+      }
     } finally {
       busy = control.disabled = false;
       syncControls();
       if (failure) {
-        feedback.textContent = fields && showFormErrors(fields, failure.fields) ? "" : failure.message;
+        if (conflictReload) {
+          await load(failure.message);
+        } else {
+          feedback.textContent = fields && showFormErrors(fields, failure.fields) ? "" : failure.message;
+        }
       }
     }
   }

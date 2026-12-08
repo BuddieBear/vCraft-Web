@@ -37,8 +37,8 @@ const decision = z.discriminatedUnion("status", [
     z.object({ status: z.literal("REJECTED"), expectedVersion: reviewVersion, reason: z.string().trim().min(1).max(2000) }).strict(),
 ]);
 router.patch("/artisans/:id/verification", validate({ params: byId, body: decision }), async (req, res) => { await reviewArtisan(req.user.id, req.validatedParams.id, req.validatedBody); res.status(204).end(); });
-router.patch("/artisans/:id/suspension", validate({ params: byId, body: z.object({ isSuspended: z.boolean() }).strict() }), async (req, res) => {
-    await changeArtisanSuspension(req.user.id, req.validatedParams.id, req.validatedBody.isSuspended);
+router.patch("/artisans/:id/suspension", validate({ params: byId, body: z.object({ isSuspended: z.boolean(), expectedVersion: reviewVersion.optional() }).strict() }), async (req, res) => {
+    await changeArtisanSuspension(req.user.id, req.validatedParams.id, req.validatedBody.isSuspended, req.validatedBody.expectedVersion);
     res.status(204).end();
 });
 export default router;

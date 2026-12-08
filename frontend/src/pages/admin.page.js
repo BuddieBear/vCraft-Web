@@ -259,8 +259,20 @@ export function mountArtisanAdministration(section, account) {
           button.textContent = label;
           button.disabled = !item.user.isActive;
           button.addEventListener("click", () => save(actions, async () => {
-            await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, { method: "PATCH", auth: true, body });
+            const payload = {
+              ...body,
+              ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
+            };
+            await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, {
+              method: "PATCH",
+              auth: true,
+              body: payload,
+            });
             await load(false, message);
+          }, error => {
+            if (error.status !== 409) return false;
+            load(false, error.message);
+            return true;
           }));
           actions.append(button);
         }

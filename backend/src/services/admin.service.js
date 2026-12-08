@@ -30,13 +30,13 @@ export async function artisanReviewDetails(id) {
 export async function reviewArtisan(adminId, id, decision) {
     const result = await decideArtisan(adminId, id, decision);
     if (!result.count) {
-        throw new ApiError(409, "CONFLICT", "Hồ sơ không tồn tại hoặc đã được xử lý.");
+        throw new ApiError(409, "CONFLICT", "Hồ sơ xưởng đã thay đổi hoặc đã được xử lý ở phiên khác. Vui lòng tải lại trước khi tiếp tục.");
     }
 }
 
-export async function changeArtisanSuspension(adminId, id, isSuspended) {
-    const result = await setArtisanSuspension(adminId, id, isSuspended);
-    if (!result.count) throw new ApiError(409, "CONFLICT", "Trạng thái xưởng đã thay đổi hoặc xưởng chưa đủ điều kiện. Vui lòng tải lại danh sách.");
+export async function changeArtisanSuspension(adminId, id, isSuspended, expectedVersion) {
+    const result = await setArtisanSuspension(adminId, id, isSuspended, expectedVersion);
+    if (!result.count) throw new ApiError(409, "CONFLICT", "Trạng thái hồ sơ xưởng đã thay đổi ở phiên khác. Vui lòng tải lại danh sách.");
 }
 
 const QUOTE_STATUS_LABELS = {

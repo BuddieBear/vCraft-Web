@@ -25,7 +25,7 @@ export function listAdminArtisans({ skip, take, status }) {
             verificationStatus: approved ? "APPROVED" : status,
             ...(identity ? { pendingIdentity: { not: Prisma.DbNull } } : approved && { isSuspended: status === "SUSPENDED" }),
         },
-        select: { id: true, userId: true, workshopName: true, address: true, createdAt: true, rejectionReason: true, user: { select: { email: true, username: true, fullName: true, isActive: true } } },
+        select: { id: true, userId: true, workshopName: true, address: true, createdAt: true, rejectionReason: true, reviewVersion: true, user: { select: { email: true, username: true, fullName: true, isActive: true } } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take,
     });
 }
@@ -66,11 +66,17 @@ export async function decideArtisan(adminId, id, { status, expectedVersion, reas
     return result;
 }
 
-export function setArtisanSuspension(adminId, id, isSuspended) {
+export function setArtisanSuspension(adminId, id, isSuspended, expectedVersion) {
     return prisma.$transaction(async (tx) => {
         const result = await tx.artisanProfile.updateMany({
-            where: { id, verificationStatus: "APPROVED", isSuspended: !isSuspended, user: { isActive: true, role: "ARTISAN" } },
-            data: { isSuspended },
+            where: {
+                id,
+                verificationStatus: "APPROVED",
+                isSuspended: !isSuspended,
+                ...(expectedVersion !== undefined ? { reviewVersion: expectedVersion } : {}),
+                user: { isActive: true, role: "ARTISAN" },
+            },
+            data: { isSuspended, reviewVersion: { increment: 1 } },
         });
         if (result.count) await tx.auditLog.create({ data: {
             userId: adminId, action: isSuspended ? "ARTISAN_SUSPENDED" : "ARTISAN_REOPENED",
