@@ -45,19 +45,27 @@ export function mountNotifications(section, account) {
   const list = section.querySelector(".trade-content");
   let page = 1;
   let version = 0;
+  let readRevision = 0;
+
+  function publishRead(profile, detail, unreadCount) {
+    if (account.profile !== profile) return;
+    window.dispatchEvent(new CustomEvent("vcraft:notifications-read", { detail }));
+    notifyUnreadCount(unreadCount);
+  }
 
   function syncMarkAllButton() {
     markAll.hidden = !account.profile || !list.querySelector(".trade-card.is-unread");
   }
 
   function buildCard(item) {
+    const isRead = Boolean(item.isRead);
     const card = document.createElement("article");
-    card.className = "trade-card" + (item.isRead ? "" : " is-unread");
+    card.className = "trade-card" + (isRead ? "" : " is-unread");
     card.dataset.id = item.id;
 
     const head = document.createElement("div");
     head.className = "notification-item-title";
-    if (!item.isRead) {
+    if (!isRead) {
       const dot = document.createElement("span");
       dot.className = "notification-unread-dot";
       dot.setAttribute("aria-hidden", "true");
@@ -87,12 +95,15 @@ export function mountNotifications(section, account) {
       link.textContent = resolved.label;
       link.addEventListener("click", () => {
         if (card.classList.contains("is-unread")) {
+          const profile = account.profile;
           request("/notifications/" + encodeURIComponent(item.id) + "/read", {
             method: "PATCH",
             auth: true,
             keepalive: true,
           })
-            .then(res => notifyUnreadCount(res?.data?.unreadCount))
+            .then(res => {
+              publishRead(profile, { id: item.id }, res?.data?.unreadCount);
+            })
             .catch(() => {
               resyncUnreadCount();
             });
@@ -100,19 +111,18 @@ export function mountNotifications(section, account) {
       });
       actions.append(link);
     }
-    if (!item.isRead) {
+    if (!isRead) {
       const read = document.createElement("button");
       read.className = "button button-outline";
       read.type = "button";
       read.textContent = "Đánh dấu đã đọc";
       read.addEventListener("click", async () => {
         const restoreFocus = keepFocus(status, markAll);
+        const profile = account.profile;
         read.disabled = true;
         try {
           const res = await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
-          notifyUnreadCount(res?.data?.unreadCount);
-          markCardRead(card);
-          syncMarkAllButton();
+          publishRead(profile, { id: item.id }, res?.data?.unreadCount);
         } catch (error) {
           if (card.isConnected) status.textContent = error.message;
           resyncUnreadCount();
@@ -131,24 +141,29 @@ export function mountNotifications(section, account) {
     card.classList.remove("is-unread");
     card.querySelector(".notification-unread-dot")?.remove();
     card.querySelector(".notification-unread-label")?.remove();
-    card.querySelector("button")?.remove();
+    card.querySelector(".notification-item-actions button")?.remove();
   }
 
   async function load() {
     const current = ++version;
     more.disabled = true;
     try {
-      const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true });
-      if (version !== current) return;
-      for (const item of data) {
-        if (!list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) {
-          list.append(buildCard(item));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const revision = readRevision;
+        const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true });
+        if (version !== current) return;
+        if (readRevision !== revision) continue;
+        for (const item of data) {
+          if (!list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) {
+            list.append(buildCard(item));
+          }
         }
+        status.textContent = list.children.length ? "" : "Chưa có thông báo.";
+        more.hidden = data.length < 24;
+        page++;
+        syncMarkAllButton();
+        return;
       }
-      status.textContent = list.children.length ? "" : "Chưa có thông báo.";
-      more.hidden = data.length < 24;
-      page++;
-      syncMarkAllButton();
     } catch (error) {
       if (version === current) {
         status.textContent = error.message;
@@ -172,12 +187,11 @@ export function mountNotifications(section, account) {
 
   markAll.addEventListener("click", async () => {
     const restoreFocus = keepFocus(status);
+    const profile = account.profile;
     markAll.disabled = true;
     try {
       const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
-      notifyUnreadCount(res?.data?.unreadCount ?? 0);
-      for (const card of list.querySelectorAll(".trade-card.is-unread")) markCardRead(card);
-      syncMarkAllButton();
+      publishRead(profile, { all: true }, res?.data?.unreadCount ?? 0);
       status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
     } catch (error) {
       status.textContent = error.message;
@@ -205,8 +219,27 @@ export function mountNotifications(section, account) {
     }
   }
 
+  function onNotificationsRead(event) {
+    if (!section.isConnected || !account.profile) return;
+    const detail = event.detail;
+    if (!detail || (detail.all !== true && detail.id == null)) return;
+
+    readRevision++;
+    const restoreFocus = keepFocus(status, markAll);
+    if (detail.all === true) {
+      for (const card of list.querySelectorAll(".trade-card.is-unread")) markCardRead(card);
+    } else {
+      const id = String(detail.id);
+      const card = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+      if (card) markCardRead(card);
+    }
+    syncMarkAllButton();
+    restoreFocus();
+  }
+
   window.addEventListener("vcraft:notification", onLiveNotification);
   window.addEventListener("vcraft:unread-count", onUnreadSync);
+  window.addEventListener("vcraft:notifications-read", onNotificationsRead);
   signIn.addEventListener("click", account.open);
   more.addEventListener("click", load);
 
@@ -224,6 +257,7 @@ export function mountNotifications(section, account) {
     active = false;
     window.removeEventListener("vcraft:notification", onLiveNotification);
     window.removeEventListener("vcraft:unread-count", onUnreadSync);
+    window.removeEventListener("vcraft:notifications-read", onNotificationsRead);
     if (currentAccountSync === accountHandler) currentAccountSync = null;
   };
 

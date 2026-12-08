@@ -126,24 +126,43 @@ function reviewPanel(item, decide, listStatus) {
             return;
           }
           const restoreFocus = keepFocus(status, listStatus);
+          let shouldRestoreFocus = true;
           form.inert = true;
           try {
             await decide({ status: decision, expectedVersion: data.reviewVersion, ...(decision === "REJECTED" && { reason }) });
           } catch (error) {
-            status.textContent = error.message;
             if (error.status === 409) {
-              form.remove();
+              shouldRestoreFocus = false;
               loaded = false;
+              const warning = document.createElement("p");
+              warning.setAttribute("role", "status");
+              warning.tabIndex = -1;
+              warning.textContent = error.message;
               const reload = document.createElement("button");
               reload.type = "button";
               reload.className = "text-button";
               reload.textContent = "Tải bản hồ sơ mới";
-              reload.addEventListener("click", load);
-              result.append(reload);
+              reload.addEventListener("click", async () => {
+                if (loading) return;
+                await load();
+                if (!details.isConnected) return;
+                const target = result.querySelector("textarea, button") ?? (status.textContent ? status : summary);
+                if (target === status) status.tabIndex = -1;
+                target.focus();
+                target.scrollIntoView({ block: "nearest" });
+              });
+              const notice = document.createElement("div");
+              notice.append(warning, reload);
+              status.textContent = "";
+              form.replaceWith(notice);
+              warning.focus({ preventScroll: true });
+              warning.scrollIntoView({ block: "center", inline: "nearest" });
+            } else {
+              status.textContent = error.message;
             }
           } finally {
             form.inert = false;
-            restoreFocus();
+            if (shouldRestoreFocus) restoreFocus();
           }
         });
         result.append(form);

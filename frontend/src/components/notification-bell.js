@@ -21,13 +21,20 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
   let drawerLoaded = false;
   let drawerLoading = false;
   let drawerError = "";
+  let drawerRequestId = 0;
+  let activeProfile = account.profile;
+  let readVersion = 0;
+
+  function applyUnreadUI(count) {
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.hidden = count <= 0;
+    trigger.setAttribute("aria-label", count > 0 ? `Mở thông báo (${count} chưa đọc)` : "Mở thông báo");
+  }
 
   function setUnreadCount(next) {
     const count = Math.max(0, Number(next) || 0);
     unreadCount = count;
-    badge.textContent = count > 99 ? "99+" : String(count);
-    badge.hidden = count <= 0;
-    trigger.setAttribute("aria-label", count > 0 ? `Mở thông báo (${count} chưa đọc)` : "Mở thông báo");
+    applyUnreadUI(count);
     window.dispatchEvent(new CustomEvent("vcraft:unread-count", { detail: { unreadCount: count } }));
   }
 
@@ -36,10 +43,38 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     if (typeof next === "number" && next !== unreadCount) {
       const count = Math.max(0, next);
       unreadCount = count;
-      badge.textContent = count > 99 ? "99+" : String(count);
-      badge.hidden = count <= 0;
-      trigger.setAttribute("aria-label", count > 0 ? `Mở thông báo (${count} chưa đọc)` : "Mở thông báo");
+      applyUnreadUI(count);
     }
+  });
+
+  function resetDrawerState() {
+    drawerRequestId++;
+    drawerItems = [];
+    drawerLoaded = false;
+    drawerLoading = false;
+    drawerError = "";
+  }
+
+  function publishNotificationsRead(detail, profile) {
+    if (account.profile !== profile || !signedIn()) return;
+    window.dispatchEvent(new CustomEvent("vcraft:notifications-read", { detail }));
+  }
+
+  window.addEventListener("vcraft:notifications-read", event => {
+    if (!signedIn()) return;
+    const detail = event.detail;
+    if (detail?.all === true) {
+      drawerItems.forEach(item => {
+        item.isRead = true;
+      });
+    } else if (detail?.id != null) {
+      const item = drawerItems.find(entry => entry.id === detail.id);
+      if (item) item.isRead = true;
+    } else {
+      return;
+    }
+    readVersion++;
+    if (dialog.open) renderDrawerBody();
   });
 
   function updateConnectionPill() {
@@ -90,6 +125,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       link.href = resolved.href;
       link.textContent = resolved.label;
       link.addEventListener("click", () => {
+        const profile = account.profile;
         if (!item.isRead) {
           item.isRead = true;
           setUnreadCount(Math.max(0, unreadCount - 1));
@@ -99,9 +135,12 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             keepalive: true,
           })
             .then(res => {
+              if (account.profile !== profile || !signedIn()) return;
               if (typeof res?.data?.unreadCount === "number") setUnreadCount(res.data.unreadCount);
+              publishNotificationsRead({ id: item.id }, profile);
             })
             .catch(() => {
+              if (account.profile !== profile) return;
               item.isRead = false;
               if (dialog.open) renderDrawerBody();
               fetchUnreadFallback();
@@ -116,6 +155,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       mark.className = "text-button";
       mark.textContent = "Đánh dấu đã đọc";
       mark.addEventListener("click", async () => {
+        const profile = account.profile;
         const status = dialog.querySelector("[data-drawer-status]");
         const restoreFocus = keepFocus(status, dialog.querySelector("[data-mark-all]"));
         mark.disabled = true;
@@ -124,9 +164,9 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             method: "PATCH",
             auth: true,
           });
+          if (account.profile !== profile) return;
           if (typeof data?.unreadCount === "number") setUnreadCount(data.unreadCount);
-          item.isRead = true;
-          renderDrawerBody();
+          publishNotificationsRead({ id: item.id }, profile);
         } catch (error) {
           if (status) status.textContent = error.message;
           fetchUnreadFallback();
@@ -194,15 +234,16 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
 
     dialog.querySelector("[data-close-drawer]").addEventListener("click", () => dialog.close());
     dialog.querySelector("[data-mark-all]").addEventListener("click", async () => {
+      const profile = account.profile;
       const btn = dialog.querySelector("[data-mark-all]");
       const status = dialog.querySelector("[data-drawer-status]");
       const restoreFocus = keepFocus(status, dialog.querySelector("[data-close-drawer]"));
       btn.disabled = true;
       try {
         const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
-        drawerItems = drawerItems.map(item => ({ ...item, isRead: true }));
+        if (account.profile !== profile) return;
         setUnreadCount(typeof res?.data?.unreadCount === "number" ? res.data.unreadCount : 0);
-        renderDrawerBody();
+        publishNotificationsRead({ all: true }, profile);
         status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
       } catch (error) {
         status.textContent = error.message;
@@ -216,18 +257,29 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
 
   async function refreshDrawer() {
     if (!signedIn()) return;
+    const profile = account.profile;
+    const requestId = ++drawerRequestId;
     drawerLoading = true;
     drawerError = "";
     renderDrawerBody();
     try {
-      const { data } = await request("/notifications?page=1&limit=12", { auth: true });
-      drawerItems = data;
-      drawerLoaded = true;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const readVersionAtRequest = readVersion;
+        const { data } = await request("/notifications?page=1&limit=12", { auth: true });
+        if (requestId !== drawerRequestId || account.profile !== profile) return;
+        if (readVersion !== readVersionAtRequest) continue;
+        drawerItems = data;
+        drawerLoaded = true;
+        break;
+      }
     } catch (error) {
+      if (requestId !== drawerRequestId || account.profile !== profile) return;
       drawerError = error.message;
     } finally {
-      drawerLoading = false;
-      renderDrawerBody();
+      if (requestId === drawerRequestId && account.profile === profile) {
+        drawerLoading = false;
+        renderDrawerBody();
+      }
     }
   }
 
@@ -311,8 +363,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     trigger.hidden = !active;
     if (!active) {
       stopStream();
-      drawerItems = [];
-      drawerLoaded = false;
+      resetDrawerState();
       setUnreadCount(0);
       if (dialog.open) dialog.close();
       return;
@@ -324,7 +375,6 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     if (!signedIn()) return;
     fetchUnreadFallback();
     if (streamState === "live") return;
-    retryAttempt = 0;
     clearTimeout(retryTimer);
     retryTimer = null;
     connectStream();
@@ -343,6 +393,10 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
 
   onSessionChange(syncSession);
   account.onChange(() => {
+    if (account.profile !== activeProfile) {
+      activeProfile = account.profile;
+      resetDrawerState();
+    }
     if (dialog.open) renderDrawerBody();
   });
   window.addEventListener("pagehide", stopStream);
