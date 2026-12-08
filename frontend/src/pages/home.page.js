@@ -1,6 +1,7 @@
 import { asset, icon } from "../components/ui.js";
 import { request } from "../api/http.js";
-import { homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
+import { mountVillageFaqAndContact } from "../components/village-info.js";
+import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 
 export function renderHome(container) {
@@ -67,11 +68,19 @@ export function renderHome(container) {
         <p>Gửi số lượng, quy cách và ngày cần hàng để nhận báo giá từ xưởng.</p>
         <a class="text-link" href="${sitePaths.wholesale}">Mở trang đặt sỉ ${icon("arrow")}</a>
       </section>
-    </div>`;
+    </div>
+    <div class="home-village-info"></div>`;
 
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);
   if (location.hash === "#" + homeMapId) mapSection.scrollIntoView();
+
+  const villageInfo = container.querySelector(".home-village-info");
+  mountVillageFaqAndContact(villageInfo);
+  if (location.hash === "#" + homeFaqId || location.hash === "#" + homeContactId) {
+    const target = container.querySelector(location.hash);
+    if (target) target.scrollIntoView();
+  }
 
   const featured = container.querySelector(".home-featured");
   request("/artisans/reference/products").then(({ data }) => {

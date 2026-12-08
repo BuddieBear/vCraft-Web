@@ -1,5 +1,6 @@
 export const sitePaths = Object.freeze({
   home: "/",
+  about: "/gioi-thieu",
   journal: "/nhat-ky-lo",
   artisans: "/ho-so-xuong",
   catalog: "/danh-muc",
@@ -16,6 +17,8 @@ export const sitePaths = Object.freeze({
 
 export const signInPath = "/dang-nhap";
 export const homeMapId = "ban-do-lang-nghe";
+export const homeFaqId = "cau-hoi-thuong-gap";
+export const homeContactId = "lien-he-bql";
 export const productPageRoots = Object.freeze({ retail: "/san-pham", reference: "/mau-lua" });
 export const quotePageRoot = sitePaths.wholesale + "/yeu-cau";
 export const quoteJournalRoot = sitePaths.journal + "/don-si";

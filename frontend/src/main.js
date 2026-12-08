@@ -3,10 +3,11 @@ import { mountCart } from "./pages/cart.page.js";
 import { retailOrderLinkId } from "./data/retail-status.js";
 import { mountAccount } from "./pages/login.page.js";
 import { mountNotificationBell } from "./components/notification-bell.js";
-import { homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
+import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
   [sitePaths.home, { id: "trang-chu", titleId: "hero-title" }],
+  [sitePaths.about, { id: "gioi-thieu", titleId: "about-title", className: "about-page", title: "Giới thiệu & Hỏi đáp" }],
   [sitePaths.journal, { id: "trien-lam", titleId: "exhibition-title", className: "exhibition", title: "Nhật ký lô" }],
   [sitePaths.artisans, { id: "nghe-nhan", titleId: "artisans-title", className: "artisans section-shell", title: "Hồ sơ xưởng" }],
   [sitePaths.catalog, { id: "san-pham", titleId: "catalog-title", className: "catalog section-shell", title: "Danh mục lụa" }],
@@ -74,6 +75,8 @@ function renderPage() {
     <div class="footer-inner section-shell">
       <div><a class="brand" href="${sitePaths.home}" aria-label="vCraft — Trang chủ">${brand}</a><p>Sổ tay làng lụa Nha Xá, phường Duy Tân, Ninh Bình.</p></div>
       <nav class="footer-links" aria-label="Khám phá làng nghề">
+        <a class="text-link" href="${sitePaths.about}">Giới thiệu &amp; BQL</a>
+        <a class="text-link" href="${path === sitePaths.home ? "#" + homeFaqId : sitePaths.about + "#" + homeFaqId}">Câu hỏi thường gặp</a>
         <a class="text-link" href="${path === sitePaths.home ? "#" + homeMapId : sitePaths.map}">Bản đồ làng nghề</a>
         <a class="text-link" href="${sitePaths.news}">Tin cộng đồng</a>
       </nav>
@@ -194,6 +197,8 @@ async function mountContent(section, account, cart) {
   switch (path) {
     case sitePaths.home:
       return (await import("./pages/home.page.js")).renderHome(section);
+    case sitePaths.about:
+      return (await import("./pages/about.page.js")).renderAboutPage(section);
     case sitePaths.journal:
       if (privateBatchCode) {
         return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { journal: true, privateBatchCode });

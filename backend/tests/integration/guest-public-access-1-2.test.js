@@ -198,6 +198,7 @@ test("Task 1.2: guests can access public pages and APIs while retail mutations r
 
         const htmlPaths = [
             "/",
+            "/gioi-thieu",
             "/danh-muc",
             "/danh-muc?mua=1",
             "/nhat-ky-lo",
