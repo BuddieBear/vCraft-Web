@@ -24,9 +24,10 @@ const workshopMatchingTest = fileURLToPath(new URL("./workshop-matching.test.js"
 const deployReadinessTest = fileURLToPath(new URL("./deploy-readiness.test.js", import.meta.url));
 const adminAnalyticsSseTest = fileURLToPath(new URL("./admin-analytics-and-sse.test.js", import.meta.url));
 const wholesaleBatchE2eTest = fileURLToPath(new URL("./wholesale-batch-e2e.test.js", import.meta.url));
+const edgeCasesSection15Test = fileURLToPath(new URL("./edge-cases-section-1-5.test.js", import.meta.url));
 const specAuditFixesTest = fileURLToPath(new URL("./spec-audit-fixes.test.js", import.meta.url));
 
-test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 360_000 }, async () => {
+test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 480_000 }, async () => {
     const { url, name } = testDatabase();
     assertSeparateTestDatabase(name);
 
@@ -147,6 +148,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("deploy-readiness", deployReadinessTest);
         runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
         runTestSuite("wholesale-batch-e2e", wholesaleBatchE2eTest);
+        runTestSuite("edge-cases-section-1-5", edgeCasesSection15Test);
         runTestSuite("spec-audit-fixes", specAuditFixesTest);
     } finally {
         await prisma.$disconnect();
