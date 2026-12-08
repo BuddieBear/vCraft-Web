@@ -57,8 +57,19 @@ export async function updateOwnWorkshop(userId, { workshopName, address, latitud
         const workshop = await tx.artisanProfile.findUniqueOrThrow({ where: { id: row.id } });
         const changes = { workshopName, address, latitude, longitude };
         const data = { ...profile, reviewVersion: { increment: 1 } };
+        const normalizeIdentity = identity => identity && identity !== Prisma.DbNull ? {
+            workshopName: identity.workshopName,
+            address: identity.address,
+            latitude: new Prisma.Decimal(identity.latitude).toDecimalPlaces(7).toString(),
+            longitude: new Prisma.Decimal(identity.longitude).toDecimalPlaces(7).toString(),
+        } : null;
         if (workshop.verificationStatus === "APPROVED") {
-            const released = { workshopName: workshop.workshopName, address: workshop.address, latitude: workshop.latitude.toString(), longitude: workshop.longitude.toString() };
+            const released = {
+                workshopName: workshop.workshopName,
+                address: workshop.address,
+                latitude: new Prisma.Decimal(workshop.latitude).toDecimalPlaces(7).toString(),
+                longitude: new Prisma.Decimal(workshop.longitude).toDecimalPlaces(7).toString(),
+            };
             const candidate = { ...released, ...workshop.pendingIdentity };
             for (const [key, value] of Object.entries(changes)) {
                 if (value !== undefined) candidate[key] = typeof value === "number" ? new Prisma.Decimal(value).toDecimalPlaces(7).toString() : value;
@@ -66,7 +77,8 @@ export async function updateOwnWorkshop(userId, { workshopName, address, latitud
             data.pendingIdentity = Object.keys(released).some(key => released[key] !== candidate[key]) ? candidate : Prisma.DbNull;
         } else Object.assign(data, changes);
         const saved = await tx.artisanProfile.update({ where: { id: row.id }, data, include: { certificates: true } });
-        if (data.pendingIdentity && data.pendingIdentity !== Prisma.DbNull) {
+        if (data.pendingIdentity && data.pendingIdentity !== Prisma.DbNull
+            && JSON.stringify(normalizeIdentity(data.pendingIdentity)) !== JSON.stringify(normalizeIdentity(workshop.pendingIdentity))) {
             const admins = await findActiveAdminUserIds(tx);
             if (admins.length) {
                 createdNotifications = await tx.notification.createManyAndReturn({

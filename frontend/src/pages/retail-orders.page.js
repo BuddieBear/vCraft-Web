@@ -220,6 +220,7 @@ export function mountRetailOrders(section, account) {
       syncControls();
       status.textContent = "";
       feedback.textContent = "Đang lưu trạng thái…";
+      let staleOrderError;
       try {
         await request("/retail/orders/" + encodeURIComponent(order.id) + "/workshops/" + encodeURIComponent(part.artisanId) + "/status", {
           method: "PATCH",
@@ -231,10 +232,14 @@ export function mountRetailOrders(section, account) {
           await load(page, "Đã cập nhật đơn " + order.orderCode + ".");
         }
       } catch (error) {
-        if (profile === account.profile) feedback.textContent = error.message;
+        if (profile === account.profile) {
+          feedback.textContent = error.message;
+          if (error.status === 409) staleOrderError = error;
+        }
       } finally {
         saving = button.disabled = false;
         syncControls();
+        if (staleOrderError) await load(page, staleOrderError.message);
       }
     });
     card.append(form);

@@ -104,10 +104,13 @@ function profileForm(form, workshop) {
     const gallery = await upload(values.getAll("gallery"));
     const [coverImageUrl] = await upload(values.getAll("cover"));
     const years = values.get("experienceYears");
+    const latitude = Number(values.get("latitude"));
+    const longitude = Number(values.get("longitude"));
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new Error("Nhập tọa độ kinh độ, vĩ độ hợp lệ.");
     return write("/artisans/me", {
       workshopName, address, artisanTitle: values.get("artisanTitle").trim() || null,
       experienceYears: years === "" ? null : Number(years),
-      latitude: Number(values.get("latitude")), longitude: Number(values.get("longitude")),
+      latitude, longitude,
       familyHistory: values.get("familyHistory").trim() || null, openingHours: values.get("openingHours").trim(),
       isOpenForVisitors: values.has("isOpenForVisitors"), ...(coverImageUrl && { coverImageUrl }),
       ...(gallery.length && { galleryImages: gallery }),
@@ -228,9 +231,8 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     link.textContent = "Xem trang sản phẩm";
     panel.append(link);
     panel.append(tools.button("Ẩn sản phẩm", () => {
-      if (window.confirm("Ẩn sản phẩm khỏi danh mục công khai?")) {
-        return write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
-      }
+      if (!window.confirm("Ẩn sản phẩm khỏi danh mục công khai?")) return false;
+      return write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
     }));
   }
   if (!isSuspended) tools.expand(panel, {

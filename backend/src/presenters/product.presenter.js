@@ -26,6 +26,7 @@ export function toProductDetailJson(product) {
             ...toProductSummary(product),
             description: product.description,
             culturalStory: product.culturalStory,
+            productionSteps: product.productionSteps,
             weaveType: product.weaveType,
             rawMaterial: product.rawMaterial,
             createdAt: product.createdAt.toISOString(),

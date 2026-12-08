@@ -90,6 +90,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     feedback.textContent = "Đang lưu…";
     try {
       const nextPage = await action();
+      if (nextPage === false) {
+        feedback.textContent = "";
+        return;
+      }
       if (profile === account.profile) {
         if (typeof nextPage === "string") {
           location.assign(nextPage);

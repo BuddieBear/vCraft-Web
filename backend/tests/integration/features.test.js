@@ -27,6 +27,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         return result.json.data.accessToken;
     };
     let uploaded;
+    const imageUrls = [];
     try {
         assert.equal(vietnamToday(new Date("2026-11-18T17:00:00Z")), "2026-11-19");
         const oldLogin = await fetch(base + "/login.html?returnTo=%2Fdanh-muc", { redirect: "manual" });
@@ -148,7 +149,10 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await fetch(base + "/api/media/images", { method: "POST", headers: { Authorization: `Bearer ${artisan}` }, body: invalidForm })).status, 400);
         const certificate = await request("/artisans/me/certificates", { method: "POST", token: artisan, body: { title: "Certificate", issuingAuthority: "Test", issuedYear: 2020, certificateImageUrl: uploaded } });
         assert.equal(certificate.status, 201);
+        const persistedCertificates = (await request("/artisans/me", { token: artisan })).json.data.certificates;
+        assert.ok(persistedCertificates.some(item => item.id === certificate.json.data.id && item.title === "Certificate" && item.certificateImageUrl === uploaded));
         assert.equal((await request(`/artisans/me/certificates/${certificate.json.data.id}`, { method: "DELETE", token: artisan })).status, 204);
+        assert.equal((await request("/artisans/me", { token: artisan })).json.data.certificates.some(item => item.id === certificate.json.data.id), false);
         const newArtisan = await request("/admin/artisans", { method: "POST", token: admin, body: { email: "feature-artisan@example.test", username: "feature_artisan", password: "Strong-test-password", fullName: "New Artisan", workshopName: "New Workshop", address: "Test", latitude: 20, longitude: 106 } });
         assert.equal(newArtisan.status, 201);
         assert.equal(newArtisan.json.data.username, "feature_artisan");
@@ -161,9 +165,42 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request("/artisans/" + workshopId)).status, 404);
         assert.equal((await request(proofPath)).status, 401);
         assert.equal((await request(proofPath, { token: other })).status, 403);
-        assert.equal((await request("/artisans/me", { method: "PATCH", token: other, body: {
-            experienceYears: 10, familyHistory: "Workshop history", galleryImages: [uploaded], openingHours: "",
-        } })).status, 200);
+        for (let index = 0; index < 5; index++) {
+            const imageForm = new FormData();
+            imageForm.append("images", new Blob([image], { type: "image/png" }), `profile-${index}.png`);
+            const imageUpload = await fetch(base + "/api/media/images", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${other}` },
+                body: imageForm,
+            });
+            assert.equal(imageUpload.status, 201);
+            imageUrls.push((await imageUpload.json()).data.urls[0]);
+        }
+        const profileUpdate = await request("/artisans/me", { method: "PATCH", token: other, body: {
+            artisanTitle: "Nghệ nhân kiểm thử",
+            experienceYears: 10,
+            familyHistory: "Workshop history",
+            coverImageUrl: imageUrls[0],
+            galleryImages: imageUrls.slice(1, 5),
+            openingHours: "08:00–17:00",
+            isOpenForVisitors: true,
+        } });
+        assert.equal(profileUpdate.status, 200);
+        assert.equal(profileUpdate.json.data.familyHistory, "Workshop history");
+        assert.equal(profileUpdate.json.data.coverImageUrl, imageUrls[0]);
+        assert.deepEqual(profileUpdate.json.data.galleryImages, imageUrls.slice(1, 5));
+        assert.equal(profileUpdate.json.data.galleryImages.length, 4);
+        const persistedProfile = (await request("/artisans/me", { token: other })).json.data;
+        assert.equal(persistedProfile.coverImageUrl, imageUrls[0]);
+        assert.deepEqual(persistedProfile.galleryImages, imageUrls.slice(1, 5));
+        assert.equal(persistedProfile.isOpenForVisitors, true);
+        assert.equal(persistedProfile.openingHours, "08:00–17:00");
+        const tooManyGalleryImages = await request("/artisans/me", {
+            method: "PATCH",
+            token: other,
+            body: { galleryImages: [...imageUrls.slice(1, 5), uploaded] },
+        });
+        assert.equal(tooManyGalleryImages.status, 400);
         assert.equal((await request("/artisans/me/certificates", { method: "POST", token: other, body: {
             title: "Pending workshop certificate", issuedYear: 2025, issuingAuthority: "Test", certificateImageUrl: uploaded,
         } })).status, 201);
@@ -172,7 +209,8 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.match(proof.headers.get("cache-control"), /no-store/);
         assert.equal(proof.json.data.verificationStatus, "PENDING");
         assert.equal(proof.json.data.familyHistory, "Workshop history");
-        assert.equal(proof.json.data.galleryImages[0], uploaded);
+        assert.equal(proof.json.data.coverImageUrl, imageUrls[0]);
+        assert.deepEqual(proof.json.data.galleryImages, imageUrls.slice(1, 5));
         assert.equal(proof.json.data.certificates[0].title, "Pending workshop certificate");
         assert.equal(proof.json.data.user.username, "feature_artisan");
         assert.equal(proof.json.data.user.passwordHash, undefined);
@@ -200,6 +238,19 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal(newProof.pendingIdentity.address, "New verified address");
         assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: newProof.reviewVersion })).status, 204);
         assert.equal((await request(publicWorkshopPath)).json.data.address, "New verified address");
+        const openWorkshopList = await request("/artisans?storefront=true");
+        assert.equal(openWorkshopList.status, 200);
+        const openWorkshop = openWorkshopList.json.data.find(workshop => workshop.id === workshopId);
+        assert.ok(openWorkshop);
+        assert.equal(openWorkshop.isOpenForVisitors, true);
+        assert.equal(openWorkshop.openingHours, "08:00–17:00");
+        assert.equal((await request("/artisans/me", { method: "PATCH", token: other, body: { isOpenForVisitors: false } })).status, 200);
+        const closedWorkshopList = await request("/artisans?storefront=true");
+        assert.equal(closedWorkshopList.status, 200);
+        const closedWorkshop = closedWorkshopList.json.data.find(workshop => workshop.id === workshopId);
+        assert.ok(closedWorkshop);
+        assert.equal(closedWorkshop.isOpenForVisitors, false);
+        assert.equal(closedWorkshop.openingHours, "08:00–17:00");
         const direct = await request("/wholesale/quotes", { method: "POST", token: buyer, body: { title: "Gửi riêng", specifications: "Test", targetQuantity: 1, deadline: "2099-01-01", targetArtisanId: newArtisan.json.data.artisanProfile.id, maxBudget: "2500000.25" } });
         assert.equal(direct.status, 201);
         assert.equal(direct.json.data.maxBudget, "2500000.25");
@@ -353,6 +404,37 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.match(landingHtml, /A &lt; B &amp; C/);
         assert.ok(landingHtml.includes(uploaded));
         const stagesForProduct = ["Cắt vải", "May viền"];
+        const matrixStages = ["Sợi", "Nhuộm", "Dệt", "Cắt", "May", "Hoàn thiện"];
+        for (const [slug, pricingMode, price, photoCount] of [
+            ["matrix-fixed", "FIXED", "125", 4],
+            ["matrix-contact", "CONTACT", null, 3],
+        ]) {
+            const matrixProduct = await request("/products", {
+                method: "POST",
+                token: other,
+                body: {
+                    ...newProduct,
+                    slug,
+                    productionSteps: matrixStages,
+                    mediaUrls: imageUrls.slice(0, photoCount),
+                    pricingMode,
+                    price,
+                    isUniquePiece: true,
+                    stockQuantity: 1,
+                    isPublished: true,
+                },
+            });
+            assert.equal(matrixProduct.status, 201);
+            const visible = await request(`/products/by-slug/${slug}?storefront=true`);
+            assert.equal(visible.status, 200);
+            assert.deepEqual(visible.json.data.productionSteps, matrixStages);
+            assert.deepEqual(visible.json.data.mediaUrls, imageUrls.slice(0, photoCount));
+            assert.equal(visible.json.data.isUniquePiece, true);
+            assert.equal(visible.json.data.pricingMode, pricingMode);
+            assert.equal(visible.json.data.price, price);
+            assert.equal((await request(`/products/${matrixProduct.json.data.id}`, { method: "DELETE", token: other })).status, 204);
+            assert.equal((await request(`/products/by-slug/${slug}`)).status, 404);
+        }
         let revision = replacement.expectedRevision + 1;
         const editProduct = async body => {
             const result = await request("/products/" + created.json.data.id, { method: "PUT", token: other, body: { ...replacement, expectedRevision: revision, ...body } });
@@ -594,6 +676,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request(`/retail/orders/${mixed.json.data.id}/status`, { method: "PATCH", token: admin, body: { status: "CANCELLED" } })).status, 409);
         assert.equal((await request(`/retail/cart/${product.id}`, { method: "PUT", token: buyer, body: { quantity: 1 } })).status, 200);
         assert.equal((await putCart(2)).status, 200);
+        const createdStock = (await prisma.product.findUniqueOrThrow({ where: { id: created.json.data.id } })).stockQuantity;
         const split = await checkoutCart({ recipientName: "Recipient", shippingNote: "Call before delivery" });
         assert.equal(split.status, 201);
         const splitPath = "/retail/orders/" + split.json.data.id;
@@ -621,10 +704,12 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal(partial.status, "PENDING");
         assert.equal(partial.paymentStatus, "UNPAID");
         assert.equal(partial.fulfillments.find(part => part.artisanId === workshopId).status, "DELIVERED");
+        assert.equal(partial.fulfillments.find(part => part.artisanId === workshopId).paymentStatus, "PAID");
         assert.equal((await request(splitPath + "/status", { method: "PATCH", token: admin, body: { status: "CANCELLED" } })).status, 409);
-        assert.equal((await advancePart(admin, product.artisanId, "CANCELLED")).status, 200);
-        assert.equal((await advancePart(admin, product.artisanId, "CANCELLED")).status, 409);
+        assert.equal((await advancePart(artisan, product.artisanId, "CANCELLED")).status, 200);
+        assert.equal((await advancePart(artisan, product.artisanId, "CANCELLED")).status, 409);
         assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, firstStock);
+        assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: created.json.data.id } })).stockQuantity, createdStock - 2);
         const completed = (await request(splitPath, { token: buyer })).json.data;
         assert.equal(completed.status, "DELIVERED");
         assert.equal(completed.paymentStatus, "PAID");
@@ -659,6 +744,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request("/auth/me", { token: viewer })).status, 200);
     } finally {
         if (uploaded) await unlink(join(process.env.UPLOAD_DIR, uploaded.split("/").pop()));
+        for (const imageUrl of imageUrls) await unlink(join(process.env.UPLOAD_DIR, imageUrl.split("/").pop()));
         server.closeAllConnections?.();
         server.closeIdleConnections?.();
         await new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
