@@ -202,7 +202,7 @@ async function mountContent(section, account, cart) {
         section.className = "section-shell wholesale";
         return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { quoteId: journalQuoteId, journal: true });
       }
-      return (await import("./pages/exhibition.page.js")).mountExhibition(section);
+      return (await import("./pages/exhibition.page.js")).mountExhibition(section, account);
     case sitePaths.artisans:
       return (await import("./pages/artisan-profile.page.js")).renderArtisans(section, referenceWorkshopSlug);
     case sitePaths.catalog:

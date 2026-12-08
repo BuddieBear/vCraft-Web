@@ -33,8 +33,10 @@ export function listRecentPublicBatches() {
 }
 
 export function findPublicTimelineByBatchCode(batchCode, { includeCover = false } = {}) {
-    return prisma.productBatch.findUnique({
-        where: { batchCode, ...publicBatch },
+    const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
+    if (!normalized) return null;
+    return prisma.productBatch.findFirst({
+        where: { batchCode: { equals: normalized, mode: "insensitive" }, ...publicBatch },
         select: includeCover ? {
             ...timelineFields,
             product: { select: { ...timelineFields.product.select, mediaUrls: true } },
@@ -58,9 +60,11 @@ function privateLog(batchId, log) {
 
 export async function findPrivateTimelineByBatchCode(batchCode, actor) {
     if (!["BUYER", "ARTISAN"].includes(actor.role)) return null;
-    const batch = await prisma.productBatch.findUnique({
+    const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
+    if (!normalized) return null;
+    const batch = await prisma.productBatch.findFirst({
         where: {
-            batchCode,
+            batchCode: { equals: normalized, mode: "insensitive" },
             orderAssignmentId: { not: null },
             status: { in: ["IN_PROGRESS", "COMPLETED"] },
             ...(actor.role === "BUYER"

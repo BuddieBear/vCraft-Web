@@ -1,24 +1,140 @@
 import { request } from "../api/http.js";
 import { batchQr } from "../components/batch-qr.js";
-import { sitePaths } from "../site-paths.js";
+import { productionStepTitles } from "../data/production-steps.js";
+import { privateBatchTracePath, signInPath, sitePaths } from "../site-paths.js";
 
-export function mountExhibition(container) {
+const BATCH_CODE_PATTERN = /^[a-zA-Z0-9_-]{1,50}$/;
+
+function decodeSegment(segment) {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+}
+
+export function parseBatchLookupInput(raw) {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) {
+    return { error: "Vui lòng nhập mã lô hoặc dán đường dẫn QR cần tra cứu." };
+  }
+
+  let candidate = trimmed;
+  let scope = "auto";
+
+  const privateMatch = trimmed.match(/(?:^|\/)trace\/private\/([^/?#]+)\/?(?:[?#].*)?$/i);
+  if (privateMatch) {
+    const decoded = decodeSegment(privateMatch[1]);
+    if (!decoded) {
+      return { error: "Đường dẫn mã lô riêng tư không hợp lệ." };
+    }
+    candidate = decoded.trim();
+    scope = "private";
+  } else {
+    const publicMatch = trimmed.match(/(?:^|\/)trace\/([^/?#]+)\/?(?:[?#].*)?$/i);
+    if (publicMatch && publicMatch[1].toLowerCase() !== "product" && publicMatch[1].toLowerCase() !== "private") {
+      const decoded = decodeSegment(publicMatch[1]);
+      if (!decoded) {
+        return { error: "Đường dẫn mã lô không hợp lệ." };
+      }
+      candidate = decoded.trim();
+      scope = "public";
+    }
+  }
+
+  if (!BATCH_CODE_PATTERN.test(candidate)) {
+    return {
+      error: "Mã lô chỉ gồm chữ cái không dấu, chữ số, dấu gạch ngang (-) hoặc gạch dưới (_), tối đa 50 ký tự.",
+    };
+  }
+
+  return { code: candidate, scope };
+}
+
+function batchStatusLabel(status) {
+  if (status === "COMPLETED") return "Hoàn thành";
+  if (status === "IN_PROGRESS") return "Đang sản xuất";
+  return "Đã cập nhật";
+}
+
+function createSummaryCard(data, { isPrivate = false } = {}) {
+  const canonicalCode = data.batchCode;
+  const totalSteps = productionStepTitles(data.productionSteps).length;
+  const loggedSteps = Array.isArray(data.logs) ? data.logs.length : 0;
+  const productName = data.product?.name || "Sản phẩm lụa Nha Xá";
+  const workshopName = data.product?.artisan?.workshopName || "Xưởng dệt làng lụa Nha Xá";
+  const href = isPrivate ? privateBatchTracePath(canonicalCode) : `/trace/${encodeURIComponent(canonicalCode)}`;
+  const actionLabel = isPrivate ? "Mở nhật ký lô riêng tư" : "Xem nhật ký lô đầy đủ";
+  const badgeClass = isPrivate ? "batch-badge batch-badge-private" : "batch-badge";
+  const badgeLabel = isPrivate ? "Lô đơn sỉ riêng tư · Đã xác thực quyền xem" : "Lô công khai";
+
+  const card = document.createElement("div");
+  card.className = "batch-lookup-summary";
+
+  const badge = document.createElement("span");
+  badge.className = badgeClass;
+  badge.textContent = badgeLabel;
+
+  const meta = document.createElement("dl");
+  meta.className = "batch-lookup-meta";
+  const rows = [
+    ["Mã lô", canonicalCode],
+    ["Sản phẩm", productName],
+    ["Xưởng dệt", workshopName],
+    ["Trạng thái", batchStatusLabel(data.status)],
+    ["Công đoạn", `${loggedSteps}/${totalSteps} công đoạn đã ghi`],
+  ];
+  for (const [label, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    meta.append(dt, dd);
+  }
+
+  const action = document.createElement("a");
+  action.className = "button button-primary journal-open";
+  action.href = href;
+  action.textContent = actionLabel;
+
+  card.append(badge, meta, action);
+  return card;
+}
+
+function createNoticeCard({ message, actionLabel, actionHref, buttonClass = "button button-outline" }) {
+  const notice = document.createElement("div");
+  notice.className = "batch-lookup-notice";
+  const paragraph = document.createElement("p");
+  paragraph.textContent = message;
+  notice.append(paragraph);
+  if (actionLabel && actionHref) {
+    const link = document.createElement("a");
+    link.className = buttonClass;
+    link.href = actionHref;
+    link.textContent = actionLabel;
+    notice.append(link);
+  }
+  return notice;
+}
+
+export function mountExhibition(container, account) {
   container.innerHTML = `
     <div class="exhibition-grid section-shell">
       <div class="exhibition-copy">
         <h1 id="exhibition-title" class="page-title">Nhật ký lô</h1>
-        <p>Chọn lô rồi quét mã QR hoặc mở trực tiếp để xem ảnh và mô tả từng công đoạn.</p>
+        <p>Nhập mã lô, dán đường dẫn QR hoặc chọn lô công khai bên cạnh để xem ảnh và mô tả từng công đoạn sản xuất tại Nha Xá.</p>
         <a class="text-link" href="${sitePaths.wholesale}">Theo dõi nhật ký đơn đặt sỉ của bạn</a>
       </div>
       <div class="exhibition-controls">
-        <label class="batch-field">Lô sản xuất <select id="batch-select" disabled><option value="" disabled selected>Chọn lô sản xuất</option></select></label>
-        <form class="batch-search">
-          <label class="search-field"><span class="sr-only">Mã lô</span>
-            <input name="code" placeholder="Nhập mã lô, ví dụ NX-004" required maxlength="50" pattern="[A-Za-z0-9_\\-]+">
+        <label class="batch-field">Lô sản xuất công khai <select id="batch-select" disabled><option value="" disabled selected>Chọn lô sản xuất</option></select></label>
+        <form class="batch-search" novalidate>
+          <label class="search-field"><span class="sr-only">Mã lô hoặc đường dẫn QR</span>
+            <input name="code" autocomplete="off" placeholder="Nhập mã lô (vd: NX-004) hoặc dán link QR" maxlength="240">
           </label>
-          <button type="submit" class="button button-outline">Tìm mã lô</button>
+          <button type="submit" class="button button-outline">Tra cứu mã lô</button>
         </form>
-        <p class="exhibition-status" role="status"></p>
+        <div class="batch-samples" aria-label="Mã lô mẫu tra cứu nhanh" hidden></div>
+        <p class="exhibition-status" role="status" aria-live="polite"></p>
         <button type="button" class="text-button" data-retry hidden>Thử lại</button>
       </div>
       <div class="journal-qr"></div>
@@ -28,98 +144,285 @@ export function mountExhibition(container) {
   const target = container.querySelector(".journal-qr");
   const status = container.querySelector("[role=status]");
   const retry = container.querySelector("[data-retry]");
-  const search = container.querySelector("form");
-  const find = search.querySelector("button");
+  const search = container.querySelector("form.batch-search");
+  const input = search.elements.namedItem("code");
+  const find = search.querySelector("button[type=submit]");
+  const samplesContainer = container.querySelector(".batch-samples");
+
   let revision = 0;
+  let abortController = null;
+  let lastLookupInput = null;
   const url = new URL(location.href);
 
-  async function loadBatches() {
-    const current = revision;
-    let errorMessage;
-    retry.hidden = true;
-    status.textContent = "Đang tải danh sách lô…";
-    try {
-      const { data } = await request("/traceability/public/recent");
-      for (const { batchCode, product } of data) {
-        const label = batchCode + " · " + product.name;
-        const option = [...select.options].find(item => item.value === batchCode);
-        if (option) option.textContent = label;
-        else select.add(new Option(label, batchCode));
-      }
-      select.disabled = select.options.length < 2;
-    } catch (error) {
-      errorMessage = error.message;
-      retry.hidden = false;
-    }
-    if (current !== revision) return;
-    const requestedCode = url.searchParams.get("lo");
-    if (select.value) {
-      status.textContent = errorMessage || "";
-    } else if (requestedCode) {
-      if (!/^[a-zA-Z0-9_-]{1,50}$/.test(requestedCode)) {
-        status.textContent = "Mã lô trong đường dẫn không hợp lệ.";
-      } else if ([...select.options].some(option => option.value === requestedCode)) {
-        showCode(requestedCode, false);
-        status.textContent = "";
-      } else {
-        await lookupCode(requestedCode, current);
-      }
-    } else if (select.options.length > 1) {
-      showCode(select.options[1].value, false);
-      status.textContent = "";
-    } else {
-      status.textContent = errorMessage || "Chưa có lô công khai.";
-    }
+  function currentRole() {
+    return account?.profile?.role || null;
   }
 
-  function showCode(code, updateUrl = true) {
-    if (![...select.options].some(option => option.value === code)) select.add(new Option(code, code));
-    select.value = code;
-    select.disabled = false;
-    const link = document.createElement("a");
-    link.className = "button button-primary journal-open";
-    link.href = "/trace/" + encodeURIComponent(code);
-    link.textContent = "Xem nhật ký lô";
-    target.replaceChildren(batchQr(code, { initiallyOpen: true }), link);
-    if (updateUrl) setCodeQuery(code);
+  function setStatus(message, { isError = false } = {}) {
+    status.textContent = message || "";
+    status.classList.toggle("is-error", isError);
+    input.setAttribute("aria-invalid", isError ? "true" : "false");
   }
 
   function setCodeQuery(code) {
+    if (!code) {
+      if (!url.searchParams.has("lo")) return;
+      url.searchParams.delete("lo");
+      history.replaceState(null, "", url);
+      return;
+    }
     if (url.searchParams.get("lo") === code) return;
     url.searchParams.set("lo", code);
     history.replaceState(null, "", url);
   }
 
-  async function lookupCode(code, current) {
-    find.disabled = true;
-    status.textContent = "Đang tra mã lô…";
+  function renderSampleChips(batches) {
+    samplesContainer.replaceChildren();
+    const top = batches.slice(0, 4);
+    if (!top.length) {
+      samplesContainer.hidden = true;
+      return;
+    }
+    const label = document.createElement("span");
+    label.className = "batch-samples-label";
+    label.textContent = "Mã mẫu:";
+    samplesContainer.append(label);
+    for (const { batchCode } of top) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "batch-sample-chip";
+      chip.textContent = batchCode;
+      chip.addEventListener("click", () => {
+        input.value = batchCode;
+        lookupCode(batchCode, ++revision);
+      });
+      samplesContainer.append(chip);
+    }
+    samplesContainer.hidden = false;
+  }
+
+  function renderPublicBatch(data, { updateUrl = true } = {}) {
+    const canonicalCode = data.batchCode;
+    const productName = data.product?.name;
+    const optionLabel = productName ? `${canonicalCode} · ${productName}` : canonicalCode;
+    const existing = [...select.options].find(option => option.value === canonicalCode);
+    if (existing) existing.textContent = optionLabel;
+    else select.add(new Option(optionLabel, canonicalCode));
+    select.value = canonicalCode;
+    select.disabled = false;
+    input.value = canonicalCode;
+
+    target.replaceChildren(
+      createSummaryCard(data, { isPrivate: false }),
+      batchQr(canonicalCode, { initiallyOpen: true }),
+    );
+    if (updateUrl) setCodeQuery(canonicalCode);
+  }
+
+  function renderPrivateBatch(data) {
+    select.value = "";
+    input.value = data.batchCode;
+    target.replaceChildren(createSummaryCard(data, { isPrivate: true }));
+    setCodeQuery(data.batchCode);
+  }
+
+  function privateSignInHref(code) {
+    return `${signInPath}?returnTo=${encodeURIComponent(privateBatchTracePath(code))}`;
+  }
+
+  async function handlePrivateScope(code, signal, current) {
+    const role = currentRole();
+    if (role === "BUYER" || role === "ARTISAN") {
+      try {
+        const { data } = await request(`/traceability/private/${encodeURIComponent(code)}/timeline`, { auth: true, signal });
+        if (current !== revision) return;
+        renderPrivateBatch(data);
+        setStatus("");
+      } catch (error) {
+        if (current !== revision || error.name === "AbortError") return;
+        if (error.status === 404) {
+          setStatus(`Không tìm thấy lô riêng tư thuộc quyền xem của tài khoản hiện tại với mã “${code}”.`, { isError: true });
+          target.replaceChildren();
+        } else {
+          throw error;
+        }
+      }
+      return;
+    }
+
+    if (role === "ADMIN") {
+      if (current !== revision) return;
+      setStatus("");
+      target.replaceChildren(createNoticeCard({
+        message: "Nhật ký lô riêng tư chỉ hiển thị cho người mua đặt sỉ và xưởng dệt thực hiện đơn hàng đó.",
+        actionLabel: "Mở trang điều phối đặt sỉ",
+        actionHref: sitePaths.wholesale,
+      }));
+      return;
+    }
+
+    if (current !== revision) return;
+    setStatus("Mã lô riêng tư yêu cầu đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt.");
+    target.replaceChildren(createNoticeCard({
+      message: `Mã “${code}” là đường dẫn nhật ký lô riêng tư của đơn đặt sỉ. Đăng nhập để hệ thống tự động mở lại đúng lô này.`,
+      actionLabel: "Đăng nhập để xem lô riêng tư",
+      actionHref: privateSignInHref(code),
+      buttonClass: "button button-primary",
+    }));
+  }
+
+  async function handlePublicOrAutoScope(code, scope, signal, current, { updateUrl = true } = {}) {
     try {
-      await request("/traceability/by-code/" + encodeURIComponent(code), { method: "HEAD" });
-      if (current === revision) {
-        showCode(code);
-        status.textContent = "";
+      const { data } = await request(`/traceability/by-code/${encodeURIComponent(code)}`, { signal });
+      if (current !== revision) return;
+      renderPublicBatch(data, { updateUrl });
+      setStatus("");
+    } catch (error) {
+      if (current !== revision || error.name === "AbortError") return;
+      if (error.status === 404 && scope === "auto") {
+        const role = currentRole();
+        if (role === "BUYER" || role === "ARTISAN") {
+          try {
+            const { data } = await request(`/traceability/private/${encodeURIComponent(code)}/timeline`, { auth: true, signal });
+            if (current !== revision) return;
+            renderPrivateBatch(data);
+            setStatus("");
+            return;
+          } catch (privateError) {
+            if (current !== revision || privateError.name === "AbortError") return;
+            if (privateError.status !== 404) throw privateError;
+          }
+          setStatus(`Không tìm thấy lô công khai hoặc lô riêng tư thuộc quyền xem của bạn với mã “${code}”.`, { isError: true });
+          target.replaceChildren();
+          return;
+        }
+
+        if (role === "ADMIN") {
+          setStatus(`Không tìm thấy lô công khai với mã “${code}”.`, { isError: true });
+          target.replaceChildren(createNoticeCard({
+            message: "Nếu đây là mã lô riêng tư của đơn đặt sỉ, nhật ký lô riêng tư chỉ hiển thị cho người mua và xưởng thực hiện đơn.",
+            actionLabel: "Xem danh sách đơn đặt sỉ",
+            actionHref: sitePaths.wholesale,
+          }));
+          return;
+        }
+
+        setStatus(`Không tìm thấy lô công khai với mã “${code}”.`, { isError: true });
+        target.replaceChildren(createNoticeCard({
+          message: "Nếu đây là mã lô riêng tư của đơn đặt sỉ, hãy đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt để mở nhật ký.",
+          actionLabel: "Đăng nhập để mở lô riêng tư",
+          actionHref: privateSignInHref(code),
+        }));
+        return;
+      }
+
+      if (error.status === 404) {
+        setStatus(`Không tìm thấy lô công khai với mã “${code}”.`, { isError: true });
+        target.replaceChildren();
+        return;
+      }
+      throw error;
+    }
+  }
+
+  async function lookupCode(rawInput, current, { updateUrl = true } = {}) {
+    const parsed = parseBatchLookupInput(rawInput);
+    if (parsed.error) {
+      lastLookupInput = null;
+      setStatus(parsed.error, { isError: true });
+      return;
+    }
+
+    lastLookupInput = rawInput;
+    const { code, scope } = parsed;
+    if (abortController) abortController.abort();
+    abortController = new AbortController();
+    const { signal } = abortController;
+
+    find.disabled = true;
+    setStatus("Đang tra cứu mã lô…");
+    select.value = "";
+    target.replaceChildren();
+
+    try {
+      if (scope === "private") {
+        await handlePrivateScope(code, signal, current);
+      } else {
+        await handlePublicOrAutoScope(code, scope, signal, current, { updateUrl });
       }
     } catch (error) {
-      if (current === revision) status.textContent = error.status === 404 ? "Không tìm thấy lô công khai với mã này." : error.message;
+      if (current !== revision || error.name === "AbortError") return;
+      setStatus(error.message || "Không thể tra cứu mã lô. Vui lòng thử lại.", { isError: true });
     } finally {
-      find.disabled = false;
+      if (current === revision) find.disabled = false;
+    }
+  }
+
+  async function loadBatches() {
+    const current = ++revision;
+    let errorMessage;
+    retry.hidden = true;
+    setStatus("Đang tải danh sách lô…");
+
+    try {
+      const { data } = await request("/traceability/public/recent");
+      if (current !== revision) return;
+      for (const { batchCode, product } of data) {
+        const label = `${batchCode} · ${product.name}`;
+        const option = [...select.options].find(item => item.value === batchCode);
+        if (option) option.textContent = label;
+        else select.add(new Option(label, batchCode));
+      }
+      renderSampleChips(data);
+      select.disabled = select.options.length < 2;
+    } catch (error) {
+      if (current !== revision) return;
+      errorMessage = error.message;
+      retry.hidden = false;
+    }
+
+    if (current !== revision) return;
+    const requestedCode = url.searchParams.get("lo");
+    if (requestedCode) {
+      input.value = requestedCode;
+      await lookupCode(requestedCode, current, { updateUrl: false });
+    } else if (select.options.length > 1) {
+      await lookupCode(select.options[1].value, current, { updateUrl: false });
+    } else {
+      setStatus(errorMessage || "Chưa có lô công khai.", { isError: Boolean(errorMessage) });
     }
   }
 
   select.addEventListener("change", () => {
-    revision++;
-    status.textContent = "";
-    showCode(select.value);
+    if (!select.value) return;
+    input.value = select.value;
+    lookupCode(select.value, ++revision);
   });
+
   search.addEventListener("submit", event => {
     event.preventDefault();
-    if (find.disabled) return;
-    const code = search.elements.namedItem("code").value.trim();
-    select.value = "";
-    target.replaceChildren();
-    setCodeQuery(code);
-    lookupCode(code, ++revision);
+    lookupCode(input.value, ++revision);
   });
+
+  input.addEventListener("input", () => {
+    if (input.getAttribute("aria-invalid") === "true") {
+      setStatus("");
+    }
+  });
+
   retry.addEventListener("click", loadBatches);
+
+  let previousRole = currentRole();
+  if (account?.onChange) {
+    account.onChange(() => {
+      const nextRole = currentRole();
+      if (nextRole === previousRole) return;
+      previousRole = nextRole;
+      if (lastLookupInput) {
+        lookupCode(lastLookupInput, ++revision);
+      }
+    });
+  }
+
   loadBatches();
 }

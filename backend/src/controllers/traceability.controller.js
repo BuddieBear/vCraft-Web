@@ -20,8 +20,8 @@ export function productionPage(reference) {
 }
 
 export async function batchPage(request, response) {
-    const { code } = request.params;
-    const batch = code.length <= 50 ? await getPublicTimeline(code, { includeCover: true }) : null;
+    const code = request.params.code.trim();
+    const batch = /^[a-zA-Z0-9_-]{1,50}$/.test(code) ? await getPublicTimeline(code, { includeCover: true }) : null;
     if (!batch) return traceNotFound(response);
     return sendTracePage(response, renderTraceabilityPage(batch));
 }

@@ -14,7 +14,7 @@ import { timeline } from "../controllers/traceability.controller.js";
 import { defaultStageCodes, maxProductionSteps } from "../../../frontend/src/data/production-steps.js";
 const router = Router();
 const own = [authenticate, authorize("ARTISAN")];
-const codeParams = z.object({ code: z.string().trim().min(1).max(50) });
+const codeParams = z.object({ code: z.string().trim().min(1).max(50).regex(/^[a-zA-Z0-9_-]+$/) });
 const productParams = z.object({ slug: z.string().min(1).max(280) });
 function productQr(reference) {
     return async (req, res) => {

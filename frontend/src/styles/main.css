@@ -245,9 +245,22 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .exhibition-controls .batch-field { margin: 0; }
 .exhibition-controls select { width: 100%; }
 .exhibition-status { color: var(--soft-ink); font-size: .88rem; }
+.exhibition-status.is-error { color: var(--rust); font-weight: 600; }
 .exhibition-status:not(:empty) { margin-top: .55rem; }
 .batch-search, .catalog-switch { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
-.batch-search .search-field { flex: 1 1 155px; }
+.batch-search .search-field { flex: 1 1 180px; }
+.batch-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; font-size: .84rem; color: var(--soft-ink); }
+.batch-samples-label { font-weight: 650; color: var(--indigo); }
+.batch-sample-chip { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--indigo); font-size: .8rem; font-weight: 600; cursor: pointer; transition: background-color .18s ease, border-color .18s ease, color .18s ease; }
+.batch-sample-chip:hover, .batch-sample-chip:focus-visible { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
+.batch-lookup-summary { width: min(100%, 460px); text-align: left; }
+.batch-lookup-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 12px 0 16px; font-size: .92rem; }
+.batch-lookup-meta dt { font-weight: 650; color: var(--soft-ink); }
+.batch-lookup-meta dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.batch-lookup-notice { width: min(100%, 460px); padding: 16px; background: var(--paper); border: 1px dashed var(--line); text-align: center; display: grid; justify-items: center; gap: 12px; }
+.batch-lookup-notice p { margin: 0; color: var(--soft-ink); line-height: 1.55; }
+.batch-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--cream); color: var(--indigo); font-size: .76rem; font-weight: 700; letter-spacing: .03em; }
+.batch-badge-private { background: var(--indigo); color: var(--white); }
 .catalog-switch [aria-current="page"] { background: var(--indigo); color: var(--white); }
 .footer-links { display: flex; flex-wrap: wrap; gap: 10px 18px; }
 .order-review, .news-editor, .workshop-showroom { margin-block: 12px; }
