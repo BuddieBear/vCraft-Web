@@ -74,7 +74,7 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
                     name: `Lụa tơ tằm ${item.key} ${runId}`,
                     slug,
                     categoryId: category.id,
-                    rawMaterial: "Lụa tơ tằm Nha Xá",
+                    rawMaterial: "100% tơ tằm Nha Xá",
                     pricingMode: item.pricingMode,
                     price: item.price,
                     saleUnit: "METER",
@@ -118,6 +118,7 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
             assert.deepEqual(sorted(names(await list(`&q=${encoded}&minPrice=450000&maxPrice=1200000&inStock=true`))), expected("low", "middle"));
             assert.deepEqual(names(await list(`&q=${encoded}&sort=desc`)), [slugs.high, slugs.middle, slugs.low, slugs.contact]);
         }
+        assert.deepEqual(sorted(names(await list(`&q=${encodeURIComponent("100% tơ tằm")}`))), expected("low", "middle", "high", "contact"));
         assert.deepEqual(names(await list(`&q=${encodeURIComponent("lua to tam")}&sort=newest`)), [slugs.high, slugs.contact, slugs.middle, slugs.low]);
 
         const combined = `q=${encodeURIComponent("lua to tam")}&category=${encodeURIComponent(category.slug)}&artisanId=${encodeURIComponent(workshopId)}&minPrice=450000&maxPrice=1200000&inStock=true&sort=desc&storefront=true&limit=1`;
@@ -148,7 +149,8 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
         const reversed = await request("/products?minPrice=2000000&maxPrice=500000");
         assert.equal(reversed.body.error.message, "Giá tối thiểu không được lớn hơn giá tối đa.");
 
-        for (const query of ["%", "_", "'", '"', "<script>alert(1)</script>", "\u0301"]) {
+        assert.deepEqual(sorted(names(await list(`&q=${encodeURIComponent("%")}`))), expected("low", "middle", "high", "contact"));
+        for (const query of ["_", "'", '"', "<script>alert(1)</script>", "\u0301"]) {
             const result = await request(`/products?q=${encodeURIComponent(query)}`);
             assert.equal(result.status, 200, `special query ${JSON.stringify(query)} should remain safe`);
             assert.deepEqual(result.body.data, []);

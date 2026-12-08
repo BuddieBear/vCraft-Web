@@ -190,6 +190,7 @@ export function mountCatalog(container) {
 
   function validatePrices() {
     const values = [minPrice.value.trim(), maxPrice.value.trim()];
+    if (minPrice.validity.badInput || maxPrice.validity.badInput) return "Nhập mức giá không âm, tối đa 10 chữ số và 2 chữ số thập phân.";
     if (!values.every(validPrice)) return "Nhập mức giá không âm, tối đa 10 chữ số và 2 chữ số thập phân.";
     if (values[0] && values[1] && Number(values[0]) > Number(values[1])) return "Giá tối thiểu không được lớn hơn giá tối đa.";
     return "";
@@ -214,6 +215,12 @@ export function mountCatalog(container) {
   async function update(fallbackPage = page > 1 ? page - 1 : 1) {
     clearTimeout(debounce);
     current?.abort();
+    const priceValidation = validatePrices();
+    if (priceValidation) {
+      setPriceError(priceValidation);
+      syncPresetState();
+      return;
+    }
     const { signal } = current = new AbortController();
     const query = search.value.trim();
     min = cleanPrice(minPrice.value.trim());
@@ -236,7 +243,7 @@ export function mountCatalog(container) {
       if (signal.aborted) return;
       if (!result.data.length && page > 1) {
         page = fallbackPage;
-        return update();
+        return update(1);
       }
       if (result.data.length) grid.replaceChildren(...result.data.map(productCard));
       else {
@@ -313,6 +320,7 @@ export function mountCatalog(container) {
   });
 
   function schedulePrice() {
+    clearTimeout(debounce);
     const error = validatePrices();
     setPriceError(error);
     syncPresetState();
@@ -340,7 +348,8 @@ export function mountCatalog(container) {
     minPrice.value = active ? "" : chip.dataset.min;
     maxPrice.value = active ? "" : chip.dataset.max;
     chip.setAttribute("aria-pressed", String(!active));
-    schedulePrice();
+    clearTimeout(debounce);
+    resetPage();
   }));
   inStock.addEventListener("change", resetPage);
   retry.addEventListener("click", () => update());

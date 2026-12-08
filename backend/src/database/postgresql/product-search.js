@@ -26,7 +26,6 @@ export function findMatchingProductIds(tx, { skip, take, category, artisanId, q,
             ${maxPrice !== undefined ? Prisma.sql`AND p.price IS NOT NULL AND p.price <= ${maxPrice}::numeric` : Prisma.empty}
             ${inStock ? Prisma.sql`AND p.pricing_mode = 'FIXED' AND p.price IS NOT NULL AND p.stock_quantity > 0` : Prisma.empty}
             AND term.needle <> ''
-            AND term.needle !~ '[%_''"<>]'
             AND (
                 strpos(${foldVietnamese(Prisma.sql`p.name`)}, term.needle) > 0
                 OR strpos(${foldVietnamese(Prisma.sql`p.raw_material`)}, term.needle) > 0
