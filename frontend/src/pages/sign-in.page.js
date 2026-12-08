@@ -24,6 +24,7 @@ const requestedReturn = params.get("returnTo");
 let returnTo = "/";
 let quoteSignIn = false;
 let privateBatchSignIn = false;
+let checkoutSignIn = false;
 if (requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !requestedReturn.includes("\\")) {
   try {
     const url = new URL(requestedReturn, location.origin);
@@ -32,6 +33,7 @@ if (requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !re
       returnTo = url.pathname + url.search + url.hash;
       quoteSignIn = params.get("reason") === "quote" && Boolean(pageSegment(path, quotePageRoot));
       privateBatchSignIn = Boolean(pageSegment(url.pathname.replace(/\/+$/, ""), privateBatchTraceRoot));
+      checkoutSignIn = params.get("reason") === "checkout";
     }
   } catch { /* Use the home page for an invalid destination. */ }
 }
@@ -40,6 +42,8 @@ if (quoteSignIn) {
   status.textContent = "Vui lòng đăng nhập để xem yêu cầu báo giá.";
 } else if (privateBatchSignIn) {
   status.textContent = "Vui lòng đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt để xem nhật ký lô riêng tư.";
+} else if (checkoutSignIn) {
+  status.textContent = "Vui lòng đăng nhập tài khoản người mua để hoàn tất thanh toán. Giỏ lụa của bạn sẽ được giữ nguyên.";
 }
 
 let registration = false;

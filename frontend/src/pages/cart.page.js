@@ -5,20 +5,121 @@ import { reviewForm } from "./reviews.page.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
 import { retailStatusLabels as orderStatus } from "../data/retail-status.js";
+import { signInPath, sitePaths } from "../site-paths.js";
+import {
+  addGuestCartItem,
+  clearGuestCart,
+  isPurchasableRetailProduct,
+  readGuestCart,
+  setGuestCartItemQuantity,
+  writeGuestCart,
+} from "../data/guest-cart.js";
 
 export function mountCart(dialog, updateBadge, notify, account) {
   let items = [];
   let busy = false;
   let revision = 0;
   let confirmedItems = [];
+  let mergePromise = null;
+
+  function isBuyer() {
+    return signedIn() && account.profile?.role === "BUYER";
+  }
+
+  function currentPathWithOpenCart() {
+    const url = new URL(location.href);
+    url.searchParams.set("openCart", "1");
+    return url.pathname + (url.search || "") + (url.hash || "");
+  }
+
+  function checkoutLoginHref() {
+    return `${signInPath}?${new URLSearchParams({
+      returnTo: currentPathWithOpenCart(),
+      reason: "checkout",
+    })}`;
+  }
+
+  async function mergeGuestCart() {
+    if (!isBuyer()) return;
+    if (mergePromise) return mergePromise;
+    const pending = readGuestCart();
+    if (!pending.length) return;
+
+    mergePromise = (async () => {
+      let serverItems = [];
+      try {
+        const res = await request("/retail/cart", { auth: true });
+        serverItems = Array.isArray(res.data) ? res.data : [];
+      } catch {
+        return;
+      }
+
+      const transientFailures = [];
+      let mergedCount = 0;
+      let adjustedOrSkipped = 0;
+
+      for (const guestItem of pending) {
+        const existingServer = serverItems.find(entry => entry.product.id === guestItem.product.id);
+        const existingQty = existingServer?.quantity || 0;
+        const maxStock = existingServer?.product?.stockQuantity ?? Number(guestItem.product.stockQuantity) ?? 0;
+        const desiredQty = existingQty + guestItem.quantity;
+        const targetQty = Math.min(desiredQty, maxStock);
+
+        if (!targetQty || targetQty <= existingQty) {
+          adjustedOrSkipped += 1;
+          continue;
+        }
+        if (targetQty < desiredQty) {
+          adjustedOrSkipped += 1;
+        }
+
+        try {
+          await request(`/retail/cart/${encodeURIComponent(guestItem.product.id)}`, {
+            method: "PUT",
+            body: { quantity: targetQty },
+            auth: true,
+          });
+          mergedCount += 1;
+        } catch (error) {
+          if (!error.status || error.status >= 500) {
+            transientFailures.push(guestItem);
+          } else {
+            adjustedOrSkipped += 1;
+          }
+        }
+      }
+
+      if (transientFailures.length) {
+        writeGuestCart(transientFailures);
+      } else {
+        clearGuestCart();
+      }
+
+      if (mergedCount > 0 && adjustedOrSkipped === 0) {
+        notify("Đã giữ nguyên giỏ lụa của bạn sau khi đăng nhập.");
+      } else if (adjustedOrSkipped > 0) {
+        notify("Đã đồng bộ giỏ lụa; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.");
+      }
+    })().finally(() => {
+      mergePromise = null;
+    });
+
+    return mergePromise;
+  }
 
   async function refresh() {
     const version = ++revision;
-    if (!signedIn() || account.profile?.role !== "BUYER") {
+    if (!signedIn()) {
+      items = readGuestCart();
+      updateBadge(itemCount());
+      return;
+    }
+    if (account.profile?.role !== "BUYER") {
       items = [];
       updateBadge(0);
       return;
     }
+    await mergeGuestCart();
     const { data } = await request("/retail/cart", { auth: true });
     if (version !== revision) return;
     items = data;
@@ -50,9 +151,9 @@ export function mountCart(dialog, updateBadge, notify, account) {
     const list = dialog.querySelector(".cart-items");
     const status = dialog.querySelector("[role=status]");
     const orders = dialog.querySelector('[data-action="orders"]');
-    orders.hidden = account.profile?.role !== "BUYER";
+    orders.hidden = !isBuyer();
     if (!items.length) {
-      status.textContent = "Giỏ lụa đang trống.";
+      status.innerHTML = `Giỏ lụa đang trống. <a class="cart-empty-cta" href="${sitePaths.catalog}?mua=1">Khám phá sản phẩm đang bán</a>`;
       return;
     }
     let canCheckout = true;
@@ -89,6 +190,17 @@ export function mountCart(dialog, updateBadge, notify, account) {
     total.hidden = false;
     total.querySelector("strong").textContent = formatPrice(items.reduce((sum, { product, quantity }) => sum + Number(product.price) * quantity, 0));
     const form = dialog.querySelector("form");
+    if (!isBuyer()) {
+      form.hidden = true;
+      const guestCheckout = document.createElement("div");
+      guestCheckout.className = "cart-guest-checkout";
+      guestCheckout.innerHTML = `
+        <strong>Đăng nhập để thanh toán</strong>
+        <p>Đăng nhập tài khoản người mua để hoàn tất đặt hàng — giỏ lụa của bạn sẽ được tự động giữ nguyên.</p>
+        <a class="button button-primary cart-checkout" href="${checkoutLoginHref()}">Đăng nhập để thanh toán</a>`;
+      total.after(guestCheckout);
+      return;
+    }
     bindFormErrors(form);
     form.hidden = false;
     form.querySelector('[type="submit"]').disabled = !canCheckout;
@@ -98,6 +210,11 @@ export function mountCart(dialog, updateBadge, notify, account) {
   }
 
   async function updateQuantity(id, quantity, product) {
+    if (!signedIn()) {
+      items = setGuestCartItemQuantity(id, quantity);
+      updateBadge(itemCount());
+      return;
+    }
     const buyer = account.profile;
     await request("/retail/cart/" + encodeURIComponent(id), { method: "PUT", body: { quantity }, auth: true });
     try {
@@ -216,11 +333,17 @@ export function mountCart(dialog, updateBadge, notify, account) {
       const id = control.closest("[data-product]").dataset.product;
       const item = items.find(entry => entry.product.id === id);
       const form = dialog.querySelector("form");
-      const draft = new FormData(form);
+      const draft = form && !form.hidden ? new FormData(form) : null;
       await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
       if (!dialog.open) return;
       render();
-      for (const [key, value] of draft) dialog.querySelector("form").elements.namedItem(key).value = value;
+      if (draft) {
+        const renderedForm = dialog.querySelector("form");
+        for (const [key, value] of draft) {
+          const field = renderedForm?.elements.namedItem(key);
+          if (field) field.value = value;
+        }
+      }
     } catch (error) {
       report(error);
     } finally { busy = control.disabled = false; }
@@ -264,16 +387,41 @@ export function mountCart(dialog, updateBadge, notify, account) {
     } finally { busy = button.disabled = false; }
   });
 
+  let wasBuyerSession = isBuyer();
   account.onChange(() => {
-    if (!account.profile && dialog.open) dialog.close();
-    refresh().catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
+    const nowBuyer = isBuyer();
+    if (wasBuyerSession && !nowBuyer && dialog.open) dialog.close();
+    wasBuyerSession = nowBuyer;
+    refresh().then(() => {
+      const url = new URL(location.href);
+      if (isBuyer() && url.searchParams.get("openCart") === "1") {
+        url.searchParams.delete("openCart");
+        history.replaceState(history.state, "", url.pathname + (url.search || "") + (url.hash || ""));
+        render();
+        if (!dialog.open) dialog.showModal();
+      }
+    }).catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
   });
+
+  refresh().catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
 
   return {
     async add(product) {
       if (busy) return false;
+      if (!isPurchasableRetailProduct(product)) {
+        if (!product || product.price === null || product.price === undefined || product.pricingMode === "CONTACT") {
+          throw new Error("Sản phẩm giá liên hệ chỉ hỗ trợ yêu cầu báo giá / đặt sỉ.");
+        }
+        throw new Error(Number(product.stockQuantity) <= 0 ? "Sản phẩm hiện tạm hết hàng." : "Sản phẩm hiện không thể thêm vào giỏ hàng.");
+      }
       busy = true;
       try {
+        if (!signedIn()) {
+          items = addGuestCartItem(product);
+          updateBadge(itemCount());
+          if (dialog.open) render();
+          return true;
+        }
         const buyer = await requireBuyer();
         if (!buyer) return false;
         await refresh();
@@ -287,6 +435,17 @@ export function mountCart(dialog, updateBadge, notify, account) {
       if (busy) return;
       busy = true;
       try {
+        if (!signedIn()) {
+          if (typeof orderId === "string") {
+            account.open();
+            return;
+          }
+          items = readGuestCart();
+          updateBadge(itemCount());
+          render();
+          if (!dialog.open) dialog.showModal();
+          return;
+        }
         const buyer = await requireBuyer();
         if (!buyer) return;
         await refresh();

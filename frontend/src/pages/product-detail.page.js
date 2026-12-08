@@ -103,6 +103,8 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       specs.querySelector("dt").textContent = "Loại sản phẩm";
       specs.querySelector("dd").textContent = product.type;
       specs.hidden = false;
+      wholesale.className = "button button-primary";
+      wholesale.textContent = "Yêu cầu báo giá / Đặt sỉ mẫu này";
       actions.append(wholesale);
       syncBuyerActions(account.profile);
       return;
@@ -122,13 +124,21 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     workshop.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: product.artisan.id });
     workshop.textContent = "Xem hồ sơ xưởng";
     actions.append(workshop);
-    if (product.price !== null) {
+    if (product.price === null) {
+      wholesale.className = "button button-primary";
+      wholesale.textContent = "Yêu cầu báo giá / Đặt sỉ mẫu này";
+    } else {
       const add = document.createElement("button");
       add.type = "button";
       add.className = "button button-primary";
       add.dataset.buyerAction = "";
-      add.append(product.stockQuantity ? "Thêm vào giỏ" : "Hết hàng");
-      if (product.stockQuantity) add.insertAdjacentHTML("afterbegin", icon("bag"));
+      if (product.stockQuantity) {
+        add.append("Thêm vào giỏ");
+        add.insertAdjacentHTML("afterbegin", icon("bag"));
+      } else {
+        add.append("Tạm hết hàng");
+        add.setAttribute("aria-disabled", "true");
+      }
       add.disabled = !product.stockQuantity;
       add.addEventListener("click", async () => {
         add.disabled = true;
@@ -137,7 +147,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         } catch (error) {
           status.textContent = error.message;
         } finally {
-          add.disabled = false;
+          add.disabled = !product.stockQuantity;
         }
       });
       actions.append(add);
