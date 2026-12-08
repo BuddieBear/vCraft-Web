@@ -12,6 +12,12 @@ function notifyUnreadCount(unreadCount) {
   }
 }
 
+function resyncUnreadCount() {
+  request("/notifications/unread-count", { auth: true })
+    .then(res => notifyUnreadCount(res?.data?.unreadCount))
+    .catch(() => {});
+}
+
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -87,7 +93,9 @@ export function mountNotifications(section, account) {
             keepalive: true,
           })
             .then(res => notifyUnreadCount(res?.data?.unreadCount))
-            .catch(() => {});
+            .catch(() => {
+              resyncUnreadCount();
+            });
         }
       });
       actions.append(link);
@@ -107,6 +115,7 @@ export function mountNotifications(section, account) {
           syncMarkAllButton();
         } catch (error) {
           if (card.isConnected) status.textContent = error.message;
+          resyncUnreadCount();
         } finally {
           read.disabled = false;
           restoreFocus();
@@ -172,6 +181,7 @@ export function mountNotifications(section, account) {
       status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
     } catch (error) {
       status.textContent = error.message;
+      resyncUnreadCount();
     } finally {
       markAll.disabled = false;
       restoreFocus();

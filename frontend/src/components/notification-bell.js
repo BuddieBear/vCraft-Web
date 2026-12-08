@@ -1,4 +1,4 @@
-import { onSessionChange, openEventStream, request, signedIn } from "../api/http.js";
+import { onSessionChange, openEventStream, request, setToken, signedIn } from "../api/http.js";
 import { icon, keepFocus } from "./ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
 import { sitePaths } from "../site-paths.js";
@@ -101,7 +101,11 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             .then(res => {
               if (typeof res?.data?.unreadCount === "number") setUnreadCount(res.data.unreadCount);
             })
-            .catch(() => {});
+            .catch(() => {
+              item.isRead = false;
+              if (dialog.open) renderDrawerBody();
+              fetchUnreadFallback();
+            });
         }
       });
       actions.append(link);
@@ -120,13 +124,12 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             method: "PATCH",
             auth: true,
           });
-          if (data?.updated) {
-            item.isRead = true;
-            setUnreadCount(typeof data?.unreadCount === "number" ? data.unreadCount : Math.max(0, unreadCount - 1));
-            renderDrawerBody();
-          }
+          if (typeof data?.unreadCount === "number") setUnreadCount(data.unreadCount);
+          item.isRead = true;
+          renderDrawerBody();
         } catch (error) {
           if (status) status.textContent = error.message;
+          fetchUnreadFallback();
         } finally {
           mark.disabled = false;
           restoreFocus();
@@ -198,11 +201,12 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       try {
         const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
         drawerItems = drawerItems.map(item => ({ ...item, isRead: true }));
-        setUnreadCount(res?.data?.unreadCount ?? 0);
+        setUnreadCount(typeof res?.data?.unreadCount === "number" ? res.data.unreadCount : 0);
         renderDrawerBody();
         status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
       } catch (error) {
         status.textContent = error.message;
+        fetchUnreadFallback();
       } finally {
         btn.disabled = false;
         restoreFocus();
@@ -263,6 +267,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             streamState = "live";
             setUnreadCount(payload?.unreadCount ?? 0);
             updateConnectionPill();
+            if (dialog.open) refreshDrawer();
           } else if (eventName === "notification" && payload) {
             setUnreadCount(unreadCount + 1);
             if (!drawerItems.some(entry => entry.id === payload.id)) {
@@ -281,6 +286,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
           } else if (eventName === "revoked") {
             revoked = true;
             stopStream();
+            setToken(null);
           }
         },
       });
@@ -314,6 +320,16 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     if (!streamController) connectStream();
   }
 
+  function onOnline() {
+    if (!signedIn()) return;
+    fetchUnreadFallback();
+    if (streamState === "live") return;
+    retryAttempt = 0;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    connectStream();
+  }
+
   trigger.addEventListener("click", () => {
     if (!signedIn()) return;
     renderShell();
@@ -330,6 +346,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     if (dialog.open) renderDrawerBody();
   });
   window.addEventListener("pagehide", stopStream);
+  window.addEventListener("online", onOnline);
   syncSession();
 
   return {
