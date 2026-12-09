@@ -304,7 +304,7 @@ export function mountNews(section, account) {
     });
     const remove = document.createElement("button");
     remove.type = "button";
-    remove.className = "button button-outline";
+    remove.className = "button button-danger-outline";
     remove.textContent = "Xóa bài";
     remove.addEventListener("click", async () => {
       if (actions.inert) return;

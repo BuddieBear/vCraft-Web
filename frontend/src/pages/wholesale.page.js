@@ -53,7 +53,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
 
   function button(label, action, type = "button", options = {}) {
     const control = document.createElement("button");
-    control.className = "button button-outline";
+    control.className = "button button-" + (options.variant ?? "outline");
     control.type = type;
     control.textContent = label;
     if (action) control.addEventListener("click", async () => {

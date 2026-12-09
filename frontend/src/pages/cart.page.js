@@ -420,6 +420,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       code.textContent = order.orderCode;
       const badge = document.createElement("span");
       badge.className = "cart-order-badge";
+      badge.dataset.state = order.status;
       badge.textContent = orderStatus[order.status];
       header.append(code, badge);
       const date = document.createElement("time");
@@ -466,7 +467,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && order.fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
         const cancel = document.createElement("button");
         cancel.type = "button";
-        cancel.className = "button button-outline";
+        cancel.className = "button button-danger-outline";
         cancel.dataset.action = "cancel-order";
         cancel.dataset.order = order.id;
         cancel.dataset.page = page;

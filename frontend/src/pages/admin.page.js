@@ -116,7 +116,7 @@ function reviewPanel(item, decide, listStatus) {
         form.innerHTML = `<label>Lý do từ chối<textarea name="reason" required maxlength="2000"></textarea></label>
           <div class="trade-toolbar">
             <button class="button button-primary" type="submit" value="APPROVED" formnovalidate>${data.pendingIdentity ? "Duyệt thay đổi" : "Duyệt hồ sơ"}</button>
-            <button class="button button-outline" type="submit" value="REJECTED">Từ chối</button>
+            <button class="button button-danger-outline" type="submit" value="REJECTED">Từ chối</button>
           </div>`;
         form.addEventListener("submit", async event => {
           event.preventDefault();
@@ -380,7 +380,7 @@ export function mountArtisanAdministration(section, account) {
         for (const [label, endpoint, body, actionMessage] of actionOptions) {
           const button = document.createElement("button");
           button.type = "button";
-          button.className = "button button-outline";
+          button.className = body.isSuspended ? "button button-danger-outline" : "button button-outline";
           button.textContent = label;
           button.disabled = !item.user.isActive;
           button.addEventListener("click", () => save(actions, async () => {

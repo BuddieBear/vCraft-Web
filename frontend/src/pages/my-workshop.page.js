@@ -413,6 +413,7 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     link.textContent = "Xem trang sản phẩm";
     panel.append(link);
     panel.append(tools.button("Ẩn sản phẩm", () => write("/products/" + encodeURIComponent(product.id), undefined, "DELETE"), "button", {
+      variant: "warning-outline",
       confirm: {
         title: "Ẩn sản phẩm khỏi danh mục",
         message: "Ẩn sản phẩm “" + product.name + "” khỏi danh mục công khai? Bạn có thể công bố lại sau trong mục Quản lý sản phẩm.",

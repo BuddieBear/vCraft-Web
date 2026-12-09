@@ -369,7 +369,7 @@ export function mountRetailOrders(section, account) {
     if (["PENDING", "CONFIRMED"].includes(part.status) && part.paymentStatus === "UNPAID") {
       const cancel = document.createElement("button");
       cancel.type = "submit";
-      cancel.className = "button button-outline";
+      cancel.className = "button button-danger-outline";
       cancel.value = "CANCELLED";
       cancel.textContent = "Hủy phần hàng của xưởng";
       form.append(cancel);
