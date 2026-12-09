@@ -3,6 +3,7 @@ import { mediaUrl, request } from "../api/http.js";
 import { sitePaths } from "../site-paths.js";
 import { card, mountPageList, paragraph } from "./wholesale/view.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
 
 export function renderArtisans(container, referenceSlug) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
@@ -37,7 +38,6 @@ export function renderArtisans(container, referenceSlug) {
 
 async function renderWorkshop(container, id) {
   container.innerHTML = `
-    <a class="text-link artisan-all" href="${sitePaths.artisans}">Tất cả xưởng</a>
     <h1 id="artisans-title" class="page-title">Hồ sơ xưởng</h1>
     <p class="reference-status" role="status">Đang tải hồ sơ…</p>
     <article class="trade-card workshop-showroom" hidden>
@@ -51,9 +51,16 @@ async function renderWorkshop(container, id) {
       <section class="workshop-certificates" hidden><h2>Chứng nhận chất lượng</h2><ul></ul></section>
       <a class="button button-primary">Xem sản phẩm đang bán</a>
     </article>`;
+  const breadcrumb = createBreadcrumb([
+    { label: "Trang chủ", href: sitePaths.home },
+    { label: "Hồ sơ xưởng", href: sitePaths.artisans },
+    { label: "Hồ sơ xưởng" },
+  ]);
+  container.prepend(breadcrumb.element);
   const status = container.querySelector("[role=status]");
   try {
     const { data: workshop } = await request("/artisans/" + encodeURIComponent(id) + "?storefront=true");
+    breadcrumb.setCurrent(workshop.workshopName);
     container.querySelector("h1").textContent = workshop.workshopName;
     document.title = workshop.workshopName + " · vCraft";
     const article = container.querySelector("article");

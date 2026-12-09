@@ -232,9 +232,11 @@ function journalLink(id) {
   return link;
 }
 
-export async function buyerQuoteView(root, { button, form, expand, list, quoteId, signal }) {
+export async function buyerQuoteView(root, { button, form, expand, list, quoteId, signal, setBreadcrumbLabel }) {
   const path = "/wholesale/quotes/" + encodeURIComponent(quoteId);
   const quote = await get(path, signal);
+  if (signal.aborted) return;
+  setBreadcrumbLabel?.(quote.title);
   const panel = card(root, quote.title, quoteLabel(quote) + " · " + quote.targetQuantity + " sản phẩm");
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);

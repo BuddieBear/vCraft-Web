@@ -6,10 +6,10 @@ import { renderProductionGuide } from "../components/production-guide.js";
 import { batchQr } from "../components/batch-qr.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
 
 export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   section.innerHTML = `
-    <a class="text-link product-back" href="${sitePaths.catalog}${reference ? "" : "?mua=1"}">${icon("left")} Về danh mục</a>
     <div class="detail-grid">
       <figure class="detail-visual" hidden><img class="detail-image" width="414" height="414" alt="" referrerpolicy="no-referrer"><figcaption hidden></figcaption></figure>
       <div class="detail-copy">
@@ -35,9 +35,21 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
   const param = encodeURIComponent(slug);
   const previous = document.referrer && new URL(document.referrer);
   const returnToCatalog = previous?.origin === location.origin && previous.pathname === sitePaths.catalog;
-  if (returnToCatalog) section.querySelector(".product-back").href = previous.href;
+  const home = { label: "Trang chủ", href: sitePaths.home };
+  const catalog = {
+    label: reference ? "Mẫu lụa tham khảo" : "Sản phẩm đang bán",
+    href: returnToCatalog ? previous.href : sitePaths.catalog + (reference ? "" : "?mua=1"),
+  };
+  const breadcrumb = createBreadcrumb([home, catalog, { label: "Chi tiết sản phẩm" }]);
+  section.prepend(breadcrumb.element);
   try {
     const product = await getCatalogProduct(slug, reference);
+    if (reference && !returnToCatalog && product.workshopSlug) {
+      catalog.href = sitePaths.catalog + "?" + new URLSearchParams({ "co-so": product.workshopSlug });
+      breadcrumb.update([home, catalog, { label: product.name }]);
+    } else {
+      breadcrumb.setCurrent(product.name);
+    }
     const images = (reference ? [product.image] : product.mediaUrls).map(mediaUrl).filter(Boolean);
     const src = images[0];
     if (src) image.src = src;
@@ -110,9 +122,6 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     }
     account.onChange(syncBuyerActions);
     if (reference) {
-      if (!returnToCatalog) {
-        section.querySelector(".product-back").href = sitePaths.catalog + "?" + new URLSearchParams({ "co-so": product.workshopSlug });
-      }
       description.textContent = product.price == null ? "Mẫu lụa được ghi nhận trong tư liệu công khai." : "Giá tham khảo theo niêm yết của cơ sở.";
       specs.querySelector("dt").textContent = "Loại sản phẩm";
       specs.querySelector("dd").textContent = product.type;
@@ -180,7 +189,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       retry.className = "text-button";
       retry.type = "button";
       retry.textContent = "Thử lại";
-      retry.addEventListener("click", () => mountProductDetail(section, { slug, reference }, addToCart, account));
+      retry.addEventListener("click", () => mountProductDetail(section, { slug, reference }, addToCart, account, notify));
       status.append(" ", retry);
     }
     return;

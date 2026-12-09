@@ -4,6 +4,7 @@ import { confirmAction, icon, keepFocus } from "../components/ui.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { slugError } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
 
 const categories = {
   PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
@@ -71,15 +72,21 @@ function articleLink(item, label) {
 
 export async function mountNewsArticle(section, slug) {
   section.innerHTML = `
-    <a href="${sitePaths.news}" class="text-link product-back">${icon("left")} Tin cộng đồng</a>
     <article class="news-article trade-card">
       <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
       <p role="status">Đang tải bài viết…</p>
     </article>`;
+  const breadcrumb = createBreadcrumb([
+    { label: "Trang chủ", href: sitePaths.home },
+    { label: "Tin cộng đồng", href: sitePaths.news },
+    { label: "Bài viết" },
+  ]);
+  section.prepend(breadcrumb.element);
   const article = section.querySelector("article");
   const status = article.querySelector("[role=status]");
   try {
     const { data } = await request("/news/" + encodeURIComponent(slug));
+    breadcrumb.setCurrent(data.title);
     article.querySelector("h1").textContent = data.title;
     document.title = data.title + " · vCraft";
     article.append(articleBadges(data, false), articleMeta(data));

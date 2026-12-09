@@ -561,7 +561,13 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   border-radius: 0 0 6px 6px;
   background: var(--white);
 }
-.product-back { display: inline-flex; margin-bottom: 20px; }
+.breadcrumb { margin-bottom: 16px; min-width: 0; }
+.breadcrumb-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; padding: 0; list-style: none; font-size: .88rem; line-height: 1.45; color: var(--soft-ink); }
+.breadcrumb-list > li { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.breadcrumb-list > li + li::before { content: "/" / ""; margin-inline: 8px; color: var(--line); user-select: none; }
+.breadcrumb-link { display: inline-flex; align-items: center; min-height: 36px; color: var(--indigo); text-decoration: none; font-weight: 600; }
+.breadcrumb-link:hover { color: var(--rust); text-decoration: underline; }
+.breadcrumb-current { color: var(--soft-ink); font-weight: 500; }
 .search-suggestions { position: relative; min-width: 0; }
 .search-matches {
   position: absolute;
@@ -766,6 +772,32 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .toast-close { display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--indigo); }
 .toast-close:hover { background: var(--mist); border-color: var(--line); }
 .toast-close:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
+.scroll-top-button {
+  position: fixed;
+  z-index: 3;
+  right: 20px;
+  bottom: 20px;
+  width: 46px;
+  height: 46px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--gold);
+  border-radius: 50%;
+  background: var(--indigo);
+  color: var(--white);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--indigo-deep) 22%, transparent);
+  transition: transform .18s ease, background-color .18s ease, opacity .18s ease;
+}
+@starting-style {
+  .scroll-top-button:not([hidden]) { opacity: 0; }
+}
+@media (hover: hover) {
+  .scroll-top-button:hover { background: var(--indigo-deep); transform: translateY(-2px); }
+}
+.scroll-top-button:focus-visible { outline: 2px solid var(--rust); outline-offset: 3px; }
+body:has(.toast-stack:not(:empty)) .scroll-top-button,
+body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; visibility: hidden; }
 @keyframes toast-enter {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -773,9 +805,13 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 @media (max-width: 640px) {
   .toast-stack { inset: auto 16px 16px; width: auto; }
   .toast-close { min-width: 44px; min-height: 44px; }
+  .breadcrumb-link { min-height: 44px; }
+  .scroll-top-button { right: max(14px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .toast-item { animation: none; }
+  .scroll-top-button { transition: none; }
+  .scroll-top-button:hover { transform: none; }
 }
 
 @media (max-width: 1100px) {

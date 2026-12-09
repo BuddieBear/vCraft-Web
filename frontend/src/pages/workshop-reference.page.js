@@ -3,6 +3,7 @@ import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -50,7 +51,6 @@ export function mountReferenceWorkshops(section) {
 
 export async function mountReferenceShowroom(section, slug) {
   section.innerHTML = `
-    <a class="text-link artisan-all" href="${sitePaths.artisans}">${icon("left")} Tất cả cơ sở dệt lụa</a>
     <h1 id="artisans-title" class="page-title">Showroom làng nghề</h1>
     <p class="reference-status" role="status">Đang tải showroom…</p>
     <article class="trade-card reference-showroom" hidden>
@@ -69,10 +69,17 @@ export async function mountReferenceShowroom(section, slug) {
       <ul class="reference-known-products" hidden></ul>
     </section>
     <button class="text-button" type="button" hidden>Thử lại</button>`;
+  const breadcrumb = createBreadcrumb([
+    { label: "Trang chủ", href: sitePaths.home },
+    { label: "Hồ sơ xưởng", href: sitePaths.artisans },
+    { label: "Showroom làng nghề" },
+  ]);
+  section.prepend(breadcrumb.element);
   const status = section.querySelector("[role=status]");
   const retry = section.querySelector("button");
   try {
     const { data: workshop } = await request("/artisans/reference/" + encodeURIComponent(slug));
+    breadcrumb.setCurrent(workshop.name);
     section.querySelector("h1").textContent = workshop.name;
     document.title = workshop.name + " · vCraft";
     const info = section.querySelector("article");

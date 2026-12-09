@@ -5,6 +5,7 @@ import { mountAccount } from "./pages/login.page.js";
 import { mountNotificationBell } from "./components/notification-bell.js";
 import { createToastStack } from "./components/toast.js";
 import { mountBackofficeNav } from "./components/backoffice-nav.js";
+import { mountScrollToTop } from "./components/scroll-to-top.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
@@ -112,6 +113,7 @@ function renderPage() {
   section.setAttribute("aria-labelledby", page.titleId);
   main.append(section);
   mountBackofficeNav(main, account, path);
+  mountScrollToTop();
   if (page.title) document.title = page.title + " · vCraft";
 
   const pageReady = mountContent(section, account, cart, notify).catch(() => {
@@ -199,6 +201,7 @@ async function mountContent(section, account, cart, notify) {
       return (await import("./pages/about.page.js")).renderAboutPage(section);
     case sitePaths.journal:
       if (privateBatchCode) {
+        section.className = "section-shell wholesale";
         return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { journal: true, privateBatchCode });
       }
       if (journalQuoteId) {

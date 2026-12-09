@@ -103,8 +103,10 @@ function renderQuoteSummary(root, quote) {
 
 export async function artisanBidView(root, tools) {
   if (showBiddingRestriction(root, tools)) return;
-  const { bidQuoteId, button, form, signal, isSuspended } = tools;
+  const { bidQuoteId, button, form, signal, isSuspended, setBreadcrumbLabel } = tools;
   const quote = await get("/wholesale/open-quotes/" + encodeURIComponent(bidQuoteId), signal);
+  if (signal.aborted) return;
+  setBreadcrumbLabel?.(quote.title);
   const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`);
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);

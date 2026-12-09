@@ -3,9 +3,10 @@ import { batchQr } from "../../components/batch-qr.js";
 import { formatPrice } from "../../components/ui.js";
 import { card, displayDate, get, labels, paragraph, quoteProgress, workshopName } from "./view.js";
 
-export async function buyerJournalView(root, { expand, quoteId, signal }) {
+export async function buyerJournalView(root, { expand, quoteId, signal, setBreadcrumbLabel }) {
   const journal = await get("/wholesale/quotes/" + encodeURIComponent(quoteId) + "/journal", signal);
   if (signal.aborted) return;
+  setBreadcrumbLabel?.("Nhật ký · " + journal.title);
 
   const panel = card(root, journal.title, labels[journal.status] + " · " + journal.targetQuantity + " sản phẩm");
   panel.classList.add("quote-detail");
@@ -33,9 +34,10 @@ export async function buyerJournalView(root, { expand, quoteId, signal }) {
   }
 }
 
-export async function privateBatchView(root, { batchCode, signal }) {
+export async function privateBatchView(root, { batchCode, signal, setBreadcrumbLabel }) {
   const batch = await get("/traceability/private/" + encodeURIComponent(batchCode) + "/timeline", signal);
   if (signal.aborted) return;
+  setBreadcrumbLabel?.("Lô " + batch.batchCode);
   const panel = document.createElement("div");
   panel.className = "trade-card";
   const heading = document.createElement("h2");

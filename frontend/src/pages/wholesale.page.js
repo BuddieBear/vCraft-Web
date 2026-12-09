@@ -2,13 +2,13 @@ import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/f
 import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
 import { confirmAction, keepFocus } from "../components/ui.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
 
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode }) {
   const title = privateBatchCode ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
     : bidding ? "Đấu thầu đặt sỉ" : journal ? "Nhật ký đơn đặt sỉ" : quoteId ? "Chi tiết yêu cầu đặt sỉ" : "Đặt hàng sỉ";
+  const breadcrumbLabel = privateBatchCode ? "Lô " + privateBatchCode : journal ? "Nhật ký lô" : title;
   container.innerHTML = `
-    ${quoteId ? `<a class="text-link product-back" href="${journal ? quotePagePath(quoteId) : sitePaths.wholesale}">${journal ? "Về chi tiết yêu cầu" : "Tất cả yêu cầu"}</a>` : ""}
-    ${bidQuoteId ? `<a class="text-link product-back" href="${sitePaths.bidding}">Về bảng đấu thầu</a>` : ""}
     <div class="section-heading"><h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
       ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
     <div class="trade-toolbar">
@@ -16,6 +16,18 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       <p role="status"></p>
     </div>
     <div class="trade-content"></div>`;
+  let breadcrumb;
+  if (quoteId || bidQuoteId || privateBatchCode) {
+    const trail = [{ label: "Trang chủ", href: sitePaths.home }];
+    if (privateBatchCode) trail.push({ label: "Nhật ký lô", href: sitePaths.journal });
+    else if (bidQuoteId) trail.push({ label: "Đấu thầu", href: sitePaths.bidding });
+    else {
+      trail.push({ label: "Đặt sỉ", href: sitePaths.wholesale });
+      if (journal) trail.push({ label: "Chi tiết yêu cầu", href: quotePagePath(quoteId) });
+    }
+    breadcrumb = createBreadcrumb([...trail, { label: breadcrumbLabel }]);
+    container.prepend(breadcrumb.element);
+  }
   const content = container.querySelector(".trade-content");
   const status = container.querySelector("[role=status]");
   const refresh = container.querySelector("[data-refresh]");
@@ -137,6 +149,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     visibleView?.controller.abort();
     visibleView = undefined;
     content.replaceChildren();
+    breadcrumb?.setCurrent(breadcrumbLabel);
   }
 
   async function load(message) {
@@ -187,8 +200,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     status.textContent = workshop ? "Đang tải hồ sơ xưởng…" : "Đang tải yêu cầu…";
     try {
       const reloadLists = [];
+      let currentLabel;
       const tools = {
         button, form, query, quoteId, bidQuoteId, signal,
+        setBreadcrumbLabel(label) { currentLabel = label; },
         isSuspended: profile.artisanProfile?.isSuspended,
         verificationStatus: profile.artisanProfile?.verificationStatus,
         rejectionReason: profile.artisanProfile?.rejectionReason,
@@ -199,7 +214,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         expand: (target, options, parentSignal = signal) => expandable(target, { ...options, openSections, signal: parentSignal }),
       };
       if (quoteId && profile.role !== "BUYER") {
-        content.replaceChildren();
+        discardView();
         status.textContent = "Trang này dành cho tài khoản người mua đã tạo yêu cầu.";
         return;
       }
@@ -215,7 +230,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       }
       if (privateBatchCode) {
         const { privateBatchView } = await import("./wholesale/journal.js");
-        if (!signal.aborted) await privateBatchView(root, { batchCode: privateBatchCode, signal });
+        if (!signal.aborted) await privateBatchView(root, { ...tools, batchCode: privateBatchCode });
       } else if (profile.role === "BUYER") {
         if (journal) {
           const { buyerJournalView } = await import("./wholesale/journal.js");
@@ -243,6 +258,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       visibleView?.controller.abort();
       visibleView = { controller, reloadLists: workshop ? [] : reloadLists };
       content.replaceChildren(root);
+      breadcrumb?.setCurrent(currentLabel ?? breadcrumbLabel);
       status.textContent = message || "";
       if (focusAssignments) {
         content.querySelector("#don-phan-cong")?.scrollIntoView();
