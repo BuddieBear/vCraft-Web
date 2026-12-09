@@ -128,14 +128,22 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         } });
         expectStatus(await review("PRODUCT"), 409);
         for (const phase of ["CONFIRMED", "SHIPPING"]) {
-            expectStatus(await status(artisanA, transfer, phase, workshopA), 200);
-            expectStatus(await status(artisanB, transfer, phase, workshopB), 200);
+            const movedA = await status(artisanA, transfer, phase, workshopA);
+            assertPrivate(movedA);
+            expectStatus(movedA, 200);
+            const movedB = await status(artisanB, transfer, phase, workshopB);
+            assertPrivate(movedB);
+            expectStatus(movedB, 200);
             expectStatus(await review("PRODUCT"), 409);
         }
         expectStatus(await status(artisanA, transfer, "DELIVERED", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
-        expectStatus(await status(artisanA, transfer, "DELIVERED", workshopA, true), 200);
+        const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA, true);
+        assertPrivate(deliveredA);
+        expectStatus(deliveredA, 200);
         assert.equal((await getOrder(buyer1)).json.data.paymentStatus, "UNPAID");
-        expectStatus(await status(admin, transfer, "DELIVERED", workshopB, true), 200);
+        const deliveredB = await status(admin, transfer, "DELIVERED", workshopB, true);
+        assertPrivate(deliveredB);
+        expectStatus(deliveredB, 200);
         const delivered = (await getOrder(buyer1)).json.data;
         assert.equal(delivered.status, "DELIVERED");
         assert.equal(delivered.paymentStatus, "PAID");

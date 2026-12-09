@@ -94,12 +94,18 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     const roleNote = document.createElement("p");
     roleNote.className = "detail-role-note";
     roleNote.hidden = true;
-    if (!reference) actions.after(roleNote);
+    actions.after(roleNote);
     function syncBuyerActions(profile) {
       for (const control of actions.querySelectorAll("[data-buyer-action]")) control.hidden = Boolean(profile && profile.role !== "BUYER");
       roleNote.textContent = profile?.role === "ARTISAN"
-        ? "Tài khoản xưởng dệt không thể đặt mua lẻ sản phẩm. Vui lòng đăng nhập tài khoản khách hàng (Người mua) để mua sắm."
-        : profile?.role === "ADMIN" ? "Tài khoản Ban quản lý chỉ dùng để điều phối và quản trị, không đặt mua lẻ." : "";
+        ? reference
+          ? "Tài khoản xưởng dệt không gửi yêu cầu đặt sỉ mẫu tham khảo. Vui lòng đăng nhập tài khoản khách hàng (Người mua) để tạo yêu cầu."
+          : "Tài khoản xưởng dệt không thể đặt mua lẻ sản phẩm. Vui lòng đăng nhập tài khoản khách hàng (Người mua) để mua sắm."
+        : profile?.role === "ADMIN"
+          ? reference
+            ? "Tài khoản Ban quản lý chỉ dùng để điều phối và quản trị, không gửi yêu cầu đặt sỉ."
+            : "Tài khoản Ban quản lý chỉ dùng để điều phối và quản trị, không đặt mua lẻ."
+          : "";
       roleNote.hidden = !roleNote.textContent;
     }
     account.onChange(syncBuyerActions);

@@ -19,7 +19,7 @@ export async function setOrderStatus(req, res) {
 export async function setWorkshopOrderStatus(req, res) {
     const { id, artisanId } = req.validatedParams;
     const { status, paymentCollected } = req.validatedBody;
-    res.json({ data: await changeWorkshopOrderStatus(req.user, id, artisanId, status, paymentCollected) });
+    res.set("Cache-Control", "private, no-store").json({ data: await changeWorkshopOrderStatus(req.user, id, artisanId, status, paymentCollected) });
 }
 
 export async function cart(req, res) {

@@ -77,6 +77,7 @@ function renderCartItem({ product, quantity }, subtotal) {
 function renderCartGroups(list, items) {
   const groups = new Map();
   let grandTotal = 0n;
+  let hasPriced = false;
   const blocked = [];
   let removable = false;
   for (const item of items) {
@@ -96,21 +97,23 @@ function renderCartGroups(list, items) {
       lines.className = "cart-items";
       section.append(header, lines);
       list.append(section);
-      group = { lines, subtotalLabel, cents: 0n };
+      group = { lines, subtotalLabel, cents: 0n, hasPriced: false };
       groups.set(key, group);
     }
     const subtotal = product.price == null ? null : moneyCents(product.price) * BigInt(quantity);
     if (subtotal !== null) {
       group.cents += subtotal;
+      group.hasPriced = true;
       grandTotal += subtotal;
+      hasPriced = true;
     }
     const unavailable = !available(product);
     removable ||= unavailable;
     if (unavailable || quantity > product.stockQuantity) blocked.push(product.name);
     group.lines.append(renderCartItem(item, subtotal));
   }
-  for (const group of groups.values()) group.subtotalLabel.textContent = "Tạm tính xưởng · " + formatPrice(decimalFromCents(group.cents));
-  return { grandTotal, workshopCount: groups.size, blocked, removable };
+  for (const group of groups.values()) group.subtotalLabel.textContent = "Tạm tính xưởng · " + (group.hasPriced ? formatPrice(decimalFromCents(group.cents)) : "Liên hệ");
+  return { grandTotal, hasPriced, workshopCount: groups.size, blocked, removable };
 }
 
 export function mountCart(dialog, updateBadge, notify, account) {
@@ -262,7 +265,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
       status.innerHTML = `Giỏ lụa đang trống. <a class="cart-empty-cta" href="${sitePaths.catalog}?mua=1">Khám phá sản phẩm đang bán</a>`;
       return;
     }
-    const { grandTotal, workshopCount, blocked, removable } = renderCartGroups(list, items);
+    const { grandTotal, hasPriced, workshopCount, blocked, removable } = renderCartGroups(list, items);
     if (blocked.length) {
       const banner = document.createElement("div");
       banner.className = "cart-unavailable-banner";
@@ -281,7 +284,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
     }
     const total = dialog.querySelector(".cart-total");
     total.hidden = false;
-    total.querySelector("strong").textContent = formatPrice(decimalFromCents(grandTotal));
+    total.querySelector("strong").textContent = hasPriced ? formatPrice(decimalFromCents(grandTotal)) : "Liên hệ";
     if (workshopCount > 1) {
       const note = document.createElement("p");
       note.className = "cart-footnote";
@@ -354,7 +357,9 @@ export function mountCart(dialog, updateBadge, notify, account) {
     const message = checkout && dialog.querySelector(".checkout-form:not([hidden]) [data-checkout-status]");
     const status = message || dialog.querySelector(".cart-footnote[role=status]");
     if (status) {
-      status.textContent = error.message;
+      const emptyLink = !message && status.querySelector(".cart-empty-cta");
+      if (emptyLink) status.replaceChildren(document.createTextNode(error.message + " "), emptyLink);
+      else status.textContent = error.message;
       if (message) status.focus();
     }
   }
@@ -451,7 +456,9 @@ export function mountCart(dialog, updateBadge, notify, account) {
       orders.append(item);
     }
     target.replaceChildren(heading, orders);
-    if (!pagination) return;
+    if (!pagination || (page <= 1 && !pagination.hasNext)) return;
+    const pager = document.createElement("div");
+    pager.className = "cart-orders-pagination";
     for (const [available, next, label] of [[page > 1, page - 1, "Trang trước"], [pagination.hasNext, page + 1, "Trang sau"]]) {
       if (!available) continue;
       const button = document.createElement("button");
@@ -460,8 +467,9 @@ export function mountCart(dialog, updateBadge, notify, account) {
       button.dataset.action = "orders";
       button.dataset.page = next;
       button.textContent = label;
-      target.append(button);
+      pager.append(button);
     }
+    target.append(pager);
   }
 
   dialog.addEventListener("click", async event => {
@@ -474,8 +482,11 @@ export function mountCart(dialog, updateBadge, notify, account) {
     }
     if (busy) return;
     busy = control.disabled = true;
+    const buyer = account.profile;
+    const cartMutation = action !== "orders" && action !== "cancel-order";
+    let draft = null;
     try {
-      if (action === "orders" || action === "cancel-order") {
+      if (!cartMutation) {
         if (action === "cancel-order") {
           if (!window.confirm("Hủy đơn hàng này?")) return;
           await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
@@ -485,8 +496,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
         return;
       }
       const form = dialog.querySelector(".checkout-form");
-      const draft = form && !form.hidden ? new FormData(form) : null;
-      const buyer = account.profile;
+      draft = form && !form.hidden ? new FormData(form) : null;
       let partialFailure;
       if (action === "remove-unavailable") {
         if (!isBuyer()) return;
@@ -502,7 +512,16 @@ export function mountCart(dialog, updateBadge, notify, account) {
       render(draft);
       if (partialFailure) report(partialFailure);
     } catch (error) {
-      report(error);
+      if (cartMutation && isBuyer() && error.status === 409 && dialog.open && buyer === account.profile) {
+        try {
+          await refresh();
+          if (!dialog.open || buyer !== account.profile) return;
+          render(draft);
+        } catch {
+          // Keep the current cart view and still show the conflict message.
+        }
+      }
+      if (dialog.open) report(error);
     } finally { busy = control.disabled = false; }
   });
 

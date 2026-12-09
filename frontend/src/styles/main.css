@@ -956,6 +956,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .cart-order-detail dl { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 0; }
 .cart-order-detail dt { font-weight: 650; }
 .cart-order-detail dd { margin: 0; }
+.cart-orders-pagination { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .wholesale { padding-block: 40px; }
 .trade-card { border: 1px solid var(--line); background: var(--white); padding: 16px; overflow-wrap: anywhere; }
 .trade-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 14px; margin-top: 12px; }
