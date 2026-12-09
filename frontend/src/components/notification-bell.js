@@ -326,7 +326,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
               drawerItems = [payload, ...drawerItems].slice(0, 12);
             }
             if (dialog.open) renderDrawerBody();
-            notify("Thông báo mới · " + payload.title);
+            notify("Thông báo mới · " + payload.title, "info");
             window.dispatchEvent(new CustomEvent("vcraft:notification", { detail: payload }));
           } else if (eventName === "unread-count") {
             const count = Number(payload?.unreadCount ?? 0);
@@ -340,7 +340,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             stopStream();
             setToken(null);
             if (!account?.revokingSelf) {
-              notify("Phiên đăng nhập đã kết thúc từ thiết bị khác. Vui lòng đăng nhập lại.");
+              notify("Phiên đăng nhập đã kết thúc từ thiết bị khác. Vui lòng đăng nhập lại.", "warning");
             }
           }
         },

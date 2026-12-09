@@ -197,9 +197,9 @@ export function mountCart(dialog, updateBadge, notify, account) {
       }
 
       if (mergedCount > 0 && adjustedOrSkipped === 0) {
-        notify("Đã giữ nguyên giỏ lụa của bạn sau khi đăng nhập.");
+        notify("Đã giữ nguyên giỏ lụa của bạn sau khi đăng nhập.", "warning");
       } else if (adjustedOrSkipped > 0) {
-        notify("Đã đồng bộ giỏ lụa; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.");
+        notify("Đã đồng bộ giỏ lụa; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
       }
     })().finally(() => {
       mergePromise = null;
@@ -336,7 +336,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
       else if (item) item.quantity = quantity;
       else if (product) items.push({ product: { ...product, isAvailable: true }, quantity });
       updateBadge(itemCount());
-      notify("Đã cập nhật giỏ hàng. Danh sách sẽ được tải lại khi mở giỏ.");
+      notify("Đã cập nhật giỏ hàng. Danh sách sẽ được tải lại khi mở giỏ.", "info");
     }
   }
 
@@ -509,7 +509,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
       if (!cartMutation) {
         if (action === "cancel-order") {
           await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
-          notify("Đã hủy đơn hàng.");
+          notify("Đã hủy đơn hàng.", "success");
         }
         await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
         return;
@@ -577,7 +577,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
       updateBadge(0);
       dialog.close();
       const transfer = data.paymentMethod === "BANK_TRANSFER";
-      notify("Đã tạo đơn " + data.orderCode + "." + (transfer ? " Ghi mã đơn trong nội dung chuyển khoản." : ""));
+      notify("Đã tạo đơn " + data.orderCode + "." + (transfer ? " Ghi mã đơn trong nội dung chuyển khoản." : ""), "success");
     } catch (error) {
       if (!dialog.open || buyer !== account.profile) return;
       if (error.code === "CART_CHANGED" && dialog.open) {
@@ -662,7 +662,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
         render();
         if (!dialog.open) dialog.showModal();
         if (typeof orderId === "string") await showOrders(1, orderId);
-      } catch (error) { notify(error.message); }
+      } catch (error) { notify(error.message, "error"); }
       finally { busy = false; }
     },
   };

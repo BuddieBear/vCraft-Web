@@ -3,6 +3,7 @@ import { mountCart } from "./pages/cart.page.js";
 import { retailOrderLinkId } from "./data/retail-status.js";
 import { mountAccount } from "./pages/login.page.js";
 import { mountNotificationBell } from "./components/notification-bell.js";
+import { createToastStack } from "./components/toast.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
@@ -83,12 +84,7 @@ function renderPage() {
       <a class="text-link" href="#main-content">Về đầu trang ${icon("upRight")}</a>
     </div>`;
 
-  let noticeTimer;
-  function notify(message) {
-    notice.textContent = message;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { notice.textContent = ""; }, 3300);
-  }
+  const notify = createToastStack(notice);
 
   const cartButton = header.querySelector("#cart-button");
   const badge = header.querySelector("#cart-count");
@@ -192,7 +188,7 @@ async function mountContent(section, account, cart, notify) {
     const { mountProductDetail } = await import("./pages/product-detail.page.js");
     section.classList.add("product-detail-page");
     section.setAttribute("aria-labelledby", "detail-title");
-    return mountProductDetail(section, productPage, cart.add, account);
+    return mountProductDetail(section, productPage, cart.add, account, notify);
   }
   switch (path) {
     case sitePaths.home:

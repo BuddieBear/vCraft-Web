@@ -381,11 +381,11 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       exportStatus.textContent = `Đã tải xuống ${anchor.download}.`;
-      notify(`Đã xuất báo cáo ${anchor.download} thành công.`);
+      notify(`Đã xuất báo cáo ${anchor.download} thành công.`, "success");
     } catch (error) {
       if (!signal.aborted) {
         exportStatus.textContent = error.message;
-        notify(error.message);
+        notify(error.message, "error");
       }
     } finally {
       if (exportController?.signal === signal) exportController = undefined;

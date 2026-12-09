@@ -7,7 +7,7 @@ import { batchQr } from "../components/batch-qr.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 
-export async function mountProductDetail(section, { slug, reference }, addToCart, account) {
+export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   section.innerHTML = `
     <a class="text-link product-back" href="${sitePaths.catalog}${reference ? "" : "?mua=1"}">${icon("left")} Về danh mục</a>
     <div class="detail-grid">
@@ -157,9 +157,13 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       add.addEventListener("click", async () => {
         add.disabled = true;
         try {
-          if (await addToCart(product)) status.textContent = "Đã thêm sản phẩm vào giỏ.";
+          if (await addToCart(product)) {
+            status.textContent = "Đã thêm sản phẩm vào giỏ.";
+            notify("Đã thêm “" + product.name + "” vào giỏ hàng.", { type: "success" });
+          }
         } catch (error) {
           status.textContent = error.message;
+          notify(error.message, { type: "error" });
         } finally {
           add.disabled = !product.stockQuantity;
         }
