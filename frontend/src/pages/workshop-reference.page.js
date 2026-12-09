@@ -212,7 +212,7 @@ export function mountReferenceCatalog(section, slug) {
       }, retail] : [{ ...retail, primary: true }],
     })]));
     showMatches(matches);
-    status.textContent = matches.length ? "" : "Chưa tìm thấy mẫu phù hợp.";
+    status.textContent = "";
   }
 
   async function load() {

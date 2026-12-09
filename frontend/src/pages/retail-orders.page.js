@@ -240,8 +240,8 @@ export function mountRetailOrders(section, account) {
     page = 1;
     syncTabPress();
     syncClearButton();
-    load();
     search.focus({ preventScroll: true });
+    load();
   }
 
   function renderEmpty(seller) {
@@ -257,8 +257,8 @@ export function mountRetailOrders(section, account) {
         activeStatus = "";
         page = 1;
         syncTabPress();
-        load();
         tabButtons[""].focus({ preventScroll: true });
+        load();
       },
     });
     return createEmptyState({

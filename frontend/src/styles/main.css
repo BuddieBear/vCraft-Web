@@ -286,7 +286,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .skeleton-group.is-compact { gap: 8px; }
 .skeleton-group.is-compact .skeleton-card { padding: 12px; gap: 8px; }
 .skeleton-product-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
-:is(.product-grid, .reference-grid) > .skeleton-group { grid-template-columns: subgrid; gap: inherit; }
+:is(.product-grid, .reference-grid) > .skeleton-product-grid { grid-template-columns: subgrid; gap: inherit; }
 .skeleton-product-grid .skeleton-card { padding: clamp(8px, 1.4vw, 15px); }
 .skeleton-card-list .skeleton-short-line:first-child { width: 66%; height: 1rem; }
 .skeleton-detail { grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); gap: 0; border: 1px solid var(--line); background: var(--white); }
@@ -552,7 +552,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .reference-status { margin: 0 0 10px; color: var(--soft-ink); font-size: .9rem; }
 .reference-status:empty { display: none; }
 .reference-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 14px; }
-.reference-filters ~ .reference-grid:has(.reference-product, .skeleton-product-grid) {
+.reference-grid:has(> .skeleton-product-grid), .reference-filters ~ .reference-grid:has(.reference-product) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
 }
 .reference-card { min-width: 0; background: var(--white); border: 1px solid var(--line); }

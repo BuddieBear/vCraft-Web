@@ -381,6 +381,8 @@ export function mountNews(section, account) {
   search.addEventListener("compositionstart", () => {
     composing = true;
     clearTimeout(debounce);
+    loadController?.abort();
+    list.removeAttribute("aria-busy");
   });
   search.addEventListener("compositionend", () => { composing = false; changeFilters(250); });
   search.addEventListener("input", event => {

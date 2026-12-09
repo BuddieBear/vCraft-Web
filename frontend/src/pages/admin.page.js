@@ -303,12 +303,12 @@ export function mountArtisanAdministration(section, account) {
     const actions = [];
     if (query) actions.push({
       label: "Xóa từ khóa tìm kiếm", primary: true,
-      onClick() { search.value = ""; load(); search.focus({ preventScroll: true }); },
+      onClick() { search.value = ""; search.focus({ preventScroll: true }); load(); },
     });
     if (activeStatus !== "ALL") actions.push({
       label: query && counts?.ALL > 0 ? `Xem ${counts.ALL} kết quả ở mục Tất cả` : "Xem tất cả xưởng",
       primary: !query,
-      onClick() { activeStatus = "ALL"; load(); tabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); },
+      onClick() { activeStatus = "ALL"; renderTabs(); tabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); load(); },
     });
     if (!actions.length) actions.push({ label: "Về tổng quan quản trị", href: sitePaths.dashboard, primary: true });
     list.append(createEmptyState({

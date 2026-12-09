@@ -60,23 +60,25 @@ export function createEmptyState({ title, description = "", actions = [], compac
   state.dataset.emptyState = "true";
   const heading = document.createElement("p");
   heading.className = "empty-state-title";
-  heading.textContent = title || "";
+  heading.textContent = typeof title === "string" ? title.trim() : "";
   state.append(emptyIcon(), heading);
-  if (description.trim()) {
+  const detail = typeof description === "string" ? description.trim() : "";
+  if (detail) {
     const text = document.createElement("p");
     text.className = "empty-state-description";
-    text.textContent = description.trim();
+    text.textContent = detail;
     state.append(text);
   }
   const controls = div("empty-state-actions");
   for (const { label, href, onClick, primary, className } of actions) {
-    if (!label?.trim()) continue;
+    const text = typeof label === "string" ? label.trim() : "";
+    if (!text) continue;
     const link = internalHref(href);
     if (href !== undefined && !link) continue;
     if (!link && typeof onClick !== "function") continue;
     const control = document.createElement(link ? "a" : "button");
     control.className = `button button-${primary ? "primary" : "outline"}${className ? " " + className : ""}`;
-    control.textContent = label.trim();
+    control.textContent = text;
     if (link) control.href = link;
     else {
       control.type = "button";

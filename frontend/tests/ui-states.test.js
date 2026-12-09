@@ -83,4 +83,7 @@ test("UI states render accessible skeletons and safe, actionable empty messages"
   const noActions = createEmptyState({ title: "Trống", description: markup });
   assert.equal(noActions.children.at(-1).className, "empty-state-description");
   assert.equal(noActions.children.at(-1).textContent, markup);
+  const nullFields = createEmptyState({ title: null, description: null, actions: [{ label: 123, href: "/" }] });
+  assert.equal(nullFields.children[1].textContent, "");
+  assert.equal(nullFields.childElementCount, 2);
 });
