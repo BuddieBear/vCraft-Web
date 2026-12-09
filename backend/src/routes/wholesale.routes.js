@@ -13,9 +13,21 @@ const workshopIds = z.array(uuid).max(100);
 const revision = z.number().int().nonnegative().max(2147483647);
 const bid = z.object({ proposedPrice: money, proposedCompletionDays: z.number().int().positive().max(2147483647), note: z.string().max(10000).nullable().optional(), sampleImages: urls.optional() }).strict();
 const allocations = z.array(z.object({ bidId: uuid, quantity: z.number().int().positive().max(2147483647) }).strict()).min(1).max(100);
+const searchQ = z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional();
+const weaveType = z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]);
+const searchPage = pageQuery.extend({ q: searchQ, weaveType: weaveType.optional() });
+const artisanQuoteStates = ["SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED", "CANCELLED", "EXPIRED"];
+const quoteStatus = z.enum(["ALL", "DRAFT", "PENDING_DISPATCH", ...artisanQuoteStates]);
+const artisanQuoteQuery = searchPage.extend({
+    view: z.enum(["open", "mine"]).default("open"),
+    status: z.enum(["ALL", ...artisanQuoteStates]).default("ALL"),
+});
+const assignmentQuery = searchPage.extend({
+    status: z.enum(["ALL", "ASSIGNED", "IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED", "CANCELLED"]).default("ALL"),
+});
 router.use(authenticate);
-router.get("/quotes", authorize("BUYER"), validate({ query: pageQuery }), actions.buyerQuotes);
-router.get("/admin/quotes", authorize("ADMIN"), validate({ query: pageQuery.extend({ status: z.enum(["ALL", "DRAFT", "PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED", "CANCELLED"]).default("BUYER_ACCEPTED") }) }), actions.adminQuotes);
+router.get("/quotes", authorize("BUYER"), validate({ query: searchPage.extend({ status: quoteStatus.default("ALL") }) }), actions.buyerQuotes);
+router.get("/admin/quotes", authorize("ADMIN"), validate({ query: searchPage.extend({ status: quoteStatus.default("BUYER_ACCEPTED") }) }), actions.adminQuotes);
 router.post("/quotes", authorize("BUYER"), validate({ body: z.object({ title: z.string().trim().min(1).max(255), specifications: z.string().trim().min(1).max(10000), targetQuantity: z.number().int().positive().max(2147483647), deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), targetArtisanId: uuid.nullable().optional(), artisanIds: workshopIds.optional(), maxBudget, preferredWeaveType: z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]).optional(), attachmentUrls: urls.optional(), submitMode: z.enum(["DRAFT", "SEND", "DISPATCH"]).optional() }).strict() }), actions.draftQuote);
 router.get("/quotes/:id/journal", authorize("BUYER"), validate({ params: byId }), actions.buyerJournal);
 router.get("/quotes/:id", authorize("BUYER"), validate({ params: byId }), actions.buyerQuote);
@@ -30,7 +42,7 @@ router.post("/quotes/:id/bids/withdraw", authorize("ARTISAN"), validate({ params
 router.post("/quotes/:id/accept", authorize("BUYER"), validate({ params: byId, body: z.object({ bidIds: z.array(uuid).min(1).max(100), allocations: allocations.optional(), bidVersions: z.record(uuid, revision).optional() }).strict() }), actions.accept);
 router.post("/quotes/:id/assignments", authorize("ADMIN"), validate({ params: byId, body: z.object({ allocations }).strict() }), actions.allocate);
 router.patch("/assignments/:id", authorize("ARTISAN"), validate({ params: byId, body: z.object({ status: z.enum(["IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED"]) }).strict() }), actions.setAssignmentStatus);
-router.get("/open-quotes", authorize("ARTISAN"), validate({ query: pageQuery.extend({ view: z.enum(["open", "mine"]).default("open") }) }), actions.openQuotes);
+router.get("/open-quotes", authorize("ARTISAN"), validate({ query: artisanQuoteQuery }), actions.openQuotes);
 router.get("/open-quotes/:id", authorize("ARTISAN"), validate({ params: byId }), actions.artisanQuote);
-router.get("/assignments", authorize("ARTISAN"), validate({ query: pageQuery }), actions.artisanAssignments);
+router.get("/assignments", authorize("ARTISAN"), validate({ query: assignmentQuery }), actions.artisanAssignments);
 export default router;

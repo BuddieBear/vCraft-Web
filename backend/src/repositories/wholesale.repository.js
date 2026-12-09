@@ -1,5 +1,11 @@
 import { prisma } from "../database/prisma.js";
 import { lockQuotation, lockArtisanAssignment, lockTradingArtisan } from "../database/postgresql/row-locks.js";
+import {
+    findMatchingBuyerQuoteIds, countBuyerQuotesByStatus,
+    findMatchingAdminQuoteIds, countAdminQuotesByStatus,
+    findMatchingArtisanQuoteIds, countArtisanQuotesByStatus,
+    findMatchingArtisanAssignmentIds, countArtisanAssignmentsByStatus,
+} from "../database/postgresql/wholesale-search.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
@@ -8,6 +14,7 @@ import { findActiveAdminUserIds, notificationSelect } from "./notifications.repo
 import { publishNotificationsCreated } from "../services/notification-stream.js";
 
 const biddingStates = ["SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
+const repeatableRead = { isolationLevel: "RepeatableRead" };
 const expiredQuote = () => new ApiError(409, "QUOTE_EXPIRED", "Yêu cầu báo giá đã hết hạn.");
 const noMatchingWorkshops = () => new ApiError(409, "NO_MATCHING_WORKSHOPS", "Không tìm thấy xưởng phù hợp có sản phẩm đã công bố cùng loại lụa. Hãy chọn xưởng cụ thể hoặc gửi Ban quản lý điều phối.");
 export function findBuyerQuote(quoteId, buyerId) {
@@ -94,30 +101,76 @@ export function findArtisanQuote(artisanId, quoteId, today, isSuspended) {
 export function listArtisanAssignments(artisanId, { skip, take }) {
     return prisma.$transaction(async (tx) => {
         const assignments = await tx.orderAssignment.findMany({ where: { artisanId }, include: { quotationRequest: { select: { title: true, deadline: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
-        if (!assignments.length) return assignments;
-        const totals = await tx.productBatch.groupBy({
-            by: ["orderAssignmentId", "status"],
-            where: { orderAssignmentId: { in: assignments.map(({ id }) => id) }, status: { not: "CANCELLED" } },
-            _sum: { totalQuantity: true },
-        });
-        const progress = new Map(assignments.map(({ id }) => [id, { batchedQuantity: 0, completedQuantity: 0 }]));
-        for (const row of totals) {
-            const quantity = row._sum.totalQuantity ?? 0;
-            const entry = progress.get(row.orderAssignmentId);
-            entry.batchedQuantity += quantity;
-            if (row.status === "COMPLETED") entry.completedQuantity += quantity;
-        }
-        return assignments.map((assignment) => ({ ...assignment, ...progress.get(assignment.id) }));
-    }, { isolationLevel: "RepeatableRead" });
+        return withBatchProgress(tx, assignments);
+    }, repeatableRead);
+}
+
+async function withBatchProgress(tx, assignments) {
+    if (!assignments.length) return assignments;
+    const totals = await tx.productBatch.groupBy({
+        by: ["orderAssignmentId", "status"],
+        where: { orderAssignmentId: { in: assignments.map(({ id }) => id) }, status: { not: "CANCELLED" } },
+        _sum: { totalQuantity: true },
+    });
+    const progress = new Map(assignments.map(({ id }) => [id, { batchedQuantity: 0, completedQuantity: 0 }]));
+    for (const row of totals) {
+        const quantity = row._sum.totalQuantity ?? 0;
+        const entry = progress.get(row.orderAssignmentId);
+        entry.batchedQuantity += quantity;
+        if (row.status === "COMPLETED") entry.completedQuantity += quantity;
+    }
+    return assignments.map(assignment => ({ ...assignment, ...progress.get(assignment.id) }));
 }
 export function listBuyerQuotes(userId, { skip, take }) {
         return prisma.quotationRequest.findMany({ where: { buyerId: userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
 }
+const workshopName = { select: { workshopName: true } };
+const adminQuoteRelations = {
+    targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
+    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, artisan: workshopName } },
+    recipients: { select: { artisanId: true } },
+    assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan: workshopName } },
+};
+
 export function listAcceptedQuotes({ skip, take, status = "BUYER_ACCEPTED" }) {
-        const artisan = { select: { workshopName: true } };
-        return prisma.quotationRequest.findMany({ where: {
-            status: { not: "DRAFT", ...(status !== "ALL" && { equals: status }) },
-        }, include: { targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } }, bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, artisan } }, recipients: { select: { artisanId: true } }, assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+    return prisma.quotationRequest.findMany({
+        where: { status: { not: "DRAFT", ...(status !== "ALL" && { equals: status }) } },
+        include: adminQuoteRelations, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
+    });
+}
+
+function pageWithCounts(options, findIds, count, load) {
+    return prisma.$transaction(async tx => {
+        const ids = (await findIds(tx, options)).map(({ id }) => id);
+        const records = ids.length ? await load(tx, { in: ids }) : [];
+        const byId = new Map(records.map(record => [record.id, record]));
+        return { rows: ids.map(id => byId.get(id)), counts: await count(tx, options) };
+    }, repeatableRead);
+}
+
+export function listBuyerQuotesWithCounts(buyerId, options) {
+    return pageWithCounts({ ...options, buyerId }, findMatchingBuyerQuoteIds, countBuyerQuotesByStatus,
+        (tx, id) => tx.quotationRequest.findMany({ where: { id, buyerId } }));
+}
+
+export function listAdminQuotesWithCounts(options) {
+    return pageWithCounts(options, findMatchingAdminQuoteIds, countAdminQuotesByStatus,
+        (tx, id) => tx.quotationRequest.findMany({
+            where: { id, status: { not: "DRAFT" } }, include: adminQuoteRelations,
+        }));
+}
+
+export function listOpenQuotesWithCounts(artisanId, options) {
+    return pageWithCounts({ ...options, artisanId }, findMatchingArtisanQuoteIds, countArtisanQuotesByStatus,
+        (tx, id) => tx.quotationRequest.findMany({ where: { id }, select: artisanQuoteFields(artisanId) }));
+}
+
+export function listArtisanAssignmentsWithCounts(artisanId, options) {
+    return pageWithCounts({ ...options, artisanId }, findMatchingArtisanAssignmentIds, countArtisanAssignmentsByStatus,
+        async (tx, id) => withBatchProgress(tx, await tx.orderAssignment.findMany({
+            where: { id, artisanId },
+            include: { quotationRequest: { select: { title: true, deadline: true, preferredWeaveType: true } } },
+        })));
 }
 
 async function requireAvailableWorkshops(tx, artisanIds) {

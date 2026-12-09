@@ -1,12 +1,17 @@
-import { allocationPreview, bidText, card, displayDate, labels, listSection, paragraph, quoteExpired, quoteLabel, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, displayDate, labels, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
 
 export function adminView(root, tools) {
   const section = listSection(root, "Yêu cầu và phân công");
   section.classList.add("trade-list-full");
   tools.list(section, {
-    key: "admin-quotes", path: "/wholesale/admin/quotes?status=ALL", label: "yêu cầu của các xưởng",
+    key: "admin-quotes", path: "/wholesale/admin/quotes", label: "yêu cầu của các xưởng",
     empty: "Chưa có yêu cầu đặt sỉ.",
+    filter: {
+      statuses: quoteFilterStatuses.filter(status => status !== "DRAFT"),
+      placeholder: "Tìm mã yêu cầu, tiêu đề, quy cách, loại lụa…",
+      url: true,
+    },
     render: (rows, target, pageSignal) => renderQuotes(target, rows, tools, pageSignal),
   });
 }
@@ -16,7 +21,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
   const quotes = allQuotes.filter(quote => quote.status !== "PENDING_DISPATCH");
   for (const quote of pending) {
     const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
-    panel.append(paragraph(quote.specifications), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+    panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
     if (quoteExpired(quote)) {
       panel.append(button("Đóng yêu cầu đã hết hạn", () => write(`/wholesale/quotes/${quote.id}/close-dispatch`)));
       continue;
@@ -28,6 +33,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
   }
   for (const quote of quotes) {
     const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
+    panel.append(quoteMeta(quote));
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
       for (const assignment of quote.assignments) {

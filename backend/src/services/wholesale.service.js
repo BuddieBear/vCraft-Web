@@ -1,4 +1,11 @@
-import { findApprovedArtisan, findArtisanQuote, listOpenQuotes, listArtisanAssignments, listBuyerQuotes, listAcceptedQuotes, findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, createQuote as createQuoteRecord, replaceDraftWorkshops, sendQuote as sendQuoteRecord, submitForDispatch, dispatchQuote as dispatchQuoteRecord, closeExpiredDispatch as closeExpiredDispatchRecord, submitBid as submitBidRecord, acceptBids as acceptBidsRecord, assignBids as assignBidsRecord, advanceAssignment as advanceAssignmentRecord } from "../repositories/wholesale.repository.js";
+import {
+    findApprovedArtisan, findArtisanQuote, listOpenQuotes, listArtisanAssignments, listBuyerQuotes, listAcceptedQuotes,
+    listArtisanAssignmentsWithCounts, listOpenQuotesWithCounts, listBuyerQuotesWithCounts, listAdminQuotesWithCounts,
+    findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, createQuote as createQuoteRecord,
+    replaceDraftWorkshops, sendQuote as sendQuoteRecord, submitForDispatch, dispatchQuote as dispatchQuoteRecord,
+    closeExpiredDispatch as closeExpiredDispatchRecord, submitBid as submitBidRecord, acceptBids as acceptBidsRecord,
+    assignBids as assignBidsRecord, advanceAssignment as advanceAssignmentRecord,
+} from "../repositories/wholesale.repository.js";
 import { quoteBudgetMax, validPositiveAmount, vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath } from "../../../frontend/src/site-paths.js";
 
@@ -56,6 +63,40 @@ export function listQuotesForBuyer(userId, options) {
 
 export function listQuotesForAllocation(options) {
     return listAcceptedQuotes(options);
+}
+
+const zeroQuoteCounts = {
+    ALL: 0, DRAFT: 0, PENDING_DISPATCH: 0, SENT_TO_ARTISANS: 0, ARTISANS_BIDDING: 0,
+    BUYER_ACCEPTED: 0, IN_PRODUCTION: 0, DELIVERED: 0, CANCELLED: 0, EXPIRED: 0,
+};
+
+async function listFilteredPage({ page, limit, ...filters }, list) {
+    const { rows, counts } = await list({ ...filters, skip: (page - 1) * limit, take: limit + 1 });
+    return { data: rows.slice(0, limit), pagination: { page, limit, hasNext: page < 10000 && rows.length > limit }, counts };
+}
+
+export function buyerQuotePage(userId, query) {
+    return listFilteredPage({ ...query, today: vietnamToday() }, options => listBuyerQuotesWithCounts(id(userId), options));
+}
+
+export function adminQuotePage(query) {
+    return listFilteredPage({ ...query, today: vietnamToday() }, listAdminQuotesWithCounts);
+}
+
+export async function artisanQuotePage(userId, query) {
+    const artisan = await findApprovedArtisan(id(userId));
+    if (!artisan) throw new Error("Artisan is not active");
+    return listFilteredPage({ ...query, today: vietnamToday() }, options => (
+        artisan.isSuspended && options.view !== "mine"
+            ? { rows: [], counts: zeroQuoteCounts }
+            : listOpenQuotesWithCounts(artisan.id, options)
+    ));
+}
+
+export async function artisanAssignmentPage(userId, query) {
+    const artisan = await findApprovedArtisan(id(userId));
+    if (!artisan) throw new Error("Artisan is not active");
+    return listFilteredPage(query, options => listArtisanAssignmentsWithCounts(artisan.id, options));
 }
 
 export async function findBuyerQuote({ userId, quoteId }) {

@@ -1,11 +1,10 @@
 import { formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
-import { weaveTypes } from "../../data/weave-types.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { validateImageFiles } from "../../data/upload-validation.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
-import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteLabel, write } from "./view.js";
+import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 
 async function uploadBidImages(files) {
@@ -47,18 +46,27 @@ export function artisanView(root, tools) {
   if (tools.isSuspended) quotes.append(paragraph("Xưởng đang bị đình chỉ. Bạn vẫn có thể xem các báo giá đã gửi và xử lý đơn được phân công."));
   else tools.list(quotes, {
     key: "artisan-quotes", path: "/wholesale/open-quotes", label: "yêu cầu chào giá", empty: "Chưa có yêu cầu chào giá phù hợp đang mở.",
+    filter: { statuses: ["ALL", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"], placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
     render(rows, target) {
       for (const quote of rows) renderQuoteSummary(target, quote);
     },
   });
   tools.list(history, {
     key: "artisan-bids", path: "/wholesale/open-quotes?view=mine", label: "báo giá của tôi", empty: "Bạn chưa gửi báo giá nào.",
+    filter: {
+      statuses: quoteFilterStatuses.filter(status => status !== "DRAFT" && status !== "PENDING_DISPATCH"),
+      placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…",
+    },
     render(rows, target) {
       for (const quote of rows) renderQuoteSummary(target, quote);
     },
   });
   tools.list(assignments, {
     key: "assignments", path: "/wholesale/assignments", label: "đơn được phân công", empty: "Chưa có đơn được phân công.",
+    filter: {
+      statuses: ["ALL", "ASSIGNED", "IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED", "CANCELLED"],
+      placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…", emptyLabel: "đơn",
+    },
     render(rows, target, pageSignal) {
       for (const assignment of rows) renderAssignment(target, assignment, tools, pageSignal);
     },
@@ -67,7 +75,7 @@ export function artisanView(root, tools) {
 
 function renderQuoteSummary(root, quote) {
   const panel = card(root, quote.title, [quoteLabel(quote), `${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`].join(" · "));
-  panel.append(paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+  panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
   if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + labels[quote.bids[0].status]));
   const link = document.createElement("a");
   link.className = "text-link";
@@ -82,9 +90,8 @@ export async function artisanBidView(root, { bidQuoteId, button, form, signal, i
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
-  panel.append(notes, paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+  panel.append(quoteMeta(quote), notes, paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
-  if (weaveTypes[quote.preferredWeaveType]) panel.append(paragraph("Loại lụa · " + weaveTypes[quote.preferredWeaveType]));
   for (const [index, url] of quote.attachmentUrls.entries()) {
     const address = mediaUrl(url);
     if (!address) continue;
@@ -140,7 +147,7 @@ export async function artisanBidView(root, { bidQuoteId, button, form, signal, i
 function renderAssignment(root, assignment, tools, pageSignal) {
   const { button, expand, list } = tools;
   const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm · " + labels[assignment.status]);
-  panel.append(paragraph("Giá phần hàng · " + formatPrice(assignment.agreedPrice)));
+  panel.append(quoteMeta(assignment), paragraph("Giá phần hàng · " + formatPrice(assignment.agreedPrice)));
   const remaining = assignment.allocatedQuantity - assignment.batchedQuantity;
   const completed = assignment.completedQuantity;
   const canShip = completed === assignment.allocatedQuantity && completed === assignment.batchedQuantity;

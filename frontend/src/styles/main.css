@@ -935,6 +935,22 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .map-visit-filter { display: flex; align-items: center; gap: 8px; margin-block: 8px; }
 .trade-list-toolbar { margin-top: 8px; }
 .trade-list-toolbar > p:empty { display: none; }
+.wholesale-filter-bar { display: grid; gap: 10px; margin-block: 14px; min-width: 0; }
+.wholesale-search-row, .wholesale-status-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.wholesale-search-row .search-field { flex: 1 1 250px; }
+.wholesale-search-row .search-field input { width: 100%; }
+.wholesale-search-row > select { min-width: 0; max-width: 100%; min-height: 42px; padding: 0 8px; border: 1px solid var(--line); background: var(--white); color: var(--indigo); font: inherit; }
+.wholesale-status-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--white); color: var(--indigo); font: inherit; font-size: .84rem; font-weight: 650; text-align: left; cursor: pointer; }
+.wholesale-status-tab[aria-pressed="true"] { background: var(--indigo); color: var(--white); border-color: var(--indigo); }
+.wholesale-status-tab .tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--cream); color: var(--indigo); font-size: .76rem; text-align: center; }
+.wholesale-status-tab[aria-pressed="true"] .tab-count { background: var(--white); color: var(--indigo); }
+.quote-meta-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-block: 8px; color: var(--indigo); font-size: .82rem; }
+.quote-code-tag, .quote-deadline-badge { border-radius: 999px; padding: 3px 8px; font-weight: 700; }
+.quote-code-tag { background: var(--cream); }
+.quote-deadline-badge.is-expired { background: var(--rust); color: var(--white); }
+.quote-deadline-badge.is-urgent { background: var(--gold); color: var(--indigo-deep); }
+.quote-deadline-badge.is-soon { background: var(--mist); color: var(--indigo-deep); }
+@media (max-width: 480px) { .wholesale-search-row .search-field { flex-basis: 100%; } }
 .trade-card p, .trade-card > button { margin-block: 8px; }
 .trade-card .trade-choice { display: flex; align-items: baseline; gap: 8px; }
 .trade-card .trade-choice input { width: auto; }

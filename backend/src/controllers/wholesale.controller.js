@@ -1,13 +1,14 @@
 import { ApiError } from "../middlewares/api-error.js";
-import { createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, listArtisanWork, listQuotesForBuyer, listQuotesForAllocation } from "../services/wholesale.service.js";
-import { listPage } from "../routes/schemas.js";
+import { createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, buyerQuotePage, adminQuotePage, artisanQuotePage, artisanAssignmentPage } from "../services/wholesale.service.js";
+
+const filters = ({ validatedQuery }) => ({ ...validatedQuery, q: validatedQuery.q?.trim() });
 
 export async function buyerQuotes(req, res) {
-    res.json(await listPage(req.validatedQuery, (options) => listQuotesForBuyer(req.user.id, options)));
+    res.set("Cache-Control", "private, no-store").json(await buyerQuotePage(req.user.id, filters(req)));
 }
 
 export async function adminQuotes(req, res) {
-    res.json(await listPage(req.validatedQuery, (options) => listQuotesForAllocation({ ...options, status: req.validatedQuery.status })));
+    res.set("Cache-Control", "private, no-store").json(await adminQuotePage(filters(req)));
 }
 
 export async function draftQuote(req, res) {
@@ -72,7 +73,7 @@ export async function setAssignmentStatus(req, res) {
 }
 
 export async function openQuotes(req, res) {
-    res.json(await listPage(req.validatedQuery, (options) => listArtisanWork(req.user.id, { ...options, view: req.validatedQuery.view })));
+    res.set("Cache-Control", "private, no-store").json(await artisanQuotePage(req.user.id, filters(req)));
 }
 
 export async function artisanQuote(req, res) {
@@ -82,5 +83,5 @@ export async function artisanQuote(req, res) {
 }
 
 export async function artisanAssignments(req, res) {
-    res.json(await listPage(req.validatedQuery, (options) => listArtisanWork(req.user.id, options, true)));
+    res.set("Cache-Control", "private, no-store").json(await artisanAssignmentPage(req.user.id, filters(req)));
 }

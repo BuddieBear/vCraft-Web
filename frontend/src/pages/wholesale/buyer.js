@@ -8,7 +8,7 @@ import { validateImageFiles } from "../../data/upload-validation.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, displayDate, get, hasQuoteJournal, labels, paragraph, quoteExpired, quoteLabel, quoteProgress, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, displayDate, get, hasQuoteJournal, labels, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
 
 const workshopFields = `<fieldset class="quote-workshops">
   <legend>Chọn xưởng nhận yêu cầu</legend>
@@ -120,6 +120,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.");
   list(history, {
     key: "buyer-quotes", path: "/wholesale/quotes", label: "yêu cầu của bạn", empty: "Bạn chưa có yêu cầu đặt sỉ.",
+    filter: { statuses: quoteFilterStatuses, placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
     render(quotes, target) {
       const items = document.createElement("ul");
       items.className = "quote-links";
@@ -129,7 +130,7 @@ export async function buyerView(root, { form, query, list, signal }) {
         link.className = "text-link";
         link.href = quotePagePath(quote.id);
         link.textContent = quote.title;
-        item.append(link, paragraph(quoteLabel(quote)));
+        item.append(link, paragraph(quoteLabel(quote)), quoteMeta(quote));
         if (hasQuoteJournal(quote.status)) item.append(journalLink(quote.id));
         items.append(item);
       }
@@ -238,7 +239,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
-  panel.append(quoteProgress(quote.status), notes);
+  panel.append(quoteMeta(quote), quoteProgress(quote.status), notes);
   panel.append(paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   if (quote.attachmentUrls?.length) {
