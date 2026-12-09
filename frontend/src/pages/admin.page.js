@@ -235,7 +235,7 @@ export function mountArtisanAdministration(section, account) {
         </form>
       </details>
       <div class="admin-filter-bar" data-workshop-filter>
-        <div class="admin-search-row"><label class="search-field">Tìm kiếm xưởng<input id="admin-workshop-search" type="search" maxlength="100" placeholder="Tìm tên xưởng, nghệ nhân, email, @username…" aria-label="Tìm kiếm xưởng"></label><button class="button button-outline" id="clear-admin-search" type="button" hidden>Xóa tìm kiếm</button></div>
+        <div class="admin-search-row"><label class="search-field">${icon("search")}<span class="sr-only">Tìm kiếm xưởng</span><input id="admin-workshop-search" type="search" maxlength="100" placeholder="Tìm tên xưởng, nghệ nhân, email, @username…"></label><button class="button button-outline" id="clear-admin-search" type="button" hidden>Xóa tìm kiếm</button></div>
         <div class="admin-status-tabs" role="group" aria-label="Lọc xưởng theo trạng thái"></div>
       </div>
       <div class="trade-content"></div>
@@ -259,6 +259,7 @@ export function mountArtisanAdministration(section, account) {
   let debounce;
   let currentController;
   let composing = false;
+  let retryAppend = null;
 
   function syncUrl() {
     const next = new URL(location.href);
@@ -266,27 +267,34 @@ export function mountArtisanAdministration(section, account) {
     next.searchParams.set("status", activeStatus);
     const query = search.value.trim().slice(0, 100);
     if (query) next.searchParams.set("q", query);
-    history.replaceState(null, "", next);
+    history.replaceState(history.state, "", next);
   }
 
-  function renderTabs(counts = {}) {
-    tabs.replaceChildren();
-    for (const [value, label] of ADMIN_STATUS_LABELS) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "admin-status-tab";
-      button.dataset.status = value;
+  function renderTabs(counts) {
+    if (!tabs.childElementCount) {
+      for (const [value, label] of ADMIN_STATUS_LABELS) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "admin-status-tab";
+        button.dataset.status = value;
+        const text = document.createElement("span");
+        text.className = "tab-label";
+        text.textContent = label;
+        const count = document.createElement("span");
+        count.className = "tab-count";
+        count.dataset.count = value;
+        count.textContent = "…";
+        button.append(text, count);
+        button.addEventListener("click", () => { activeStatus = value; syncUrl(); load(); });
+        tabs.append(button);
+      }
+    }
+    for (const button of tabs.querySelectorAll(".admin-status-tab")) {
+      const value = button.dataset.status;
       button.setAttribute("aria-pressed", String(value === activeStatus));
-      const text = document.createElement("span");
-      text.className = "tab-label";
-      text.textContent = label;
-      const count = document.createElement("span");
-      count.className = "tab-count";
-      count.dataset.count = value;
-      count.textContent = String(counts[value] ?? 0);
-      button.append(text, count);
-      button.addEventListener("click", () => { activeStatus = value; syncUrl(); load(); });
-      tabs.append(button);
+      if (!counts || !Object.prototype.hasOwnProperty.call(counts, value) || counts[value] == null) continue;
+      const count = button.querySelector(`.tab-count[data-count="${value}"]`);
+      if (count) count.textContent = String(counts[value]);
     }
   }
 
@@ -324,6 +332,8 @@ export function mountArtisanAdministration(section, account) {
     const signal = controller.signal;
     const restoreFocus = keepFocus(status);
     const current = ++version;
+    retryAppend = null;
+    renderTabs();
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
     signIn.hidden = signedIn();
@@ -345,6 +355,7 @@ export function mountArtisanAdministration(section, account) {
       const response = await request("/admin/artisans?" + params, { auth: true, signal });
       if (signal.aborted || current !== version) return;
       renderTabs(response.counts);
+      retryAppend = null;
       if (!append) list.replaceChildren();
       for (const item of response.data) {
         const card = document.createElement("article");
@@ -414,6 +425,7 @@ export function mountArtisanAdministration(section, account) {
       page++;
     } catch (error) {
       if (!signal.aborted && current === version) {
+        retryAppend = append;
         status.textContent = error.message;
         more.textContent = "Thử tải lại";
         more.hidden = false;
@@ -472,7 +484,7 @@ export function mountArtisanAdministration(section, account) {
     clearTimeout(debounce);
     debounce = setTimeout(() => load(), 250);
   });
-  more.addEventListener("click", () => load(true));
+  more.addEventListener("click", () => load(retryAppend ?? true));
   account.onChange(() => load());
   load();
 }

@@ -105,7 +105,7 @@ test("retail order search, filters and counters respect each workshop's fulfillm
         for (const q of [
             mixed.orderCode.toLowerCase(), mixed.orderCode.toUpperCase(),
             "tran thi minh thu " + scope, "TRẦN THỊ MINH THƯ ".normalize("NFD") + scope,
-            "0912345678", "0912 345 678", "+84912345678",
+            "0912345678", "0912 345 678", "+84912345678", "+849123", "+84 912 3",
             productA.artisan.workshopName, productB.artisan.workshopName,
         ]) {
             const match = await adminList({ q, limit: 100 });

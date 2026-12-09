@@ -3,7 +3,10 @@ import { Prisma } from "@prisma/client";
 const accents = "Đđ\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323";
 const fold = value => Prisma.sql`lower(translate(normalize(${value}, NFD), ${accents}, 'Dd'))`;
 const digits = value => Prisma.sql`regexp_replace(${value}, '[^0-9]', '', 'g')`;
-const phone = value => Prisma.sql`regexp_replace(${digits(value)}, '^84(?=[0-9]{8,}$)', '0')`;
+const phone = value => Prisma.sql`CASE
+    WHEN ltrim(${value}) ~ '^\\+84[[:space:].()-]*[0-9]' THEN regexp_replace(${digits(value)}, '^84', '0')
+    ELSE regexp_replace(${digits(value)}, '^84(?=[0-9]{8,}$)', '0')
+END`;
 
 const adminWorkshop = Prisma.sql`EXISTS (
     SELECT 1 FROM retail_fulfillments f

@@ -161,11 +161,33 @@ test("admin artisan search, status tabs, counters, pagination, and mutations", a
         }
         assert.equal((await list(`status=ALL&q=${encodeURIComponent("lụa 100% tơ")}`)).data.some((row) => row.id === pending.id), true);
         assert.equal((await list(`status=ALL&q=${encodeURIComponent("nguyen nghe nhan")}`)).data.some((row) => row.id === pending.id), true);
+        assert.equal((await list(`status=ALL&q=${encodeURIComponent(pending.email)}`)).data.some((row) => row.id === pending.id), true);
+        assert.equal((await list(`status=ALL&q=${encodeURIComponent("NGUYỄN NGHỆ NHÂN".normalize("NFD"))}`)).data.some((row) => row.id === pending.id), true);
         assert.equal((await list(`status=ALL&q=${encodeURIComponent(`@task15_pending_${suffix}`)}`)).data.some((row) => row.id === pending.id), true);
         assert.equal((await list(`status=ALL&q=${encodeURIComponent(`Xưởng Định Danh Mới ${suffix}`)}`)).data.some((row) => row.id === identity.id), true);
-        for (const q of ["_", "'", `"`, "<script>alert(1)</script>", "\u0301"]) {
-            assert.equal((await list(`status=ALL&q=${encodeURIComponent(q)}`)).data.length >= 0, true);
+        for (const q of ["\u0301", "<script>alert(1)</script>"]) {
+            const malformedSearch = await list(`status=ALL&q=${encodeURIComponent(q)}`);
+            assert.equal(malformedSearch.data.length, 0, `search should not match ${JSON.stringify(q)}`);
+            assert.equal(malformedSearch.counts.ALL, 0, `counts should not include ${JSON.stringify(q)}`);
         }
+
+        const suspensionQuery = encodeURIComponent(approved.workshopName);
+        const approvedBeforeSuspension = await list(`status=ALL&q=${suspensionQuery}`);
+        assert.equal(approvedBeforeSuspension.data.length, 1);
+        assert.equal(approvedBeforeSuspension.data[0].id, approved.id);
+        assert.equal((await request(`/admin/artisans/${approved.id}/suspension`, {
+            method: "PATCH", token: adminToken,
+            body: { isSuspended: true, expectedVersion: approvedBeforeSuspension.data[0].reviewVersion },
+        })).status, 204);
+        const approvedAfterSuspension = await list(`status=ALL&q=${suspensionQuery}`);
+        assert.equal(approvedAfterSuspension.data.length, 1);
+        assert.equal(approvedAfterSuspension.data[0].id, approved.id);
+        assert.equal(approvedAfterSuspension.counts.APPROVED, approvedBeforeSuspension.counts.APPROVED - 1);
+        assert.equal(approvedAfterSuspension.counts.SUSPENDED, approvedBeforeSuspension.counts.SUSPENDED + 1);
+        assert.deepEqual(await prisma.artisanProfile.findUniqueOrThrow({
+            where: { id: approved.id },
+            select: { verificationStatus: true, isSuspended: true },
+        }), { verificationStatus: "APPROVED", isSuspended: true });
 
         const pageOne = await list(`status=ALL&q=${encodeURIComponent("task15")}&page=1&limit=1`);
         const pageTwo = await list(`status=ALL&q=${encodeURIComponent("task15")}&page=2&limit=1`);

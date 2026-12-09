@@ -260,7 +260,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .workshop-status-badge.is-rejected { background: var(--rust); color: var(--white); }
 .workshop-status-badge.is-suspended { background: var(--indigo-deep); color: var(--white); }
 .workshop-status-badge.is-identity { background: var(--cream); color: var(--indigo-deep); }
-.retail-filter-bar { display: grid; gap: 12px; margin-block: 14px 12px; }
+.retail-filter-bar { flex: 1 1 100%; min-width: 0; display: grid; gap: 12px; margin-block: 14px 12px; }
 .retail-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .retail-search-row .search-field { flex: 1 1 260px; }
 .retail-search-row input { width: 100%; }

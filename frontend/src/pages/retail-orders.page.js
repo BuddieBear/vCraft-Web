@@ -96,6 +96,7 @@ export function mountRetailOrders(section, account) {
     const busy = saving || loading;
     if (busy) restoreFocus ??= keepFocus(status);
     refresh.disabled = content.inert = busy;
+    search.readOnly = saving;
     sort.disabled = saving;
     for (const key of allTabKeys) tabButtons[key].disabled = saving;
     clearBtn.disabled = saving;
@@ -440,12 +441,14 @@ export function mountRetailOrders(section, account) {
     load();
   });
   search.addEventListener("compositionstart", () => {
+    if (saving) return;
     composing = true;
     clearTimeout(debounceTimer);
     currentController?.abort();
   });
   search.addEventListener("compositionend", () => {
     composing = false;
+    if (saving) return;
     triggerSearch();
   });
   search.addEventListener("input", e => {
@@ -453,10 +456,12 @@ export function mountRetailOrders(section, account) {
     triggerSearch();
   });
   function triggerSearch() {
+    if (saving) return;
     clearTimeout(debounceTimer);
     currentController?.abort();
     syncClearButton();
     debounceTimer = setTimeout(() => {
+      if (saving) return;
       page = 1;
       load();
     }, 250);
