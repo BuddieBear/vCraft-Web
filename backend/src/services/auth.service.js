@@ -81,13 +81,7 @@ export async function changePassword(userId, currentPassword, newPassword) {
 }
 
 export async function requestPasswordReset(identifier) {
-    let deliver;
-    try { deliver = passwordResetDelivery(); }
-    catch (error) {
-        if (error.code !== "RESET_MAIL_UNAVAILABLE") throw error;
-        console.error("Password recovery email is not configured.", { code: error.code });
-        return { accepted: true };
-    }
+    const deliver = passwordResetDelivery();
     const user = await findActiveCredentialsByIdentifier(identifier);
     if (!user) return { accepted: true };
     const token = randomBytes(32).toString("base64url");

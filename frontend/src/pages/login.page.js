@@ -82,6 +82,7 @@ function mountAvatarEditor(form, getProfile) {
     input.value = "";
     uploaded = undefined;
     removed = true;
+    form.dataset.dirty = "1";
     releasePreview();
     clearFormFieldError(input);
     update();
@@ -488,6 +489,7 @@ export function mountAccount(dialog, trigger) {
     open,
     requireSignIn(reason) { location.replace(signInUrl(reason)); },
     get profile() { return profile; },
+    get revokingSelf() { return signingOut || savingPassword; },
     async resolveProfile() {
       if (!profile && signedIn()) await (loading || loadProfile());
       if (profileError) throw profileError;

@@ -23,7 +23,7 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
     let userId;
 
     async function call(path, { token, body, method = body === undefined ? "GET" : "POST" } = {}) {
-        if (rateLimited.has(path)) assert.ok(++requestsAgainstLimit <= 15, "Authentication test exceeded its request budget");
+        if (rateLimited.has(path)) assert.ok(++requestsAgainstLimit <= 16, "Authentication test exceeded its request budget");
         const form = body instanceof FormData;
         const headers = token ? { Authorization: "Bearer " + token } : {};
         if (body !== undefined && !form) headers["Content-Type"] = "application/json";
@@ -161,6 +161,10 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
             assert.deepEqual(existing.json, { data: { accepted: true } });
             assert.deepEqual(missing.json, existing.json);
             assert.equal(developmentLog, true);
+            process.env.NODE_ENV = "production";
+            const unconfigured = await recover(email);
+            assert.equal(unconfigured.status, 503);
+            assert.equal(unconfigured.json.error.code, "RESET_MAIL_UNAVAILABLE");
         } finally {
             process.env.NODE_ENV = environment;
             console.info = originalInfo;

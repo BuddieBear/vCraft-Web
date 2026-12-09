@@ -198,7 +198,8 @@ tokenForm.addEventListener("submit", event => {
   if (!resetPattern.test(token)) {
     try {
       const url = new URL(value, location.origin + signInPath);
-      token = url.pathname === signInPath ? new URLSearchParams(url.hash.slice(1)).get("reset") : null;
+      const path = url.pathname.toLowerCase().replace(/\/+$/, "");
+      token = [signInPath, "/login.html"].includes(path) ? new URLSearchParams(url.hash.slice(1)).get("reset") : null;
     } catch { token = null; }
   }
   if (token && resetPattern.test(token)) showReset(token);
@@ -269,7 +270,12 @@ form.addEventListener("submit", async event => {
   status.textContent = "";
   const values = Object.fromEntries(new FormData(form));
   const rawIdentifier = (values.identifier || "").trim();
+  const trimmedFullName = (values.fullName || "").trim();
   const username = values.username?.trim();
+  if (registration && !trimmedFullName) {
+    showFormErrors(form, [{ name: "fullName", message: "Họ tên không được để trống." }]);
+    return;
+  }
   if (registration && username && !usernamePattern.test(username)) {
     showFormErrors(form, [{ name: "username", message: usernameError }]);
     return;
@@ -284,7 +290,7 @@ form.addEventListener("submit", async event => {
     if (registration) {
       const registerBody = {
         email: rawIdentifier,
-        fullName: values.fullName,
+        fullName: trimmedFullName,
         password: values.password,
         ...(username ? { username } : {}),
       };
