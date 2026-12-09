@@ -968,6 +968,32 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .workshop-pictures { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 10px; }
 .workshop-pictures:empty { display: none; }
 .workshop-pictures img { width: min(126px, 100%); aspect-ratio: 4 / 3; object-fit: cover; border-radius: 4px; }
+.workshop-status-banner { grid-column: 1 / -1; min-width: 0; display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-inline-start-width: 4px; border-radius: 4px; color: var(--indigo-deep); background: var(--paper); overflow-wrap: anywhere; }
+.workshop-status-banner.is-approved { border-inline-start-color: var(--indigo); background: var(--mist); }
+.workshop-status-banner.is-pending { border-inline-start-color: var(--gold); }
+.workshop-status-banner.is-rejected { border-inline-start-color: var(--rust); }
+.workshop-status-banner.is-rejected .workshop-rejection-reason { padding: 8px 10px; border-radius: 4px; background: var(--white); color: var(--rust); font-weight: 650; }
+.workshop-status-banner.is-suspended { border-inline-start-color: var(--indigo-deep); background: var(--mist); }
+.workshop-status-banner.is-identity { border-inline-start-color: var(--rust); background: var(--cream); }
+.workshop-status-banner h2 { margin: 0; font-size: 1.3rem; }
+.workshop-status-banner .button { justify-self: start; min-height: 44px; }
+.workshop-status-links a { min-height: 44px; }
+.workshop-identity-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; }
+.workshop-identity-diff > div { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--white); }
+.workshop-identity-diff h3 { margin: 0; font-size: .95rem; }
+.workshop-identity-diff dl { display: grid; gap: 2px; margin: 8px 0 0; }
+.workshop-identity-diff dt { font-weight: 650; }
+.workshop-identity-diff dd { margin: 0 0 5px; }
+.workshop-media-picker { min-width: 0; margin: 0; border: 1px solid var(--line); }
+.workshop-media-picker legend { padding-inline: 4px; font-weight: 650; }
+.workshop-media-picker > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr)); gap: 8px; }
+.account-form .workshop-media-picker label { min-width: 0; min-height: 44px; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 6px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; }
+.account-form .workshop-media-picker input { width: 16px; min-height: 0; height: 16px; accent-color: var(--indigo); }
+.workshop-media-picker img { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.product-price-preview { padding: 8px 10px; border-radius: 4px; background: var(--mist); color: var(--indigo-deep); font-weight: 650; overflow-wrap: anywhere; }
+.product-status-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; }
+.product-status-badges span { padding: 3px 8px; border-radius: 999px; background: var(--cream); color: var(--indigo-deep); font-size: .82rem; }
+#xuong-cua-toi .account-form .button, #xuong-cua-toi .account-form .text-button, #xuong-cua-toi .trade-card > .button { min-height: 44px; }
 .workshop-certificates { margin-block: 14px; }
 .workshop-story { white-space: pre-wrap; }
 .map-visit-filter { display: flex; align-items: center; gap: 8px; margin-block: 8px; }

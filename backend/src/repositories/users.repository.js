@@ -147,7 +147,10 @@ export function findActiveCredentialsByIdentifier(identifier) {
     });
 }
 
-const profileFields = { id: true, fullName: true, email: true, username: true, phone: true, avatarUrl: true, role: true, artisanProfile: { select: { isSuspended: true } } };
+const profileFields = {
+    id: true, fullName: true, email: true, username: true, phone: true, avatarUrl: true, role: true,
+    artisanProfile: { select: { isSuspended: true, verificationStatus: true, rejectionReason: true } },
+};
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 export function findUserById(id) { return prisma.user.findUnique({ where: { id, isActive: true }, select: profileFields }); }
 export function updateUserProfile(id, data) {

@@ -98,12 +98,14 @@ export function findPublicProductBySlug(slug, { storefront = false, historical =
     });
 }
 
-export function hideProductOwnedByUser(transaction, { productId, userId }) {
+export async function hideProductOwnedByUser(transaction, { productId, userId }) {
+    const [workshop] = await lockTradingArtisan(transaction, userId);
+    if (!workshop) return { count: 0 };
     return transaction.product.updateMany({
         where: {
             id: productId,
             isPublished: true,
-            artisan: { userId, user: { isActive: true } },
+            artisanId: workshop.id,
         },
         data: { isPublished: false, revision: { increment: 1 } },
     });

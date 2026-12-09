@@ -94,6 +94,11 @@ export function errorHandler(error, _request, response, next) {
             const message = "Đường dẫn bài viết này đã được sử dụng.";
             return response.status(409).json({ error: { code: "CONFLICT", message, fields: [{ name: "slug", message }] } });
         }
+        if (error.code === "P2002" && (["Product", "ProductSlugAlias"].includes(error.meta?.modelName) ||
+            conflictTargetIncludes(error, "product_slug_aliases") || conflictTargetIncludes(error, "products_slug_key"))) {
+            const message = "Mã đường dẫn sản phẩm này đã được sử dụng.";
+            return response.status(409).json({ error: { code: "CONFLICT", message, fields: [{ name: "slug", message }] } });
+        }
         if (conflictTargetIncludes(error, "email")) {
             const message = "Email này đã được đăng ký.";
             return response.status(409).json({ error: { code: "CONFLICT", message, fields: [{ name: "email", message }] } });

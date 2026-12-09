@@ -10,7 +10,7 @@ export const tradingWorkshop = { verificationStatus: "APPROVED", isSuspended: fa
 const publicWorkshop = tradingWorkshop;
 const publicStorefront = { ...publicWorkshop, user: { ...publicWorkshop.user, email: { not: { endsWith: demoWorkshopDomain }, mode: "insensitive" } } };
 const fields = {
-    id: true, workshopName: true, artisanTitle: true, familyHistory: true,
+    id: true, workshopName: true, artisanTitle: true, familyHistory: true, experienceYears: true,
     address: true, latitude: true, longitude: true, openingHours: true,
     isOpenForVisitors: true, coverImageUrl: true, galleryImages: true,
     averageRating: true, totalReviews: true,
@@ -38,7 +38,7 @@ export function findArtisanForReview(id) {
     return prisma.artisanProfile.findUnique({
         where: { id, user: { role: "ARTISAN" } },
         select: {
-            ...fields, certificates, experienceYears: true, verificationStatus: true, isSuspended: true, createdAt: true,
+            ...fields, certificates, verificationStatus: true, isSuspended: true, createdAt: true,
             reviewVersion: true, pendingIdentity: true, rejectionReason: true,
             user: { select: { fullName: true, email: true, username: true, phone: true, isActive: true } },
         },

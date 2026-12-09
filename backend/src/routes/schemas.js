@@ -11,3 +11,7 @@ export const byId = z.object({ id: uuid });
 export const money = z.union([z.string().min(1).max(20), z.number().finite()]);
 export const mediaUrl = z.string().max(500).refine((value) => { if (/^\/uploads\/[a-f0-9-]+\.webp$/.test(value)) return true; try { return ["http:", "https:"].includes(new URL(value).protocol); } catch { return false; } });
 export const urls = z.array(mediaUrl).max(20);
+export const catalogMediaUrl = z.union([
+    mediaUrl,
+    z.string().max(500).regex(/^\/public\/images\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.(?:avif|webp|png|jpe?g)$/i),
+]);

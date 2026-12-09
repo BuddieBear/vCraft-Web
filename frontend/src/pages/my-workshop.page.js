@@ -6,67 +6,116 @@ import { productPagePath, sitePaths } from "../site-paths.js";
 import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
+import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp";
-const verificationLabels = { PENDING: "Hồ sơ chờ duyệt", APPROVED: "Xưởng đã được xác minh", REJECTED: "Hồ sơ bị từ chối" };
+const maxProductImages = 20;
+
+async function selectedImages(values, name, maxCount) {
+  const files = values.getAll(name).filter(file => file?.name);
+  if (!files.length) return [];
+  try { return await validateImageFiles(files, { maxCount }); }
+  catch (error) { throw fieldError(name, error.message); }
+}
+
+function fieldError(name, message) {
+  return Object.assign(new Error(message), { fields: [{ name, message }] });
+}
 
 async function upload(files) {
-  const selected = files.filter(file => file?.name);
-  if (!selected.length) return [];
-  await validateImageFiles(selected);
+  if (!files.length) return [];
   const body = new FormData();
-  for (const file of selected) body.append("images", file);
+  for (const file of files) body.append("images", file);
   return (await write("/media/images", body)).data.urls;
+}
+
+function picture(url, alt) {
+  const src = mediaUrl(url);
+  if (!src) return null;
+  const image = document.createElement("img");
+  image.src = src;
+  image.alt = alt;
+  image.loading = "lazy";
+  image.referrerPolicy = "no-referrer";
+  return image;
 }
 
 function pictures(target, urls, label) {
   const gallery = document.createElement("div");
   gallery.className = "workshop-pictures";
   for (const [index, url] of urls.entries()) {
-    const src = mediaUrl(url);
-    if (!src) continue;
-    const image = document.createElement("img");
-    image.src = src;
-    image.alt = `${label} ${index + 1}`;
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    gallery.append(image);
+    const image = picture(url, label + " " + (index + 1));
+    if (image) gallery.append(image);
   }
   if (gallery.childElementCount) target.append(gallery);
+}
+
+function mountMediaPicker(form, beforeField, urls, keepField, title, label) {
+  if (!urls.length) return;
+  const picker = document.createElement("fieldset");
+  picker.className = "workshop-media-picker";
+  const legend = document.createElement("legend");
+  legend.textContent = title;
+  picker.append(legend);
+  const choices = document.createElement("div");
+  for (const [index, url] of urls.entries()) {
+    const choice = document.createElement("label");
+    const keep = document.createElement("input");
+    keep.type = "checkbox";
+    keep.name = keepField;
+    keep.value = String(index);
+    keep.checked = true;
+    choice.append(keep, label(index));
+    const image = picture(url, "");
+    if (image) choice.append(image);
+    choices.append(choice);
+  }
+  picker.append(choices);
+  form.elements.namedItem(beforeField).closest("label").before(picker);
+}
+
+function retainedImages(values, name, urls) {
+  const selected = new Set(values.getAll(name));
+  return urls.filter((_url, index) => selected.has(String(index)));
+}
+
+function workshopLinks(workshop) {
+  const links = document.createElement("nav");
+  links.className = "trade-toolbar workshop-status-links";
+  links.setAttribute("aria-label", "Điều hướng quản lý xưởng");
+  const publicProfile = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
+  for (const [href, text] of [
+    ...(!workshop.isSuspended ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
+    [sitePaths.bidding, "Bảng đấu thầu"], [sitePaths.retailOrders, "Đơn bán lẻ của xưởng"],
+  ]) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.className = "text-link";
+    link.textContent = text;
+    links.append(link);
+  }
+  return links;
 }
 
 export async function workshopView(root, tools) {
   const workshop = await get("/artisans/me", tools.signal);
   if (tools.signal.aborted) return;
-  const profile = card(root, workshop.workshopName, workshop.isSuspended ? "Xưởng đang bị đình chỉ" : verificationLabels[workshop.verificationStatus]);
-  if (workshop.pendingIdentity) profile.append(paragraph("Thay đổi tên, địa chỉ hoặc tọa độ đang chờ Ban quản lý duyệt. Trang công khai vẫn hiển thị thông tin đã được xác minh."));
-  if (workshop.rejectionReason) profile.append(paragraph("Lý do từ chối gần nhất · " + workshop.rejectionReason));
+  const banner = renderWorkshopStatusBanner(workshop);
+  if (workshop.verificationStatus === "APPROVED") banner.append(workshopLinks(workshop));
+  if (workshop.verificationStatus === "REJECTED") banner.append(tools.button("Nộp lại hồ sơ để duyệt", () => write("/artisans/me/resubmit")));
+  root.append(banner);
+  const profile = card(root, workshop.workshopName, workshop.address);
   profile.append(profileForm(tools.form, workshop));
-  pictures(profile, [workshop.coverImageUrl, ...workshop.galleryImages].filter(Boolean), "Ảnh xưởng");
   const certificates = listSection(root, "Chứng nhận chất lượng");
   mountCertificates(certificates, workshop, tools);
   const products = listSection(root, "Sản phẩm và nhật ký của xưởng");
   products.classList.add("trade-list-full");
   if (workshop.verificationStatus !== "APPROVED") {
-    if (workshop.verificationStatus === "REJECTED") profile.append(tools.button("Nộp lại hồ sơ để duyệt", () => write("/artisans/me/resubmit")));
     products.append(paragraph("Sau khi hồ sơ được duyệt, bạn có thể đăng sản phẩm, tạo lô và chào giá."));
     return;
   }
-  const actions = document.createElement("div");
-  actions.className = "trade-toolbar";
-  const bids = document.createElement("a");
-  bids.href = sitePaths.bidding;
-  bids.className = "text-link";
-  bids.textContent = "Xem bảng đấu thầu";
-  const sales = document.createElement("a");
-  sales.href = sitePaths.retailOrders;
-  sales.className = "text-link";
-  sales.textContent = "Xem đơn bán lẻ của xưởng";
-  actions.append(bids, sales);
-  products.append(actions);
-  if (workshop.isSuspended) products.append(paragraph("Sản phẩm đang ẩn khỏi danh mục. Bạn vẫn xem được nhật ký của các lô đã tạo."));
   try {
-    const { data: categories } = await request("/categories", { signal: tools.signal });
+    const { data: categories } = workshop.isSuspended ? { data: [] } : await request("/categories", { signal: tools.signal });
     if (tools.signal.aborted) return;
     if (!workshop.isSuspended) tools.expand(products, {
       key: "new-product", label: "Đăng sản phẩm mới",
@@ -97,29 +146,49 @@ function profileForm(form, workshop) {
     <label>Giờ tham quan<input name="openingHours" maxlength="100" placeholder="Ví dụ 08:00–17:00"></label>
     <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Đón khách tham quan</label>
     <label>Ảnh bìa mới<input name="cover" type="file" accept="${imageTypes}"></label>
-    <label>Thay bộ ảnh xưởng, tối đa 4 ảnh<input name="gallery" type="file" accept="${imageTypes}" multiple></label>`, "Lưu hồ sơ xưởng", async values => {
+    <label>Thêm ảnh xưởng mới, tối đa 4 ảnh cả bộ<input name="gallery" type="file" accept="${imageTypes}" multiple></label>`, "Lưu hồ sơ xưởng", async values => {
     const workshopName = values.get("workshopName").trim();
     const address = values.get("address").trim();
     if (!workshopName || !address) throw new Error("Nhập tên xưởng và địa chỉ.");
-    const gallery = await upload(values.getAll("gallery"));
-    const [coverImageUrl] = await upload(values.getAll("cover"));
-    const years = values.get("experienceYears");
+    const years = values.get("experienceYears") === "" ? null : Number(values.get("experienceYears"));
     const latitude = Number(values.get("latitude"));
     const longitude = Number(values.get("longitude"));
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new Error("Nhập tọa độ kinh độ, vĩ độ hợp lệ.");
+    if (!values.get("latitude") || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      throw fieldError("latitude", "Nhập vĩ độ từ −90 đến 90.");
+    }
+    if (!values.get("longitude") || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw fieldError("longitude", "Nhập kinh độ từ −180 đến 180.");
+    }
+    if (years !== null && (!Number.isInteger(years) || years < 0 || years > 32767)) {
+      throw fieldError("experienceYears", "Nhập số năm kinh nghiệm nguyên từ 0 đến 32767.");
+    }
+    const retainedGallery = retainedImages(values, "keepGallery", workshop.galleryImages);
+    const [coverFiles, galleryFiles] = await Promise.all([selectedImages(values, "cover", 1), selectedImages(values, "gallery", 4)]);
+    if (retainedGallery.length + galleryFiles.length > 4) throw fieldError("gallery", "Bộ ảnh xưởng có tối đa 4 ảnh. Bỏ chọn ảnh cũ trước khi thêm ảnh mới.");
+    const [coverImageUrl] = await upload(coverFiles);
+    const gallery = await upload(galleryFiles);
+    const removedCover = workshop.coverImageUrl && !values.has("keepCover");
+    const changedGallery = retainedGallery.length !== workshop.galleryImages.length || gallery.length > 0;
     return write("/artisans/me", {
       workshopName, address, artisanTitle: values.get("artisanTitle").trim() || null,
-      experienceYears: years === "" ? null : Number(years),
-      latitude, longitude,
+      experienceYears: years, latitude, longitude,
       familyHistory: values.get("familyHistory").trim() || null, openingHours: values.get("openingHours").trim(),
-      isOpenForVisitors: values.has("isOpenForVisitors"), ...(coverImageUrl && { coverImageUrl }),
-      ...(gallery.length && { galleryImages: gallery }),
+      isOpenForVisitors: values.has("isOpenForVisitors"),
+      ...(coverImageUrl || removedCover ? { coverImageUrl: coverImageUrl ?? null } : {}),
+      ...(changedGallery && { galleryImages: [...retainedGallery, ...gallery] }),
     }, "PATCH");
   });
   for (const name of ["workshopName", "artisanTitle", "experienceYears", "familyHistory", "address", "latitude", "longitude", "openingHours"]) {
     profile.elements.namedItem(name).value = workshop.pendingIdentity?.[name] ?? workshop[name] ?? "";
   }
   profile.elements.namedItem("isOpenForVisitors").checked = workshop.isOpenForVisitors;
+  if (workshop.verificationStatus === "APPROVED") {
+    const note = paragraph("Thay đổi tên xưởng, địa chỉ hoặc tọa độ sẽ chuyển sang hàng đợi Ban quản lý duyệt. Trang công khai giữ nguyên thông tin cũ cho tới khi được duyệt.");
+    note.className = "field-hint";
+    profile.querySelector(".workshop-coordinates").after(note);
+  }
+  mountMediaPicker(profile, "cover", [workshop.coverImageUrl].filter(Boolean), "keepCover", "Ảnh bìa hiện tại", () => "Giữ ảnh bìa");
+  mountMediaPicker(profile, "gallery", workshop.galleryImages, "keepGallery", "Bộ ảnh xưởng hiện tại", index => "Giữ ảnh " + (index + 1));
   return profile;
 }
 
@@ -139,7 +208,7 @@ function mountCertificates(target, workshop, { form, button, expand }) {
       const title = values.get("title").trim();
       const issuingAuthority = values.get("issuingAuthority").trim();
       if (!title || !issuingAuthority) throw new Error("Nhập tên chứng nhận và đơn vị cấp.");
-      const [certificateImageUrl] = await upload(values.getAll("images"));
+      const [certificateImageUrl] = await upload(await selectedImages(values, "images", 1));
       return write("/artisans/me/certificates", { title, issuingAuthority, issuedYear: Number(values.get("issuedYear")), certificateImageUrl });
     })),
   });
@@ -149,10 +218,37 @@ function productSlug(name) {
   return name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+function stepLines(text) {
+  return text.split(/\r?\n/).map(title => title.trim()).filter(Boolean);
+}
+
+function productPrice(price, saleUnit) {
+  const unit = saleUnits[saleUnit];
+  return formatPrice(price) + (price != null && unit ? " / " + unit : "");
+}
+
+function saveProduct(product, data) {
+  if (!product) return write("/products", data);
+  return write("/products/" + encodeURIComponent(product.id), {
+    ...data, expectedStockQuantity: product.stockQuantity, expectedRevision: product.revision,
+  }, "PUT");
+}
+
+function republishProduct(product) {
+  const { name, slug, categoryId, weaveType, rawMaterial, description, culturalStory, productionSteps,
+    pricingMode, price, saleUnit, stockQuantity, mediaUrls, isUniquePiece } = product;
+  return saveProduct(product, {
+    name, slug, categoryId, weaveType, rawMaterial, description, culturalStory,
+    ...(productionSteps.length && { productionSteps }),
+    pricingMode, price, saleUnit, stockQuantity, mediaUrls, isUniquePiece, isPublished: true,
+  });
+}
+
 function productForm(form, categories, product) {
   const editor = form(`
     <label>Tên sản phẩm<input name="name" maxlength="255" required></label>
     <label>Mã đường dẫn<input name="slug" maxlength="280" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Tự tạo từ tên nếu để trống"></label>
+    <p class="field-hint" data-slug-preview></p>
     <label>Phân loại<select name="categoryId"></select></label>
     <label>Loại lụa<select name="weaveType"></select></label>
     <label>Chất liệu<input name="rawMaterial" maxlength="150" required></label>
@@ -164,33 +260,43 @@ function productForm(form, categories, product) {
         <textarea name="productionSteps" rows="6" maxlength="${maxProductionSteps * 151}" required></textarea>
       </label>
       <p>Mỗi dòng là một công đoạn, tối đa ${maxProductionSteps} dòng. Bạn có thể đổi thứ tự để phù hợp với mặt hàng.</p>
+      <div class="trade-toolbar">
+        <button class="text-button" type="button" data-reset-steps>Khôi phục 5 công đoạn mặc định</button>
+        <span class="field-hint" data-step-count></span>
+      </div>
     </fieldset>
     <label>Cách niêm yết<select name="pricingMode"><option value="FIXED">Có giá bán</option><option value="CONTACT">Liên hệ</option></select></label>
     <label>Giá bán (đồng)<input name="price" type="number" min="0" max="9999999999.99" step="0.01"></label>
     <label>Đơn vị bán<select name="saleUnit"></select></label>
+    <p class="product-price-preview" aria-live="polite"></p>
     <label>Số lượng còn hàng<input name="stockQuantity" type="number" min="0" max="2147483647" required></label>
-    <label>Ảnh sản phẩm mới, tối đa 4 ảnh<input name="images" type="file" accept="${imageTypes}" multiple></label>
+    <label>Thêm ảnh sản phẩm, tối đa 4 ảnh mới<input name="images" type="file" accept="${imageTypes}" multiple></label>
     <label class="trade-choice"><input name="isUniquePiece" type="checkbox"> Sản phẩm độc bản</label>
     <label class="trade-choice"><input name="isPublished" type="checkbox"> Hiển thị trong danh mục</label>`, product ? "Lưu sản phẩm" : "Đăng sản phẩm", async values => {
     const name = values.get("name").trim();
     const slug = values.get("slug").trim() || productSlug(name);
     const rawMaterial = values.get("rawMaterial").trim();
-    if (!name || !slug || slug === "mine" || !rawMaterial) throw new Error("Nhập tên, chất liệu và mã đường dẫn sản phẩm hợp lệ.");
-    const productionSteps = values.get("productionSteps").split(/\r?\n/).map(title => title.trim()).filter(Boolean);
+    if (!name || !rawMaterial) throw new Error("Nhập tên và chất liệu sản phẩm.");
+    if (!slug || slug === "mine") throw fieldError("slug", "Nhập mã đường dẫn hợp lệ từ chữ thường không dấu, chữ số và dấu gạch nối.");
+    const productionSteps = stepLines(values.get("productionSteps"));
     if (!productionSteps.length || productionSteps.length > maxProductionSteps || productionSteps.some(title => title.length > 150)) {
-      throw new Error(`Nhập từ 1 đến ${maxProductionSteps} công đoạn, mỗi tên tối đa 150 ký tự.`);
+      throw fieldError("productionSteps", `Nhập từ 1 đến ${maxProductionSteps} công đoạn, mỗi tên tối đa 150 ký tự.`);
     }
-    if (new Set(productionSteps.map(productionStepKey)).size !== productionSteps.length) throw new Error("Tên các công đoạn phải khác nhau.");
-    const newImages = await upload(values.getAll("images"));
-    const mediaUrls = newImages.length ? newImages : product?.mediaUrls || [];
+    if (new Set(productionSteps.map(productionStepKey)).size !== productionSteps.length) throw fieldError("productionSteps", "Tên các công đoạn phải khác nhau.");
+    const retained = retainedImages(values, "keepMedia", product?.mediaUrls ?? []);
+    const files = await selectedImages(values, "images", 4);
+    if (retained.length + files.length > maxProductImages) {
+      throw fieldError("images", `Sản phẩm có tối đa ${maxProductImages} ảnh. Bỏ chọn ảnh cũ trước khi thêm ảnh mới.`);
+    }
+    const mediaUrls = [...retained, ...await upload(files)];
+    const pricingMode = values.get("pricingMode");
     const data = {
       name, slug, mediaUrls, productionSteps, categoryId: values.get("categoryId") || null, weaveType: values.get("weaveType"),
       rawMaterial, description: values.get("description").trim() || null,
-      culturalStory: values.get("culturalStory").trim() || null, pricingMode: values.get("pricingMode"), price: values.get("price"),
+      culturalStory: values.get("culturalStory").trim() || null, pricingMode, price: pricingMode === "CONTACT" ? null : values.get("price"),
       saleUnit: values.get("saleUnit"), stockQuantity: Number(values.get("stockQuantity")), isUniquePiece: values.has("isUniquePiece"), isPublished: values.has("isPublished"),
     };
-    if (!product) return write("/products", data);
-    return write("/products/" + encodeURIComponent(product.id), { ...data, expectedStockQuantity: product.stockQuantity, expectedRevision: product.revision }, "PUT");
+    return saveProduct(product, data);
   });
   const fields = editor.elements;
   fields.namedItem("productionSteps").value = productionStepTitles(product?.productionSteps).join("\n");
@@ -208,21 +314,58 @@ function productForm(form, categories, product) {
   }
   fields.namedItem("isUniquePiece").checked = Boolean(product?.isUniquePiece);
   fields.namedItem("isPublished").checked = product?.isPublished ?? true;
+  mountMediaPicker(editor, "images", product?.mediaUrls ?? [], "keepMedia", "Ảnh hiện có · ảnh đầu là ảnh bìa", index => "Giữ ảnh " + (index + 1));
   const price = fields.namedItem("price");
   const pricing = fields.namedItem("pricingMode");
+  const saleUnit = fields.namedItem("saleUnit");
+  const pricePreview = editor.querySelector(".product-price-preview");
   function syncPrice() {
     price.required = pricing.value === "FIXED";
     price.disabled = !price.required;
     price.closest("label").hidden = price.disabled;
+    pricePreview.textContent = price.disabled ? "Khách có thể gửi yêu cầu báo giá."
+      : price.value && price.validity.valid ? "Giá hiển thị · " + productPrice(price.value, saleUnit.value) : "Nhập giá để xem trước.";
   }
   pricing.addEventListener("change", syncPrice);
+  price.addEventListener("input", syncPrice);
+  saleUnit.addEventListener("change", syncPrice);
   syncPrice();
+  const name = fields.namedItem("name");
+  const slug = fields.namedItem("slug");
+  const slugPreview = editor.querySelector("[data-slug-preview]");
+  function syncSlug() {
+    const candidate = slug.value || productSlug(name.value);
+    const valid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(candidate) && candidate !== "mine" && candidate.length <= 280;
+    slugPreview.textContent = valid ? "Đường dẫn dự kiến: " + productPagePath(candidate)
+      : (slug.value || name.value.trim()) ? "Tên hoặc mã hiện tại không tạo được đường dẫn hợp lệ. Hãy sửa ô mã đường dẫn." : "";
+  }
+  name.addEventListener("input", syncSlug);
+  slug.addEventListener("input", syncSlug);
+  syncSlug();
+  const steps = fields.namedItem("productionSteps");
+  const count = editor.querySelector("[data-step-count]");
+  const syncSteps = () => { count.textContent = `${stepLines(steps.value).length}/${maxProductionSteps} công đoạn`; };
+  steps.addEventListener("input", syncSteps);
+  editor.querySelector("[data-reset-steps]").addEventListener("click", () => {
+    steps.value = productionStepTitles().join("\n");
+    steps.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  syncSteps();
   return editor;
 }
 
 function renderProduct(target, product, categories, tools, pageSignal, isSuspended) {
-  const visibility = product.isPublished && !isSuspended ? "Đang công bố" : "Đang ẩn";
-  const panel = card(target, product.name, `${formatPrice(product.price, saleUnits[product.saleUnit])} · Tồn ${product.stockQuantity}${product.isUniquePiece ? " · Độc bản" : ""} · ${visibility}`);
+  const visibility = isSuspended && product.isPublished ? "Tạm ẩn do xưởng bị đình chỉ" : product.isPublished ? "Đang công bố" : "Đang ẩn";
+  const panel = card(target, product.name, [categories.find(item => item.id === product.categoryId)?.name,
+    weaveTypes[product.weaveType], productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
+  const badges = document.createElement("div");
+  badges.className = "product-status-badges";
+  for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {
+    const badge = document.createElement("span");
+    badge.textContent = label;
+    badges.append(badge);
+  }
+  panel.append(badges, paragraph(`Tồn kho ${product.stockQuantity} · ${productionStepTitles(product.productionSteps).length} công đoạn`));
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
     const link = document.createElement("a");
@@ -234,7 +377,7 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
       if (!window.confirm("Ẩn sản phẩm khỏi danh mục công khai?")) return false;
       return write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
     }));
-  }
+  } else if (!isSuspended) panel.append(tools.button("Công bố lại", () => republishProduct(product)));
   if (!isSuspended) tools.expand(panel, {
     key: "edit-product-" + product.id, label: "Sửa sản phẩm",
     mount: details => details.append(productForm(tools.form, categories, product)),

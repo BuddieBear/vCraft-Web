@@ -6,13 +6,13 @@ import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
 import { validate } from "../middlewares/validate-request.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { byId, uuid, urls, listPage, pageQuery, money } from "./schemas.js";
+import { byId, uuid, catalogMediaUrl, listPage, pageQuery, money } from "./schemas.js";
 import { getMyProducts, createProduct, replaceProduct, hideCatalogProduct } from "../services/products.service.js";
 import { maxProductionSteps, productionStepKey } from "../../../frontend/src/data/production-steps.js";
 
 const router = Router();
 const stockQuantity = z.number().int().min(0).max(2147483647);
-const productFields = z.object({ name: z.string().trim().min(1).max(255), slug: z.string().min(1).max(280).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).refine((v) => v !== "mine"), categoryId: uuid.nullable().optional(), weaveType: z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]).optional(), rawMaterial: z.string().min(1).max(150).optional(), description: z.string().max(20000).nullable().optional(), culturalStory: z.string().max(20000).nullable().optional(), pricingMode: z.enum(["FIXED", "CONTACT"]), price: money.nullable(), saleUnit: z.enum(["METER", "PIECE", "SET", "BOX"]), stockQuantity, mediaUrls: urls, isUniquePiece: z.boolean().optional(), isPublished: z.boolean().optional() }).strict();
+const productFields = z.object({ name: z.string().trim().min(1).max(255), slug: z.string().min(1).max(280).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).refine((v) => v !== "mine"), categoryId: uuid.nullable().optional(), weaveType: z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]).optional(), rawMaterial: z.string().min(1).max(150).optional(), description: z.string().max(20000).nullable().optional(), culturalStory: z.string().max(20000).nullable().optional(), pricingMode: z.enum(["FIXED", "CONTACT"]), price: money.nullable(), saleUnit: z.enum(["METER", "PIECE", "SET", "BOX"]), stockQuantity, mediaUrls: z.array(catalogMediaUrl).max(20), isUniquePiece: z.boolean().optional(), isPublished: z.boolean().optional() }).strict();
 function validatePricing(v, ctx) {
     if (v.pricingMode === "CONTACT" && v.price === null) return;
     try {
@@ -26,7 +26,10 @@ const productionSteps = z.array(z.string().trim().min(1).max(150)).min(1).max(ma
 const editableProduct = productFields.extend({ productionSteps: productionSteps.optional() });
 const productBody = editableProduct.superRefine(validatePricing);
 const replaceBody = editableProduct.extend({ expectedStockQuantity: stockQuantity, expectedRevision: stockQuantity }).superRefine(validatePricing);
-const own = [authenticate, authorize("ARTISAN")];
+const own = [authenticate, (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+}, authorize("ARTISAN")];
 router.get("/mine", ...own, validate({ query: pageQuery }), async (req, res) => res.json(await listPage(req.validatedQuery, (options) => getMyProducts(req.user.id, options))));
 router.post("/", ...own, validate({ body: productBody }), async (req, res) => res.status(201).json({ data: await createProduct(req.user.id, req.validatedBody) }));
 router.put("/:id", ...own, validate({ params: byId, body: replaceBody }), async (req, res) => res.json({ data: await replaceProduct(req.user.id, req.validatedParams.id, req.validatedBody) }));

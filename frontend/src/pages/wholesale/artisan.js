@@ -6,6 +6,7 @@ import { validateImageFiles } from "../../data/upload-validation.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
 import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
 import { productionStepTitles } from "../../data/production-steps.js";
+import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
 
 async function uploadBidImages(files) {
   const selected = files.filter(file => file?.name);
@@ -38,19 +39,35 @@ function bidImageGallery(urls) {
   return gallery;
 }
 
+function showBiddingRestriction(root, workshop) {
+  if (workshop.verificationStatus === "APPROVED" && !workshop.isSuspended) return false;
+  const banner = renderWorkshopStatusBanner(workshop);
+  if (workshop.verificationStatus !== "APPROVED") {
+    const link = document.createElement("a");
+    link.className = "button button-outline";
+    link.href = sitePaths.workshop;
+    link.textContent = "Mở Xưởng của tôi để hoàn thiện hồ sơ";
+    banner.append(link);
+  }
+  root.append(banner);
+  return workshop.verificationStatus !== "APPROVED";
+}
+
 export function artisanView(root, tools) {
-  const quotes = listSection(root, "Đang mời chào giá");
+  if (showBiddingRestriction(root, tools)) return;
+  if (!tools.isSuspended) {
+    const quotes = listSection(root, "Đang mời chào giá");
+    tools.list(quotes, {
+      key: "artisan-quotes", path: "/wholesale/open-quotes", label: "yêu cầu chào giá", empty: "Chưa có yêu cầu chào giá phù hợp đang mở.",
+      filter: { statuses: ["ALL", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"], placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
+      render(rows, target) {
+        for (const quote of rows) renderQuoteSummary(target, quote);
+      },
+    });
+  }
   const history = listSection(root, "Báo giá của tôi");
   const assignments = listSection(root, "Đơn được phân công");
   assignments.id = "don-phan-cong";
-  if (tools.isSuspended) quotes.append(paragraph("Xưởng đang bị đình chỉ. Bạn vẫn có thể xem các báo giá đã gửi và xử lý đơn được phân công."));
-  else tools.list(quotes, {
-    key: "artisan-quotes", path: "/wholesale/open-quotes", label: "yêu cầu chào giá", empty: "Chưa có yêu cầu chào giá phù hợp đang mở.",
-    filter: { statuses: ["ALL", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"], placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
-    render(rows, target) {
-      for (const quote of rows) renderQuoteSummary(target, quote);
-    },
-  });
   tools.list(history, {
     key: "artisan-bids", path: "/wholesale/open-quotes?view=mine", label: "báo giá của tôi", empty: "Bạn chưa gửi báo giá nào.",
     filter: {
@@ -84,7 +101,9 @@ function renderQuoteSummary(root, quote) {
   panel.append(link);
 }
 
-export async function artisanBidView(root, { bidQuoteId, button, form, signal, isSuspended }) {
+export async function artisanBidView(root, tools) {
+  if (showBiddingRestriction(root, tools)) return;
+  const { bidQuoteId, button, form, signal, isSuspended } = tools;
   const quote = await get("/wholesale/open-quotes/" + encodeURIComponent(bidQuoteId), signal);
   const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`);
   panel.classList.add("quote-detail");

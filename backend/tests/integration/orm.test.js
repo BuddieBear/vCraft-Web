@@ -34,6 +34,7 @@ const retailOrderFilter16Test = fileURLToPath(new URL("./retail-order-filter-1-6
 const wholesaleFilter17Test = fileURLToPath(new URL("./wholesale-filter-1-7.test.js", import.meta.url));
 const accountLifecycle18Test = fileURLToPath(new URL("./account-lifecycle-1-8.test.js", import.meta.url));
 const retailCheckout19Test = fileURLToPath(new URL("./retail-checkout-1-9.test.js", import.meta.url));
+const artisanWorkshop110Test = fileURLToPath(new URL("./artisan-workshop-1-10.test.js", import.meta.url));
 
 test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 480_000 }, async () => {
     const { url, name } = testDatabase();
@@ -166,6 +167,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("wholesale-filter-1-7", wholesaleFilter17Test);
         runTestSuite("account-lifecycle-1-8", accountLifecycle18Test);
         runTestSuite("retail-checkout-1-9", retailCheckout19Test);
+        runTestSuite("artisan-workshop-1-10", artisanWorkshop110Test);
     } finally {
         await prisma.$disconnect();
     }

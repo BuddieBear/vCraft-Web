@@ -180,7 +180,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     try {
       const reloadLists = [];
       const tools = {
-        button, form, query, quoteId, bidQuoteId, signal, isSuspended: profile.artisanProfile?.isSuspended,
+        button, form, query, quoteId, bidQuoteId, signal,
+        isSuspended: profile.artisanProfile?.isSuspended,
+        verificationStatus: profile.artisanProfile?.verificationStatus,
+        rejectionReason: profile.artisanProfile?.rejectionReason,
         list(target, options, parentSignal = signal) {
           const reload = mountPageList(target, { ...options, state: pages, signal: parentSignal });
           if (parentSignal === signal) reloadLists.push(reload);

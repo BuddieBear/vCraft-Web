@@ -45,6 +45,7 @@ async function renderWorkshop(container, id) {
       <p class="workshop-address"></p>
       <p class="workshop-hours"></p>
       <p class="workshop-title"></p>
+      <p class="workshop-experience" hidden></p>
       <p class="workshop-story"></p>
       <div class="workshop-pictures"></div>
       <section class="workshop-certificates" hidden><h2>Chứng nhận chất lượng</h2><ul></ul></section>
@@ -65,6 +66,11 @@ async function renderWorkshop(container, id) {
     article.querySelector(".workshop-address").textContent = workshop.address;
     article.querySelector(".workshop-hours").textContent = visitorStatus(workshop);
     article.querySelector(".workshop-title").textContent = workshop.artisanTitle || "";
+    if (workshop.experienceYears != null) {
+      const experience = article.querySelector(".workshop-experience");
+      experience.textContent = workshop.experienceYears + " năm kinh nghiệm";
+      experience.hidden = false;
+    }
     article.querySelector(".workshop-story").textContent = workshop.familyHistory || "";
     for (const [index, photo] of workshop.galleryImages.entries()) {
       const src = mediaUrl(photo);
