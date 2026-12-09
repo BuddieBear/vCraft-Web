@@ -13,7 +13,7 @@ export async function artisanSales(req, res) {
 }
 
 export async function setOrderStatus(req, res) {
-    res.json({ data: await changeOrderStatus(req.user, req.validatedParams.id, req.validatedBody.status, req.validatedBody.paymentCollected) });
+    res.set("Cache-Control", "private, no-store").json({ data: await changeOrderStatus(req.user, req.validatedParams.id, req.validatedBody.status, req.validatedBody.paymentCollected) });
 }
 
 export async function setWorkshopOrderStatus(req, res) {
@@ -23,22 +23,23 @@ export async function setWorkshopOrderStatus(req, res) {
 }
 
 export async function cart(req, res) {
-    res.json({ data: await listCart(req.user.id) });
+    res.set("Cache-Control", "private, no-store").json({ data: await listCart(req.user.id) });
 }
 
 export async function putCartItem(req, res) {
-    res.json({ data: await setCartItem({ userId: req.user.id, productId: req.validatedParams.id, quantity: req.validatedBody.quantity }) });
+    res.set("Cache-Control", "private, no-store").json({ data: await setCartItem({ userId: req.user.id, productId: req.validatedParams.id, quantity: req.validatedBody.quantity }) });
 }
 
 export async function placeOrder(req, res) {
-    res.status(201).json({ data: await checkout({ ...req.validatedBody, userId: req.user.id, requireConfirmation: true }) });
+    res.set("Cache-Control", "private, no-store").status(201).json({ data: await checkout({ ...req.validatedBody, userId: req.user.id, requireConfirmation: true }) });
 }
 
 export async function orders(req, res) {
-    res.json(await listPage(req.validatedQuery, options => listOrders(req.user.id, options)));
+    res.set("Cache-Control", "private, no-store").json(await listPage(req.validatedQuery, options => listOrders(req.user.id, options)));
 }
 
 export async function order(req, res) {
+    res.set("Cache-Control", "private, no-store");
     const order = await getOrder(req.user.id, req.validatedParams.id);
     if (!order) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy đơn hàng.");
     res.json({ data: order });

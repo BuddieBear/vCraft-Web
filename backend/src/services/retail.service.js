@@ -1,6 +1,7 @@
 import { checkoutOrder, findBuyerOrder, listArtisanOrders, listArtisanOrdersWithCounts, listAdminOrders, listAdminOrdersWithCounts, transitionOrder, transitionWorkshopOrder, listBuyerCart, listBuyerOrders, setCartItem as setCartItemRecord } from "../repositories/retail.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { shippingAddressMin, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
 
 export function listSales(userId, options) { return listArtisanOrders(userId, options); }
 export function listAdminSales(options) { return listAdminOrders(options); }
@@ -53,14 +54,17 @@ export async function checkout({ userId, recipientName, recipientPhone, shipping
     if (!validRecipientPhone(recipientPhone)) throw new Error("Invalid recipientPhone");
     if (shippingNote != null && (typeof shippingNote !== "string" || shippingNote.length > 2000)) throw new Error("Invalid shippingNote");
     if (!["COD", "BANK_TRANSFER", "VNPAY", "MOMO"].includes(paymentMethod)) throw new Error("Invalid paymentMethod");
-    if (paymentMethod !== "COD") throw new ApiError(422, "PAYMENT_METHOD_UNAVAILABLE", "Hiện chỉ hỗ trợ thanh toán khi nhận hàng (COD).");
+    if (!retailPaymentMethods.includes(paymentMethod)) throw new ApiError(422, "PAYMENT_METHOD_UNAVAILABLE", "Hiện chỉ hỗ trợ thanh toán khi nhận hàng (COD) hoặc chuyển khoản ngân hàng.");
     if (requireConfirmation && !confirmedItems) throw new ApiError(409, "CART_CHANGED", "Hãy tải giỏ và xác nhận giá trước khi đặt hàng.");
 
     try {
         return await checkoutOrder(userId, { recipientName: recipientName.trim(), recipientPhone: recipientPhone.trim(), shippingAddress: shippingAddress.trim(), shippingNote, paymentMethod }, confirmedItems);
     } catch (error) {
         if (error.message === "ORDER_TOTAL_TOO_LARGE") throw new ApiError(422, "ORDER_TOTAL_TOO_LARGE", "Tổng đơn hàng vượt giới hạn. Hãy giảm số lượng trong giỏ.");
-        if (error.code === "P2034" || error.message.startsWith("Product is unavailable,")) throw new ApiError(409, "CART_CHANGED", "Giỏ hàng, giá hoặc tồn kho đã đổi. Hãy kiểm tra lại trước khi đặt hàng.");
+        if (error.code === "P2034" || error.message.startsWith("Product is unavailable,") ||
+            error.message === "Cart changed during checkout" || (confirmedItems && error.message === "Cart is empty")) {
+            throw new ApiError(409, "CART_CHANGED", "Giỏ hàng, giá hoặc tồn kho đã đổi. Hãy kiểm tra lại trước khi đặt hàng.");
+        }
         throw error;
     }
 }

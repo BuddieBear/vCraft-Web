@@ -6,6 +6,7 @@ import { countAdminOrdersByStatus, countArtisanOrdersByStatus, findMatchingAdmin
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { retailStatusLabels, retailOrderLink } from "../../../frontend/src/data/retail-status.js";
+import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
 import { publishNotificationsCreated } from "../services/notification-stream.js";
@@ -32,7 +33,7 @@ export function reserveStock(tx, product, quantity) {
         });
 }
 
-export function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: true } }); }
+export function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: true, fulfillments: fulfillmentWithWorkshop } }); }
 export function removePurchasedItem(tx, userId, item) {
         return tx.cartItem.deleteMany({ where: { id: item.id, userId, quantity: item.quantity } });
 }
@@ -105,19 +106,30 @@ export async function checkoutOrder(userId, details, confirmedItems) {
     return result;
 }
 
+function cartUnavailableReason(product, artisan) {
+    if (!product.isPublished) return "HIDDEN";
+    if (artisan.isSuspended || artisan.verificationStatus !== "APPROVED" || !artisan.user.isActive || artisan.user.role !== "ARTISAN") return "WORKSHOP_SUSPENDED";
+    if (product.pricingMode !== "FIXED" || product.price === null) return "CONTACT_ONLY";
+    if (product.stockQuantity <= 0) return "OUT_OF_STOCK";
+    return null;
+}
+
 export async function listBuyerCart(userId) {
-        const items = await prisma.cartItem.findMany({
-            where: { userId, user: { isActive: true, role: "BUYER" } },
-            select: { id: true, quantity: true, product: { select: {
-                id: true, name: true, slug: true, price: true, pricingMode: true, saleUnit: true, stockQuantity: true, isPublished: true,
-                artisan: { select: { verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
-            } } },
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        });
-        return items.map(({ product: { artisan, ...product }, ...item }) => ({
+    const items = await prisma.cartItem.findMany({
+        where: { userId, user: { isActive: true, role: "BUYER" } },
+        select: { id: true, quantity: true, product: { select: {
+            id: true, name: true, slug: true, price: true, pricingMode: true, saleUnit: true, stockQuantity: true, isPublished: true,
+            artisan: { select: { id: true, workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
+        } } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    return items.map(({ product: { artisan, ...product }, ...item }) => {
+        const unavailableReason = cartUnavailableReason(product, artisan);
+        return {
             ...item,
-            product: { ...product, isAvailable: product.isPublished && product.pricingMode === "FIXED" && product.price !== null && artisan.verificationStatus === "APPROVED" && !artisan.isSuspended && artisan.user.isActive && artisan.user.role === "ARTISAN" },
-        }));
+            product: { ...product, artisan: { id: artisan.id, workshopName: artisan.workshopName }, isAvailable: unavailableReason === null, unavailableReason },
+        };
+    });
 }
 
 const fulfillmentWithWorkshop = { include: { artisan: { select: { workshopName: true } } }, orderBy: { artisanId: "asc" } };
@@ -226,11 +238,11 @@ function nextPayment(order, part, status, paymentCollected) {
     if (progress.indexOf(status) !== progress.indexOf(part.status) + 1 || part.status === "CANCELLED") {
         throw new Error("Invalid order transition");
     }
-    const collectingCod = status === "DELIVERED" && order.paymentMethod === "COD" && part.paymentStatus === "UNPAID";
-    if (collectingCod !== paymentCollected || (status === "DELIVERED" && !collectingCod && part.paymentStatus !== "PAID")) {
+    const collectingOnDelivery = status === "DELIVERED" && retailPaymentMethods.includes(order.paymentMethod) && part.paymentStatus === "UNPAID";
+    if (collectingOnDelivery !== paymentCollected || (status === "DELIVERED" && !collectingOnDelivery && part.paymentStatus !== "PAID")) {
         throw new Error("Invalid payment confirmation");
     }
-    return collectingCod ? "PAID" : part.paymentStatus;
+    return collectingOnDelivery ? "PAID" : part.paymentStatus;
 }
 
 export async function transitionWorkshopOrder(actor, orderId, artisanId, status, paymentCollected) {

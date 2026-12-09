@@ -1,11 +1,12 @@
 import { formatPrice, icon, saleUnits } from "../components/ui.js";
 import { request, signedIn } from "../api/http.js";
 import { paymentLabel } from "../data/payment-labels.js";
+import { decimalFromCents, moneyCents } from "../data/quote-pricing.js";
 import { reviewForm } from "./reviews.page.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
 import { retailStatusLabels as orderStatus } from "../data/retail-status.js";
-import { signInPath, sitePaths } from "../site-paths.js";
+import { productPagePath, signInPath, sitePaths } from "../site-paths.js";
 import {
   addGuestCartItem,
   clearGuestCart,
@@ -15,6 +16,102 @@ import {
   setGuestCartItemQuantity,
   writeGuestCart,
 } from "../data/guest-cart.js";
+
+const unavailableMessages = {
+  HIDDEN: "Sản phẩm này đã bị xưởng ẩn khỏi danh mục. Hãy xóa khỏi giỏ để tiếp tục.",
+  WORKSHOP_SUSPENDED: "Xưởng hiện đang tạm đình chỉ hoạt động. Hãy xóa món này khỏi giỏ để tiếp tục.",
+  CONTACT_ONLY: "Sản phẩm đã chuyển sang giá liên hệ, không hỗ trợ đặt mua lẻ.",
+  OUT_OF_STOCK: "Sản phẩm hiện đã hết hàng. Hãy xóa khỏi giỏ để tiếp tục.",
+};
+const orderDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+
+function available(product) {
+  return !product.unavailableReason && product.isAvailable !== false && product.isPublished !== false &&
+    product.price != null && product.stockQuantity > 0;
+}
+
+function syncPayment(form) {
+  const transfer = form.elements.namedItem("paymentMethod").value === "BANK_TRANSFER";
+  form.querySelector(".checkout-payment-note").hidden = !transfer;
+  form.querySelector(".cart-checkout").textContent = transfer ? "Đặt hàng · Chuyển khoản" : "Đặt hàng · Thanh toán COD";
+}
+
+function renderCartItem({ product, quantity }, subtotal) {
+  const line = document.createElement("li");
+  line.dataset.product = product.id;
+  const name = document.createElement(product.slug ? "a" : "strong");
+  if (product.slug) {
+    name.className = "text-link";
+    name.href = productPagePath(product.slug);
+  }
+  name.textContent = product.name;
+  const price = document.createElement("p");
+  const unit = saleUnits[product.saleUnit];
+  price.textContent = formatPrice(product.price ?? null, unit);
+  if (subtotal !== null && unit && unit !== "mét") price.textContent += " / " + unit;
+  const sum = document.createElement("p");
+  sum.className = "cart-line-subtotal";
+  sum.textContent = subtotal === null ? "" : "Thành tiền · " + formatPrice(decimalFromCents(subtotal));
+  const actions = document.createElement("div");
+  actions.className = "quantity";
+  actions.innerHTML = `<button type="button" data-action="decrease" aria-label="Giảm số lượng">${icon("minus")}</button>
+    <span></span><button type="button" data-action="increase" aria-label="Tăng số lượng">${icon("plus")}</button>
+    <button class="remove" type="button" data-action="remove">Xóa</button>`;
+  actions.querySelector("span").textContent = quantity;
+  const purchasable = available(product);
+  actions.querySelector('[data-action="increase"]').disabled = !purchasable || quantity >= product.stockQuantity;
+  line.append(name, price);
+  if (subtotal !== null) line.append(sum);
+  if (!purchasable || quantity > product.stockQuantity) {
+    const warning = document.createElement("p");
+    warning.className = "cart-item-warning";
+    warning.textContent = purchasable
+      ? `Tồn kho hiện chỉ còn ${product.stockQuantity}. Hãy giảm số lượng hoặc xóa sản phẩm.`
+      : unavailableMessages[product.unavailableReason] || "Sản phẩm hiện không thể đặt. Hãy xóa khỏi giỏ để tiếp tục.";
+    line.append(warning);
+  }
+  line.append(actions);
+  return line;
+}
+
+function renderCartGroups(list, items) {
+  const groups = new Map();
+  let grandTotal = 0n;
+  const blocked = [];
+  let removable = false;
+  for (const item of items) {
+    const { product, quantity } = item;
+    const key = product.artisan?.id || "default";
+    let group = groups.get(key);
+    if (!group) {
+      const section = document.createElement("section");
+      section.className = "cart-workshop-group";
+      const header = document.createElement("div");
+      header.className = "cart-workshop-header";
+      const name = document.createElement("h3");
+      name.textContent = product.artisan?.workshopName || "Xưởng lụa Nha Xá";
+      const subtotalLabel = document.createElement("strong");
+      header.append(name, subtotalLabel);
+      const lines = document.createElement("ul");
+      lines.className = "cart-items";
+      section.append(header, lines);
+      list.append(section);
+      group = { lines, subtotalLabel, cents: 0n };
+      groups.set(key, group);
+    }
+    const subtotal = product.price == null ? null : moneyCents(product.price) * BigInt(quantity);
+    if (subtotal !== null) {
+      group.cents += subtotal;
+      grandTotal += subtotal;
+    }
+    const unavailable = !available(product);
+    removable ||= unavailable;
+    if (unavailable || quantity > product.stockQuantity) blocked.push(product.name);
+    group.lines.append(renderCartItem(item, subtotal));
+  }
+  for (const group of groups.values()) group.subtotalLabel.textContent = "Tạm tính xưởng · " + formatPrice(decimalFromCents(group.cents));
+  return { grandTotal, workshopCount: groups.size, blocked, removable };
+}
 
 export function mountCart(dialog, updateBadge, notify, account) {
   let items = [];
@@ -131,25 +228,33 @@ export function mountCart(dialog, updateBadge, notify, account) {
     return items.reduce((count, item) => count + item.quantity, 0);
   }
 
-  function render() {
-    confirmedItems = items.map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
+  function render(draft) {
+    confirmedItems = items.filter(({ product }) => product.price != null)
+      .map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
     dialog.innerHTML = `
       <div class="cart-header"><h2 id="cart-title">Giỏ lụa <small>(${itemCount()})</small></h2>
         <button type="button" class="icon-button" data-action="close" aria-label="Đóng giỏ hàng">${icon("close")}</button>
       </div>
       <p class="cart-footnote" role="status"></p>
-      <ul class="cart-items"></ul>
-      <div class="cart-total" hidden><span>Tạm tính</span><strong></strong></div>
+      <div class="cart-workshops"></div>
+      <div class="cart-total" hidden><span>Tổng cộng</span><strong></strong></div>
       <form class="account-form checkout-form" hidden>
         <label>Tên người nhận<input name="recipientName" autocomplete="name" maxlength="120" required></label>
         <label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" required></label>
         <label>Địa chỉ giao hàng<textarea name="shippingAddress" autocomplete="street-address" minlength="${shippingAddressMin}" maxlength="2000" required></textarea></label>
         <label>Ghi chú giao hàng<textarea name="shippingNote" maxlength="2000"></textarea></label>
-        <button class="button button-primary cart-checkout" type="submit">Đặt hàng · trả khi nhận</button>
+        <fieldset class="checkout-payment">
+          <legend>Phương thức thanh toán</legend>
+          <label><input type="radio" name="paymentMethod" value="COD" checked> Thanh toán khi nhận hàng (COD)</label>
+          <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER"> Chuyển khoản ngân hàng (xác nhận khi giao)</label>
+          <p class="checkout-payment-note" hidden>Sau khi tạo đơn, vui lòng ghi đúng mã đơn hàng trong nội dung chuyển khoản. Xưởng sẽ xác nhận đã nhận tiền trước khi hoàn tất giao hàng.</p>
+        </fieldset>
+        <button class="button button-primary cart-checkout" type="submit">Đặt hàng · Thanh toán COD</button>
+        <p class="trade-feedback" data-checkout-status role="status" tabindex="-1"></p>
       </form>
       <button class="text-button" type="button" data-action="orders">Xem đơn hàng</button>
       <div class="cart-orders"></div>`;
-    const list = dialog.querySelector(".cart-items");
+    const list = dialog.querySelector(".cart-workshops");
     const status = dialog.querySelector("[role=status]");
     const orders = dialog.querySelector('[data-action="orders"]');
     orders.hidden = !isBuyer();
@@ -157,40 +262,33 @@ export function mountCart(dialog, updateBadge, notify, account) {
       status.innerHTML = `Giỏ lụa đang trống. <a class="cart-empty-cta" href="${sitePaths.catalog}?mua=1">Khám phá sản phẩm đang bán</a>`;
       return;
     }
-    let canCheckout = true;
-    for (const { product, quantity } of items) {
-      const line = document.createElement("li");
-      line.innerHTML = `
-        <div>
-          <strong></strong><p></p>
-          <div class="quantity">
-            <button type="button" data-action="decrease" aria-label="Giảm số lượng">${icon("minus")}</button>
-            <span></span>
-            <button type="button" data-action="increase" aria-label="Tăng số lượng">${icon("plus")}</button>
-            <button class="remove" type="button" data-action="remove">Xóa</button>
-          </div>
-        </div>`;
-      line.dataset.product = product.id;
-      line.querySelector("strong").textContent = product.name;
-      const price = line.querySelector("p");
-      price.textContent = formatPrice(product.price, saleUnits[product.saleUnit]);
-      const available = product.isAvailable ?? (product.isPublished && product.price !== null);
-      if (!available || quantity > product.stockQuantity) {
-        canCheckout = false;
-        const warning = document.createElement("p");
-        warning.textContent = available
-          ? `Tồn kho còn ${product.stockQuantity}. Hãy giảm số lượng hoặc xóa sản phẩm.`
-          : "Sản phẩm hiện không thể đặt. Hãy xóa khỏi giỏ để tiếp tục.";
-        price.after(warning);
+    const { grandTotal, workshopCount, blocked, removable } = renderCartGroups(list, items);
+    if (blocked.length) {
+      const banner = document.createElement("div");
+      banner.className = "cart-unavailable-banner";
+      const warning = document.createElement("p");
+      warning.textContent = "Cần kiểm tra trước khi đặt hàng: " + blocked.join(", ") + ".";
+      banner.append(warning);
+      if (removable) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button button-outline";
+        remove.dataset.action = "remove-unavailable";
+        remove.textContent = "Xóa các món không khả dụng";
+        banner.append(remove);
       }
-      line.querySelector("span").textContent = quantity;
-      line.querySelector('[data-action="increase"]').disabled = !available || quantity >= product.stockQuantity;
-      list.append(line);
+      list.before(banner);
     }
     const total = dialog.querySelector(".cart-total");
     total.hidden = false;
-    total.querySelector("strong").textContent = formatPrice(items.reduce((sum, { product, quantity }) => sum + Number(product.price) * quantity, 0));
-    const form = dialog.querySelector("form");
+    total.querySelector("strong").textContent = formatPrice(decimalFromCents(grandTotal));
+    if (workshopCount > 1) {
+      const note = document.createElement("p");
+      note.className = "cart-footnote";
+      note.textContent = `Đơn hàng gồm ${workshopCount} xưởng — mỗi xưởng sẽ xác nhận và giao phần hàng riêng.`;
+      total.before(note);
+    }
+    const form = dialog.querySelector(".checkout-form");
     if (!isBuyer()) {
       form.hidden = true;
       const guestCheckout = document.createElement("div");
@@ -204,10 +302,18 @@ export function mountCart(dialog, updateBadge, notify, account) {
     }
     bindFormErrors(form);
     form.hidden = false;
-    form.querySelector('[type="submit"]').disabled = !canCheckout;
+    form.querySelector('[type="submit"]').disabled = blocked.length > 0;
     form.elements.namedItem("recipientName").value = account.profile?.fullName || "";
     const phone = account.profile?.phone;
     form.elements.namedItem("recipientPhone").value = phone && validRecipientPhone(phone) ? phone : "";
+    for (const [key, value] of draft ?? []) {
+      const field = form.elements.namedItem(key);
+      if (field) field.value = value;
+    }
+    form.addEventListener("change", event => {
+      if (event.target.name === "paymentMethod") syncPayment(form);
+    });
+    syncPayment(form);
   }
 
   async function updateQuantity(id, quantity, product) {
@@ -231,9 +337,26 @@ export function mountCart(dialog, updateBadge, notify, account) {
     }
   }
 
-  function report(error) {
-    const status = dialog.querySelector("[role=status]");
-    if (status) status.textContent = error.message;
+  async function removeUnavailable() {
+    const buyer = account.profile;
+    const unavailable = items.filter(({ product }) => !available(product));
+    const results = await Promise.allSettled(unavailable.map(({ product }) => request(
+      "/retail/cart/" + encodeURIComponent(product.id), { method: "PUT", auth: true, body: { quantity: 0 } },
+    )));
+    if (buyer !== account.profile) return;
+    const removed = new Set(unavailable.filter((_, index) => results[index].status === "fulfilled").map(({ product }) => product.id));
+    items = items.filter(({ product }) => !removed.has(product.id));
+    updateBadge(itemCount());
+    return results.find(result => result.status === "rejected")?.reason;
+  }
+
+  function report(error, checkout = false) {
+    const message = checkout && dialog.querySelector(".checkout-form:not([hidden]) [data-checkout-status]");
+    const status = message || dialog.querySelector(".cart-footnote[role=status]");
+    if (status) {
+      status.textContent = error.message;
+      if (message) status.focus();
+    }
   }
 
   async function requireBuyer() {
@@ -253,11 +376,27 @@ export function mountCart(dialog, updateBadge, notify, account) {
     const heading = document.createElement("h3");
     heading.textContent = id ? "Chi tiết đơn hàng" : rows.length ? "Lịch sử đơn hàng" : "Bạn chưa có đơn hàng.";
     const orders = document.createElement("ul");
+    orders.className = "cart-order-list";
     for (const order of rows) {
       const item = document.createElement("li");
-      item.textContent = `${order.orderCode} · ${orderStatus[order.status]} · ${formatPrice(order.totalAmount)} · ${paymentLabel(order)}`;
+      item.className = "cart-order-card";
+      const header = document.createElement("div");
+      header.className = "cart-order-header";
+      const code = document.createElement("strong");
+      code.textContent = order.orderCode;
+      const badge = document.createElement("span");
+      badge.className = "cart-order-badge";
+      badge.textContent = orderStatus[order.status];
+      header.append(code, badge);
+      const date = document.createElement("time");
+      date.dateTime = order.createdAt;
+      date.textContent = "Ngày đặt · " + orderDate.format(new Date(order.createdAt));
+      const payment = document.createElement("p");
+      payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
+      item.append(header, date, payment);
       if (order.fulfillments.length > 1 || id) {
         const progress = document.createElement("ul");
+        progress.className = "cart-order-progress";
         for (const part of order.fulfillments) {
           const row = document.createElement("li");
           row.textContent = `${part.artisan.workshopName} · ${orderStatus[part.status]} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
@@ -265,17 +404,31 @@ export function mountCart(dialog, updateBadge, notify, account) {
         }
         item.append(progress);
       }
-      if (id) {
-        const lines = document.createElement("ul");
-        for (const line of order.items) {
-          const row = document.createElement("li");
-          row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
-          lines.append(row);
-        }
-        const shipping = document.createElement("p");
-        shipping.textContent = [order.recipientName, order.recipientPhone, order.shippingAddress, order.shippingNote].filter(Boolean).join(" · ");
-        item.append(lines, shipping);
+      const details = document.createElement("details");
+      details.className = "cart-order-detail";
+      details.open = Boolean(id);
+      const summary = document.createElement("summary");
+      summary.textContent = "Xem chi tiết món hàng & giao nhận";
+      const lines = document.createElement("ul");
+      for (const line of order.items) {
+        const row = document.createElement("li");
+        row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
+        lines.append(row);
       }
+      const shipping = document.createElement("dl");
+      for (const [label, value] of [
+        ["Người nhận", order.recipientName], ["Số điện thoại", order.recipientPhone],
+        ["Địa chỉ giao hàng", order.shippingAddress], ["Ghi chú", order.shippingNote],
+      ]) {
+        if (!value) continue;
+        const term = document.createElement("dt");
+        const description = document.createElement("dd");
+        term.textContent = label;
+        description.textContent = value;
+        shipping.append(term, description);
+      }
+      details.append(summary, lines, shipping);
+      item.append(details);
       if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && order.fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
         const cancel = document.createElement("button");
         cancel.type = "button";
@@ -331,20 +484,23 @@ export function mountCart(dialog, updateBadge, notify, account) {
         await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
         return;
       }
-      const id = control.closest("[data-product]").dataset.product;
-      const item = items.find(entry => entry.product.id === id);
-      const form = dialog.querySelector("form");
+      const form = dialog.querySelector(".checkout-form");
       const draft = form && !form.hidden ? new FormData(form) : null;
-      await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
-      if (!dialog.open) return;
-      render();
-      if (draft) {
-        const renderedForm = dialog.querySelector("form");
-        for (const [key, value] of draft) {
-          const field = renderedForm?.elements.namedItem(key);
-          if (field) field.value = value;
-        }
+      const buyer = account.profile;
+      let partialFailure;
+      if (action === "remove-unavailable") {
+        if (!isBuyer()) return;
+        partialFailure = await removeUnavailable();
+      } else {
+        const id = control.closest("[data-product]")?.dataset.product;
+        const item = items.find(entry => entry.product.id === id);
+        if (!item) return;
+        await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
       }
+      if (!dialog.open) return;
+      if (buyer !== account.profile) return;
+      render(draft);
+      if (partialFailure) report(partialFailure);
     } catch (error) {
       report(error);
     } finally { busy = control.disabled = false; }
@@ -354,37 +510,51 @@ export function mountCart(dialog, updateBadge, notify, account) {
     if (!event.target.matches(".checkout-form")) return;
     event.preventDefault();
     const form = event.target;
-    const button = form.querySelector("button");
+    const button = form.querySelector('[type="submit"]');
     if (busy || button.disabled) return;
     clearFormErrors(form);
-    dialog.querySelector("[role=status]").textContent = "";
-    const values = Object.fromEntries(new FormData(form));
-    if (!validRecipientPhone(values.recipientPhone)) {
-      showFormErrors(form, [{ name: "recipientPhone", message: recipientPhoneError }]);
+    const feedback = form.querySelector("[data-checkout-status]");
+    feedback.textContent = "";
+    const draft = new FormData(form);
+    const values = Object.fromEntries([...draft].map(([name, value]) => [name, value.trim()]));
+    const fields = [];
+    if (!values.recipientName) fields.push({ name: "recipientName", message: "Nhập tên người nhận." });
+    if (!validRecipientPhone(values.recipientPhone)) fields.push({ name: "recipientPhone", message: recipientPhoneError });
+    if (values.shippingAddress.length < shippingAddressMin) {
+      fields.push({ name: "shippingAddress", message: `Nhập địa chỉ giao hàng có ít nhất ${shippingAddressMin} ký tự.` });
+    }
+    if (fields.length) {
+      showFormErrors(form, fields);
       return;
     }
+    const buyer = account.profile;
     busy = button.disabled = true;
+    feedback.textContent = "Đang tạo đơn…";
     try {
       const { data } = await request("/retail/checkout", {
-        method: "POST", auth: true, body: { ...values, paymentMethod: "COD", confirmedItems },
+        method: "POST", auth: true, body: { ...values, shippingNote: values.shippingNote || null, confirmedItems },
       });
+      if (buyer !== account.profile) return;
       items = [];
       updateBadge(0);
       dialog.close();
-      notify("Đã tạo đơn " + data.orderCode + ".");
+      const transfer = data.paymentMethod === "BANK_TRANSFER";
+      notify("Đã tạo đơn " + data.orderCode + "." + (transfer ? " Ghi mã đơn trong nội dung chuyển khoản." : ""));
     } catch (error) {
+      if (!dialog.open || buyer !== account.profile) return;
       if (error.code === "CART_CHANGED" && dialog.open) {
         try {
           await refresh();
-          if (!dialog.open) return;
-          render();
-          for (const [key, value] of Object.entries(values)) dialog.querySelector("form").elements.namedItem(key).value = value;
+          if (!dialog.open || buyer !== account.profile) return;
+          render(draft);
         } catch (refreshError) {
-          report(refreshError);
+          if (dialog.open && buyer === account.profile) report(refreshError, true);
           return;
         }
       }
-      if (!showFormErrors(form, error.fields)) report(error);
+      const renderedForm = dialog.querySelector(".checkout-form");
+      if (!renderedForm || renderedForm.hidden || !showFormErrors(renderedForm, error.fields)) report(error, true);
+      else renderedForm.querySelector("[data-checkout-status]").textContent = "";
     } finally { busy = button.disabled = false; }
   });
 

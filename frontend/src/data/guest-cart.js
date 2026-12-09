@@ -10,10 +10,8 @@ function getStorage(storage) {
 
 export function isPurchasableRetailProduct(product) {
   if (!product || typeof product.id !== "string" || !product.id.trim()) return false;
-  if (product.price === null || product.price === undefined) return false;
+  if (product.price == null || !/^\d{1,10}(?:\.\d{1,2})?$/.test(String(product.price).trim())) return false;
   if (product.pricingMode !== undefined && product.pricingMode !== "FIXED") return false;
-  const price = Number(product.price);
-  if (!Number.isFinite(price) || price < 0) return false;
   const stock = Number(product.stockQuantity);
   if (!Number.isInteger(stock) || stock <= 0) return false;
   if (product.isPublished === false || product.isAvailable === false) return false;
@@ -28,17 +26,21 @@ function sanitizeItem(entry) {
   const stock = Number(product.stockQuantity);
   const quantity = Math.min(Math.floor(rawQty), stock);
   if (quantity < 1) return null;
+  const artisan = product.artisan;
+  const hasWorkshop = typeof artisan?.id === "string" && artisan.id.trim() &&
+    typeof artisan.workshopName === "string" && artisan.workshopName.trim();
   return {
     product: {
       id: product.id.trim(),
       slug: typeof product.slug === "string" ? product.slug : "",
       name: typeof product.name === "string" && product.name.trim() ? product.name.trim() : "Sản phẩm lụa Nha Xá",
-      price: String(product.price),
+      price: String(product.price).trim(),
       saleUnit: typeof product.saleUnit === "string" ? product.saleUnit : "PIECE",
       pricingMode: "FIXED",
       stockQuantity: stock,
       isPublished: true,
       isAvailable: true,
+      ...(hasWorkshop && { artisan: { id: artisan.id.trim(), workshopName: artisan.workshopName.trim() } }),
     },
     quantity,
   };

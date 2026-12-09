@@ -1,6 +1,6 @@
 import { request, signedIn } from "../api/http.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
-import { paymentLabel } from "../data/payment-labels.js";
+import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates } from "../data/retail-status.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
 const nextLabel = { CONFIRMED: "Xác nhận đơn", SHIPPING: "Bắt đầu giao", DELIVERED: "Xác nhận đã giao" };
@@ -338,7 +338,7 @@ export function mountRetailOrders(section, account) {
     if (!next) return;
     const form = document.createElement("form");
     form.className = "account-form";
-    const collect = next === "DELIVERED" && order.paymentMethod === "COD" && part.paymentStatus === "UNPAID";
+    const collect = next === "DELIVERED" && retailPaymentMethods.includes(order.paymentMethod) && part.paymentStatus === "UNPAID";
     if (next === "DELIVERED" && !collect && part.paymentStatus !== "PAID") {
       const feedback = document.createElement("p");
       feedback.textContent = "Chỉ xác nhận giao hàng khi đơn đã thanh toán.";
@@ -351,7 +351,9 @@ export function mountRetailOrders(section, account) {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.required = true;
-      label.append(input, "Đã thu tiền COD cho phần hàng của xưởng này");
+      label.append(input, order.paymentMethod === "BANK_TRANSFER"
+        ? "Đã nhận đủ tiền chuyển khoản cho phần hàng của xưởng này"
+        : "Đã thu tiền COD cho phần hàng của xưởng này");
       form.append(label);
     }
     const button = document.createElement("button");
