@@ -3,24 +3,27 @@ import { request } from "../api/http.js";
 import { mountVillageFaqAndContact } from "../components/village-info.js";
 import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
+import { createSilkSeal, createSilkShowcase } from "../components/silk-emblem.js";
 
 export function renderHome(container) {
   container.innerHTML = `
     <div class="hero">
-      <div class="hero-copy section-shell">
-        <p class="eyebrow"><span></span> Sổ tay làng nghề · Ninh Bình</p>
-        <h1 id="hero-title">Lụa Nha Xá <em>bên sông Hồng</em></h1>
-        <p class="hero-intro">Xem những mẫu lụa của làng, tìm xưởng để ghé thăm và theo dõi từng lô từ khung cửi đến thành phẩm.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="${sitePaths.catalog}">Xem mẫu lụa ${icon("arrow")}</a>
-          <a class="button button-outline" href="${sitePaths.journal}">Tra nhật ký lô</a>
+      <div class="hero-layout section-shell">
+        <div class="hero-copy">
+          <p class="eyebrow"><span></span> Sổ tay làng nghề · Ninh Bình</p>
+          <h1 id="hero-title">Lụa Nha Xá <em>bên sông Hồng</em></h1>
+          <p class="hero-intro">Xem những mẫu lụa của làng, tìm xưởng để ghé thăm và theo dõi từng lô từ khung cửi đến thành phẩm.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="${sitePaths.catalog}">Xem mẫu lụa ${icon("arrow")}</a>
+            <a class="button button-outline" href="${sitePaths.journal}">Tra nhật ký lô</a>
+          </div>
         </div>
+        <figure class="hero-photo">
+          <img src="${asset("nha-xa-weaver.webp")}" srcset="${asset("nha-xa-weaver-small.webp")} 720w, ${asset("nha-xa-weaver.webp")} 1600w"
+            sizes="100vw" width="1600" height="900" alt="Người thợ nâng mép tấm lụa đỏ bên khung cửi gỗ" fetchpriority="high">
+          <figcaption>Ảnh minh họa nghề dệt lụa</figcaption>
+        </figure>
       </div>
-      <figure class="hero-photo">
-        <img src="${asset("nha-xa-weaver.webp")}" srcset="${asset("nha-xa-weaver-small.webp")} 720w, ${asset("nha-xa-weaver.webp")} 1600w"
-          sizes="100vw" width="1600" height="900" alt="Người thợ nâng mép tấm lụa đỏ bên khung cửi gỗ" fetchpriority="high">
-        <figcaption>Ảnh minh họa nghề dệt lụa</figcaption>
-      </figure>
     </div>
     <nav class="hero-index section-shell" aria-label="Mục lục sổ tay">
       <a href="${sitePaths.artisans}"><span class="hero-index-icon">${icon("thread")}</span><strong>Hồ sơ xưởng</strong>${icon("upRight")}</a>
@@ -71,6 +74,8 @@ export function renderHome(container) {
     </div>
     <div class="home-village-info"></div>`;
 
+  container.querySelector(".hero-layout").append(createSilkSeal().element);
+  container.querySelector(".hero-index").after(createSilkShowcase());
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);
   if (location.hash === "#" + homeMapId) mapSection.scrollIntoView();
