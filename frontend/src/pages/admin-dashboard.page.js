@@ -142,13 +142,6 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
         <p class="eyebrow"><span></span> Ban quản lý làng nghề</p>
         <h1 id="dashboard-title" class="page-title">Tổng quan quản trị</h1>
       </div>
-      <nav class="admin-subnav" aria-label="Điều hướng quản trị">
-        <a class="button button-outline" href="${sitePaths.dashboard}" aria-current="page">${icon("chart")} Tổng quan</a>
-        <a class="button button-outline" href="${sitePaths.administration}">Hồ sơ xưởng</a>
-        <a class="button button-outline" href="${sitePaths.wholesale}">Điều phối đặt sỉ</a>
-        <a class="button button-outline" href="${sitePaths.retailOrders}">Đơn bán lẻ</a>
-        <a class="button button-outline" href="${sitePaths.news}">Tin cộng đồng</a>
-      </nav>
     </div>
     <p role="status" data-dashboard-status></p>
     <button class="button button-outline" type="button" data-sign-in>Đăng nhập</button>

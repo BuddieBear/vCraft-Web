@@ -4,6 +4,7 @@ import { retailOrderLinkId } from "./data/retail-status.js";
 import { mountAccount } from "./pages/login.page.js";
 import { mountNotificationBell } from "./components/notification-bell.js";
 import { createToastStack } from "./components/toast.js";
+import { mountBackofficeNav } from "./components/backoffice-nav.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
@@ -110,6 +111,7 @@ function renderPage() {
   section.className = page.className || "";
   section.setAttribute("aria-labelledby", page.titleId);
   main.append(section);
+  mountBackofficeNav(main, account, path);
   if (page.title) document.title = page.title + " · vCraft";
 
   const pageReady = mountContent(section, account, cart, notify).catch(() => {
