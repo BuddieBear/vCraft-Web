@@ -1,6 +1,7 @@
 import { icon, keepFocus } from "../components/ui.js";
 import { signInPath, sitePaths } from "../site-paths.js";
 import { mediaUrl, onSessionChange, request, setToken, signedIn } from "../api/http.js";
+import { enhanceDialog } from "../components/dialog-ux.js";
 import { bindFormErrors, clearFormErrors, clearFormFieldError, showFormErrors } from "../components/form-errors.js";
 import { bindPasswordMeter, maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
@@ -123,6 +124,7 @@ function mountAvatarEditor(form, getProfile) {
 }
 
 export function mountAccount(dialog, trigger) {
+  const dialogUx = enhanceDialog(dialog, { trigger });
   let profile;
   let version = 0;
   let loading;
@@ -473,15 +475,18 @@ export function mountAccount(dialog, trigger) {
     return signInPath + "?" + params;
   }
 
-  function open() {
-    if (signedIn()) openProfile();
+  function open(event) {
+    if (signedIn()) openProfile(event);
     else location.assign(signInUrl());
   }
 
-  function openProfile() {
+  function openProfile(event) {
     if (signingOut) return;
     render();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialogUx.recordOpener(event?.currentTarget);
+      dialog.showModal();
+    }
     if (signedIn()) syncDialog();
   }
 

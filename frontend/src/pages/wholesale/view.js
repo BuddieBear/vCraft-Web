@@ -127,6 +127,7 @@ export function mountWholesaleFilterBar(target, {
   searchLabel.innerHTML = icon("search") + '<span class="sr-only">Tìm yêu cầu đặt sỉ</span>';
   const search = document.createElement("input");
   search.type = "search";
+  search.dataset.wholesaleSearch = "";
   search.id = key + "-search";
   search.maxLength = 100;
   search.placeholder = placeholder;

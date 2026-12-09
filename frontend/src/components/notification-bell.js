@@ -3,6 +3,7 @@ import { icon, keepFocus } from "./ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "./ui-states.js";
+import { enhanceDialog } from "./dialog-ux.js";
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "medium",
@@ -13,6 +14,7 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 const retryDelays = [2000, 4000, 8000, 15000, 30000];
 
 export function mountNotificationBell(dialog, trigger, badge, account, notify) {
+  const dialogUx = enhanceDialog(dialog, { trigger });
   let unreadCount = 0;
   let streamController = null;
   let retryTimer = null;
@@ -395,12 +397,11 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
   trigger.addEventListener("click", () => {
     if (!signedIn()) return;
     renderShell();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      dialogUx.recordOpener(trigger);
+      dialog.showModal();
+    }
     refreshDrawer();
-  });
-
-  dialog.addEventListener("click", event => {
-    if (event.target === dialog) dialog.close();
   });
 
   onSessionChange(syncSession);

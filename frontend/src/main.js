@@ -6,6 +6,7 @@ import { mountNotificationBell } from "./components/notification-bell.js";
 import { createToastStack } from "./components/toast.js";
 import { mountBackofficeNav } from "./components/backoffice-nav.js";
 import { mountScrollToTop } from "./components/scroll-to-top.js";
+import { mountKeyboardShortcuts } from "./components/keyboard-shortcuts.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
@@ -70,7 +71,7 @@ function renderPage() {
         <button class="icon-button" type="button" id="search-button" aria-label="Tìm sản phẩm">${icon("search")}</button>
         <button class="icon-button notification-trigger" type="button" id="notification-button" aria-label="Mở thông báo" aria-haspopup="dialog" hidden>${icon("bell")}<span id="notification-count" aria-hidden="true" hidden>0</span></button>
         <button class="icon-button" type="button" id="account-button" aria-label="Hồ sơ" aria-haspopup="dialog">${icon("user")}</button>
-        <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
+        <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)" aria-haspopup="dialog">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
       </div>
     </div>`;
 
@@ -101,7 +102,7 @@ function renderPage() {
   const cart = mountCart(document.querySelector("#cart-dialog"), count => {
     badge.textContent = count;
     cartButton.setAttribute("aria-label", `Mở giỏ hàng (${count})`);
-  }, notify, account);
+  }, notify, account, cartButton);
   const linkedOrder = retailOrderLinkId(location.pathname + location.search);
   if (linkedOrder) cart.open(linkedOrder);
 
@@ -156,10 +157,12 @@ function renderPage() {
   account.onChange(syncNavigation);
   syncNavigation(account.profile);
 
-  header.querySelector("#search-button").addEventListener("click", async () => {
+  async function openSearch() {
     const catalog = path === sitePaths.catalog && !productPage ? await pageReady : null;
+    if (document.querySelector("dialog[open]")) return;
     if (!catalog?.focusSearch()) location.assign(sitePaths.catalog + "#catalog-search");
-  });
+  }
+  header.querySelector("#search-button").addEventListener("click", openSearch);
   cartButton.addEventListener("click", cart.open);
 
   const menuToggle = header.querySelector(".menu-toggle");
@@ -174,11 +177,13 @@ function renderPage() {
   nav.addEventListener("click", event => {
     if (event.target.closest("a")) setMenu(false);
   });
-  header.addEventListener("keydown", event => {
-    if (event.key === "Escape" && menuToggle.getAttribute("aria-expanded") === "true") {
+  mountKeyboardShortcuts({
+    onSearch: openSearch,
+    onEscape() {
+      if (!nav.classList.contains("is-open")) return;
       setMenu(false);
-      menuToggle.focus();
-    }
+      menuToggle.focus({ preventScroll: true });
+    },
   });
 
   for (const link of nav.querySelectorAll("a")) {

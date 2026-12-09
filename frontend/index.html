@@ -13,11 +13,11 @@
 <body>
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
   <header id="header"></header>
-  <main id="main-content"></main>
+  <main id="main-content" tabindex="-1"></main>
   <footer id="footer"></footer>
-  <dialog id="cart-dialog" class="dialog cart-dialog" aria-labelledby="cart-title"></dialog>
-  <dialog id="account-dialog" class="dialog cart-dialog" aria-labelledby="account-title"></dialog>
-  <dialog id="notification-dialog" class="dialog cart-dialog" aria-labelledby="notification-drawer-title"></dialog>
+  <dialog id="cart-dialog" class="dialog cart-dialog" aria-labelledby="cart-title" aria-modal="true"></dialog>
+  <dialog id="account-dialog" class="dialog cart-dialog" aria-labelledby="account-title" aria-modal="true"></dialog>
+  <dialog id="notification-dialog" class="dialog cart-dialog" aria-labelledby="notification-drawer-title" aria-modal="true"></dialog>
   <div id="notice" class="notice toast-stack" popover="manual" aria-label="Thông báo hệ thống"></div>
   <noscript>Hãy bật JavaScript để khám phá bản demo vCraft.</noscript>
 </body>

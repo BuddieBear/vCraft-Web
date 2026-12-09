@@ -1,3 +1,5 @@
+import { bindDialogBackdrop, restoreDialogFocus } from "./dialog-ux.js";
+
 const confirmStyles = {
   primary: "button-primary",
   warning: "button-warning",
@@ -79,7 +81,6 @@ export function confirmAction({
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     let settled = false;
-    let backdropDown = false;
     function finish(accepted) {
       if (settled) return;
       settled = true;
@@ -87,7 +88,9 @@ export function confirmAction({
       if (dialog.open) dialog.close();
       dialog.remove();
       activeConfirm = false;
-      if (opener?.isConnected && !opener.disabled) opener.focus({ preventScroll: true });
+      if (!document.querySelector("dialog[open]") || opener?.closest?.("dialog[open]")?.matches(":modal")) {
+        restoreDialogFocus(opener);
+      }
       resolve(accepted);
     }
     const dismiss = () => finish(false);
@@ -98,15 +101,7 @@ export function confirmAction({
       dismiss();
     }, options);
     dialog.addEventListener("close", dismiss, options);
-    dialog.addEventListener("pointerdown", event => {
-      backdropDown = (event.button === undefined || event.button === 0) && event.target === dialog;
-    }, options);
-    dialog.addEventListener("pointercancel", () => { backdropDown = false; }, options);
-    dialog.addEventListener("click", event => {
-      const hitBackdrop = backdropDown && event.target === dialog;
-      backdropDown = false;
-      if (hitBackdrop) dismiss();
-    }, options);
+    bindDialogBackdrop(dialog, dismiss, options);
     signal?.addEventListener("abort", dismiss, options);
     window.addEventListener("pagehide", dismiss, options);
 

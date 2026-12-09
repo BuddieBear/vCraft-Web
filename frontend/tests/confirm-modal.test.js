@@ -28,6 +28,7 @@ function mockDocument() {
       this.parent = null;
     }
     showModal() { this.open = true; }
+    getBoundingClientRect() { return { left: 30, top: 30, right: 330, bottom: 230 }; }
     close() {
       this.open = false;
       this.dispatchEvent(new Event("close"));
@@ -36,6 +37,7 @@ function mockDocument() {
   }
   document.createElement = tag => new Element(tag);
   document.createElementNS = (_namespace, tag) => new Element(tag);
+  document.querySelector = () => document.body.children.find(node => node.tagName === "dialog" && node.open);
   document.body = new Element("body");
   return { document, Element, window: new EventTarget() };
 }
@@ -43,7 +45,7 @@ function mockDocument() {
 function dispatch(dialog, type, target = dialog, extra = {}) {
   const event = new Event(type, { cancelable: true });
   Object.defineProperty(event, "target", { value: target });
-  Object.assign(event, extra);
+  Object.assign(event, { clientX: 10, clientY: 10 }, extra);
   dialog.dispatchEvent(event);
   return event;
 }
@@ -120,6 +122,9 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
   const { dialog, panel } = current();
   dispatch(dialog, "pointerdown", panel);
   dispatch(dialog, "click");
+  assert.equal(dialog.open, true);
+  dispatch(dialog, "pointerdown", dialog, { clientX: 32, clientY: 32 });
+  dispatch(dialog, "click", dialog, { clientX: 32, clientY: 32 });
   assert.equal(dialog.open, true);
   dispatch(dialog, "pointerdown");
   dispatch(dialog, "pointercancel");

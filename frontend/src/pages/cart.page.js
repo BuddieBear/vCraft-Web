@@ -8,6 +8,7 @@ import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "..
 import { retailStatusLabels as orderStatus } from "../data/retail-status.js";
 import { productPagePath, signInPath, sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { enhanceDialog } from "../components/dialog-ux.js";
 import {
   addGuestCartItem,
   clearGuestCart,
@@ -119,7 +120,14 @@ function renderCartGroups(list, items) {
   return { grandTotal, hasPriced, workshopCount: groups.size, blocked, removable };
 }
 
-export function mountCart(dialog, updateBadge, notify, account) {
+export function mountCart(dialog, updateBadge, notify, account, trigger) {
+  const dialogUx = enhanceDialog(dialog, { trigger });
+  function showCart(opener) {
+    if (dialog.open) return;
+    dialogUx.recordOpener(opener);
+    dialog.showModal();
+  }
+
   let items = [];
   let busy = false;
   let revision = 0;
@@ -633,7 +641,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
         url.searchParams.delete("openCart");
         history.replaceState(history.state, "", url.pathname + (url.search || "") + (url.hash || ""));
         render();
-        if (!dialog.open) dialog.showModal();
+        showCart(trigger);
       }
     }).catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
   });
@@ -668,6 +676,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
     },
     async open(orderId) {
       if (busy) return;
+      const opener = typeof orderId === "string" ? trigger : orderId?.currentTarget ?? document.activeElement;
       busy = true;
       try {
         if (!signedIn()) {
@@ -678,7 +687,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
           items = readGuestCart();
           updateBadge(itemCount());
           render();
-          if (!dialog.open) dialog.showModal();
+          showCart(opener);
           return;
         }
         const buyer = await requireBuyer();
@@ -686,7 +695,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
         await refresh();
         if (buyer !== account.profile) return;
         render();
-        if (!dialog.open) dialog.showModal();
+        showCart(opener);
         if (typeof orderId === "string") await showOrders(1, orderId);
       } catch (error) { notify(error.message, "error"); }
       finally { busy = false; }
