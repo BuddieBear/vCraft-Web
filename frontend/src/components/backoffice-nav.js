@@ -124,7 +124,7 @@ export function mountBackofficeNav(main, account, currentPath) {
     nav.append(heading, links);
     bar.replaceChildren(nav);
     bar.hidden = false;
-    links.scrollLeft = Math.max(0, current.offsetLeft + current.offsetWidth + 2 - links.clientWidth);
+    if (current) links.scrollLeft = Math.max(0, current.offsetLeft + current.offsetWidth + 2 - links.clientWidth);
   }
 
   function reset() {
@@ -165,14 +165,19 @@ export function mountBackofficeNav(main, account, currentPath) {
   function syncAccount() {
     if (!listeners) return;
     const { id, role } = account.profile ?? {};
+    const canBid = role === "ARTISAN" ? canSeeBids(account.profile) : false;
     if (scope && scope.id === id && scope.role === role) {
-      if (role === "ARTISAN" && !canSeeBids(account.profile)) setBadge("bidding", 0);
+      if (role === "ARTISAN" && scope.canBid !== canBid) {
+        scope.canBid = canBid;
+        if (canBid) refreshBadges();
+        else setBadge("bidding", 0);
+      }
       return;
     }
     const model = id && resolveBackofficeNav(role, currentPath);
     if (scope) reset();
     if (!model) return;
-    scope = { id, role };
+    scope = { id, role, canBid };
     render(model);
     refreshBadges();
   }
