@@ -20,6 +20,11 @@ function validationFields(issues) {
         if (issue.code === "too_big" && issue.origin === "string") message = `Nhập tối đa ${issue.maximum} ký tự.`;
         if (name === "maxBudget") message = quoteBudgetError;
         if (name === "slug" && issue.code === "invalid_format") message = slugError;
+        if (name === "rating") message = "Chọn mức đánh giá nguyên từ 1 đến 5 sao.";
+        if (name === "comment") message = issue.code === "too_big"
+            ? "Nhận xét không được vượt quá 10.000 ký tự."
+            : "Nhập nhận xét trước khi gửi.";
+        if (name === "mediaUrls" && issue.code === "too_big") message = "Mỗi đánh giá chỉ được đính kèm tối đa 4 ảnh.";
         if (name === "phone" || name === "recipientPhone") message = recipientPhoneError;
         if ((name === "password" || name === "newPassword") && issue.code === "custom") {
             message = issue.message === "Mật khẩu không được vượt quá 72 byte UTF-8."
@@ -83,9 +88,17 @@ export function errorHandler(error, _request, response, next) {
     }
     if (error.type === "entity.too.large") return response.status(413).json({ error: { code: "BODY_TOO_LARGE", message: "Dữ liệu gửi lên quá lớn." } });
     if (["charset.unsupported", "encoding.unsupported"].includes(error.type)) return response.status(415).json({ error: { code: "UNSUPPORTED_ENCODING", message: "Định dạng mã hóa không được hỗ trợ." } });
-    if (conflict.has(error.message)) return response.status(409).json({ error: { code: "CONFLICT", message: "Thao tác không phù hợp với trạng thái hiện tại." } });
+    if (conflict.has(error.message)) {
+        const message = error.message === "Review target is not in a delivered order"
+            ? "Chỉ được đánh giá sản phẩm hoặc xưởng trong đơn hàng đủ điều kiện và đã giao thành công."
+            : "Thao tác không phù hợp với trạng thái hiện tại.";
+        return response.status(409).json({ error: { code: "CONFLICT", message } });
+    }
     if (["Buyer is not active", "Admin is not active", "Artisan is not active"].includes(error.message)) return response.status(403).json({ error: { code: "FORBIDDEN", message: "Không có quyền thực hiện thao tác." } });
     if (isPersistenceConflict(error)) {
+        if (error.code === "P2002" && (error.meta?.modelName === "Review" || conflictTargetIncludes(error, "uq_review_"))) {
+            return response.status(409).json({ error: { code: "REVIEW_ALREADY_EXISTS", message: "Bạn đã gửi đánh giá cho mục này trong đơn hàng rồi." } });
+        }
         if (conflictTargetIncludes(error, "username")) {
             const message = "Tên đăng nhập này đã được sử dụng.";
             return response.status(409).json({ error: { code: "USERNAME_TAKEN", message, fields: [{ name: "username", message }] } });

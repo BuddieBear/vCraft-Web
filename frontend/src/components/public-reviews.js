@@ -1,7 +1,10 @@
 import { mediaUrl, request } from "../api/http.js";
+import { icon, keepFocus } from "./ui.js";
 
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
+const ratings = [5, 4, 3, 2, 1];
+const filterValues = [0, ...ratings];
 
 function renderReview(review, workshop) {
   const item = document.createElement("li");
@@ -18,8 +21,14 @@ function renderReview(review, workshop) {
   rating.textContent = [
     `${review.rating}/5 sao`,
     workshop && (review.targetType === "ARTISAN" ? "Về xưởng" : "Về sản phẩm"),
-    review.isVerifiedPurchase && "Đã mua hàng",
   ].filter(Boolean).join(" · ");
+  if (review.isVerifiedPurchase) {
+    const badge = document.createElement("span");
+    badge.className = "review-verified-badge";
+    badge.innerHTML = icon("check");
+    badge.append("Đã mua xác minh");
+    rating.append(" ", badge);
+  }
   comment.className = "public-review-comment";
   comment.textContent = review.comment;
   item.append(header, rating, comment);
@@ -28,15 +37,42 @@ function renderReview(review, workshop) {
   for (const url of review.mediaUrls) {
     const src = mediaUrl(url);
     if (!src) continue;
+    const link = document.createElement("a");
+    link.href = src;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
     const image = document.createElement("img");
     image.src = src;
     image.alt = "Ảnh khách hàng đính kèm";
     image.loading = "lazy";
+    image.decoding = "async";
     image.referrerPolicy = "no-referrer";
-    gallery.append(image);
+    link.append(image);
+    gallery.append(link);
   }
   if (gallery.childElementCount) item.append(gallery);
   return item;
+}
+
+function renderDistribution(distribution, total) {
+  return ratings.map(rating => {
+    const count = distribution[rating];
+    const percentage = Math.round(count / total * 100);
+    const row = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = `${rating} sao`;
+    const track = document.createElement("span");
+    track.className = "review-bar-track";
+    track.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("span");
+    fill.className = "review-bar-fill";
+    fill.style.width = percentage + "%";
+    track.append(fill);
+    const amount = document.createElement("span");
+    amount.textContent = `${number.format(count)} lượt · ${percentage}%`;
+    row.append(label, track, amount);
+    return row;
+  });
 }
 
 export function mountPublicReviews(parent, { productSlug, workshopId }) {
@@ -47,38 +83,104 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
   section.setAttribute("aria-labelledby", "public-reviews-title");
   section.innerHTML = `
     <h2 id="public-reviews-title">${workshop ? "Đánh giá về xưởng" : "Đánh giá sản phẩm"}</h2>
-    <p class="public-review-summary" hidden></p>
+    <div class="public-review-overview" hidden>
+      <div class="public-review-score">
+        <span class="sr-only">Điểm trung bình</span>
+        <strong data-review-score></strong>
+        <span class="public-review-stars" aria-hidden="true">★★★★★<span>★★★★★</span></span>
+        <p data-review-total></p>
+      </div>
+      <ul class="public-review-distribution" aria-label="Phân bổ theo mức sao"></ul>
+    </div>
+    <div class="public-review-filters" role="group" aria-label="Lọc đánh giá theo mức sao" hidden></div>
     <ul class="public-review-list"></ul>
     <p role="status"></p>
-    <button class="button button-outline" type="button" hidden>Xem thêm đánh giá</button>`;
+    <button class="button button-outline" type="button" data-review-all hidden>Xem tất cả đánh giá</button>
+    <button class="button button-outline" type="button" data-review-more hidden>Xem thêm đánh giá</button>`;
   parent.append(section);
-  const summary = section.querySelector(".public-review-summary");
-  const list = section.querySelector("ul");
+  const overview = section.querySelector(".public-review-overview");
+  const score = section.querySelector("[data-review-score]");
+  const total = section.querySelector("[data-review-total]");
+  const stars = section.querySelector(".public-review-stars span");
+  const distribution = section.querySelector(".public-review-distribution");
+  const filters = section.querySelector(".public-review-filters");
+  const list = section.querySelector(".public-review-list");
   const status = section.querySelector("[role=status]");
-  const more = section.querySelector("button");
+  const reset = section.querySelector("[data-review-all]");
+  const more = section.querySelector("[data-review-more]");
+  let rating = 0;
   let page = 1;
+  let controller;
+
+  const buttons = filterValues.map(value => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-outline";
+    button.setAttribute("aria-pressed", String(value === rating));
+    button.addEventListener("click", () => selectRating(value));
+    filters.append(button);
+    return button;
+  });
+
+  function selectRating(value) {
+    if (rating === value) return;
+    rating = value;
+    page = 1;
+    more.hidden = reset.hidden = true;
+    buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(value === filterValues[index])));
+    list.replaceChildren();
+    load();
+  }
 
   async function load() {
+    controller?.abort();
+    controller = new AbortController();
+    const { signal } = controller;
+    const params = new URLSearchParams({ page, limit: 6 });
+    if (rating) params.set("rating", rating);
+    const restoreFocus = keepFocus(filters.querySelector('[aria-pressed="true"]'), status);
     more.disabled = true;
+    list.setAttribute("aria-busy", "true");
     status.textContent = "Đang tải đánh giá…";
     try {
-      const result = await request(path + "?" + new URLSearchParams({ page, limit: 6 }));
+      const result = await request(path + "?" + params, { signal });
+      if (signal.aborted || !section.isConnected) return;
       const { totalReviews, averageRating } = result.summary;
-      summary.hidden = totalReviews === 0;
-      summary.textContent = totalReviews ? `${number.format(averageRating)}/5 sao · ${number.format(totalReviews)} đánh giá` : "";
+      overview.hidden = filters.hidden = totalReviews === 0;
+      if (totalReviews) {
+        score.textContent = number.format(averageRating) + " / 5";
+        total.textContent = number.format(totalReviews) + " đánh giá";
+        stars.style.width = averageRating / 5 * 100 + "%";
+        distribution.replaceChildren(...renderDistribution(result.distribution, totalReviews));
+        buttons[0].textContent = `Tất cả (${number.format(totalReviews)})`;
+        ratings.forEach((value, index) => {
+          buttons[index + 1].textContent = `${value} sao (${number.format(result.distribution[value])})`;
+        });
+      }
       list.append(...result.data.map(review => renderReview(review, workshop)));
-      status.textContent = totalReviews === 0 ? "Chưa có đánh giá." : "";
+      const emptyRating = rating && page === 1 && result.data.length === 0 && totalReviews > 0;
+      status.textContent = emptyRating ? `Chưa có đánh giá mức ${rating} sao.` : totalReviews === 0 ? "Chưa có đánh giá." : "";
+      reset.hidden = !emptyRating;
       more.hidden = !result.pagination.hasNext;
       more.textContent = "Xem thêm đánh giá";
       page++;
     } catch {
+      if (signal.aborted) return;
       status.textContent = "Chưa tải được đánh giá.";
       more.textContent = "Thử lại";
       more.hidden = false;
     } finally {
-      more.disabled = false;
+      if (!signal.aborted) {
+        more.disabled = false;
+        list.removeAttribute("aria-busy");
+        restoreFocus();
+      }
     }
   }
+  reset.addEventListener("click", () => {
+    selectRating(0);
+    buttons[0].focus();
+  });
   more.addEventListener("click", load);
   load();
 }

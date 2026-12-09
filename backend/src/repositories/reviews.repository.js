@@ -5,6 +5,7 @@ export function findDeliveredRetailOrder(tx, orderId, buyerId) {
 export function findDeliveredQuote(tx, quoteId, buyerId) {
     return tx.quotationRequest.findFirst({ where: { id: quoteId, buyerId, status: "DELIVERED" }, include: { assignments: { where: { status: "COMPLETED" }, select: { artisanId: true, batches: { where: { status: "COMPLETED" }, select: { productId: true } } } } } });
 }
+import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 export function findActiveBuyer(tx, userId) { return tx.user.findFirst({ where: { id: userId, role: "BUYER", isActive: true }, select: { id: true } }); }
@@ -25,19 +26,26 @@ export function createReview(data) {
     });
 }
 const reviewFields = { id: true, targetType: true, rating: true, comment: true, mediaUrls: true, isVerifiedPurchase: true, createdAt: true, buyer: { select: { fullName: true, avatarUrl: true } } };
-async function publicReviews(where, { page, limit }) {
-    const [data, { _count, _avg }] = await Promise.all([
-        prisma.review.findMany({
-            where, select: reviewFields, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            skip: (page - 1) * limit, take: limit + 1,
-        }),
-        prisma.review.aggregate({ where, _avg: { rating: true }, _count: true }),
-    ]);
-    return {
-        data: data.slice(0, limit),
-        summary: { averageRating: _avg.rating, totalReviews: _count },
-        pagination: { page, limit, hasNext: page < 10000 && data.length > limit },
-    };
+function publicReviews(baseWhere, { page, limit, rating }) {
+    return prisma.$transaction(async tx => {
+        const [rows, { _count, _avg }, grouped] = await Promise.all([
+            tx.review.findMany({
+                where: rating === undefined ? baseWhere : { ...baseWhere, rating },
+                select: reviewFields, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                skip: (page - 1) * limit, take: limit + 1,
+            }),
+            tx.review.aggregate({ where: baseWhere, _avg: { rating: true }, _count: true }),
+            tx.review.groupBy({ by: ["rating"], where: baseWhere, _count: { _all: true } }),
+        ]);
+        const distribution = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+        for (const group of grouped) distribution[group.rating] = group._count._all;
+        return {
+            data: rows.slice(0, limit),
+            summary: { averageRating: _avg.rating, totalReviews: _count },
+            distribution,
+            pagination: { page, limit, hasNext: page < 10000 && rows.length > limit },
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 export function publicProductReviews(slug, query) {
     return publicReviews({ targetType: "PRODUCT", product: { slug, isPublished: true, artisan: tradingWorkshop } }, query);
