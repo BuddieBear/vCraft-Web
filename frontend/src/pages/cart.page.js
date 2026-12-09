@@ -197,7 +197,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
       }
 
       if (mergedCount > 0 && adjustedOrSkipped === 0) {
-        notify("Đã giữ nguyên giỏ lụa của bạn sau khi đăng nhập.", "warning");
+        notify("Đã giữ nguyên giỏ lụa của bạn sau khi đăng nhập.", "success");
       } else if (adjustedOrSkipped > 0) {
         notify("Đã đồng bộ giỏ lụa; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
       }

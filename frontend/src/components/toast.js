@@ -153,12 +153,20 @@ export function createToastStack(container, { maxVisible = 3 } = {}) {
     item.append(icon, paragraph, close);
     const entry = { id, item, type, text, remainingMs, hovered: false, focused: false };
 
-    close.addEventListener("click", () => dismiss(id));
-    item.addEventListener("pointerenter", () => {
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      dismiss(id);
+    });
+    item.addEventListener("pointerdown", event => {
+      event.stopPropagation();
+    });
+    item.addEventListener("pointerenter", event => {
+      if (event.pointerType === "touch") return;
       entry.hovered = true;
       syncTimer(entry);
     });
-    item.addEventListener("pointerleave", () => {
+    item.addEventListener("pointerleave", event => {
+      if (event.pointerType === "touch") return;
       entry.hovered = false;
       entry.focused = item.contains(document.activeElement);
       syncTimer(entry);
@@ -184,7 +192,7 @@ export function createToastStack(container, { maxVisible = 3 } = {}) {
 
   for (const type of Object.keys(tones)) notify[type] = (message, duration) => notify(message, { type, duration });
   notify.dismiss = dismiss;
-  notify.clear = () => { for (const id of active.keys()) dismiss(id); };
+  notify.clear = () => { for (const id of [...active.keys()]) dismiss(id); };
   window.addEventListener("pagehide", notify.clear);
   return notify;
 }

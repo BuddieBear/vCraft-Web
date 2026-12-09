@@ -48,10 +48,12 @@ function mockDocument() {
   return { document, window: new EventTarget() };
 }
 
-function event(node, type, relatedTarget) {
+function event(node, type, relatedTarget, extra = {}) {
   const dispatched = new Event(type);
   Object.defineProperty(dispatched, "relatedTarget", { value: relatedTarget });
+  Object.assign(dispatched, extra);
   node.dispatchEvent(dispatched);
+  return dispatched;
 }
 
 test("toast stacks safely announce severity, manage capacity, and track timed dismissal", t => {
@@ -163,8 +165,18 @@ test("toast stacks safely announce severity, manage capacity, and track timed di
   timers.tick(1);
   assert.deepEqual(messages(), []);
 
+  notify("Chạm cảm ứng", { duration: 1200 });
+  const [touchToast] = container.children;
+  event(touchToast, "pointerenter", undefined, { pointerType: "touch" });
+  timers.tick(1200);
+  assert.deepEqual(messages(), []);
+
   const toClose = notify.success("Đóng ngay");
-  event(container.children[0].children[2], "click");
+  let stopped = false;
+  const closeEvent = new Event("click");
+  closeEvent.stopPropagation = () => { stopped = true; };
+  container.children[0].children[2].dispatchEvent(closeEvent);
+  assert.equal(stopped, true);
   assert.equal(notify.dismiss(toClose), false);
   assert.equal(container.opened, false);
   notify.info("Dọn khi rời trang");
