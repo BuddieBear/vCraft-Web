@@ -7,6 +7,7 @@ import { createToastStack } from "./components/toast.js";
 import { mountBackofficeNav } from "./components/backoffice-nav.js";
 import { mountScrollToTop } from "./components/scroll-to-top.js";
 import { mountKeyboardShortcuts } from "./components/keyboard-shortcuts.js";
+import { mountStickyHeader } from "./components/sticky-header.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
@@ -74,6 +75,7 @@ function renderPage() {
         <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)" aria-haspopup="dialog">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
       </div>
     </div>`;
+  mountStickyHeader(header, { isHome: path === sitePaths.home });
 
   footer.innerHTML = `
     <div class="footer-inner section-shell">
@@ -125,11 +127,20 @@ function renderPage() {
   });
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
+  const nav = header.querySelector("#nav");
   const tradeLink = header.querySelector("[data-trade]");
   const workshopLink = header.querySelector("[data-workshop-nav]");
   const dashboardLink = header.querySelector("[data-dashboard-nav]");
   const administrationLink = header.querySelector("[data-administration-nav]");
   const newsLink = header.querySelector("[data-news-nav]");
+  function revealCurrentLink() {
+    const current = nav.querySelector('a[aria-current="page"]');
+    if (!current || !nav.clientWidth || nav.scrollWidth <= nav.clientWidth) return;
+    const { left, right } = nav.getBoundingClientRect();
+    const bounds = current.getBoundingClientRect();
+    if (bounds.left < left) nav.scrollLeft += bounds.left - left;
+    else if (bounds.right > right) nav.scrollLeft += bounds.right - right;
+  }
   function syncNavigation(profile) {
     const artisan = profile?.role === "ARTISAN";
     const admin = profile?.role === "ADMIN";
@@ -153,6 +164,7 @@ function renderPage() {
       if (current && !link.hidden) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
+    revealCurrentLink();
   }
   account.onChange(syncNavigation);
   syncNavigation(account.profile);
@@ -166,7 +178,6 @@ function renderPage() {
   cartButton.addEventListener("click", cart.open);
 
   const menuToggle = header.querySelector(".menu-toggle");
-  const nav = header.querySelector("#nav");
   function setMenu(open) {
     menuToggle.setAttribute("aria-expanded", open);
     menuToggle.setAttribute("aria-label", open ? "Đóng menu" : "Mở menu");
@@ -190,6 +201,7 @@ function renderPage() {
     if (link.hidden) link.removeAttribute("aria-current");
   }
   nav.querySelector(`a[href="${path}"]:not([hidden])`)?.setAttribute("aria-current", "page");
+  revealCurrentLink();
 }
 
 async function mountContent(section, account, cart, notify) {
