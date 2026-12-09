@@ -25,6 +25,17 @@ export const quoteJournalRoot = sitePaths.journal + "/don-si";
 export const privateBatchTraceRoot = "/trace/private";
 export const referenceWorkshopRoot = sitePaths.artisans + "/co-so";
 
+export function internalHref(value) {
+  if (typeof value !== "string" || /[\\\x00-\x1f\x7f]/.test(value)) return undefined;
+  const href = value.trim();
+  if (href.startsWith("/") && !href.startsWith("//")) return href;
+  if (!/^https?:\/\//i.test(href)) return undefined;
+  try {
+    const url = new URL(href);
+    if (url.origin === globalThis.location?.origin && !url.username && !url.password) return url.href;
+  } catch { /* Invalid URLs are omitted. */ }
+}
+
 export function referenceWorkshopPath(slug) {
   return referenceWorkshopRoot + "/" + encodeURIComponent(slug);
 }

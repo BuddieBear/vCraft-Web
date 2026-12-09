@@ -1,20 +1,10 @@
-function breadcrumbHref(value) {
-  if (typeof value !== "string") return undefined;
-  const href = value.trim();
-  if (/[\\\x00-\x1f\x7f]/.test(href)) return undefined;
-  if (href.startsWith("/") && !href.startsWith("//")) return href;
-  if (!/^https?:\/\//i.test(href)) return undefined;
-  try {
-    const url = new URL(href);
-    if (url.origin === globalThis.location?.origin && !url.username && !url.password) return url.href;
-  } catch { /* An invalid URL becomes a plain breadcrumb label. */ }
-}
+import { internalHref } from "../site-paths.js";
 
 export function normalizeBreadcrumbItems(items) {
   const normalized = items.flatMap(item => {
     const label = typeof item?.label === "string" ? item.label.trim() : "";
     if (!label) return [];
-    const href = breadcrumbHref(item.href);
+    const href = internalHref(item.href);
     return [href ? { label, href } : { label }];
   });
   if (normalized.length) delete normalized.at(-1).href;

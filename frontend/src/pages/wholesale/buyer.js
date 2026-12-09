@@ -120,6 +120,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.");
   list(history, {
     key: "buyer-quotes", path: "/wholesale/quotes", label: "yêu cầu của bạn", empty: "Bạn chưa có yêu cầu đặt sỉ.",
+    emptyAction: { label: "Khám phá mẫu lụa tham khảo", href: sitePaths.catalog, description: "Bạn có thể chọn một mẫu lụa để bắt đầu yêu cầu báo giá." },
     filter: { statuses: quoteFilterStatuses, placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
     render(quotes, target) {
       const items = document.createElement("ul");

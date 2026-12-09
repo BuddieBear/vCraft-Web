@@ -1,5 +1,6 @@
 import { allocationPreview, bidText, card, displayDate, labels, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
+import { sitePaths } from "../../site-paths.js";
 
 export function adminView(root, tools) {
   const section = listSection(root, "Yêu cầu và phân công");
@@ -7,6 +8,7 @@ export function adminView(root, tools) {
   tools.list(section, {
     key: "admin-quotes", path: "/wholesale/admin/quotes", label: "yêu cầu của các xưởng",
     empty: "Chưa có yêu cầu đặt sỉ.",
+    emptyAction: { label: "Về tổng quan quản trị", href: sitePaths.dashboard, description: "Các yêu cầu cần điều phối hoặc phân công xưởng sẽ xuất hiện tại đây." },
     filter: {
       statuses: quoteFilterStatuses.filter(status => status !== "DRAFT"),
       placeholder: "Tìm mã yêu cầu, tiêu đề, quy cách, loại lụa…",

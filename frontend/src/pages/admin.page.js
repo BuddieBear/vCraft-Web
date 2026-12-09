@@ -2,6 +2,7 @@ import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 
 function evidencePhoto(value, label, lazy = true) {
   const src = mediaUrl(value);
@@ -299,29 +300,22 @@ export function mountArtisanAdministration(section, account) {
   }
 
   function renderEmpty(query, counts) {
-    const empty = document.createElement("div");
-    empty.className = "empty-results";
-    empty.setAttribute("role", "status");
-    const message = document.createElement("p");
-    message.textContent = query ? `Không tìm thấy xưởng phù hợp với từ khóa "${query}" ở mục hiện tại.` : "Chưa có xưởng nào ở trạng thái này.";
-    empty.append(message);
-    if (query && activeStatus !== "ALL" && (counts?.ALL ?? 0) > 0) {
-      const all = document.createElement("button");
-      all.type = "button";
-      all.className = "button button-primary";
-      all.textContent = `Xem ${counts.ALL} kết quả ở mục Tất cả`;
-      all.addEventListener("click", () => { activeStatus = "ALL"; syncUrl(); load(); });
-      empty.append(all);
-    }
-    if (query) {
-      const clear = document.createElement("button");
-      clear.type = "button";
-      clear.className = "button button-outline";
-      clear.textContent = "Xóa từ khóa tìm kiếm";
-      clear.addEventListener("click", () => { search.value = ""; syncUrl(); load(); });
-      empty.append(clear);
-    }
-    list.append(empty);
+    const actions = [];
+    if (query) actions.push({
+      label: "Xóa từ khóa tìm kiếm", primary: true,
+      onClick() { search.value = ""; load(); search.focus({ preventScroll: true }); },
+    });
+    if (activeStatus !== "ALL") actions.push({
+      label: query && counts?.ALL > 0 ? `Xem ${counts.ALL} kết quả ở mục Tất cả` : "Xem tất cả xưởng",
+      primary: !query,
+      onClick() { activeStatus = "ALL"; load(); tabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); },
+    });
+    if (!actions.length) actions.push({ label: "Về tổng quan quản trị", href: sitePaths.dashboard, primary: true });
+    list.append(createEmptyState({
+      title: query ? "Không tìm thấy xưởng phù hợp" : "Chưa có xưởng trong mục này",
+      description: query ? `Thử đổi từ khóa “${query}” hoặc chọn trạng thái khác.` : "Bạn có thể xem hồ sơ xưởng ở các mục khác hoặc quay về tổng quan.",
+      actions,
+    }));
   }
 
   async function load(append = false, message = "") {
@@ -349,6 +343,8 @@ export function mountArtisanAdministration(section, account) {
     syncUrl();
     status.textContent = "Đang tải hồ sơ…";
     more.disabled = true;
+    const skeleton = !append && createSkeleton("card-list", { count: 4 });
+    if (skeleton) list.replaceChildren(skeleton);
     try {
       const params = new URLSearchParams({ page, limit: 24, status: activeStatus });
       if (query) params.set("q", query);
@@ -431,6 +427,7 @@ export function mountArtisanAdministration(section, account) {
         more.hidden = false;
       }
     } finally {
+      if (skeleton) skeleton.remove();
       if (!signal.aborted && current === version) more.disabled = false;
       restoreFocus();
     }

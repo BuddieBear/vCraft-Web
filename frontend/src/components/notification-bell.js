@@ -2,6 +2,7 @@ import { onSessionChange, openEventStream, request, setToken, signedIn } from ".
 import { icon, keepFocus } from "./ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
 import { sitePaths } from "../site-paths.js";
+import { createEmptyState, createSkeleton } from "./ui-states.js";
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "medium",
@@ -191,19 +192,24 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     markAll.hidden = unreadCount === 0 && !drawerItems.some(item => !item.isRead);
     updateConnectionPill();
 
-    if (drawerLoading && !drawerLoaded) {
+    if (drawerLoading && !drawerItems.length) {
       status.textContent = "Đang tải thông báo…";
-      list.replaceChildren();
+      if (!list.querySelector("[data-skeleton]")) list.replaceChildren(createSkeleton("card-list", { compact: true }));
       return;
     }
-    if (drawerError) {
+    if (drawerError && !drawerItems.length) {
       status.textContent = drawerError;
       list.replaceChildren();
       return;
     }
     if (!drawerItems.length) {
-      status.textContent = "Bạn chưa có thông báo mới.";
-      list.replaceChildren();
+      status.textContent = "";
+      if (!list.querySelector("[data-empty-state]")) list.replaceChildren(createEmptyState({
+        compact: true,
+        title: "Bạn chưa có thông báo mới",
+        description: "Cập nhật về đơn hàng, báo giá và xưởng dệt sẽ xuất hiện tại đây.",
+        actions: [{ label: "Khám phá danh mục lụa", href: sitePaths.catalog + "?mua=1", primary: true }],
+      }));
       return;
     }
     status.textContent = "";
@@ -259,6 +265,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     if (!signedIn()) return;
     const profile = account.profile;
     const requestId = ++drawerRequestId;
+    const previousIds = new Set(drawerItems.map(item => item.id));
     drawerLoading = true;
     drawerError = "";
     renderDrawerBody();
@@ -268,7 +275,9 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
         const { data } = await request("/notifications?page=1&limit=12", { auth: true });
         if (requestId !== drawerRequestId || account.profile !== profile) return;
         if (readVersion !== readVersionAtRequest) continue;
-        drawerItems = data;
+        const fetchedIds = new Set(data.map(item => item.id));
+        const live = drawerItems.filter(item => !previousIds.has(item.id) && !fetchedIds.has(item.id));
+        drawerItems = [...live, ...data].slice(0, 12);
         drawerLoaded = true;
         break;
       }

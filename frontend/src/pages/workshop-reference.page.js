@@ -4,6 +4,7 @@ import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -25,6 +26,7 @@ export function mountReferenceWorkshops(section) {
   async function load() {
     retry.hidden = true;
     status.textContent = "Đang tải danh sách cơ sở…";
+    if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("card-list"));
     try {
       const { data } = await request("/artisans/reference");
       grid.replaceChildren(...data.map(workshop => {
@@ -38,8 +40,14 @@ export function mountReferenceWorkshops(section) {
         action.insertAdjacentHTML("beforeend", icon("arrow"));
         return card(link, "reference-card");
       }));
+      if (!data.length) grid.append(createEmptyState({
+        title: "Chưa có cơ sở tham khảo",
+        description: "Bạn có thể tìm hiểu thêm về làng nghề Nha Xá.",
+        actions: [{ label: "Giới thiệu làng lụa Nha Xá", href: sitePaths.about, primary: true }],
+      }));
       status.textContent = "";
     } catch (error) {
+      grid.querySelector("[data-skeleton]")?.remove();
       status.textContent = error.message;
       retry.hidden = false;
     }
@@ -190,7 +198,19 @@ export function mountReferenceCatalog(section, slug) {
         return direction * (a.price - b.price);
       });
     }
-    grid.replaceChildren(...matches.map(referenceProductCard));
+    const hasFilters = Boolean(query || type.value || sort.value);
+    const retail = { label: "Xem sản phẩm đang bán", href: sitePaths.catalog + "?mua=1" };
+    grid.replaceChildren(...(matches.length ? matches.map(referenceProductCard) : [createEmptyState({
+      title: hasFilters ? "Chưa tìm thấy mẫu lụa phù hợp" : "Chưa có mẫu lụa tham khảo",
+      description: hasFilters ? "Thử xóa từ khóa và bộ lọc để xem thêm mẫu." : "Khám phá các sản phẩm đang mở bán từ các xưởng.",
+      actions: hasFilters ? [{
+        label: "Xóa từ khóa và bộ lọc", primary: true, onClick() {
+          search.value = type.value = sort.value = "";
+          updateProducts();
+          search.focus({ preventScroll: true });
+        },
+      }, retail] : [{ ...retail, primary: true }],
+    })]));
     showMatches(matches);
     status.textContent = matches.length ? "" : "Chưa tìm thấy mẫu phù hợp.";
   }
@@ -198,6 +218,7 @@ export function mountReferenceCatalog(section, slug) {
   async function load() {
     retry.hidden = true;
     status.textContent = "Đang tải sản phẩm…";
+    if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("product-grid"));
     try {
       const { data } = await request("/artisans/reference/" + (slug ? encodeURIComponent(slug) : "products"));
       if (slug) {
@@ -214,9 +235,7 @@ export function mountReferenceCatalog(section, slug) {
           otherProducts.hidden = false;
         }
         if (!data.products.length) {
-          status.textContent = "Chưa có ảnh và giá cho từng mẫu.";
           filters.hidden = true;
-          return;
         }
         products = data.products.map(product => ({ ...product, workshopName: data.name }));
       } else products = data;
@@ -225,6 +244,7 @@ export function mountReferenceCatalog(section, slug) {
       if (productTypes.has(requestedType)) type.value = requestedType;
       updateProducts();
     } catch (error) {
+      grid.querySelector("[data-skeleton]")?.remove();
       status.textContent = error.message;
       retry.hidden = error.status === 404;
     }

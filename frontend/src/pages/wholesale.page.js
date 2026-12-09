@@ -3,6 +3,7 @@ import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
 import { confirmAction, keepFocus } from "../components/ui.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createSkeleton } from "../components/ui-states.js";
 
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode }) {
   const title = privateBatchCode ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
@@ -159,6 +160,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     const root = document.createDocumentFragment();
     loading = true;
     syncControls();
+    const skeleton = !content.childElementCount && createSkeleton("card-list", { count: 2 });
+    if (skeleton) {
+      content.append(skeleton);
+      signal.addEventListener("abort", () => skeleton.remove(), { once: true });
+    }
     refresh.hidden = true;
     status.textContent = "Đang xác minh tài khoản…";
     let profile;
@@ -271,6 +277,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         status.textContent = message ? "Đã lưu. Chưa tải lại được dữ liệu. " + error.message : error.message;
       }
     } finally {
+      if (skeleton) skeleton.remove();
       if (controller === activeLoad) {
         loading = false;
         syncControls();

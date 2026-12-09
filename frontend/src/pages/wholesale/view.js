@@ -3,6 +3,7 @@ import { formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
 import { weaveTypes } from "../../data/weave-types.js";
+import { createEmptyState, createSkeleton } from "../../components/ui-states.js";
 
 export const labels = {
   DRAFT: "Bản nháp riêng", PENDING_DISPATCH: "Chờ Ban quản lý điều phối", SENT_TO_ARTISANS: "Đã gửi", ARTISANS_BIDDING: "Đang nhận báo giá",
@@ -220,26 +221,19 @@ export function mountWholesaleFilterBar(target, {
 }
 
 function filteredEmpty(target, filter, result, label) {
-  const empty = document.createElement("div");
-  empty.className = "empty-results";
-  empty.setAttribute("role", "status");
-  empty.append(paragraph("Không tìm thấy kết quả khớp với bộ lọc hiện tại."));
-  const actions = document.createElement("div");
-  actions.className = "trade-toolbar";
-  if (filter.getParams().status !== "ALL" && result.counts.ALL > 0) {
-    const all = filterButton(`Xem ${result.counts.ALL} ${label} ở mục Tất cả`);
-    all.addEventListener("click", filter.resetToAll);
-    actions.append(all);
-  }
-  const clear = filterButton("Xóa bộ lọc");
-  clear.addEventListener("click", filter.clear);
-  actions.append(clear);
-  empty.append(actions);
-  target.append(empty);
+  const actions = [{ label: "Xóa bộ lọc", onClick: filter.clear, primary: true }];
+  if (filter.getParams().status !== "ALL" && result.counts?.ALL > 0) actions.push({
+    label: `Xem ${result.counts.ALL} ${label} ở mục Tất cả`, onClick: filter.resetToAll,
+  });
+  target.append(createEmptyState({
+    title: "Không tìm thấy kết quả phù hợp",
+    description: "Thử đổi từ khóa hoặc xóa bộ lọc để xem thêm.",
+    actions,
+  }));
 }
 
 export function mountPageList(target, {
-  key, path, label, empty, render, state, signal, auth = true, limit = 10,
+  key, path, label, empty, emptyAction, render, state, signal, auth = true, limit = 10,
   getParams, onResponse, renderEmpty, filter,
 }) {
   const [pathname, baseQuery] = path.split("?");
@@ -316,6 +310,9 @@ export function mountPageList(target, {
     retry.hidden = true;
     status.textContent = "Đang tải…";
     sync();
+    const skeleton = destination === 1 && (!items.childElementCount || items.firstElementChild.matches("[data-empty-state], [data-skeleton]"))
+      && createSkeleton("card-list", { count: 2 });
+    if (skeleton) items.replaceChildren(skeleton);
     try {
       const query = new URLSearchParams(baseQuery);
       const params = filters?.getParams() ?? getParams?.() ?? {};
@@ -342,6 +339,11 @@ export function mountPageList(target, {
         if (result.data.length) render(result.data, fragment, pageController.signal);
         else if (renderEmpty) renderEmpty(fragment, result);
         else if (filters?.hasActiveFilters()) filteredEmpty(fragment, filters, result, filter.emptyLabel ?? "yêu cầu");
+        else if (emptyAction) fragment.append(createEmptyState({
+          title: empty,
+          description: emptyAction.description,
+          actions: [{ label: emptyAction.label, href: emptyAction.href, onClick: emptyAction.onClick, primary: true }],
+        }));
       } catch (error) {
         pageController.abort();
         throw error;
@@ -362,6 +364,7 @@ export function mountPageList(target, {
       status.textContent = error.message;
       retry.hidden = false;
     } finally {
+      if (skeleton) skeleton.remove();
       controller.abort();
       if (controller === requestController && !signal.aborted) {
         if (status.textContent === "Đang tải…") status.textContent = "";

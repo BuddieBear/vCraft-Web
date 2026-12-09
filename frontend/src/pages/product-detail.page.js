@@ -7,6 +7,7 @@ import { batchQr } from "../components/batch-qr.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createSkeleton } from "../components/ui-states.js";
 
 export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   section.innerHTML = `
@@ -42,6 +43,9 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
   };
   const breadcrumb = createBreadcrumb([home, catalog, { label: "Chi tiết sản phẩm" }]);
   section.prepend(breadcrumb.element);
+  const skeleton = createSkeleton("detail");
+  grid.before(status, skeleton);
+  grid.hidden = true;
   try {
     const product = await getCatalogProduct(slug, reference);
     if (reference && !returnToCatalog && product.workshopSlug) {
@@ -193,6 +197,10 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       status.append(" ", retry);
     }
     return;
+  } finally {
+    skeleton.remove();
+    section.querySelector(".detail-batches").before(status);
+    grid.hidden = false;
   }
 
   const target = section.querySelector(".detail-batches");

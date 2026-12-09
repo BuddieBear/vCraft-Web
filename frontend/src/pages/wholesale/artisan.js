@@ -8,6 +8,8 @@ import { card, displayDate, displayLogDate, get, labels, listSection, paragraph,
 import { productionStepTitles } from "../../data/production-steps.js";
 import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
 
+const openWorkshop = { label: "Mở Xưởng của tôi", href: sitePaths.workshop };
+
 async function uploadBidImages(files) {
   const selected = files.filter(file => file?.name);
   if (!selected.length) return [];
@@ -59,6 +61,7 @@ export function artisanView(root, tools) {
     const quotes = listSection(root, "Đang mời chào giá");
     tools.list(quotes, {
       key: "artisan-quotes", path: "/wholesale/open-quotes", label: "yêu cầu chào giá", empty: "Chưa có yêu cầu chào giá phù hợp đang mở.",
+      emptyAction: { ...openWorkshop, description: "Trong lúc chờ yêu cầu mới, bạn có thể cập nhật hồ sơ hoặc sản phẩm của xưởng." },
       filter: { statuses: ["ALL", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"], placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
       render(rows, target) {
         for (const quote of rows) renderQuoteSummary(target, quote);
@@ -70,6 +73,7 @@ export function artisanView(root, tools) {
   assignments.id = "don-phan-cong";
   tools.list(history, {
     key: "artisan-bids", path: "/wholesale/open-quotes?view=mine", label: "báo giá của tôi", empty: "Bạn chưa gửi báo giá nào.",
+    emptyAction: { ...openWorkshop, description: "Các báo giá bạn gửi sẽ xuất hiện ở đây." },
     filter: {
       statuses: quoteFilterStatuses.filter(status => status !== "DRAFT" && status !== "PENDING_DISPATCH"),
       placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…",
@@ -80,6 +84,7 @@ export function artisanView(root, tools) {
   });
   tools.list(assignments, {
     key: "assignments", path: "/wholesale/assignments", label: "đơn được phân công", empty: "Chưa có đơn được phân công.",
+    emptyAction: { ...openWorkshop, description: "Khi được phân công sản xuất, bạn có thể theo dõi đơn tại đây." },
     filter: {
       statuses: ["ALL", "ASSIGNED", "IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED", "CANCELLED"],
       placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…", emptyLabel: "đơn",

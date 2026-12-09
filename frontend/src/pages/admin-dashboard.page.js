@@ -3,6 +3,7 @@ import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
 import { retailStatusLabels } from "../data/retail-status.js";
 import { sitePaths } from "../site-paths.js";
+import { createSkeleton } from "../components/ui-states.js";
 
 const QUOTE_STEPS = [
   ["DRAFT", "Bản nháp riêng", "muted"],
@@ -321,6 +322,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       exportStatus.textContent = "";
       dataRegion.removeAttribute("aria-busy");
       refreshBtn.disabled = false;
+      dataRegion.querySelector("[data-skeleton]")?.remove();
       for (const panel of dataRegion.children) panel.replaceChildren();
       status.textContent = "Trang này dành cho ban quản lý.";
       return;
@@ -331,6 +333,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     status.textContent = "Đang tải thống kê quản trị…";
     refreshBtn.disabled = true;
     dataRegion.setAttribute("aria-busy", "true");
+    if (!kpisEl.childElementCount && !dataRegion.querySelector("[data-skeleton]")) dataRegion.prepend(createSkeleton("dashboard"));
     try {
       const { data } = await request(`/admin/analytics?days=${encodeURIComponent(days)}`, { auth: true, signal });
       if (signal.aborted || !section.isConnected) return;
@@ -340,6 +343,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       if (!signal.aborted) status.textContent = error.message;
     } finally {
       if (!signal.aborted) {
+        dataRegion.querySelector("[data-skeleton]")?.remove();
         refreshBtn.disabled = false;
         dataRegion.removeAttribute("aria-busy");
         restoreFocus();

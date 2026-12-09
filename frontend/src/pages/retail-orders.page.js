@@ -2,6 +2,8 @@ import { request, signedIn } from "../api/http.js";
 import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates } from "../data/retail-status.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { sitePaths } from "../site-paths.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
 const nextLabel = { CONFIRMED: "Xác nhận đơn", SHIPPING: "Bắt đầu giao", DELIVERED: "Xác nhận đã giao" };
 const pageSize = 12;
@@ -156,6 +158,8 @@ export function mountRetailOrders(section, account) {
     }
   }
 
+  let displayedStatus;
+  let displayedPage;
   async function load(targetPage = page, message = "", recoverPage = true) {
     clearTimeout(debounceTimer);
     currentController?.abort();
@@ -181,6 +185,9 @@ export function mountRetailOrders(section, account) {
     syncUrl();
     syncClearButton();
     status.textContent = "Đang tải đơn bán lẻ…";
+    const skeleton = (!content.querySelector(".retail-order") || displayedStatus !== activeStatus || displayedPage !== targetPage)
+      && createSkeleton("card-list");
+    if (skeleton) content.replaceChildren(skeleton);
     try {
       const query = new URLSearchParams({ limit: pageSize, page: targetPage });
       if (activeStatus) query.set("status", activeStatus);
@@ -201,12 +208,15 @@ export function mountRetailOrders(section, account) {
       syncUrl();
       syncClearButton();
       renderContent(data, seller);
+      displayedStatus = activeStatus;
+      displayedPage = targetPage;
       pagination.hidden = page === 1 && !hasNext;
       pagination.querySelector("span").textContent = "Trang " + page;
       status.textContent = message || "";
     } catch (error) {
       if (revision === version && !signal.aborted) status.textContent = error.message;
     } finally {
+      if (skeleton) skeleton.remove();
       if (revision === version) {
         loading = false;
         syncControls();
@@ -217,54 +227,45 @@ export function mountRetailOrders(section, account) {
   function renderContent(data, seller) {
     content.replaceChildren();
     if (data.length === 0) {
-      content.append(renderEmpty());
+      content.append(renderEmpty(seller));
       return;
     }
     content.append(...data.map(order => renderOrder(order, seller)));
   }
 
-  function renderEmpty() {
-    const empty = document.createElement("div");
-    empty.className = "empty-results";
-    empty.setAttribute("role", "status");
-    const hasFilter = getTrimmedQuery() || activeStatus;
-    if (hasFilter) {
-      const msg = document.createElement("p");
-      msg.textContent = "Không tìm thấy đơn bán lẻ nào khớp với bộ lọc hiện tại.";
-      empty.append(msg);
-      if (activeStatus && (tabCounts[""].textContent !== "0")) {
-        const viewAll = document.createElement("button");
-        viewAll.type = "button";
-        viewAll.className = "button button-outline";
-        viewAll.textContent = `Xem ${tabCounts[""].textContent} đơn ở mục Tất cả`;
-        viewAll.addEventListener("click", () => {
-          activeStatus = "";
-          page = 1;
-          syncTabPress();
-          load();
-        });
-        empty.append(viewAll);
-      }
-      const clear = document.createElement("button");
-      clear.type = "button";
-      clear.className = "button button-outline";
-      clear.textContent = "Xóa bộ lọc";
-      clear.addEventListener("click", () => {
+  function clearFilters() {
+    activeStatus = "";
+    search.value = "";
+    sort.value = "newest";
+    page = 1;
+    syncTabPress();
+    syncClearButton();
+    load();
+    search.focus({ preventScroll: true });
+  }
+
+  function renderEmpty(seller) {
+    const filtered = Boolean(getTrimmedQuery() || activeStatus || sort.value !== "newest");
+    const actions = filtered
+      ? [{ label: "Xóa bộ lọc", onClick: clearFilters, primary: true }]
+      : [seller
+        ? { label: "Quản lý sản phẩm của xưởng", href: sitePaths.workshop, primary: true }
+        : { label: "Về tổng quan quản trị", href: sitePaths.dashboard, primary: true }];
+    if (activeStatus && Number(tabCounts[""].textContent) > 0) actions.push({
+      label: `Xem ${tabCounts[""].textContent} đơn ở mục Tất cả`,
+      onClick() {
         activeStatus = "";
-        search.value = "";
-        sort.value = "newest";
         page = 1;
         syncTabPress();
-        syncClearButton();
         load();
-      });
-      empty.append(clear);
-    } else {
-      const msg = document.createElement("p");
-      msg.textContent = "Chưa có đơn bán lẻ nào.";
-      empty.append(msg);
-    }
-    return empty;
+        tabButtons[""].focus({ preventScroll: true });
+      },
+    });
+    return createEmptyState({
+      title: filtered ? "Không tìm thấy đơn bán lẻ phù hợp" : "Chưa có đơn bán lẻ",
+      description: filtered ? "Thử xóa bộ lọc để xem các đơn khác." : "Đơn mua lẻ mới sẽ xuất hiện tại đây để bạn theo dõi.",
+      actions,
+    });
   }
 
   function renderOrder(order, seller) {
@@ -484,15 +485,7 @@ export function mountRetailOrders(section, account) {
       load();
     }, 250);
   }
-  clearBtn.addEventListener("click", () => {
-    activeStatus = "";
-    search.value = "";
-    sort.value = "newest";
-    page = 1;
-    syncTabPress();
-    syncClearButton();
-    load();
-  });
+  clearBtn.addEventListener("click", clearFilters);
   previous.addEventListener("click", () => load(page - 1));
   nextPage.addEventListener("click", () => load(page + 1));
   load();

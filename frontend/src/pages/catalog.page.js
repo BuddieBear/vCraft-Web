@@ -2,6 +2,7 @@ import { formatPrice, icon, saleUnits } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
@@ -179,8 +180,19 @@ export function mountCatalog(container) {
     retry.hidden = true;
     previous.disabled = next.disabled = true;
     grid.setAttribute("aria-busy", "true");
-    count.textContent = grid.childElementCount ? "Đang tìm sản phẩm… Kết quả trước đó vẫn hiển thị." : "Đang tải sản phẩm…";
+    const hasProducts = grid.querySelector(".product-card");
+    if (!hasProducts && !grid.querySelector("[data-skeleton]")) grid.replaceChildren(createSkeleton("product-grid"));
+    count.textContent = hasProducts ? "Đang tìm sản phẩm… Kết quả trước đó vẫn hiển thị." : "Đang tải sản phẩm…";
     showMatches([]);
+  }
+
+  function cancelLoading() {
+    current?.abort();
+    grid.querySelector("[data-skeleton]")?.remove();
+    if (grid.hasAttribute("aria-busy")) {
+      grid.removeAttribute("aria-busy");
+      count.textContent = "";
+    }
   }
 
   function setPriceError(message = "") {
@@ -217,6 +229,7 @@ export function mountCatalog(container) {
     current?.abort();
     const priceValidation = validatePrices();
     if (priceValidation) {
+      cancelLoading();
       setPriceError(priceValidation);
       syncPresetState();
       return;
@@ -247,21 +260,15 @@ export function mountCatalog(container) {
       }
       if (result.data.length) grid.replaceChildren(...result.data.map(productCard));
       else {
-        const empty = document.createElement("div");
-        empty.className = "empty-results";
-        empty.setAttribute("role", "status");
-        const message = document.createElement("p");
-        message.textContent = activeFilterCount() ? "Chưa tìm thấy sản phẩm phù hợp với bộ lọc hiện tại." : "Chưa có hàng do xưởng đăng bán.";
-        empty.append(message);
-        if (activeFilterCount()) {
-          const action = document.createElement("button");
-          action.type = "button";
-          action.className = "button button-outline";
-          action.textContent = "Xóa toàn bộ bộ lọc";
-          action.addEventListener("click", clearAllFilters);
-          empty.append(action);
-        }
-        grid.replaceChildren(empty);
+        const filtered = activeFilterCount() > 0;
+        const reference = { label: "Xem mẫu lụa tham khảo", href: sitePaths.catalog };
+        grid.replaceChildren(createEmptyState({
+          title: filtered ? "Chưa tìm thấy sản phẩm phù hợp" : "Chưa có sản phẩm đang bán",
+          description: filtered ? "Xóa bộ lọc để xem thêm sản phẩm." : "Bạn có thể xem mẫu lụa hoặc tìm hiểu các xưởng dệt.",
+          actions: filtered
+            ? [{ label: "Xóa toàn bộ bộ lọc", onClick: clearAllFilters, primary: true }, reference]
+            : [{ ...reference, primary: true }, { label: "Xem hồ sơ xưởng", href: sitePaths.artisans }],
+        }));
       }
       showMatches(result.data);
       count.textContent = result.data.length ? `${result.data.length} sản phẩm trên trang${workshopId ? " · " + result.data[0].artisan.workshopName : ""}` : "";
@@ -271,7 +278,8 @@ export function mountCatalog(container) {
       pagination.hidden = page === 1 && !result.pagination.hasNext;
     } catch (error) {
       if (signal.aborted) return;
-      count.textContent = error.message + (grid.childElementCount ? " Đang hiển thị kết quả trước đó." : "");
+      grid.querySelector("[data-skeleton]")?.remove();
+      count.textContent = error.message + (grid.querySelector(".product-card") ? " Đang hiển thị kết quả trước đó." : "");
       retry.hidden = false;
     } finally {
       if (!signal.aborted) grid.removeAttribute("aria-busy");
@@ -325,7 +333,7 @@ export function mountCatalog(container) {
     setPriceError(error);
     syncPresetState();
     if (error) {
-      current?.abort();
+      cancelLoading();
       clearTimeout(debounce);
       return;
     }
@@ -336,7 +344,7 @@ export function mountCatalog(container) {
     clearTimeout(debounce);
     debounce = setTimeout(resetPage, 250);
   });
-  search.addEventListener("compositionstart", () => { current?.abort(); clearTimeout(debounce); });
+  search.addEventListener("compositionstart", () => { cancelLoading(); clearTimeout(debounce); });
   search.addEventListener("compositionend", schedulePrice);
   minPrice.addEventListener("input", schedulePrice);
   maxPrice.addEventListener("input", schedulePrice);

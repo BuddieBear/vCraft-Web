@@ -7,6 +7,7 @@ import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/f
 import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
 import { retailStatusLabels as orderStatus } from "../data/retail-status.js";
 import { productPagePath, signInPath, sitePaths } from "../site-paths.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import {
   addGuestCartItem,
   clearGuestCart,
@@ -16,6 +17,8 @@ import {
   setGuestCartItemQuantity,
   writeGuestCart,
 } from "../data/guest-cart.js";
+
+const browseProducts = { label: "Khám phá sản phẩm đang bán", href: sitePaths.catalog + "?mua=1", primary: true };
 
 const unavailableMessages = {
   HIDDEN: "Sản phẩm này đã bị xưởng ẩn khỏi danh mục. Hãy xóa khỏi giỏ để tiếp tục.",
@@ -256,13 +259,18 @@ export function mountCart(dialog, updateBadge, notify, account) {
         <p class="trade-feedback" data-checkout-status role="status" tabindex="-1"></p>
       </form>
       <button class="text-button" type="button" data-action="orders">Xem đơn hàng</button>
+      <p class="cart-footnote" data-orders-status role="status"></p>
       <div class="cart-orders"></div>`;
     const list = dialog.querySelector(".cart-workshops");
-    const status = dialog.querySelector("[role=status]");
     const orders = dialog.querySelector('[data-action="orders"]');
     orders.hidden = !isBuyer();
     if (!items.length) {
-      status.innerHTML = `Giỏ lụa đang trống. <a class="cart-empty-cta" href="${sitePaths.catalog}?mua=1">Khám phá sản phẩm đang bán</a>`;
+      list.append(createEmptyState({
+        compact: true,
+        title: "Giỏ lụa đang trống",
+        description: "Chọn các mẫu lụa thủ công đang mở bán từ các xưởng Nha Xá.",
+        actions: [{ ...browseProducts, className: "cart-empty-cta" }],
+      }));
       return;
     }
     const { grandTotal, hasPriced, workshopCount, blocked, removable } = renderCartGroups(list, items);
@@ -357,9 +365,7 @@ export function mountCart(dialog, updateBadge, notify, account) {
     const message = checkout && dialog.querySelector(".checkout-form:not([hidden]) [data-checkout-status]");
     const status = message || dialog.querySelector(".cart-footnote[role=status]");
     if (status) {
-      const emptyLink = !message && status.querySelector(".cart-empty-cta");
-      if (emptyLink) status.replaceChildren(document.createTextNode(error.message + " "), emptyLink);
-      else status.textContent = error.message;
+      status.textContent = error.message;
       if (message) status.focus();
     }
   }
@@ -374,12 +380,27 @@ export function mountCart(dialog, updateBadge, notify, account) {
 
   async function showOrders(page = 1, id) {
     const target = dialog.querySelector(".cart-orders");
+    const status = dialog.querySelector("[data-orders-status]");
     const profile = account.profile;
-    const { data, pagination } = await request(id ? `/retail/orders/${encodeURIComponent(id)}` : `/retail/orders?limit=24&page=${page}`, { auth: true });
+    const skeleton = createSkeleton("card-list", { count: id ? 1 : 2, compact: true });
+    status.textContent = id ? "Đang tải chi tiết đơn hàng…" : "Đang tải lịch sử đơn hàng…";
+    target.replaceChildren(skeleton);
+    let result;
+    try {
+      result = await request(id ? `/retail/orders/${encodeURIComponent(id)}` : `/retail/orders?limit=24&page=${page}`, { auth: true });
+    } catch (error) {
+      if (!target.isConnected || !dialog.open || account.profile !== profile) return;
+      status.textContent = error.message;
+      return;
+    } finally {
+      skeleton.remove();
+    }
     if (!target.isConnected || !dialog.open || account.profile !== profile) return;
+    status.textContent = "";
+    const { data, pagination } = result;
     const rows = id ? [data] : data;
     const heading = document.createElement("h3");
-    heading.textContent = id ? "Chi tiết đơn hàng" : rows.length ? "Lịch sử đơn hàng" : "Bạn chưa có đơn hàng.";
+    heading.textContent = id ? "Chi tiết đơn hàng" : "Lịch sử đơn hàng";
     const orders = document.createElement("ul");
     orders.className = "cart-order-list";
     for (const order of rows) {
@@ -455,7 +476,12 @@ export function mountCart(dialog, updateBadge, notify, account) {
       }
       orders.append(item);
     }
-    target.replaceChildren(heading, orders);
+    target.replaceChildren(heading, rows.length ? orders : createEmptyState({
+      compact: true,
+      title: "Bạn chưa có đơn hàng nào",
+      description: "Các đơn mua lẻ bạn đặt sẽ được theo dõi tiến độ giao nhận tại đây.",
+      actions: [browseProducts],
+    }));
     if (!pagination || (page <= 1 && !pagination.hasNext)) return;
     const pager = document.createElement("div");
     pager.className = "cart-orders-pagination";

@@ -5,6 +5,7 @@ import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/f
 import { slugError } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 
 const categories = {
   PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
@@ -237,21 +238,17 @@ export function mountNews(section, account) {
   }
 
   function emptyResults() {
-    const empty = document.createElement("div");
-    empty.className = "empty-results";
-    const message = document.createElement("p");
     const filtered = filterParams().size > 0;
-    message.textContent = filtered ? "Không tìm thấy tin cộng đồng khớp với bộ lọc hiện tại." : "Chưa có tin cộng đồng.";
-    empty.append(message);
-    if (filtered) {
-      const button = document.createElement("button");
-      button.className = "button button-outline";
-      button.type = "button";
-      button.textContent = "Xóa bộ lọc";
-      button.addEventListener("click", clearFilters);
-      empty.append(button);
-    }
-    return empty;
+    const action = filtered ? { label: "Xóa bộ lọc", onClick: clearFilters }
+      : admin ? {
+        label: "Tạo bài viết mới",
+        onClick() { editor.open = true; titleInput.focus(); },
+      } : { label: "Giới thiệu làng lụa Nha Xá", href: sitePaths.about };
+    return createEmptyState({
+      title: filtered ? "Không tìm thấy tin cộng đồng phù hợp" : "Chưa có tin cộng đồng",
+      description: filtered ? "Thử tìm bằng từ khóa khác hoặc xóa bộ lọc." : "Tin về làng nghề và các thông báo mới sẽ xuất hiện ở đây.",
+      actions: [{ ...action, primary: true }],
+    });
   }
 
   function render(item, admin) {
@@ -351,6 +348,8 @@ export function mountNews(section, account) {
     more.disabled = true;
     list.setAttribute("aria-busy", "true");
     status.textContent = "Đang tải tin…";
+    const skeleton = !append && !list.querySelector(".trade-card") && createSkeleton("card-list");
+    if (skeleton) list.replaceChildren(skeleton);
     try {
       const { data, pagination } = await request(`/news${admin ? "/admin/list" : ""}?${params}`, { auth: admin, signal });
       if (signal.aborted || !section.isConnected) return;
@@ -370,6 +369,7 @@ export function mountNews(section, account) {
         appendNext = append;
       }
     } finally {
+      if (skeleton) skeleton.remove();
       if (!signal.aborted) {
         more.disabled = false;
         list.removeAttribute("aria-busy");
@@ -381,8 +381,6 @@ export function mountNews(section, account) {
   search.addEventListener("compositionstart", () => {
     composing = true;
     clearTimeout(debounce);
-    loadController?.abort();
-    list.removeAttribute("aria-busy");
   });
   search.addEventListener("compositionend", () => { composing = false; changeFilters(250); });
   search.addEventListener("input", event => {

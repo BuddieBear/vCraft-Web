@@ -1,6 +1,14 @@
 import { request } from "../api/http.js";
 import { keepFocus } from "../components/ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { sitePaths } from "../site-paths.js";
+
+const notificationActions = {
+  ADMIN: { label: "Mở tổng quan quản trị", href: sitePaths.dashboard },
+  ARTISAN: { label: "Mở Xưởng của tôi", href: sitePaths.workshop },
+  BUYER: { label: "Khám phá sản phẩm đang bán", href: sitePaths.catalog + "?mua=1" },
+};
 
 let activeCleanup = null;
 let currentAccountSync = null;
@@ -147,30 +155,45 @@ export function mountNotifications(section, account) {
   async function load() {
     const current = ++version;
     more.disabled = true;
+    if (page === 1 && !list.querySelector("[data-id]")) {
+      list.replaceChildren(createSkeleton("card-list"));
+      status.textContent = "Đang tải thông báo…";
+    }
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = readRevision;
         const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true });
         if (version !== current) return;
         if (readRevision !== revision) continue;
+        list.querySelector("[data-skeleton]")?.remove();
         for (const item of data) {
           if (!list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) {
             list.append(buildCard(item));
           }
         }
-        status.textContent = list.children.length ? "" : "Chưa có thông báo.";
+        if (!list.querySelector("[data-id]")) list.replaceChildren(createEmptyState({
+          title: "Chưa có thông báo",
+          description: "Các cập nhật về đơn hàng, báo giá và xưởng dệt sẽ xuất hiện ở đây.",
+          actions: [{ ...(notificationActions[account.profile?.role] ?? notificationActions.BUYER), primary: true }],
+        }));
+        status.textContent = "";
         more.hidden = data.length < 24;
         page++;
         syncMarkAllButton();
         return;
       }
+      status.textContent = "Thông báo vừa thay đổi. Bạn có thể thử tải lại danh sách.";
+      more.hidden = false;
     } catch (error) {
       if (version === current) {
         status.textContent = error.message;
         more.hidden = false;
       }
     } finally {
-      if (version === current) more.disabled = false;
+      if (version === current) {
+        list.querySelector("[data-skeleton]")?.remove();
+        more.disabled = false;
+      }
     }
   }
 
@@ -206,6 +229,7 @@ export function mountNotifications(section, account) {
     if (!section.isConnected || !account.profile) return;
     const item = event.detail;
     if (!item?.id || list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) return;
+    list.querySelector("[data-empty-state], [data-skeleton]")?.remove();
     list.prepend(buildCard(item));
     status.textContent = "";
     syncMarkAllButton();
