@@ -412,9 +412,14 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     link.className = "text-link";
     link.textContent = "Xem trang sản phẩm";
     panel.append(link);
-    panel.append(tools.button("Ẩn sản phẩm", () => {
-      if (!window.confirm("Ẩn sản phẩm khỏi danh mục công khai?")) return false;
-      return write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
+    panel.append(tools.button("Ẩn sản phẩm", () => write("/products/" + encodeURIComponent(product.id), undefined, "DELETE"), "button", {
+      confirm: {
+        title: "Ẩn sản phẩm khỏi danh mục",
+        message: "Ẩn sản phẩm “" + product.name + "” khỏi danh mục công khai? Bạn có thể công bố lại sau trong mục Quản lý sản phẩm.",
+        confirmLabel: "Ẩn sản phẩm",
+        cancelLabel: "Giữ hiển thị",
+        tone: "warning",
+      },
     }));
   } else if (!isSuspended) panel.append(tools.button("Công bố lại", () => republishProduct(product)));
   if (!isSuspended) tools.expand(panel, {

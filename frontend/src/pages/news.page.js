@@ -1,6 +1,6 @@
 import { request, mediaUrl } from "../api/http.js";
 import { newsArticlePath, sitePaths } from "../site-paths.js";
-import { icon, keepFocus } from "../components/ui.js";
+import { confirmAction, icon, keepFocus } from "../components/ui.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { slugError } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
@@ -302,7 +302,17 @@ export function mountNews(section, account) {
     remove.className = "button button-outline";
     remove.textContent = "Xóa bài";
     remove.addEventListener("click", async () => {
-      if (!window.confirm("Xóa bài “" + item.title + "”?")) return;
+      if (actions.inert) return;
+      const profile = account.profile;
+      const confirmed = await confirmAction({
+        title: "Xóa bài tin cộng đồng",
+        message: "Bạn có chắc muốn xóa bài “" + item.title + "”? Thao tác này không thể hoàn tác.",
+        confirmLabel: "Xóa bài viết",
+        cancelLabel: "Giữ lại",
+        tone: "danger",
+        trigger: remove,
+      });
+      if (!confirmed || actions.inert || profile !== account.profile || !remove.isConnected) return;
       const restoreFocus = keepFocus(status);
       actions.inert = true;
       try {

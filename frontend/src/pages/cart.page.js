@@ -1,4 +1,4 @@
-import { formatPrice, icon, saleUnits } from "../components/ui.js";
+import { confirmAction, formatPrice, icon, saleUnits } from "../components/ui.js";
 import { request, signedIn } from "../api/http.js";
 import { paymentLabel } from "../data/payment-labels.js";
 import { decimalFromCents, moneyCents } from "../data/quote-pricing.js";
@@ -481,14 +481,24 @@ export function mountCart(dialog, updateBadge, notify, account) {
       return;
     }
     if (busy) return;
-    busy = control.disabled = true;
     const buyer = account.profile;
+    if (action === "cancel-order") {
+      const confirmed = await confirmAction({
+        title: "Hủy đơn hàng lẻ",
+        message: "Bạn có chắc muốn hủy đơn hàng này? Số lượng sản phẩm sẽ được hoàn về kho.",
+        confirmLabel: "Xác nhận hủy đơn",
+        cancelLabel: "Giữ lại đơn",
+        tone: "danger",
+        trigger: control,
+      });
+      if (!confirmed || busy || !dialog.open || buyer !== account.profile || !control.isConnected) return;
+    }
+    busy = control.disabled = true;
     const cartMutation = action !== "orders" && action !== "cancel-order";
     let draft = null;
     try {
       if (!cartMutation) {
         if (action === "cancel-order") {
-          if (!window.confirm("Hủy đơn hàng này?")) return;
           await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
           notify("Đã hủy đơn hàng.");
         }

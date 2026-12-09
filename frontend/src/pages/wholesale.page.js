@@ -1,7 +1,7 @@
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
-import { keepFocus } from "../components/ui.js";
+import { confirmAction, keepFocus } from "../components/ui.js";
 
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode }) {
   const title = privateBatchCode ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
@@ -38,12 +38,20 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     }
   }
 
-  function button(label, action, type = "button") {
+  function button(label, action, type = "button", options = {}) {
     const control = document.createElement("button");
     control.className = "button button-outline";
     control.type = type;
     control.textContent = label;
-    if (action) control.addEventListener("click", () => act(control, action));
+    if (action) control.addEventListener("click", async () => {
+      if (options.confirm) {
+        if (busy || loading) return;
+        const profile = account.profile;
+        const confirmed = await confirmAction({ ...options.confirm, trigger: control, signal: visibleView?.controller.signal });
+        if (!confirmed || busy || loading || profile !== account.profile || !control.isConnected) return;
+      }
+      await act(control, action);
+    });
     return control;
   }
 

@@ -1,5 +1,5 @@
 import { request, signedIn } from "../api/http.js";
-import { formatPrice, icon, keepFocus } from "../components/ui.js";
+import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates } from "../data/retail-status.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
@@ -376,9 +376,20 @@ export function mountRetailOrders(section, account) {
     form.addEventListener("submit", async event => {
       event.preventDefault();
       if (saving || loading) return;
-      const statusToSave = event.submitter?.value === "CANCELLED" ? "CANCELLED" : next;
-      if (statusToSave === "CANCELLED" && !window.confirm("Hủy phần hàng này và hoàn số lượng về kho?")) return;
       const profile = account.profile;
+      const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+      const statusToSave = submitter?.value === "CANCELLED" ? "CANCELLED" : next;
+      if (statusToSave === "CANCELLED") {
+        const confirmed = await confirmAction({
+          title: "Hủy phần hàng của xưởng",
+          message: "Hủy phần hàng thuộc đơn " + order.orderCode + " và hoàn toàn bộ số lượng sản phẩm về kho?",
+          confirmLabel: "Xác nhận hủy & hoàn kho",
+          cancelLabel: "Quay lại",
+          tone: "danger",
+          trigger: submitter,
+        });
+        if (!confirmed || saving || loading || profile !== account.profile || !form.isConnected) return;
+      }
       restoreFocus ??= keepFocus(status);
       saving = button.disabled = true;
       syncControls();
