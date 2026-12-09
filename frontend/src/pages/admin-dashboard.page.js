@@ -234,12 +234,10 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       }),
     );
 
-    const periodRevenue = retail.dailySeries.reduce((sum, day) => sum + Number(day.revenue), 0);
-    const periodOrders = retail.dailySeries.reduce((sum, day) => sum + day.orderCount, 0);
     trendEl.replaceChildren(
       panelCard(
         `Xu hướng bán lẻ ${data.rangeDays} ngày`,
-        `${periodLabel} · ${periodOrders} đơn hợp lệ · Tổng ${formatPrice(periodRevenue.toFixed(2))} trong giai đoạn`,
+        `${periodLabel} · ${retail.activeOrders} đơn hợp lệ · Tổng ${formatPrice(retail.grossRevenue)} trong giai đoạn`,
         renderDailyRevenueChart(retail.dailySeries),
       ),
     );
@@ -260,7 +258,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     breakdownEl.replaceChildren(
       panelCard(
         "Trạng thái hồ sơ xưởng",
-        `${liveLabel} · Tổng ${workshops.total} hồ sơ xưởng · ${workshops.openForVisitors} xưởng mở cửa tham quan`,
+        `${liveLabel} · Tổng ${workshops.total} hồ sơ xưởng · ${workshops.openForVisitors} xưởng mở cửa tham quan${workshops.identityReview ? ` · ${workshops.identityReview} chờ đổi định danh` : ""}`,
         renderDonutChart(workshopSegments, { centerLabel: "Tổng xưởng", centerValue: workshops.total }),
         { href: sitePaths.administration, label: "Mở danh sách xưởng" },
       ),
@@ -357,6 +355,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   }
 
   async function downloadReport(format, button) {
+    if (exportController) return;
     const restoreFocus = keepFocus(exportStatus);
     const days = Number(daysSelect.value) || 30;
     exportController = new AbortController();
@@ -389,7 +388,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
         notify(error.message);
       }
     } finally {
-      exportController = undefined;
+      if (exportController?.signal === signal) exportController = undefined;
       label.textContent = original;
       button.removeAttribute("aria-busy");
       exportButtons.forEach(item => { item.disabled = false; });
@@ -409,6 +408,10 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     lastRole = role;
     load();
   }
+  if (signedIn() && !account.profile) {
+    signIn.hidden = true;
+    status.textContent = "Đang xác minh tài khoản…";
+  }
   account.onChange(syncRole);
-  syncRole();
+  account.resolveProfile().catch(() => {}).then(syncRole);
 }

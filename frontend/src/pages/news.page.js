@@ -206,12 +206,15 @@ export function mountNews(section, account) {
     categoryTabs.append(tab);
   }
   function changeFilters(delay = 0) {
+    const nextQ = searchText(search.value);
+    if (delay && nextQ === q) return;
     clearTimeout(debounce);
-    q = searchText(search.value);
+    q = nextQ;
     if (admin === undefined) return;
     syncFilters();
     if (delay) {
       loadController?.abort();
+      list.removeAttribute("aria-busy");
       more.disabled = true;
       debounce = setTimeout(() => load(), delay);
     } else load();
@@ -358,6 +361,7 @@ export function mountNews(section, account) {
     composing = true;
     clearTimeout(debounce);
     loadController?.abort();
+    list.removeAttribute("aria-busy");
   });
   search.addEventListener("compositionend", () => { composing = false; changeFilters(250); });
   search.addEventListener("input", event => {
@@ -395,7 +399,11 @@ export function mountNews(section, account) {
     try {
       if (file) {
         if (!uploads.has(file)) {
-          await validateImageFiles([file], { maxCount: 1 });
+          try {
+            await validateImageFiles([file], { maxCount: 1 });
+          } catch (err) {
+            throw Object.assign(new Error(err.message), { fields: [{ name: "thumbnailFile", message: err.message }] });
+          }
           const fd = new FormData();
           fd.append("images", file);
           const { data } = await request("/media/images", { method: "POST", auth: true, body: fd });
