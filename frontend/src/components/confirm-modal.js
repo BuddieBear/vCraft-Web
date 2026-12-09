@@ -9,6 +9,8 @@ let nextConfirmId = 0;
 
 function confirmationIcon(tone) {
   const svg = document.createElementNS(svgNamespace, "svg");
+  svg.setAttribute("width", "24");
+  svg.setAttribute("height", "24");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
@@ -35,6 +37,7 @@ export function confirmAction({
   const opener = trigger instanceof HTMLElement ? trigger
     : document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const style = Object.hasOwn(confirmStyles, tone) ? tone : "primary";
+  const hasMessage = Boolean(String(message ?? "").trim());
   const id = "confirm-modal-" + ++nextConfirmId;
   const dialog = document.createElement("dialog");
   dialog.className = "dialog confirm-dialog";
@@ -42,7 +45,7 @@ export function confirmAction({
   dialog.setAttribute("role", "alertdialog");
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-labelledby", id + "-title");
-  dialog.setAttribute("aria-describedby", id + "-message");
+  if (hasMessage) dialog.setAttribute("aria-describedby", id + "-message");
   const panel = document.createElement("div");
   panel.className = "confirm-dialog-panel";
   const header = document.createElement("header");
@@ -54,7 +57,8 @@ export function confirmAction({
   const description = document.createElement("p");
   description.className = "confirm-dialog-message";
   description.id = id + "-message";
-  description.textContent = message;
+  description.textContent = message ?? "";
+  description.hidden = !hasMessage;
   const actions = document.createElement("div");
   actions.className = "confirm-dialog-actions";
   const cancel = document.createElement("button");
@@ -94,7 +98,9 @@ export function confirmAction({
       dismiss();
     }, options);
     dialog.addEventListener("close", dismiss, options);
-    dialog.addEventListener("pointerdown", event => { backdropDown = event.target === dialog; }, options);
+    dialog.addEventListener("pointerdown", event => {
+      backdropDown = (event.button === undefined || event.button === 0) && event.target === dialog;
+    }, options);
     dialog.addEventListener("pointercancel", () => { backdropDown = false; }, options);
     dialog.addEventListener("click", event => {
       const hitBackdrop = backdropDown && event.target === dialog;

@@ -483,14 +483,23 @@ export function mountCart(dialog, updateBadge, notify, account) {
     if (busy) return;
     const buyer = account.profile;
     if (action === "cancel-order") {
-      const confirmed = await confirmAction({
-        title: "Hủy đơn hàng lẻ",
-        message: "Bạn có chắc muốn hủy đơn hàng này? Số lượng sản phẩm sẽ được hoàn về kho.",
-        confirmLabel: "Xác nhận hủy đơn",
-        cancelLabel: "Giữ lại đơn",
-        tone: "danger",
-        trigger: control,
-      });
+      const closeSignal = new AbortController();
+      const abortOnClose = () => closeSignal.abort();
+      dialog.addEventListener("close", abortOnClose, { once: true });
+      let confirmed = false;
+      try {
+        confirmed = await confirmAction({
+          title: "Hủy đơn hàng lẻ",
+          message: "Bạn có chắc muốn hủy đơn hàng này? Số lượng sản phẩm sẽ được hoàn về kho.",
+          confirmLabel: "Xác nhận hủy đơn",
+          cancelLabel: "Giữ lại đơn",
+          tone: "danger",
+          trigger: control,
+          signal: closeSignal.signal,
+        });
+      } finally {
+        dialog.removeEventListener("close", abortOnClose);
+      }
       if (!confirmed || busy || !dialog.open || buyer !== account.profile || !control.isConnected) return;
     }
     busy = control.disabled = true;

@@ -74,6 +74,7 @@ export function mountRetailOrders(section, account) {
   let saving = false;
   let loading = false;
   let currentController = null;
+  let confirmController = null;
   let debounceTimer = null;
   let composing = false;
   let actorKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
@@ -380,6 +381,8 @@ export function mountRetailOrders(section, account) {
       const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
       const statusToSave = submitter?.value === "CANCELLED" ? "CANCELLED" : next;
       if (statusToSave === "CANCELLED") {
+        confirmController?.abort();
+        confirmController = new AbortController();
         const confirmed = await confirmAction({
           title: "Hủy phần hàng của xưởng",
           message: "Hủy phần hàng thuộc đơn " + order.orderCode + " và hoàn toàn bộ số lượng sản phẩm về kho?",
@@ -387,6 +390,7 @@ export function mountRetailOrders(section, account) {
           cancelLabel: "Quay lại",
           tone: "danger",
           trigger: submitter,
+          signal: confirmController.signal,
         });
         if (!confirmed || saving || loading || profile !== account.profile || !form.isConnected) return;
       }
@@ -421,6 +425,7 @@ export function mountRetailOrders(section, account) {
   }
 
   account.onChange(() => {
+    confirmController?.abort();
     const nextKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
     if (actorKey !== null && nextKey !== null && actorKey !== nextKey) {
       activeStatus = "";

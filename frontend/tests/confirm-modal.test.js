@@ -40,9 +40,10 @@ function mockDocument() {
   return { document, Element, window: new EventTarget() };
 }
 
-function dispatch(dialog, type, target = dialog) {
+function dispatch(dialog, type, target = dialog, extra = {}) {
   const event = new Event(type, { cancelable: true });
   Object.defineProperty(event, "target", { value: target });
+  Object.assign(event, extra);
   dialog.dispatchEvent(event);
   return event;
 }
@@ -67,8 +68,9 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
     const panel = dialog.children[0];
     const [header, message, actions] = panel.children;
     const [, heading] = header.children;
+    const [iconNode] = header.children;
     const [cancel, confirm] = actions.children;
-    return { dialog, panel, heading, message, cancel, confirm };
+    return { dialog, panel, iconNode, heading, message, cancel, confirm };
   };
   async function expectClosed(result, accepted = false) {
     assert.equal(await result, accepted);
@@ -85,6 +87,10 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
   assert.equal(first.dialog.attributes["aria-modal"], "true");
   assert.equal(first.dialog.attributes["aria-labelledby"], first.heading.id);
   assert.equal(first.dialog.attributes["aria-describedby"], first.message.id);
+  assert.equal(first.iconNode.attributes.width, "24");
+  assert.equal(first.iconNode.attributes.height, "24");
+  assert.equal(first.iconNode.attributes["aria-hidden"], "true");
+  assert.equal(first.message.hidden, false);
   for (const text of [first.heading, first.message, first.cancel, first.confirm]) {
     assert.equal(text.textContent, markup);
     assert.deepEqual(text.children, []);
@@ -96,9 +102,11 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
 
   for (const tone of ["danger", "warning"]) {
     result = confirmAction({ trigger, tone });
-    const { dialog, heading, cancel } = current();
+    const { dialog, heading, message, cancel } = current();
     assert.notEqual(heading.id, first.heading.id);
     assert.equal(dialog.dataset.tone, tone);
+    assert.equal(message.hidden, true);
+    assert.equal(dialog.attributes["aria-describedby"], undefined);
     assert.equal(document.activeElement, cancel);
     dispatch(cancel, "click");
     await expectClosed(result);
@@ -115,6 +123,9 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
   assert.equal(dialog.open, true);
   dispatch(dialog, "pointerdown");
   dispatch(dialog, "pointercancel");
+  dispatch(dialog, "click");
+  assert.equal(dialog.open, true);
+  dispatch(dialog, "pointerdown", dialog, { button: 2 });
   dispatch(dialog, "click");
   assert.equal(dialog.open, true);
   dispatch(dialog, "pointerdown");

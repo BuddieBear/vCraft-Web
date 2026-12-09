@@ -167,6 +167,7 @@ export function mountNews(section, account) {
   let page = 1;
   let appendNext = false;
   let loadController;
+  let confirmController;
   let debounce;
   let composing = false;
   search.value = q;
@@ -304,6 +305,8 @@ export function mountNews(section, account) {
     remove.addEventListener("click", async () => {
       if (actions.inert) return;
       const profile = account.profile;
+      confirmController?.abort();
+      confirmController = new AbortController();
       const confirmed = await confirmAction({
         title: "Xóa bài tin cộng đồng",
         message: "Bạn có chắc muốn xóa bài “" + item.title + "”? Thao tác này không thể hoàn tác.",
@@ -311,6 +314,7 @@ export function mountNews(section, account) {
         cancelLabel: "Giữ lại",
         tone: "danger",
         trigger: remove,
+        signal: confirmController.signal,
       });
       if (!confirmed || actions.inert || profile !== account.profile || !remove.isConnected) return;
       const restoreFocus = keepFocus(status);
@@ -436,6 +440,7 @@ export function mountNews(section, account) {
   more.addEventListener("click", () => load(appendNext));
 
   function syncRole() {
+    confirmController?.abort();
     const isAdmin = account.profile?.role === "ADMIN";
     if (isAdmin === admin) return;
     admin = isAdmin;
