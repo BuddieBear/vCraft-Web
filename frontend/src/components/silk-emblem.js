@@ -182,7 +182,7 @@ export function createSilkShowcase(items = SILK_SHOWCASE_ITEMS) {
     button.addEventListener("click", () => {
       if (active === index) return;
       select(index);
-      status.textContent = item.name;
+      status.textContent = `Đang xem ${item.name} — ${item.craftTag}.`;
     });
     stage.append(panel);
     choices.append(button);
@@ -199,6 +199,18 @@ export function createSilkShowcase(items = SILK_SHOWCASE_ITEMS) {
       panel.inert = !selected;
     });
   }
+  choices.addEventListener("keydown", event => {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1
+      : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    const currentIndex = entries.findIndex(({ button }) => button === event.target);
+    if (currentIndex < 0) return;
+    event.preventDefault();
+    const nextIndex = (currentIndex + step + entries.length) % entries.length;
+    select(nextIndex);
+    status.textContent = `Đang xem ${items[nextIndex].name} — ${items[nextIndex].craftTag}.`;
+    entries[nextIndex].button.focus();
+  });
   select(0);
   layout.append(choices, stage);
   section.append(layout, status);

@@ -15,6 +15,7 @@ test("the Nha Xá seal responds to motion controls and the gallery switches comp
     setAttribute(name, value) { this.attributes.set(name, value); }
     getAttribute(name) { return this.attributes.get(name) ?? null; }
     append(...nodes) { this.children.push(...nodes); }
+    focus() { document.activeElement = this; }
   }
   function findAll(root, predicate) {
     return [root, ...root.children.flatMap(child => findAll(child, predicate))].filter(predicate);
@@ -104,6 +105,23 @@ test("the Nha Xá seal responds to motion controls and the gallery switches comp
     button.dispatchEvent(new Event("click"));
     checkActive(index + 1);
   });
+  const choicesGroup = select(gallery, "silk-showcase-tabs");
+  const liveStatus = findAll(gallery, element => element.getAttribute("role") === "status")[0];
+  const pressArrow = (key, target) => {
+    const event = new Event("keydown", { cancelable: true });
+    Object.defineProperty(event, "target", { value: target });
+    Object.assign(event, { key });
+    choicesGroup.dispatchEvent(event);
+    assert.equal(event.defaultPrevented, true);
+  };
+  pressArrow("ArrowRight", buttons[3]);
+  checkActive(0);
+  assert.equal(globalThis.document.activeElement, buttons[0]);
+  assert.match(liveStatus.textContent, /^Đang xem Lụa gấm hoa văn/);
+  pressArrow("ArrowLeft", buttons[0]);
+  checkActive(3);
+  assert.equal(globalThis.document.activeElement, buttons[3]);
+  assert.match(liveStatus.textContent, /^Đang xem Lụa sắc nhuộm tự nhiên/);
   const images = findAll(gallery, element => element.tagName === "img");
   assert.equal(images.length, 8);
   for (const image of images) {
