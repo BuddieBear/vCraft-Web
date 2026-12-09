@@ -123,7 +123,7 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
   badge.className = "map-visitor-badge " + (open ? "is-open" : "is-closed");
   badge.textContent = open ? "Đang đón khách trải nghiệm" : "Chưa mở cửa đón khách";
   card.append(heading, badge);
-  for (const text of [workshop.address || "Địa chỉ chưa công bố", workshop.hours]) {
+  for (const text of [workshop.address?.trim() || "Địa chỉ chưa công bố", workshop.hours]) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
     card.append(paragraph);
@@ -203,9 +203,12 @@ function addBasemap(L, map, feedback) {
   const retry = feedback.querySelector("button");
   const message = feedback.querySelector("span");
   const raster = rasterBasemap(L, message, retry);
+  const listenerController = new AbortController();
+  map.once("unload", () => listenerController.abort());
   let pending = false;
 
   function useRaster(vector) {
+    if (!map._container) return;
     if (vector) {
       // A failed WebGL constructor leaves the Leaflet layer registered without a GL map to remove.
       if (!vector.getMaplibreMap()) vector.onRemove = () => vector.getContainer()?.remove();
@@ -219,7 +222,7 @@ function addBasemap(L, map, feedback) {
   }
 
   async function tryDetailed() {
-    if (pending) return;
+    if (pending || !map._container) return;
     pending = true;
     retry.disabled = true;
     message.textContent = "Đang tải nền bản đồ chi tiết…";
@@ -227,14 +230,16 @@ function addBasemap(L, map, feedback) {
     let vector;
     try {
       const style = await loadDetailedStyle(L);
+      if (!map._container) return;
       vector = L.maplibreGL({ style, interactive: false, attributionControl: { customAttribution: detailedAttribution } });
       vector.addTo(map);
       const gl = vector.getMaplibreMap();
       await waitForVector(gl);
+      if (!map._container) return;
       function onFailure() {
         gl.off("error", onFailure);
         gl.off("webglcontextlost", onFailure);
-        queueMicrotask(() => useRaster(vector));
+        queueMicrotask(() => { if (map.hasLayer(vector)) useRaster(vector); });
       }
       gl.once("error", onFailure);
       gl.once("webglcontextlost", onFailure);
@@ -248,7 +253,7 @@ function addBasemap(L, map, feedback) {
     }
   }
 
-  retry.addEventListener("click", tryDetailed);
+  retry.addEventListener("click", tryDetailed, { signal: listenerController.signal });
   tryDetailed();
 }
 
@@ -364,8 +369,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   function showVillage() {
     const wide = map.getSize().x >= 650;
     const nearby = L.latLngBounds(villageBounds);
-    const localPoints = workshopPoints.filter(point => nearby.contains(point));
-    const bounds = wide ? nearby : L.latLngBounds([village, ...localPoints]);
+    const villageArea = nearby.pad(0.4);
+    const localPoints = workshopPoints.filter(point => villageArea.contains(point));
+    const bounds = L.latLngBounds([village, ...localPoints]);
+    if (wide) bounds.extend(nearby);
     map.closePopup();
     fittingVillage = true;
     if (!wide && !localPoints.length) map.setView(village, 16);
@@ -439,12 +446,18 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
 
   function refreshDirectory() {
     const { visible, total, pinned, open } = renderWorkshops();
-    workshopStatus.textContent = total ? `${open}/${pinned} cơ sở có ghim đang đón khách. Đang hiển thị ${visible}/${total} cơ sở.` : "";
+    const summary = !total ? ""
+      : pinned
+        ? `${open}/${pinned} cơ sở có ghim đang đón khách. Đang hiển thị ${visible}/${total} cơ sở.`
+        : `Chưa có cơ sở nào có ghim tọa độ. Đang hiển thị ${visible}/${total} cơ sở.`;
+    workshopStatus.textContent = [summary, incomplete && "Chưa tải được đầy đủ danh sách."].filter(Boolean).join(" ");
     if (!visible) {
       const empty = document.createElement("div");
       empty.className = "empty-results";
       const description = document.createElement("p");
-      description.textContent = visitsOnly.checked ? "Hiện chưa có xưởng nào xác nhận đón khách trải nghiệm." : "Chưa có cơ sở công khai.";
+      description.textContent = !total && incomplete
+        ? "Chưa tải được danh sách cơ sở. Hãy bấm Tải lại danh sách."
+        : visitsOnly.checked ? "Hiện chưa có xưởng nào xác nhận đón khách trải nghiệm." : "Chưa có cơ sở công khai.";
       empty.append(description);
       if (visitsOnly.checked && !visitsOnly.disabled) {
         const reset = document.createElement("button");
@@ -460,7 +473,6 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       }
       list.append(empty);
     }
-    if (incomplete) workshopStatus.textContent += " Chưa tải được đầy đủ danh sách.";
     workshopRetry.hidden = !incomplete;
   }
 
@@ -476,6 +488,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
 
   async function loadMap() {
     mapRetry.hidden = true;
+    section.querySelector("[data-building-status]").textContent = "";
+    section.querySelector("[data-tile-feedback]").hidden = true;
     mapStatus.textContent = "Đang tải bản đồ…";
     try {
       L = await loadLeaflet();
@@ -522,7 +536,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     if (signal.aborted) return;
     if (accounts.status === "fulfilled") registered = accounts.value.map(workshop => ({
       ...workshop,
-      hours: "Giờ mở cửa · " + (workshop.openingHours || "Chưa công bố"),
+      hours: "Giờ mở cửa · " + (workshop.openingHours?.trim() || "Chưa công bố"),
       action: "Xem hồ sơ xưởng",
       href: sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id }),
       productsAction: "Xem sản phẩm của xưởng",
@@ -532,7 +546,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       ...workshop.location,
       workshopName: workshop.name,
       isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
-      hours: "Giờ làm việc · " + (workshop.location?.workingHours || "Chưa công bố"),
+      hours: "Giờ làm việc · " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
       action: "Xem showroom",
       href: referenceWorkshopPath(workshop.slug),
       productsAction: "Xem mẫu lụa của cơ sở",
