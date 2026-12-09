@@ -80,6 +80,7 @@ h1, h2, h3, p, figure { margin: 0; }
 h1, h2, h3 { text-wrap: balance; }
 :where(.news-body, .product-description, .workshop-story, .detail-story p, .about-intro p) { max-width: 72ch; }
 button, input, select { font: inherit; }
+select option { background: var(--white); color: var(--ink); }
 button { cursor: pointer; color: inherit; }
 button:disabled { opacity: .42; cursor: default; }
 img { max-width: 100%; display: block; }
@@ -229,23 +230,23 @@ h2 em { color: var(--rust); font-weight: inherit; }
 .button { display: inline-flex; justify-content: center; align-items: center; gap: 9px; min-height: 45px; padding: 10px 15px; border: 1px solid transparent; border-radius: 2px; font-size: .88rem; font-weight: 700; text-decoration: none; line-height: 1.3; touch-action: manipulation; }
 .button svg, .text-button svg, .text-link svg { width: 18px; height: 18px; }
 .button-primary { color: var(--white); background: var(--indigo); border-color: var(--indigo); box-shadow: 0 1px 2px color-mix(in srgb, var(--indigo-deep) 14%, transparent); }
-.button-primary:hover { background: #2b4054; border-color: #2b4054; }
 .button-outline { color: var(--indigo); border-color: var(--control-line); background: var(--white); }
-.button-outline:hover { border-color: var(--indigo); background: var(--cream); }
 .button-danger { color: var(--white); background: var(--rust); border-color: var(--rust); }
-.button-danger:hover { background: #792f25; border-color: #792f25; }
 .button-danger-outline { color: var(--rust); background: var(--white); border-color: var(--rust); }
 .button-warning { color: var(--white); background: var(--button-warning-fill); border-color: var(--button-warning-fill); }
-.button-warning:hover { background: #5f370c; border-color: #5f370c; }
 .button-warning-outline { color: var(--status-warning-ink); background: var(--white); border-color: var(--button-warning-fill); }
+.hero .button-primary { background: var(--rust); border-color: #d18265; color: var(--white); }
+.hero .button-outline { border-color: #bb9d7e; color: var(--white); background: transparent; }
 @media (hover: hover) {
+  .button-primary:hover { background: #2b4054; border-color: #2b4054; }
+  .button-outline:hover { border-color: var(--indigo); background: var(--cream); }
+  .button-danger:hover { background: #792f25; border-color: #792f25; }
+  .button-warning:hover { background: #5f370c; border-color: #5f370c; }
   .button-danger-outline:hover { color: var(--white); background: var(--rust); }
   .button-warning-outline:hover { color: var(--white); background: var(--button-warning-fill); }
+  .hero .button-primary:hover { background: #792f25; border-color: var(--gold); }
+  .hero .button-outline:hover { background: #2b4054; border-color: var(--gold); }
 }
-.hero .button-primary { background: var(--rust); border-color: #d18265; color: var(--white); }
-.hero .button-primary:hover { background: #792f25; border-color: var(--gold); }
-.hero .button-outline { border-color: #bb9d7e; color: var(--white); background: transparent; }
-.hero .button-outline:hover { background: #2b4054; border-color: var(--gold); }
 .hero .button:focus-visible { outline-color: var(--gold); }
 .hero-photo { position: absolute; inset: 0; min-width: 0; }
 .hero-photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 48%; }
@@ -534,7 +535,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .admin-status-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 7px 12px; border: 1px solid var(--control-line); border-radius: 999px; background: var(--white); color: var(--indigo); font: inherit; font-size: .84rem; font-weight: 650; cursor: pointer; }
 .admin-status-tab[aria-pressed="true"] { background: var(--indigo); border-color: var(--indigo); color: var(--white); }
 .admin-status-tab .tab-count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--cream); color: var(--indigo); font-size: .76rem; font-weight: 750; text-align: center; }
-.admin-status-tab[aria-pressed="true"] .tab-count { background: rgba(255,255,255,.18); color: var(--white); }
+.admin-status-tab[aria-pressed="true"] .tab-count { background: var(--white); color: var(--indigo); }
 .workshop-card-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .workshop-status-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .workshop-status-badge { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; }
