@@ -6,7 +6,7 @@ import { validate } from "../middlewares/validate-request.js";
 import { uuid, mediaUrl, byId, pageQuery } from "./schemas.js";
 import { createReview, getProductReviews, getArtisanReviews } from "../services/reviews.service.js";
 const router = Router();
-const reviewQuery = pageQuery.extend({ rating: z.coerce.number().int().min(1).max(5).optional() });
+const reviewQuery = pageQuery.extend({ rating: z.string().regex(/^[1-5]$/).transform(Number).optional() });
 const reviewBody = z.object({
     targetType: z.enum(["PRODUCT", "ARTISAN"]), productId: uuid.nullable().optional(), artisanId: uuid,
     retailOrderId: uuid.nullable().optional(), quotationRequestId: uuid.nullable().optional(),

@@ -5,6 +5,7 @@ const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 const ratings = [5, 4, 3, 2, 1];
 const filterValues = [0, ...ratings];
+let nextSection = 0;
 
 function renderReview(review, workshop) {
   const item = document.createElement("li");
@@ -56,8 +57,8 @@ function renderReview(review, workshop) {
 
 function renderDistribution(distribution, total) {
   return ratings.map(rating => {
-    const count = distribution[rating];
-    const percentage = Math.round(count / total * 100);
+    const count = distribution?.[rating] ?? 0;
+    const percentage = total ? Math.round(count / total * 100) : 0;
     const row = document.createElement("li");
     const label = document.createElement("span");
     label.textContent = `${rating} sao`;
@@ -78,11 +79,12 @@ function renderDistribution(distribution, total) {
 export function mountPublicReviews(parent, { productSlug, workshopId }) {
   const workshop = Boolean(workshopId);
   const path = workshop ? "/reviews/artisans/" + encodeURIComponent(workshopId) : "/reviews/products/" + encodeURIComponent(productSlug);
+  const titleId = "public-reviews-title-" + ++nextSection;
   const section = document.createElement("section");
   section.className = "public-reviews";
-  section.setAttribute("aria-labelledby", "public-reviews-title");
+  section.setAttribute("aria-labelledby", titleId);
   section.innerHTML = `
-    <h2 id="public-reviews-title">${workshop ? "Đánh giá về xưởng" : "Đánh giá sản phẩm"}</h2>
+    <h2 id="${titleId}">${workshop ? "Đánh giá về xưởng" : "Đánh giá sản phẩm"}</h2>
     <div class="public-review-overview" hidden>
       <div class="public-review-score">
         <span class="sr-only">Điểm trung bình</span>
@@ -149,12 +151,12 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
       overview.hidden = filters.hidden = totalReviews === 0;
       if (totalReviews) {
         score.textContent = number.format(averageRating) + " / 5";
-        total.textContent = number.format(totalReviews) + " đánh giá";
+        total.textContent = number.format(totalReviews) + " đánh giá đã xác minh";
         stars.style.width = averageRating / 5 * 100 + "%";
         distribution.replaceChildren(...renderDistribution(result.distribution, totalReviews));
         buttons[0].textContent = `Tất cả (${number.format(totalReviews)})`;
         ratings.forEach((value, index) => {
-          buttons[index + 1].textContent = `${value} sao (${number.format(result.distribution[value])})`;
+          buttons[index + 1].textContent = `${value} sao (${number.format(result.distribution?.[value] ?? 0)})`;
         });
       }
       list.append(...result.data.map(review => renderReview(review, workshop)));

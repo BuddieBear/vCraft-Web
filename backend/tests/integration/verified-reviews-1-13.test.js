@@ -199,9 +199,10 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
             }
         }
         assert.equal((await call(productPage + "?limit=1")).json.pagination.hasNext, true);
-        for (const value of ["0", "6", "abc", "4.5"]) {
-            result(await call(productPage + "?rating=" + value), 400, "INVALID_REQUEST");
-            result(await call(workshopPage + "?rating=" + value), 400, "INVALID_REQUEST");
+        for (const value of ["0", "6", "abc", "4.5", "05", "+5", " 5 "]) {
+            const encoded = encodeURIComponent(value);
+            result(await call(productPage + "?rating=" + encoded), 400, "INVALID_REQUEST");
+            result(await call(workshopPage + "?rating=" + encoded), 400, "INVALID_REQUEST");
         }
         const workshopReviews = await call(workshopPage + "?rating=4&limit=1");
         result(workshopReviews, 200);

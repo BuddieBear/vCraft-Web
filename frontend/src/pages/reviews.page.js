@@ -53,6 +53,7 @@ export function reviewForm(order, orderKey, items) {
   bindFormErrors(form);
   const updateCount = () => { count.textContent = `${number.format(commentField.value.length)} / 10.000 ký tự`; };
   commentField.addEventListener("input", updateCount);
+  imageField.addEventListener("change", () => { upload = undefined; });
   updateCount();
   for (const [id, { name }] of targets) choice.add(new Option(name, id));
 
@@ -70,6 +71,9 @@ export function reviewForm(order, orderKey, items) {
   function completeTarget(option, message) {
     targets.delete(option.value);
     option.remove();
+    commentField.value = imageField.value = "";
+    upload = undefined;
+    updateCount();
     status.textContent = message;
     if (!targets.size) {
       details.querySelector("summary").textContent = "Đã gửi đánh giá";
@@ -110,9 +114,6 @@ export function reviewForm(order, orderKey, items) {
         body: { ...target, [orderKey]: order.id, rating, comment: rawComment.trim(), mediaUrls },
       });
       completeTarget(option, "Đã gửi đánh giá cho " + name + ".");
-      commentField.value = imageField.value = "";
-      upload = undefined;
-      updateCount();
     } catch (error) {
       form.inert = false;
       if (error.status === 409 && error.code === "REVIEW_ALREADY_EXISTS") completeTarget(option, error.message);
