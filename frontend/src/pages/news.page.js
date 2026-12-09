@@ -9,20 +9,45 @@ const categories = {
   PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
   POLICY_SUPPORT: "Chính sách", FESTIVAL_EVENT: "Sự kiện",
 };
+const newsStates = { ALL: "Tất cả trạng thái", PUBLISHED: "Đã đăng", DRAFT: "Bản nháp", SCHEDULED: "Hẹn đăng" };
 const publishedDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+const pageSize = 24;
+
+function publicationState(item) {
+  if (!item.publishedAt) return "DRAFT";
+  return Date.parse(item.publishedAt) > Date.now() ? "SCHEDULED" : "PUBLISHED";
+}
 
 function articleMeta(item) {
   const meta = document.createElement("p");
   meta.className = "news-meta";
-  const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
-  if (Number.isNaN(ts)) {
-    meta.textContent = `${categories[item.category] || item.category} · Bản nháp (chưa hẹn đăng)`;
-  } else if (ts > Date.now()) {
-    meta.textContent = `${categories[item.category] || item.category} · Hẹn đăng ${publishedDate.format(new Date(ts))}`;
-  } else {
-    meta.textContent = `${categories[item.category] || item.category} · ${publishedDate.format(new Date(ts))}`;
-  }
+  const date = item.publishedAt ? publishedDate.format(new Date(item.publishedAt)) : "";
+  meta.textContent = [categories[item.category], date].filter(Boolean).join(" · ");
   return meta;
+}
+
+function articleBadges(item, admin) {
+  const badges = document.createElement("span");
+  badges.className = "news-badges";
+  if (item.isPinned) {
+    const pinned = document.createElement("span");
+    pinned.className = "news-pin-badge";
+    pinned.innerHTML = icon("pin");
+    pinned.append("Đã ghim");
+    badges.append(pinned);
+  }
+  if (admin) {
+    const state = publicationState(item);
+    const badge = document.createElement("span");
+    badge.className = "news-state-badge is-" + state.toLowerCase();
+    badge.textContent = newsStates[state];
+    badges.append(badge);
+  }
+  return badges;
+}
+
+function searchText(value) {
+  return value.replaceAll("\0", "").slice(0, 100).trim();
 }
 
 function addPicture(card, item) {
@@ -57,7 +82,7 @@ export async function mountNewsArticle(section, slug) {
     const { data } = await request("/news/" + encodeURIComponent(slug));
     article.querySelector("h1").textContent = data.title;
     document.title = data.title + " · vCraft";
-    article.append(articleMeta(data));
+    article.append(articleBadges(data, false), articleMeta(data));
     addPicture(article, data);
     const body = document.createElement("p");
     body.className = "news-body";
@@ -79,9 +104,21 @@ export async function mountNewsArticle(section, slug) {
 
 export function mountNews(section, account) {
   const options = Object.entries(categories).map(([key, label]) => `<option value="${key}">${label}</option>`).join("");
+  const statusOptions = Object.entries(newsStates).map(([key, label]) => `<option value="${key}">${label}</option>`).join("");
   section.innerHTML = `
     <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
-    <div class="category-list news-filter-tabs" role="group" aria-label="Lọc tin theo danh mục"></div>
+    <div class="news-filter-bar">
+      <div class="news-search-row">
+        <label class="search-field">${icon("search")}<span class="sr-only">Tìm theo tiêu đề tin cộng đồng</span>
+          <input id="news-search" type="search" maxlength="100" placeholder="Tìm theo tiêu đề tin cộng đồng…">
+        </label>
+        <label class="retail-filter" data-news-status-filter hidden>Trạng thái bài viết
+          <select data-news-state>${statusOptions}</select>
+        </label>
+        <button class="button button-outline" type="button" data-clear-filters hidden>Xóa bộ lọc</button>
+      </div>
+      <div class="category-list news-filter-tabs" role="group" aria-label="Lọc tin theo danh mục"></div>
+    </div>
     <details class="trade-card news-editor" hidden>
       <summary>Quản lý tin</summary>
       <form class="account-form">
@@ -102,20 +139,58 @@ export function mountNews(section, account) {
       </form>
     </details>
     <p role="status" data-list-status></p>
-    <div class="trade-content"></div>
+    <div class="trade-content news-list"></div>
     <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>`;
   const editor = section.querySelector(".news-editor");
   const form = editor.querySelector("form");
   const submit = form.querySelector("[type=submit]");
   const formStatus = form.querySelector("[data-form-status]");
+  const slugInput = form.elements.namedItem("slug");
+  const titleInput = form.elements.namedItem("title");
   bindFormErrors(form);
   const status = section.querySelector("[data-list-status]");
   const list = section.querySelector(".trade-content");
   const more = section.querySelector("[data-more]");
   const categoryTabs = section.querySelector(".news-filter-tabs");
+  const search = section.querySelector("#news-search");
+  const stateFilter = section.querySelector("[data-news-state]");
+  const clear = section.querySelector("[data-clear-filters]");
   const categoryEntries = [["", "Tất cả"], ...Object.entries(categories)];
   const searchParams = new URLSearchParams(location.search);
-  let selectedCategory = categories[searchParams.get("category")] ? searchParams.get("category") : "";
+  let selectedCategory = Object.hasOwn(categories, searchParams.get("category")) ? searchParams.get("category") : "";
+  let initialState = searchParams.get("status");
+  let q = searchText(searchParams.get("q") || "");
+  let admin;
+  let editing;
+  let manualSlug = false;
+  const uploads = new WeakMap();
+  let page = 1;
+  let appendNext = false;
+  let loadController;
+  let debounce;
+  let composing = false;
+  search.value = q;
+
+  function filterParams() {
+    const params = new URLSearchParams();
+    if (selectedCategory) params.set("category", selectedCategory);
+    if (q) params.set("q", q);
+    if (admin && stateFilter.value !== "ALL") params.set("status", stateFilter.value);
+    return params;
+  }
+
+  function syncFilters() {
+    const params = filterParams();
+    const url = new URL(location.href);
+    url.search = params.toString();
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
+    for (const tab of categoryTabs.children) {
+      tab.setAttribute("aria-pressed", String(tab.dataset.category === selectedCategory));
+    }
+    clear.hidden = params.size === 0;
+    clear.textContent = `Xóa bộ lọc (${params.size})`;
+  }
+
   for (const [value, label] of categoryEntries) {
     const tab = document.createElement("button");
     tab.type = "button";
@@ -124,35 +199,67 @@ export function mountNews(section, account) {
     tab.dataset.category = value;
     tab.setAttribute("aria-pressed", String(value === selectedCategory));
     tab.addEventListener("click", () => {
+      if (value === selectedCategory) return;
       selectedCategory = value;
-      for (const candidate of categoryTabs.children) {
-        candidate.setAttribute("aria-pressed", String(candidate.dataset.category === selectedCategory));
-      }
-      const nextUrl = new URL(location.href);
-      if (selectedCategory) nextUrl.searchParams.set("category", selectedCategory);
-      else nextUrl.searchParams.delete("category");
-      history.replaceState(null, "", nextUrl);
-      page = 1;
-      load(false);
+      changeFilters();
     });
     categoryTabs.append(tab);
   }
-  let editing;
-  let version = 0;
-  let page = 1;
+  function changeFilters(delay = 0) {
+    clearTimeout(debounce);
+    q = searchText(search.value);
+    if (admin === undefined) return;
+    syncFilters();
+    if (delay) {
+      loadController?.abort();
+      more.disabled = true;
+      debounce = setTimeout(() => load(), delay);
+    } else load();
+  }
+
+  function clearFilters() {
+    selectedCategory = "";
+    search.value = "";
+    stateFilter.value = "ALL";
+    changeFilters();
+    search.focus();
+  }
+
+  function emptyResults() {
+    const empty = document.createElement("div");
+    empty.className = "empty-results";
+    const message = document.createElement("p");
+    const filtered = filterParams().size > 0;
+    message.textContent = filtered ? "Không tìm thấy tin cộng đồng khớp với bộ lọc hiện tại." : "Chưa có tin cộng đồng.";
+    empty.append(message);
+    if (filtered) {
+      const button = document.createElement("button");
+      button.className = "button button-outline";
+      button.type = "button";
+      button.textContent = "Xóa bộ lọc";
+      button.addEventListener("click", clearFilters);
+      empty.append(button);
+    }
+    return empty;
+  }
 
   function render(item, admin) {
     if (!admin) {
       const card = document.createElement("article");
       card.className = "trade-card";
       const heading = document.createElement("h2");
-      heading.append(articleLink(item, (item.isPinned ? "Đã ghim · " : "") + item.title));
-      card.append(heading, articleMeta(item));
+      heading.append(articleLink(item, item.title));
+      card.append(heading, articleBadges(item, false), articleMeta(item));
       addPicture(card, item);
       return card;
     }
     const summary = document.createElement("summary");
-    summary.textContent = (item.isPinned ? "Đã ghim · " : "") + item.title;
+    const headline = document.createElement("span");
+    headline.className = "news-summary-heading";
+    const title = document.createElement("span");
+    title.textContent = item.title;
+    headline.append(title, articleBadges(item, true));
+    summary.append(headline);
     const card = document.createElement("details");
     card.className = "trade-card";
     const body = document.createElement("p");
@@ -163,14 +270,14 @@ export function mountNews(section, account) {
     body.textContent = item.content;
     const actions = document.createElement("div");
     actions.className = "trade-toolbar";
-    const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
-    if (!Number.isNaN(ts) && ts <= Date.now()) actions.append(articleLink(item, "Xem bài đã đăng"));
+    if (publicationState(item) === "PUBLISHED") actions.append(articleLink(item, "Xem bài đã đăng"));
     const edit = document.createElement("button");
     edit.type = "button";
     edit.className = "button button-outline";
     edit.textContent = "Sửa bài";
     edit.addEventListener("click", () => {
       editing = item;
+      clearFormErrors(form);
       formStatus.textContent = "";
       form.elements.namedItem("thumbnailFile").value = "";
       for (const name of ["title", "slug", "category", "content", "thumbnailUrl"]) form.elements.namedItem(name).value = item[name] || "";
@@ -208,42 +315,68 @@ export function mountNews(section, account) {
   }
 
   async function load(append = false, message = "") {
-    const restoreFocus = keepFocus(status);
-    const current = ++version;
-    const admin = account.profile?.role === "ADMIN";
-    editor.hidden = !admin;
-    if (!admin) form.reset();
-    if (!append) {
-      page = 1;
-      list.replaceChildren();
-      more.hidden = true;
-    }
+    if (admin === undefined) return;
+    const restoreFocus = keepFocus(more, status);
+    loadController?.abort();
+    loadController = new AbortController();
+    const { signal } = loadController;
+    const requestedPage = append ? page + 1 : 1;
+    const params = filterParams();
+    params.set("page", requestedPage);
+    params.set("limit", pageSize);
     more.disabled = true;
+    list.setAttribute("aria-busy", "true");
     status.textContent = "Đang tải tin…";
     try {
-      const categoryQuery = !admin && selectedCategory ? `&category=${encodeURIComponent(selectedCategory)}` : "";
-      const { data } = await request(`/news${admin ? "/admin/list" : ""}?page=${page}&limit=24${categoryQuery}`, { auth: admin });
-      if (current !== version) return;
-      const items = admin && selectedCategory ? data.filter(item => item.category === selectedCategory) : data;
-      list.append(...items.map(item => render(item, admin)));
-      status.textContent = message || (list.children.length ? "" : "Chưa có tin cộng đồng.");
+      const { data, pagination } = await request(`/news${admin ? "/admin/list" : ""}?${params}`, { auth: admin, signal });
+      if (signal.aborted || !section.isConnected) return;
+      const items = data.map(item => render(item, admin));
+      if (append) list.append(...items);
+      else list.replaceChildren(...(items.length ? items : [emptyResults()]));
+      status.textContent = message;
       more.textContent = "Xem thêm";
-      more.hidden = data.length < 24;
-      page++;
+      more.hidden = !(pagination?.hasNext ?? data.length >= pageSize);
+      page = requestedPage;
+      appendNext = true;
     } catch (error) {
-      if (current === version) {
+      if (!signal.aborted) {
         status.textContent = error.message;
         more.textContent = "Thử tải lại";
         more.hidden = false;
+        appendNext = append;
       }
     } finally {
-      if (current === version) more.disabled = false;
-      restoreFocus();
+      if (!signal.aborted) {
+        more.disabled = false;
+        list.removeAttribute("aria-busy");
+        restoreFocus();
+      }
     }
   }
 
+  search.addEventListener("compositionstart", () => {
+    composing = true;
+    clearTimeout(debounce);
+    loadController?.abort();
+  });
+  search.addEventListener("compositionend", () => { composing = false; changeFilters(250); });
+  search.addEventListener("input", event => {
+    if (!composing && !event.isComposing) changeFilters(250);
+  });
+  stateFilter.addEventListener("change", () => changeFilters());
+  clear.addEventListener("click", clearFilters);
+
+  titleInput.addEventListener("input", () => {
+    if (!editing && !manualSlug) {
+      slugInput.value = titleInput.value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    }
+  });
+  slugInput.addEventListener("input", () => { manualSlug = true; });
+  slugInput.addEventListener("blur", () => { slugInput.value = slugInput.value.trim(); });
+
   form.addEventListener("reset", () => {
     editing = undefined;
+    manualSlug = false;
     submit.textContent = "Đăng bài";
     formStatus.textContent = "";
     clearFormErrors(form);
@@ -253,19 +386,22 @@ export function mountNews(section, account) {
     const publishNow = event.submitter?.dataset.mode === "publish-now";
     clearFormErrors(form);
     formStatus.textContent = "";
-    const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
     const { id } = editing || {};
-    const body = { ...values, thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
+    const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
+    const body = { ...values, slug: values.slug.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
     const file = form.elements.namedItem("thumbnailFile").files?.[0];
     const restoreFocus = keepFocus(formStatus);
     form.inert = true;
     try {
       if (file) {
-        await validateImageFiles([file], { maxCount: 1 });
-        const fd = new FormData();
-        fd.append("images", file);
-        const uploadRes = await request("/media/images", { method: "POST", auth: true, body: fd });
-        body.thumbnailUrl = uploadRes.data.urls[0];
+        if (!uploads.has(file)) {
+          await validateImageFiles([file], { maxCount: 1 });
+          const fd = new FormData();
+          fd.append("images", file);
+          const { data } = await request("/media/images", { method: "POST", auth: true, body: fd });
+          uploads.set(file, data.urls[0]);
+        }
+        body.thumbnailUrl = uploads.get(file);
       }
       if (publishNow) body.publishedAt = new Date().toISOString();
       else if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
@@ -279,7 +415,21 @@ export function mountNews(section, account) {
       if (!showFormErrors(form, error.fields)) formStatus.textContent = error.message;
     } finally { form.inert = false; restoreFocus(); }
   });
-  more.addEventListener("click", () => load(true));
-  account.onChange(() => load());
-  load();
+  more.addEventListener("click", () => load(appendNext));
+
+  function syncRole() {
+    const isAdmin = account.profile?.role === "ADMIN";
+    if (isAdmin === admin) return;
+    admin = isAdmin;
+    editor.hidden = !admin;
+    stateFilter.closest("label").hidden = !admin;
+    stateFilter.value = admin && Object.hasOwn(newsStates, initialState) ? initialState : "ALL";
+    initialState = null;
+    if (!admin) form.reset();
+    list.replaceChildren();
+    more.hidden = true;
+    changeFilters();
+  }
+  account.onChange(syncRole);
+  account.resolveProfile().catch(() => {}).then(syncRole);
 }

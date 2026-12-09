@@ -116,7 +116,7 @@ function renderPage() {
   main.append(section);
   if (page.title) document.title = page.title + " · vCraft";
 
-  const pageReady = mountContent(section, account, cart).catch(() => {
+  const pageReady = mountContent(section, account, cart, notify).catch(() => {
     section.innerHTML = `<h1 id="${page.titleId}" class="page-title">${page.title || "Trang chủ"}</h1>
       <p role="status">Chưa tải được trang. Vui lòng thử lại.</p>
       <button type="button" class="text-button">Tải lại trang</button>`;
@@ -187,7 +187,7 @@ function renderPage() {
   nav.querySelector(`a[href="${path}"]:not([hidden])`)?.setAttribute("aria-current", "page");
 }
 
-async function mountContent(section, account, cart) {
+async function mountContent(section, account, cart, notify) {
   if (productPage) {
     const { mountProductDetail } = await import("./pages/product-detail.page.js");
     section.classList.add("product-detail-page");
@@ -231,7 +231,7 @@ async function mountContent(section, account, cart) {
     case sitePaths.administration:
       return (await import("./pages/admin.page.js")).mountArtisanAdministration(section, account);
     case sitePaths.dashboard:
-      return (await import("./pages/admin-dashboard.page.js")).mountAdminDashboard(section, account);
+      return (await import("./pages/admin-dashboard.page.js")).mountAdminDashboard(section, account, notify);
   }
 }
 

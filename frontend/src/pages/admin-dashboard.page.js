@@ -29,26 +29,37 @@ const timestampFormat = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
 });
 
-function kpiCard(title, value, meta, action) {
+function kpiCard({ title, value, pictogram, days, highlights, action, alert = false }) {
   const card = document.createElement("article");
   card.className = "trade-card dashboard-kpi";
+  card.classList.toggle("is-alert", alert);
+  const top = document.createElement("div");
+  top.className = "dashboard-kpi-top";
+  const symbol = document.createElement("span");
+  symbol.className = "dashboard-kpi-icon";
+  symbol.innerHTML = icon(pictogram);
+  const scope = document.createElement("span");
+  scope.className = "dashboard-scope-badge " + (days ? "is-period" : "is-live");
+  scope.textContent = days ? `Theo kỳ ${days} ngày` : "Hiện trạng hiện tại";
+  top.append(symbol, scope);
   const label = document.createElement("p");
   label.className = "dashboard-kpi-label";
   label.textContent = title;
   const strong = document.createElement("strong");
   strong.className = "dashboard-kpi-value";
   strong.textContent = value;
-  const detail = document.createElement("p");
-  detail.className = "dashboard-kpi-meta";
-  detail.textContent = meta;
-  card.append(label, strong, detail);
-  if (action) {
-    const link = document.createElement("a");
-    link.className = "text-link";
-    link.href = action.href;
-    link.textContent = action.label;
-    card.append(link);
+  const detail = document.createElement("ul");
+  detail.className = "dashboard-kpi-highlights";
+  for (const highlight of highlights) {
+    const item = document.createElement("li");
+    item.textContent = highlight;
+    detail.append(item);
   }
+  const link = document.createElement("a");
+  link.className = "text-link";
+  link.href = action.href;
+  link.textContent = action.label;
+  card.append(top, label, strong, detail, link);
   return card;
 }
 
@@ -124,7 +135,7 @@ function buildTopWorkshopsTable(topWorkshops) {
   return wrap;
 }
 
-export function mountAdminDashboard(section, account) {
+export function mountAdminDashboard(section, account, notify = () => {}) {
   section.innerHTML = `
     <div class="section-heading">
       <div>
@@ -152,65 +163,75 @@ export function mountAdminDashboard(section, account) {
           </select>
         </label>
         <button class="button button-outline" type="button" data-refresh>Tải lại số liệu</button>
-        <button class="button button-primary" type="button" data-export="csv">${icon("download")} Xuất CSV (Excel)</button>
-        <button class="button button-outline" type="button" data-export="json">${icon("download")} Xuất JSON</button>
       </div>
-      <div class="dashboard-kpis" data-kpis></div>
-      <div class="dashboard-trend" data-trend></div>
-      <div class="dashboard-grid" data-breakdown></div>
-      <div class="dashboard-wholesale" data-wholesale></div>
-      <div class="dashboard-grid" data-bottom></div>
+      <section class="dashboard-export-group" aria-labelledby="dashboard-export-title">
+        <div>
+          <h2 id="dashboard-export-title">Xuất báo cáo</h2>
+          <p>CSV dùng UTF-8 BOM để mở đúng tiếng Việt trong Excel. JSON chứa toàn bộ số liệu của kỳ đã chọn.</p>
+        </div>
+        <div class="trade-toolbar">
+          <button class="button button-primary" type="button" data-export="csv">${icon("download")} <span>Xuất CSV</span></button>
+          <button class="button button-outline" type="button" data-export="json">${icon("download")} <span>Xuất JSON</span></button>
+        </div>
+        <p role="status" data-export-status></p>
+      </section>
+      <div class="dashboard-data">
+        <div class="dashboard-kpis" data-kpis></div>
+        <div class="dashboard-trend" data-trend></div>
+        <div class="dashboard-grid" data-breakdown></div>
+        <div class="dashboard-wholesale" data-wholesale></div>
+        <div class="dashboard-grid" data-bottom></div>
+      </div>
     </div>`;
 
   const status = section.querySelector("[data-dashboard-status]");
   const signIn = section.querySelector("[data-sign-in]");
   const content = section.querySelector(".dashboard-content");
+  const dataRegion = section.querySelector(".dashboard-data");
   const daysSelect = section.querySelector("[data-days]");
   const refreshBtn = section.querySelector("[data-refresh]");
   const exportButtons = [...section.querySelectorAll("[data-export]")];
+  const exportStatus = section.querySelector("[data-export-status]");
   const kpisEl = section.querySelector("[data-kpis]");
   const trendEl = section.querySelector("[data-trend]");
   const breakdownEl = section.querySelector("[data-breakdown]");
   const wholesaleEl = section.querySelector("[data-wholesale]");
   const bottomEl = section.querySelector("[data-bottom]");
-  let version = 0;
+  let loadController;
+  let exportController;
+  let lastRole;
 
   function renderSnapshot(data) {
     const { workshops, retail, wholesale, topWorkshops, platform } = data;
     const periodLabel = `Theo kỳ ${data.rangeDays} ngày qua${data.periodStart && data.periodEnd ? ` (${data.periodStart} – ${data.periodEnd})` : ""}`;
     const liveLabel = "Hiện trạng hiện tại";
-    const actionCount =
-      platform.actionRequired.pendingWorkshops
-      + platform.actionRequired.identityReviews
-      + platform.actionRequired.pendingDispatch;
+    const { pendingWorkshops, identityReviews, pendingDispatch, awaitingAllocation } = platform.actionRequired;
+    const reviews = pendingWorkshops + identityReviews;
+    const actionCount = reviews + pendingDispatch + awaitingAllocation;
 
     kpisEl.replaceChildren(
-      kpiCard(
-        "Xưởng đang hoạt động",
-        String(workshops.approved),
-        `${liveLabel} · Đón khách: ${workshops.openForVisitors} · Chờ duyệt mới: ${workshops.pending} · Chờ đổi định danh: ${workshops.identityReview}`,
-        { href: sitePaths.administration, label: "Quản lý hồ sơ xưởng" },
-      ),
-      kpiCard(
-        "Doanh thu bán lẻ",
-        formatPrice(retail.grossRevenue),
-        `${periodLabel} · ${retail.activeOrders} đơn hợp lệ · Đã thu COD: ${formatPrice(retail.paidRevenue)}`,
-        { href: sitePaths.retailOrders, label: "Xem đơn bán lẻ" },
-      ),
-      kpiCard(
-        "Giá trị đặt sỉ đã chốt",
-        formatPrice(wholesale.committedValue),
-        `${periodLabel} · ${wholesale.totalAssignments} phân công · Hoàn thành: ${formatPrice(wholesale.completedValue)}`,
-        { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" },
-      ),
-      kpiCard(
-        "Cần BQL xử lý",
-        String(actionCount),
-        `${liveLabel} · Duyệt xưởng: ${platform.actionRequired.pendingWorkshops + platform.actionRequired.identityReviews} · Điều phối sỉ: ${platform.actionRequired.pendingDispatch}`,
-        platform.actionRequired.pendingDispatch > 0
-          ? { href: sitePaths.wholesale, label: "Điều phối ngay" }
+      kpiCard({
+        title: "Xưởng đang hoạt động", value: workshops.approved, pictogram: "thread",
+        highlights: [`Đón khách: ${workshops.openForVisitors}`, `Chờ duyệt mới: ${workshops.pending}`, `Đổi định danh: ${workshops.identityReview}`],
+        action: { href: sitePaths.administration, label: "Quản lý hồ sơ xưởng" },
+      }),
+      kpiCard({
+        title: "Doanh thu bán lẻ", value: formatPrice(retail.grossRevenue), pictogram: "bag", days: data.rangeDays,
+        highlights: [`${retail.activeOrders} đơn hợp lệ`, `Đã thu tiền: ${formatPrice(retail.paidRevenue)}`, `Đã giao: ${retail.byStatus.DELIVERED} đơn`],
+        action: { href: sitePaths.retailOrders, label: "Xem đơn bán lẻ" },
+      }),
+      kpiCard({
+        title: "Giá trị đặt sỉ đã chốt", value: formatPrice(wholesale.committedValue), pictogram: "grid", days: data.rangeDays,
+        highlights: [`${wholesale.totalAssignments} phân công`, `Hoàn thành: ${formatPrice(wholesale.completedValue)}`, `${wholesale.activePipeline} yêu cầu đang xử lý`],
+        action: { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" },
+      }),
+      kpiCard({
+        title: "Cần BQL xử lý", value: actionCount, pictogram: "bell", alert: actionCount > 0,
+        highlights: [`Duyệt xưởng: ${reviews}`, `Điều phối sỉ: ${pendingDispatch}`, `Chờ phân công: ${awaitingAllocation}`],
+        action: pendingDispatch + awaitingAllocation > 0
+          ? { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" }
           : { href: sitePaths.administration, label: "Kiểm duyệt xưởng" },
-      ),
+      }),
     );
 
     const periodRevenue = retail.dailySeries.reduce((sum, day) => sum + Number(day.revenue), 0);
@@ -226,7 +247,6 @@ export function mountAdminDashboard(section, account) {
     const workshopSegments = [
       { key: "approved", label: "Đang hoạt động", value: workshops.approved, color: "#192736" },
       { key: "pending", label: "Chờ duyệt mới", value: workshops.pending, color: "#973d2f" },
-      { key: "identityReview", label: "Chờ đổi định danh", value: workshops.identityReview, color: "#c27d38" },
       { key: "suspended", label: "Đang đình chỉ", value: workshops.suspended, color: "#6f665f" },
       { key: "rejected", label: "Đã từ chối", value: workshops.rejected, color: "#a55a4c" },
     ];
@@ -300,41 +320,59 @@ export function mountAdminDashboard(section, account) {
   }
 
   async function load(message = "") {
+    loadController?.abort();
     const restoreFocus = keepFocus(status);
-    const current = ++version;
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
     signIn.hidden = signedIn();
     if (!allowed) {
+      exportController?.abort();
+      exportStatus.textContent = "";
+      dataRegion.removeAttribute("aria-busy");
+      refreshBtn.disabled = false;
+      for (const panel of dataRegion.children) panel.replaceChildren();
       status.textContent = "Trang này dành cho ban quản lý.";
       return;
     }
+    loadController = new AbortController();
+    const { signal } = loadController;
     const days = Number(daysSelect.value) || 30;
     status.textContent = "Đang tải thống kê quản trị…";
-    refreshBtn.disabled = daysSelect.disabled = true;
+    refreshBtn.disabled = true;
+    dataRegion.setAttribute("aria-busy", "true");
     try {
-      const { data } = await request(`/admin/analytics?days=${encodeURIComponent(days)}`, { auth: true });
-      if (current !== version || !section.isConnected) return;
+      const { data } = await request(`/admin/analytics?days=${encodeURIComponent(days)}`, { auth: true, signal });
+      if (signal.aborted || !section.isConnected) return;
       renderSnapshot(data);
       status.textContent = message;
     } catch (error) {
-      if (current === version) status.textContent = error.message;
+      if (!signal.aborted) status.textContent = error.message;
     } finally {
-      if (current === version) refreshBtn.disabled = daysSelect.disabled = false;
-      restoreFocus();
+      if (!signal.aborted) {
+        refreshBtn.disabled = false;
+        dataRegion.removeAttribute("aria-busy");
+        restoreFocus();
+      }
     }
   }
 
   async function downloadReport(format, button) {
-    const restoreFocus = keepFocus(status);
+    const restoreFocus = keepFocus(exportStatus);
     const days = Number(daysSelect.value) || 30;
+    exportController = new AbortController();
+    const { signal } = exportController;
+    const label = button.querySelector("span");
+    const original = label.textContent;
+    label.textContent = `Đang xuất ${format.toUpperCase()}…`;
+    button.setAttribute("aria-busy", "true");
     exportButtons.forEach(item => { item.disabled = true; });
-    status.textContent = `Đang tạo báo cáo ${format.toUpperCase()}…`;
+    exportStatus.textContent = label.textContent;
     try {
       const { blob, filename } = await requestBlob(
         `/admin/analytics/export?format=${encodeURIComponent(format)}&days=${encodeURIComponent(days)}`,
-        { auth: true, accept: format === "csv" ? "text/csv" : "application/json" },
+        { auth: true, signal, accept: format === "csv" ? "text/csv" : "application/json" },
       );
+      if (signal.aborted || !section.isConnected) return;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -343,12 +381,19 @@ export function mountAdminDashboard(section, account) {
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = `Đã tải xuống ${anchor.download}.`;
+      exportStatus.textContent = `Đã tải xuống ${anchor.download}.`;
+      notify(`Đã xuất báo cáo ${anchor.download} thành công.`);
     } catch (error) {
-      status.textContent = error.message;
+      if (!signal.aborted) {
+        exportStatus.textContent = error.message;
+        notify(error.message);
+      }
     } finally {
+      exportController = undefined;
+      label.textContent = original;
+      button.removeAttribute("aria-busy");
       exportButtons.forEach(item => { item.disabled = false; });
-      restoreFocus();
+      if (!signal.aborted) restoreFocus();
     }
   }
 
@@ -358,6 +403,12 @@ export function mountAdminDashboard(section, account) {
   for (const button of exportButtons) {
     button.addEventListener("click", () => downloadReport(button.dataset.export, button));
   }
-  account.onChange(() => load());
-  load();
+  function syncRole() {
+    const role = account.profile?.role ?? null;
+    if (role === lastRole) return;
+    lastRole = role;
+    load();
+  }
+  account.onChange(syncRole);
+  syncRole();
 }
