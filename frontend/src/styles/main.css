@@ -362,8 +362,8 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .footer-links { display: flex; flex-wrap: wrap; gap: 10px 18px; }
 .order-review, .news-editor, .workshop-showroom { margin-block: 12px; }
 .map-heading p { margin-top: 8px; color: var(--soft-ink); line-height: 1.55; }
-.map-reset { flex-shrink: 0; width: fit-content; }
-.artisan-map-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.map-reset { flex-shrink: 0; width: fit-content; min-height: 44px; }
+.artisan-map-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; }
 .artisan-map {
   height: clamp(480px, 74vh, 650px);
   isolation: isolate;
@@ -374,6 +374,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   box-shadow: 0 0 0 4px var(--mist);
   scroll-margin-top: 78px;
 }
+.artisan-map.leaflet-container.leaflet-touch-drag.leaflet-touch-zoom { touch-action: pan-y; }
 .map-legend {
   display: flex;
   flex-wrap: wrap;
@@ -390,19 +391,31 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .map-legend-area { background: #5e426b; }
 .map-legend-landmark { background: #2f6953; }
 .map-legend .map-legend-building { border: 1px solid #8b7764; border-radius: 2px; background: #c1b29e; }
-.map-directory { border: 1px solid var(--line); border-radius: 6px; padding: 17px; background: var(--white); }
+.map-directory { min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 17px; background: var(--white); }
 .map-directory :is(h2, h3) { margin-bottom: 7px; font: 500 1.4rem/1.3 var(--serif); }
 .map-feedback { margin-block: 6px; color: var(--soft-ink); font-size: .85rem; line-height: 1.55; }
 .map-feedback:empty { margin: 0; }
 .map-workshops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px 18px; padding: 3px; }
 .map-workshops:has(> :nth-child(4)) { max-height: 450px; overflow: auto; }
 .map-workshops .map-workshop { border-top: 1px solid var(--line); padding-top: 12px; }
-.map-workshop { overflow-wrap: anywhere; }
+.map-workshop { min-width: 0; overflow-wrap: anywhere; }
 .map-workshop :is(h3, h4) { margin: 0 0 6px; font: 500 1.05rem/1.3 var(--serif); }
 .map-workshop p { margin: 0 0 5px; color: var(--soft-ink); font-size: .85rem; line-height: 1.45; }
-.map-workshop .text-link, .map-show-pin { margin-top: 7px; font-size: .85rem; }
-.map-show-pin { display: block; width: fit-content; }
+.map-visitor-badge { display: inline-block; margin-bottom: 8px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: .76rem; font-weight: 700; line-height: 1.35; }
+.map-visitor-badge.is-open { background: var(--indigo); color: var(--white); border-color: var(--indigo); }
+.map-visitor-badge.is-closed { color: var(--soft-ink); background: var(--paper); }
+.map-workshop-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.map-workshop .text-link, .map-show-pin { font-size: .85rem; }
+.map-show-pin { display: flex; width: fit-content; }
+.map-coordinates { font-variant-numeric: tabular-nums; }
+.artisan-map-layout :is(.text-button, .text-link, .empty-results .button) { min-height: 44px; }
+.map-popup .map-workshop-actions { gap: 0 14px; }
+.map-popup .map-workshop-actions .text-link { min-height: 0; padding-block: 4px; }
 .map-popup .map-workshop + .map-workshop { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+@media (min-width: 1160px) {
+  .artisan-map-layout { grid-template-columns: minmax(0, 1fr) minmax(285px, 320px); }
+  .map-workshops { grid-template-columns: minmax(0, 1fr); }
+}
 .workshop-pin::before, .workshop-pin::after {
   content: "";
   position: absolute;
@@ -429,6 +442,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   padding: 2px;
   border-radius: 12px;
   background: var(--indigo);
+  color: var(--white);
   font-size: .65rem;
   text-align: center;
 }
@@ -996,7 +1010,8 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 #xuong-cua-toi .account-form .button, #xuong-cua-toi .account-form .text-button, #xuong-cua-toi .trade-card > .button { min-height: 44px; }
 .workshop-certificates { margin-block: 14px; }
 .workshop-story { white-space: pre-wrap; }
-.map-visit-filter { display: flex; align-items: center; gap: 8px; margin-block: 8px; }
+.map-visit-filter { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-block: 8px; cursor: pointer; }
+.map-visit-filter input { flex: 0 0 auto; }
 .trade-list-toolbar { margin-top: 8px; }
 .trade-list-toolbar > p:empty { display: none; }
 .wholesale-filter-bar { display: grid; gap: 10px; margin-block: 14px; min-width: 0; }
