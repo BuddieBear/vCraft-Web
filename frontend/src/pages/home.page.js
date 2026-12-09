@@ -4,6 +4,8 @@ import { mountVillageFaqAndContact } from "../components/village-info.js";
 import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 import { createSilkSeal, createSilkShowcase } from "../components/silk-emblem.js";
+import { createCraftProcess, createHeritageStrip } from "../components/home-editorial.js";
+import { mountScrollReveal } from "../components/scroll-reveal.js";
 
 export function renderHome(container) {
   container.innerHTML = `
@@ -16,6 +18,7 @@ export function renderHome(container) {
           <div class="hero-actions">
             <a class="button button-primary" href="${sitePaths.catalog}">Xem mẫu lụa ${icon("arrow")}</a>
             <a class="button button-outline" href="${sitePaths.journal}">Tra nhật ký lô</a>
+            <a class="button button-outline" href="${sitePaths.wholesale}">Đặt sỉ theo yêu cầu</a>
           </div>
         </div>
         <figure class="hero-photo">
@@ -31,7 +34,7 @@ export function renderHome(container) {
       <a href="${sitePaths.news}"><span class="hero-index-icon">${icon("grid")}</span><strong>Tin cộng đồng</strong>${icon("upRight")}</a>
     </nav>
 
-    <section class="home-featured section-shell" aria-labelledby="home-silk-title" hidden>
+    <section class="home-featured section-shell" aria-labelledby="home-silk-title" data-reveal hidden>
       <div class="section-heading">
         <div><h2 id="home-silk-title">Mẫu lụa từ các xưởng</h2><p>Có vải dệt, khăn và áo dài từ các cơ sở Nha Xá.</p></div>
         <a class="text-link" href="${sitePaths.catalog}">Xem tất cả mẫu lụa ${icon("arrow")}</a>
@@ -39,7 +42,7 @@ export function renderHome(container) {
       <div class="reference-grid"></div>
     </section>
 
-    <section class="home-story" aria-labelledby="home-story-title">
+    <section class="home-story" aria-labelledby="home-story-title" data-reveal>
       <div class="home-story-grid section-shell">
         <figure>
           <img src="${asset("weaving-detail.webp")}" width="414" height="414" loading="lazy" decoding="async" alt="Con thoi gỗ trên khung cửi với những sợi lụa màu nâu đỏ">
@@ -56,10 +59,10 @@ export function renderHome(container) {
 
     <section id="${homeMapId}" class="home-map section-shell" aria-labelledby="home-map-title">
       <h2 id="home-map-title" class="page-title">Bản đồ làng nghề</h2>
-      <p role="status">Đang tải bản đồ khi bạn cuộn tới đây…</p>
+      <p role="status" data-map-placeholder>Đang tải bản đồ khi bạn cuộn tới đây…</p>
     </section>
 
-    <div class="home-discover section-shell">
+    <div class="home-discover section-shell" data-reveal>
       <section aria-labelledby="home-news-title">
         <h2 id="home-news-title">Tin cộng đồng</h2>
         <p data-news-intro>Lịch lễ hội, thông báo và tin tức của làng nghề.</p>
@@ -75,7 +78,9 @@ export function renderHome(container) {
     <div class="home-village-info"></div>`;
 
   container.querySelector(".hero-layout").append(createSilkSeal().element);
-  container.querySelector(".hero-index").after(createSilkShowcase());
+  const showcase = createSilkShowcase();
+  showcase.dataset.reveal = "";
+  container.querySelector(".hero-index").after(createHeritageStrip(), showcase, createCraftProcess());
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);
   if (location.hash === "#" + homeMapId) mapSection.scrollIntoView();
@@ -97,6 +102,7 @@ export function renderHome(container) {
     }).slice(0, 4);
     if (!highlights.length) return;
     featured.querySelector(".reference-grid").append(...highlights.map(referenceProductCard));
+    featured.dataset.reveal = "visible";
     featured.hidden = false;
   }).catch(() => { /* The full catalog handles loading errors and retries. */ });
 
@@ -114,6 +120,8 @@ export function renderHome(container) {
     list.hidden = false;
     container.querySelector("[data-news-intro]").hidden = true;
   }).catch(() => { /* The full news page handles loading errors. */ });
+
+  mountScrollReveal(container);
 }
 
 function loadHomeMap(section) {
@@ -122,7 +130,9 @@ function loadHomeMap(section) {
       const { mountArtisanMap } = await import("./artisan-map.page.js");
       mountArtisanMap(section, { embedded: true });
     } catch {
-      section.querySelector("[role=status]").textContent = "Chưa tải được bản đồ.";
+      const status = section.querySelector("[role=status]");
+      status.removeAttribute("data-map-placeholder");
+      status.textContent = "Chưa tải được bản đồ.";
       const link = document.createElement("a");
       link.className = "text-link";
       link.href = sitePaths.map;
@@ -130,7 +140,7 @@ function loadHomeMap(section) {
       section.append(link);
     }
   }
-  if (!("IntersectionObserver" in window)) {
+  if (typeof window.IntersectionObserver !== "function") {
     start();
     return;
   }
@@ -138,6 +148,6 @@ function loadHomeMap(section) {
     if (!entry.isIntersecting) return;
     observer.disconnect();
     start();
-  }, { rootMargin: "240px 0px" });
+  }, { rootMargin: "480px 0px" });
   observer.observe(section);
 }
