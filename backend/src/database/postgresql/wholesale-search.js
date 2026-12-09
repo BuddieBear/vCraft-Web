@@ -14,9 +14,12 @@ const expired = today => Prisma.sql`(
 )`;
 
 function search(q, weaveType) {
-    const term = q ? Prisma.sql`CROSS JOIN (SELECT ${fold(Prisma.sql`${q}::text`)} AS needle) term` : Prisma.empty;
+    const term = q ? Prisma.sql`CROSS JOIN (
+        SELECT ${fold(Prisma.sql`${q}::text`)} AS needle,
+               ltrim(${fold(Prisma.sql`${q}::text`)}, '#') AS id_needle
+    ) term` : Prisma.empty;
     const matches = q ? Prisma.sql`AND term.needle <> '' AND (
-        strpos(qr.id::text, term.needle) > 0
+        (term.id_needle <> '' AND strpos(qr.id::text, term.id_needle) > 0)
         OR strpos(${fold(Prisma.sql`qr.title`)}, term.needle) > 0
         OR strpos(${fold(Prisma.sql`qr.specifications`)}, term.needle) > 0
         OR strpos(lower(qr.preferred_weave_type::text), term.needle) > 0

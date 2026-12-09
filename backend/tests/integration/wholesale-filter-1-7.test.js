@@ -117,6 +117,7 @@ test("wholesale search, weave filters, expiry and counters remain scoped to each
         const mine = query => list(artisanQuotes, artisan, { view: "mine", q: marker, ...query });
         for (const q of [
             urgent.id.slice(0, 8), urgent.id.slice(0, 8).toUpperCase(),
+            "#" + urgent.id.slice(0, 8), "#" + urgent.id.slice(0, 8).toUpperCase(),
             "khan lua " + marker, "KHĂN LỤA ".normalize("NFD") + marker,
         ]) {
             assert.ok(ids(await buyerList({ q })).includes(urgent.id), q);
@@ -189,14 +190,14 @@ test("wholesale search, weave filters, expiry and counters remain scoped to each
             assert.deepEqual(result.pagination, { page, limit: 1, hasNext: page === 1 });
         }
 
-        for (const q of ["%", "_", marker + "_", "'", '"', "<script>alert(1)</script>", "\u0301"]) {
+        for (const q of ["#", "%", "_", marker + "_", "'", '"', "<script>alert(1)</script>", "\u0301"]) {
             const result = await buyerList({ q, limit: 100 });
             if (q === "_") {
                 assert.ok(ids(result).includes(urgent.id), "A literal underscore matches weave enum codes");
                 continue;
             }
             assert.ok(!ids(result).some(id => quoteIds.includes(id)), q);
-            if (q === "\u0301" || q.startsWith("<")) {
+            if (q === "#" || q === "\u0301" || q.startsWith("<")) {
                 assert.deepEqual(result.data, []);
                 assert.equal(result.counts.ALL, 0);
             }

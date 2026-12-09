@@ -331,6 +331,8 @@ export function mountPageList(target, {
         const matching = result.counts?.[params.status || "ALL"];
         const last = matching == null ? destination - 1 : Math.ceil(matching / limit);
         result = await fetchPage(Math.max(1, Math.min(destination - 1, last)));
+        if (controller.signal.aborted) return;
+        if (matching == null && !result.data.length && destination > 2) result = await fetchPage(1);
       }
       if (controller.signal.aborted) return;
       const fragment = document.createDocumentFragment();
@@ -362,6 +364,7 @@ export function mountPageList(target, {
     } finally {
       controller.abort();
       if (controller === requestController && !signal.aborted) {
+        if (status.textContent === "Đang tải…") status.textContent = "";
         pending = false;
         sync();
       }
