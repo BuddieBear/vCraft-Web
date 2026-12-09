@@ -21,7 +21,11 @@ function validationFields(issues) {
         if (name === "maxBudget") message = quoteBudgetError;
         if (name === "slug" && issue.code === "invalid_format") message = slugError;
         if (name === "phone" || name === "recipientPhone") message = recipientPhoneError;
-        if ((name === "password" || name === "newPassword") && issue.code === "custom") message = "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
+        if ((name === "password" || name === "newPassword") && issue.code === "custom") {
+            message = issue.message === "Mật khẩu không được vượt quá 72 byte UTF-8."
+                ? issue.message : "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
+        }
+        if (name === "currentPassword" && issue.code === "custom") message = issue.message;
         if (name === "username" && issue.code !== "too_small" && issue.code !== "too_big") message = "Tên đăng nhập gồm 3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.";
         if (name === "identifier" && (issue.code === "too_small" || issue.code === "custom")) message = "Nhập email hoặc tên đăng nhập.";
         fields.set(name, { name, message });
@@ -46,7 +50,10 @@ export function errorHandler(error, _request, response, next) {
         });
     }
 
-    if (error instanceof ApiError) return response.status(error.status).json({ error: { code: error.code, message: error.message } });
+    if (error instanceof ApiError) {
+        const { code, message, fields } = error;
+        return response.status(error.status).json({ error: { code, message, ...(fields?.length && { fields }) } });
+    }
     if (error.message === "Quote buyer is unavailable") return response.status(409).json({ error: { code: "BUYER_UNAVAILABLE", message: "Tài khoản người mua không còn hoạt động." } });
     if (error.message === "Artisan is unavailable") return response.status(409).json({ error: { code: "ARTISAN_UNAVAILABLE", message: "Xưởng hiện không đủ điều kiện tham gia giao dịch." } });
     if (error.message === "Assignment has unfinished batches") return response.status(409).json({ error: { code: "BATCHES_INCOMPLETE", message: "Còn lô sản xuất chưa hoàn thành." } });

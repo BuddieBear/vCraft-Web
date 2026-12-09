@@ -26,3 +26,5 @@ export function validPositiveAmount(value, max) {
   const amount = Number(text);
   return /^\d+(?:\.\d{1,2})?$/.test(text) && amount > 0 && amount <= Number(max);
 }
+export const usernamePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/;
+export const usernameError = "Tên đăng nhập gồm 3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.";

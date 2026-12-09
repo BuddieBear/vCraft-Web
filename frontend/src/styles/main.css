@@ -769,6 +769,11 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .account-form { display: grid; gap: 10px; margin-block: 14px; }
 .account-field { display: grid; gap: 5px; align-content: start; }
 .account-field .field-error { margin-top: 0; }
+.account-avatar-control { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start; }
+.account-avatar-control .text-button { min-height: 42px; justify-self: start; }
+.password-byte-meter { color: var(--soft-ink); font-size: .82rem; overflow-wrap: anywhere; }
+.password-byte-meter.is-valid { color: var(--indigo-deep); }
+.password-byte-meter.is-invalid { color: var(--rust); font-weight: 650; }
 .account-form label { display: grid; gap: 5px; font-size: .9rem; }
 .account-form input, .account-form textarea, .account-form select {
   padding: 8px; width: 100%; min-width: 0; max-width: 100%;
@@ -798,6 +803,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   width: 48px;
   height: 48px;
   border-radius: 50%;
+  overflow: hidden;
   display: grid;
   place-items: center;
   background: var(--indigo);
@@ -806,6 +812,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   font: 600 1rem/1 var(--serif);
   letter-spacing: .04em;
 }
+.account-avatar-img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .account-avatar-guest { width: 52px; height: 52px; }
 .account-identity-copy { min-width: 0; display: grid; gap: 4px; }
 .account-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -915,6 +922,9 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .sign-in-card h1 { margin-top: 14px; font-size: clamp(2rem, 6vw, 2.8rem); }
 .sign-in-card .account-form { margin-block: 24px; }
 .sign-in-card .account-form .button { justify-self: stretch; }
+.reset-manual-token { padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; min-width: 0; }
+.reset-manual-token summary { color: var(--indigo); cursor: pointer; font-weight: 650; overflow-wrap: anywhere; }
+.sign-in-card .reset-manual-token .account-form { margin-block: 10px 0; }
 .sign-in-card [role=status] { color: var(--rust); margin-block: 12px; }
 .sign-in-toggle, .sign-in-back { display: block; margin-top: 18px; }
 .cart-items li { grid-template-columns: minmax(0, 1fr); }

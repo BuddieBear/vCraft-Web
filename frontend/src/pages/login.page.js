@@ -1,8 +1,10 @@
-import { icon } from "../components/ui.js";
+import { icon, keepFocus } from "../components/ui.js";
 import { signInPath, sitePaths } from "../site-paths.js";
-import { onSessionChange, request, setToken, signedIn } from "../api/http.js";
-import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
-import { recipientPhoneError, validRecipientPhone } from "../data/input-values.js";
+import { mediaUrl, onSessionChange, request, setToken, signedIn } from "../api/http.js";
+import { bindFormErrors, clearFormErrors, clearFormFieldError, showFormErrors } from "../components/form-errors.js";
+import { bindPasswordMeter, maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
+import { recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
+import { validateImageFiles } from "../data/upload-validation.js";
 
 const roleLabels = { BUYER: "Khách hàng", ARTISAN: "Nghệ nhân", ADMIN: "Quản trị viên" };
 
@@ -21,11 +23,113 @@ function initials(name) {
   return (first + last).toUpperCase();
 }
 
+function renderAvatar(target, src, name) {
+  if (!src) {
+    target.textContent = initials(name);
+    return;
+  }
+  const image = document.createElement("img");
+  image.className = "account-avatar-img";
+  image.alt = "";
+  image.referrerPolicy = "no-referrer";
+  image.addEventListener("error", () => {
+    if (image.parentNode === target) target.textContent = initials(name);
+  }, { once: true });
+  image.src = src;
+  target.replaceChildren(image);
+}
+
+function mountAvatarEditor(form, getProfile) {
+  const input = form.elements.namedItem("avatarFile");
+  const preview = form.querySelector("[data-avatar-preview]");
+  const remove = form.querySelector("[data-remove-avatar]");
+  let previewUrl;
+  let removed = false;
+  let disposed = false;
+  let uploaded;
+
+  function releasePreview() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+  }
+
+  function update() {
+    if (disposed) return;
+    const profile = getProfile();
+    const src = removed ? null : previewUrl ?? mediaUrl(profile?.avatarUrl);
+    renderAvatar(preview, src, form.elements.namedItem("fullName").value || profile?.fullName);
+    remove.hidden = removed || !(input.files.length || profile?.avatarUrl);
+  }
+
+  input.addEventListener("change", async () => {
+    releasePreview();
+    removed = false;
+    uploaded = undefined;
+    const [file] = input.files;
+    update();
+    if (!file) return;
+    try {
+      await validateImageFiles([file], { maxCount: 1 });
+      if (disposed || input.files[0] !== file) return;
+      previewUrl = URL.createObjectURL(file);
+      update();
+    } catch (error) {
+      if (!disposed && input.files[0] === file) showFormErrors(form, [{ name: "avatarFile", message: error.message }]);
+    }
+  });
+
+  remove.addEventListener("click", () => {
+    input.value = "";
+    uploaded = undefined;
+    removed = true;
+    releasePreview();
+    clearFormFieldError(input);
+    update();
+    input.focus();
+  });
+
+  return {
+    update,
+    async changes(canSave) {
+      const [file] = input.files;
+      if (!file) return removed ? { avatarUrl: null } : {};
+      if (uploaded?.file !== file) {
+        try { await validateImageFiles([file], { maxCount: 1 }); }
+        catch (error) {
+          error.fields = [{ name: "avatarFile", message: error.message }];
+          throw error;
+        }
+        if (!canSave()) return {};
+        const body = new FormData();
+        body.append("images", file);
+        const { data } = await request("/media/images", { method: "POST", auth: true, body });
+        uploaded = { file, url: data.urls[0] };
+      }
+      return { avatarUrl: uploaded.url };
+    },
+    saved() {
+      releasePreview();
+      input.value = "";
+      removed = false;
+      uploaded = undefined;
+    },
+    dispose() {
+      disposed = true;
+      releasePreview();
+      preview.replaceChildren();
+    },
+  };
+}
+
 export function mountAccount(dialog, trigger) {
   let profile;
   let version = 0;
   let loading;
   let profileError;
+  let avatarEditor;
+  let savingProfile = false;
+  let savingPassword = false;
+  let signingOut = false;
   const users = new Set();
 
   function syncDialog() {
@@ -38,10 +142,10 @@ export function mountAccount(dialog, trigger) {
     if (card) {
       card.hidden = !profile;
       if (profile) {
-        card.querySelector(".account-avatar").textContent = initials(profile.fullName);
+        renderAvatar(card.querySelector(".account-avatar"), mediaUrl(profile.avatarUrl), profile.fullName);
         card.querySelector(".account-name").textContent = profile.fullName;
         const badge = card.querySelector(".account-role-badge");
-        badge.textContent = roleLabels[profile.role] || profile.role;
+        badge.textContent = roleLabels[profile.role] || "Thành viên";
         badge.dataset.role = profile.role;
         const meta = [];
         if (profile.username) meta.push("@" + profile.username);
@@ -60,6 +164,7 @@ export function mountAccount(dialog, trigger) {
       profileForm.elements.namedItem("fullName").value = profile.fullName || "";
       profileForm.elements.namedItem("username").value = profile.username || "";
       profileForm.elements.namedItem("phone").value = profile.phone || "";
+      avatarEditor?.update();
     }
     const retry = dialog.querySelector("[data-retry-profile]");
     if (retry) retry.hidden = !profileError;
@@ -100,6 +205,8 @@ export function mountAccount(dialog, trigger) {
   }
 
   function render() {
+    avatarEditor?.dispose();
+    avatarEditor = undefined;
     const header = `<div class="cart-header"><h2 id="account-title">Tài khoản</h2>
       <button class="icon-button" type="button" aria-label="Đóng tài khoản">${icon("close")}</button>
     </div>`;
@@ -151,9 +258,17 @@ export function mountAccount(dialog, trigger) {
           <details class="account-accordion">
             <summary><span>Chỉnh sửa thông tin cá nhân</span>${icon("plus")}</summary>
             <form class="account-form" data-profile-form>
+              <div class="account-avatar-control">
+                <div class="account-avatar" data-avatar-preview aria-hidden="true"></div>
+                <div class="account-field">
+                  <label>Ảnh đại diện<input name="avatarFile" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="account-avatar-hint"></label>
+                  <span class="field-hint" id="account-avatar-hint">JPEG, PNG hoặc WebP, tối đa 5 MB.</span>
+                  <button class="text-button" type="button" data-remove-avatar hidden>Gỡ ảnh đại diện</button>
+                </div>
+              </div>
               <label>Họ tên<input name="fullName" autocomplete="name" maxlength="120" required></label>
               <div class="account-field">
-                <label>Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" maxlength="32" pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}" placeholder="Ví dụ: minh.nhaxa" aria-describedby="account-username-hint"></label>
+                <label>Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" placeholder="Ví dụ: minh.nhaxa" aria-describedby="account-username-hint"></label>
                 <span class="field-hint" id="account-username-hint">3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.</span>
               </div>
               <label>Số điện thoại<input name="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="Ví dụ: 0912345678"></label>
@@ -165,12 +280,13 @@ export function mountAccount(dialog, trigger) {
           <details class="account-accordion">
             <summary><span>Đổi mật khẩu</span>${icon("plus")}</summary>
             <form class="account-form" data-password-form>
-              <label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" maxlength="72" required></label>
+              <p class="field-hint">Sau khi đổi mật khẩu, tất cả phiên đăng nhập trên mọi thiết bị sẽ tự động đăng xuất để bảo vệ tài khoản.</p>
+              <label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" required></label>
               <div class="account-field">
-                <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" aria-describedby="account-password-hint" required></label>
-                <span class="field-hint" id="account-password-hint">Tối thiểu 12 ký tự (tối đa 72 byte UTF-8).</span>
+                <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" aria-describedby="account-password-hint" required></label>
+                <span class="password-byte-meter" id="account-password-hint">0 / 12–72 byte UTF-8</span>
               </div>
-              <label>Nhập lại mật khẩu mới<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+              <label>Nhập lại mật khẩu mới<input name="confirmPassword" type="password" autocomplete="new-password" required></label>
               <button class="button button-primary" type="submit">Cập nhật mật khẩu</button>
               <p class="trade-feedback" role="status" aria-live="polite"></p>
             </form>
@@ -206,12 +322,13 @@ export function mountAccount(dialog, trigger) {
 
     const profileForm = dialog.querySelector("[data-profile-form]");
     bindFormErrors(profileForm);
+    const editor = avatarEditor = mountAvatarEditor(profileForm, () => profile);
     profileForm.addEventListener("input", () => { profileForm.dataset.dirty = "1"; });
     profileForm.addEventListener("submit", async event => {
       event.preventDefault();
       const saveBtn = profileForm.querySelector('button[type="submit"]');
       const feedback = profileForm.querySelector("[role=status]");
-      if (saveBtn.disabled) return;
+      if (savingProfile) return;
       clearFormErrors(profileForm);
       const values = Object.fromEntries(new FormData(profileForm));
       const fullName = values.fullName.trim();
@@ -219,8 +336,8 @@ export function mountAccount(dialog, trigger) {
       const phone = values.phone.trim();
       const fieldErrors = [];
       if (!fullName) fieldErrors.push({ name: "fullName", message: "Họ tên không được để trống." });
-      if (username && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/.test(username)) {
-        fieldErrors.push({ name: "username", message: "Tên đăng nhập gồm 3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số." });
+      if (username && !usernamePattern.test(username)) {
+        fieldErrors.push({ name: "username", message: usernameError });
       }
       if (phone && !validRecipientPhone(phone)) {
         fieldErrors.push({ name: "phone", message: recipientPhoneError });
@@ -231,9 +348,13 @@ export function mountAccount(dialog, trigger) {
         return;
       }
       const pending = version;
+      const restoreFocus = keepFocus();
+      savingProfile = profileForm.inert = true;
       saveBtn.disabled = true;
       feedback.textContent = "Đang lưu thông tin…";
       try {
+        const avatar = await editor.changes(() => pending === version && signedIn());
+        if (pending !== version || !signedIn()) return;
         const { data } = await request("/auth/me", {
           method: "PATCH",
           auth: true,
@@ -241,45 +362,51 @@ export function mountAccount(dialog, trigger) {
             fullName,
             username: username || null,
             phone: phone || null,
+            ...avatar,
           },
         });
         if (pending !== version || !signedIn()) return;
         profile = data;
+        editor.saved();
         delete profileForm.dataset.dirty;
         for (const listener of users) listener(profile);
         syncDialog();
         feedback.textContent = "Đã cập nhật thông tin tài khoản.";
       } catch (error) {
         if (pending !== version || !signedIn()) return;
+        profileForm.inert = false;
         if (!showFormErrors(profileForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
       } finally {
+        savingProfile = profileForm.inert = false;
         saveBtn.disabled = false;
+        if (dialog.open && pending === version) restoreFocus();
       }
     });
 
     const passwordForm = dialog.querySelector("[data-password-form]");
     bindFormErrors(passwordForm);
+    bindPasswordMeter(passwordForm.elements.namedItem("newPassword"), passwordForm.querySelector(".password-byte-meter"));
     passwordForm.addEventListener("submit", async event => {
       event.preventDefault();
       const saveBtn = passwordForm.querySelector('button[type="submit"]');
       const feedback = passwordForm.querySelector("[role=status]");
-      if (saveBtn.disabled) return;
+      if (savingPassword) return;
       clearFormErrors(passwordForm);
       feedback.textContent = "";
       const currentPassword = passwordForm.elements.namedItem("currentPassword").value;
       const newPassword = passwordForm.elements.namedItem("newPassword").value;
       const confirmPassword = passwordForm.elements.namedItem("confirmPassword").value;
-      const length = new TextEncoder().encode(newPassword).length;
-      if (length < 12 || length > 72) {
-        showFormErrors(passwordForm, [{ name: "newPassword", message: "Mật khẩu phải từ 12 đến 72 byte UTF-8." }]);
+      const fields = [];
+      if (passwordBytes(currentPassword) > maxPasswordBytes) fields.push({ name: "currentPassword", message: "Mật khẩu không được vượt quá 72 byte UTF-8." });
+      const message = newPasswordError(newPassword) || (newPassword === currentPassword ? "Mật khẩu mới phải khác mật khẩu hiện tại." : "");
+      if (message) fields.push({ name: "newPassword", message });
+      if (newPassword !== confirmPassword) fields.push({ name: "confirmPassword", message: "Hai mật khẩu chưa khớp." });
+      if (fields.length) {
+        showFormErrors(passwordForm, fields);
         return;
       }
-      if (newPassword !== confirmPassword) {
-        showFormErrors(passwordForm, [{ name: "confirmPassword", message: "Hai mật khẩu chưa khớp." }]);
-        return;
-      }
-      saveBtn.disabled = true;
+      savingPassword = saveBtn.disabled = true;
       feedback.textContent = "Đang cập nhật mật khẩu…";
       try {
         await request("/auth/password/change", {
@@ -287,13 +414,13 @@ export function mountAccount(dialog, trigger) {
           auth: true,
           body: { currentPassword, newPassword },
         });
-        setToken(null);
-        location.assign(signInUrl());
+        if (signedIn()) setToken(null);
+        location.assign(signInUrl("password-changed"));
       } catch (error) {
         if (!showFormErrors(passwordForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
       } finally {
-        saveBtn.disabled = false;
+        savingPassword = saveBtn.disabled = false;
       }
     });
 
@@ -311,23 +438,31 @@ export function mountAccount(dialog, trigger) {
     submit.addEventListener("click", () => signOut("logout-all"));
 
     async function signOut(action) {
+      if (signingOut) return;
+      signingOut = true;
       logoutButtons.forEach(control => { control.disabled = true; });
       status.textContent = "Đang đăng xuất…";
       try {
         await request("/auth/" + action, { method: "POST", auth: true });
-        setToken(null);
+        if (signedIn()) setToken(null);
       } catch (error) {
         if (signedIn()) {
           status.textContent = error.message;
           return;
         }
-      } finally { logoutButtons.forEach(control => { control.disabled = false; }); }
+      } finally {
+        signingOut = false;
+        logoutButtons.forEach(control => { control.disabled = false; });
+      }
       location.replace(sitePaths.home);
     }
   }
 
   onSessionChange(loadProfile);
   trigger.addEventListener("click", openProfile);
+  dialog.addEventListener("close", () => {
+    if (!dialog.open) avatarEditor?.dispose();
+  });
   loadProfile();
 
   function signInUrl(reason) {
@@ -343,6 +478,7 @@ export function mountAccount(dialog, trigger) {
   }
 
   function openProfile() {
+    if (signingOut) return;
     render();
     if (!dialog.open) dialog.showModal();
     if (signedIn()) syncDialog();

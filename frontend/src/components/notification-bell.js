@@ -339,6 +339,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
             revoked = true;
             stopStream();
             setToken(null);
+            notify("Phiên đăng nhập đã kết thúc từ thiết bị khác. Vui lòng đăng nhập lại.");
           }
         },
       });
