@@ -47,7 +47,7 @@ function renderPage() {
   const header = document.querySelector("#header");
   const footer = document.querySelector("#footer");
   const notice = document.querySelector("#notice");
-  const brand = '<img src="/public/favicon.svg" width="38" height="38" alt=""><span>vCraft</span>';
+  const brand = '<img src="/public/favicon.svg" width="38" height="38" alt=""><span translate="no">vCraft</span>';
 
   header.innerHTML = `
     <div class="header-inner section-shell">
@@ -187,6 +187,12 @@ function renderPage() {
   menuToggle.addEventListener("click", () => setMenu(menuToggle.getAttribute("aria-expanded") !== "true"));
   nav.addEventListener("click", event => {
     if (event.target.closest("a")) setMenu(false);
+  });
+  document.addEventListener("pointerdown", event => {
+    if (nav.classList.contains("is-open") && !header.contains(event.target)) setMenu(false);
+  });
+  window.matchMedia?.("(min-width: 931px)")?.addEventListener?.("change", event => {
+    if (event.matches && nav.classList.contains("is-open")) setMenu(false);
   });
   mountKeyboardShortcuts({
     onSearch: openSearch,

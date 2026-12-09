@@ -36,15 +36,19 @@ test("sticky headers switch at the scroll threshold and restore their state afte
     frames.clear();
     callbacks.forEach(callback => callback());
   }
+  const themeMeta = { content: "#192736" };
   globalThis.window = window;
+  globalThis.document = { querySelector: selector => selector === 'meta[name="theme-color"]' ? themeMeta : null };
   t.after(() => {
     send("pagehide");
     delete globalThis.window;
+    delete globalThis.document;
   });
 
   const header = { dataset: {} };
   const sync = mountStickyHeader(header, { isHome: true });
   assert.deepEqual(header.dataset, { surface: "hero", scrolled: "false" });
+  assert.equal(themeMeta.content, "#111d29");
   window.scrollY = 41;
   send("scroll");
   window.scrollY = 300;
@@ -53,6 +57,7 @@ test("sticky headers switch at the scroll threshold and restore their state afte
   assert.deepEqual(header.dataset, { surface: "hero", scrolled: "false" });
   tick();
   assert.deepEqual(header.dataset, { surface: "light", scrolled: "true" });
+  assert.equal(themeMeta.content, "#fff9ef");
 
   window.scrollY = 0;
   send("scroll");
@@ -76,6 +81,7 @@ test("sticky headers switch at the scroll threshold and restore their state afte
   assert.deepEqual(header.dataset, { surface: "hero", scrolled: "false" });
 
   const internal = { dataset: {} };
+  delete globalThis.document;
   mountStickyHeader(internal);
   assert.deepEqual(internal.dataset, { surface: "light", scrolled: "false" });
 });
