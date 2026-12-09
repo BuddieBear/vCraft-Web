@@ -29,6 +29,23 @@ async function upload(files) {
   return (await write("/media/images", body)).data.urls;
 }
 
+function createImageUploader() {
+  let lastFiles = [];
+  let lastUrls = [];
+  return async files => {
+    if (!files.length) {
+      lastFiles = [];
+      lastUrls = [];
+      return [];
+    }
+    if (files.length !== lastFiles.length || files.some((file, index) => file !== lastFiles[index])) {
+      lastUrls = await upload(files);
+      lastFiles = files;
+    }
+    return lastUrls;
+  };
+}
+
 function picture(url, alt) {
   const src = mediaUrl(url);
   if (!src) return null;
@@ -115,7 +132,7 @@ export async function workshopView(root, tools) {
     return;
   }
   try {
-    const { data: categories } = workshop.isSuspended ? { data: [] } : await request("/categories", { signal: tools.signal });
+    const { data: categories } = await request("/categories", { signal: tools.signal });
     if (tools.signal.aborted) return;
     if (!workshop.isSuspended) tools.expand(products, {
       key: "new-product", label: "Đăng sản phẩm mới",
@@ -133,6 +150,8 @@ export async function workshopView(root, tools) {
 }
 
 function profileForm(form, workshop) {
+  const uploadCover = createImageUploader();
+  const uploadGallery = createImageUploader();
   const profile = form(`
     <label>Tên xưởng<input name="workshopName" maxlength="200" required></label>
     <label>Danh xưng nghệ nhân<input name="artisanTitle" maxlength="150"></label>
@@ -149,7 +168,8 @@ function profileForm(form, workshop) {
     <label>Thêm ảnh xưởng mới, tối đa 4 ảnh cả bộ<input name="gallery" type="file" accept="${imageTypes}" multiple></label>`, "Lưu hồ sơ xưởng", async values => {
     const workshopName = values.get("workshopName").trim();
     const address = values.get("address").trim();
-    if (!workshopName || !address) throw new Error("Nhập tên xưởng và địa chỉ.");
+    if (!workshopName) throw fieldError("workshopName", "Nhập tên xưởng.");
+    if (!address) throw fieldError("address", "Nhập địa chỉ xưởng.");
     const years = values.get("experienceYears") === "" ? null : Number(values.get("experienceYears"));
     const latitude = Number(values.get("latitude"));
     const longitude = Number(values.get("longitude"));
@@ -165,8 +185,8 @@ function profileForm(form, workshop) {
     const retainedGallery = retainedImages(values, "keepGallery", workshop.galleryImages);
     const [coverFiles, galleryFiles] = await Promise.all([selectedImages(values, "cover", 1), selectedImages(values, "gallery", 4)]);
     if (retainedGallery.length + galleryFiles.length > 4) throw fieldError("gallery", "Bộ ảnh xưởng có tối đa 4 ảnh. Bỏ chọn ảnh cũ trước khi thêm ảnh mới.");
-    const [coverImageUrl] = await upload(coverFiles);
-    const gallery = await upload(galleryFiles);
+    const [coverImageUrl] = await uploadCover(coverFiles);
+    const gallery = await uploadGallery(galleryFiles);
     const removedCover = workshop.coverImageUrl && !values.has("keepCover");
     const changedGallery = retainedGallery.length !== workshop.galleryImages.length || gallery.length > 0;
     return write("/artisans/me", {
@@ -200,17 +220,27 @@ function mountCertificates(target, workshop, { form, button, expand }) {
   }
   expand(target, {
     key: "new-certificate", label: "Thêm chứng nhận",
-    mount: details => details.append(form(`
+    mount: details => {
+      const uploadCertificate = createImageUploader();
+      details.append(form(`
       <label>Tên chứng nhận<input name="title" maxlength="200" required></label>
       <label>Đơn vị cấp<input name="issuingAuthority" maxlength="200" required></label>
       <label>Năm cấp<input name="issuedYear" type="number" min="1800" max="${new Date().getFullYear()}" required></label>
       <label>Ảnh chứng nhận<input name="images" type="file" accept="${imageTypes}" required></label>`, "Lưu chứng nhận", async values => {
-      const title = values.get("title").trim();
-      const issuingAuthority = values.get("issuingAuthority").trim();
-      if (!title || !issuingAuthority) throw new Error("Nhập tên chứng nhận và đơn vị cấp.");
-      const [certificateImageUrl] = await upload(await selectedImages(values, "images", 1));
-      return write("/artisans/me/certificates", { title, issuingAuthority, issuedYear: Number(values.get("issuedYear")), certificateImageUrl });
-    })),
+        const title = values.get("title").trim();
+        const issuingAuthority = values.get("issuingAuthority").trim();
+        if (!title) throw fieldError("title", "Nhập tên chứng nhận.");
+        if (!issuingAuthority) throw fieldError("issuingAuthority", "Nhập đơn vị cấp.");
+        const issuedYear = Number(values.get("issuedYear"));
+        if (!Number.isInteger(issuedYear) || issuedYear < 1800 || issuedYear > new Date().getFullYear()) {
+          throw fieldError("issuedYear", `Nhập năm cấp từ 1800 đến ${new Date().getFullYear()}.`);
+        }
+        const files = await selectedImages(values, "images", 1);
+        if (!files.length) throw fieldError("images", "Chọn ảnh chứng nhận.");
+        const [certificateImageUrl] = await uploadCertificate(files);
+        return write("/artisans/me/certificates", { title, issuingAuthority, issuedYear, certificateImageUrl });
+      }));
+    },
   });
 }
 
@@ -245,6 +275,7 @@ function republishProduct(product) {
 }
 
 function productForm(form, categories, product) {
+  const uploadProductImages = createImageUploader();
   const editor = form(`
     <label>Tên sản phẩm<input name="name" maxlength="255" required></label>
     <label>Mã đường dẫn<input name="slug" maxlength="280" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Tự tạo từ tên nếu để trống"></label>
@@ -276,7 +307,8 @@ function productForm(form, categories, product) {
     const name = values.get("name").trim();
     const slug = values.get("slug").trim() || productSlug(name);
     const rawMaterial = values.get("rawMaterial").trim();
-    if (!name || !rawMaterial) throw new Error("Nhập tên và chất liệu sản phẩm.");
+    if (!name) throw fieldError("name", "Nhập tên sản phẩm.");
+    if (!rawMaterial) throw fieldError("rawMaterial", "Nhập chất liệu sản phẩm.");
     if (!slug || slug === "mine") throw fieldError("slug", "Nhập mã đường dẫn hợp lệ từ chữ thường không dấu, chữ số và dấu gạch nối.");
     const productionSteps = stepLines(values.get("productionSteps"));
     if (!productionSteps.length || productionSteps.length > maxProductionSteps || productionSteps.some(title => title.length > 150)) {
@@ -288,7 +320,7 @@ function productForm(form, categories, product) {
     if (retained.length + files.length > maxProductImages) {
       throw fieldError("images", `Sản phẩm có tối đa ${maxProductImages} ảnh. Bỏ chọn ảnh cũ trước khi thêm ảnh mới.`);
     }
-    const mediaUrls = [...retained, ...await upload(files)];
+    const mediaUrls = [...retained, ...await uploadProductImages(files)];
     const pricingMode = values.get("pricingMode");
     const data = {
       name, slug, mediaUrls, productionSteps, categoryId: values.get("categoryId") || null, weaveType: values.get("weaveType"),
@@ -341,6 +373,13 @@ function productForm(form, categories, product) {
   }
   name.addEventListener("input", syncSlug);
   slug.addEventListener("input", syncSlug);
+  slug.addEventListener("blur", () => {
+    const trimmed = slug.value.trim();
+    if (trimmed !== slug.value) {
+      slug.value = trimmed;
+      syncSlug();
+    }
+  });
   syncSlug();
   const steps = fields.namedItem("productionSteps");
   const count = editor.querySelector("[data-step-count]");
@@ -360,7 +399,7 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     weaveTypes[product.weaveType], productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
   const badges = document.createElement("div");
   badges.className = "product-status-badges";
-  for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {
+  for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.pricingMode === "FIXED" && product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {
     const badge = document.createElement("span");
     badge.textContent = label;
     badges.append(badge);
