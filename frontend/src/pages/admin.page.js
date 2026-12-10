@@ -4,6 +4,7 @@ import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 function evidencePhoto(value, label, lazy = true) {
   const src = mediaUrl(value);
@@ -250,10 +251,15 @@ export function mountArtisanAdministration(section, account) {
   let activeStatus = validStatuses.has(url.searchParams.get("status")) ? url.searchParams.get("status") : "PENDING";
   search.value = (url.searchParams.get("q") || "").slice(0, 100);
   let page = 1;
-  let version = 0;
-  let debounce;
-  let currentController;
-  let composing = false;
+  const requests = createLatestRequest();
+  let paused = false;
+  let countsQuery;
+
+  function resetStaleCounts(query) {
+    if (countsQuery === undefined || countsQuery === query) return;
+    countsQuery = undefined;
+    for (const count of tabs.querySelectorAll("[data-count]")) count.textContent = "…";
+  }
 
   function syncUrl() {
     const next = new URL(location.href);
@@ -279,7 +285,7 @@ export function mountArtisanAdministration(section, account) {
         count.dataset.count = value;
         count.textContent = "…";
         button.append(text, count);
-        button.addEventListener("click", () => { activeStatus = value; syncUrl(); load(); });
+        button.addEventListener("click", () => { activeStatus = value; load(); });
         tabs.append(button);
       }
     }
@@ -312,13 +318,10 @@ export function mountArtisanAdministration(section, account) {
   }
 
   async function load(append = false, message = "") {
-    clearTimeout(debounce);
-    currentController?.abort();
-    const controller = new AbortController();
-    currentController = controller;
-    const signal = controller.signal;
+    if (paused) return;
+    searchControl.cancel();
+    const { signal, isCurrent } = requests.next();
     const restoreFocus = keepFocus(status);
-    const current = ++version;
     access.replaceChildren();
     list.querySelector("[data-error-state]")?.remove();
     renderTabs();
@@ -326,13 +329,13 @@ export function mountArtisanAdministration(section, account) {
       status.textContent = "Đang xác minh tài khoản…";
       try { await account.resolveProfile(); }
       catch (error) {
-        if (!signal.aborted && current === version) {
+        if (isCurrent()) {
           status.textContent = "";
           access.replaceChildren(createErrorState({ error, onRetry: () => load(), live: "assertive" }));
         }
         return;
       }
-      if (signal.aborted || current !== version) return;
+      if (!isCurrent()) return;
     }
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
@@ -348,6 +351,7 @@ export function mountArtisanAdministration(section, account) {
     if (!append) page = 1;
     const query = search.value.trim().slice(0, 100);
     search.value = search.value.slice(0, 100);
+    resetStaleCounts(query);
     clearSearch.hidden = !query;
     syncUrl();
     status.textContent = "Đang tải hồ sơ…";
@@ -358,8 +362,9 @@ export function mountArtisanAdministration(section, account) {
       const params = new URLSearchParams({ page, limit: 24, status: activeStatus });
       if (query) params.set("q", query);
       const response = await request("/admin/artisans?" + params, { auth: true, signal });
-      if (signal.aborted || current !== version) return;
+      if (!isCurrent()) return;
       renderTabs(response.counts);
+      countsQuery = query;
       if (!append) list.replaceChildren();
       for (const item of response.data) {
         const card = document.createElement("article");
@@ -428,7 +433,7 @@ export function mountArtisanAdministration(section, account) {
       more.hidden = !response.pagination.hasNext;
       page++;
     } catch (error) {
-      if (!signal.aborted && current === version) {
+      if (isCurrent()) {
         status.textContent = message;
         more.hidden = true;
         list.append(createErrorState({
@@ -437,8 +442,10 @@ export function mountArtisanAdministration(section, account) {
       }
     } finally {
       if (skeleton) skeleton.remove();
-      if (!signal.aborted && current === version) more.disabled = false;
-      restoreFocus();
+      if (isCurrent()) {
+        more.disabled = false;
+        restoreFocus();
+      }
     }
   }
 
@@ -480,15 +487,27 @@ export function mountArtisanAdministration(section, account) {
       await load(false, "Đã cấp tài khoản. Hồ sơ đang chờ duyệt.");
     }, error => showFormErrors(form, error.fields));
   });
-  clearSearch.addEventListener("click", () => { search.value = ""; syncUrl(); load(); });
-  search.addEventListener("compositionstart", () => { composing = true; clearTimeout(debounce); currentController?.abort(); });
-  search.addEventListener("compositionend", () => { composing = false; clearTimeout(debounce); debounce = setTimeout(() => load(), 250); });
-  search.addEventListener("input", event => {
-    clearSearch.hidden = !search.value.trim();
-    if (event.isComposing || composing) return;
-    clearTimeout(debounce);
-    debounce = setTimeout(() => load(), 250);
+  clearSearch.addEventListener("click", () => {
+    search.value = "";
+    search.focus({ preventScroll: true });
+    load();
   });
+  const searchControl = bindDebouncedSearch(search, {
+    onImmediate() {
+      requests.abort();
+      const query = search.value.trim().slice(0, 100);
+      resetStaleCounts(query);
+      clearSearch.hidden = !query;
+      more.disabled = true;
+    },
+    onSearch: () => load(),
+  });
+  bindPageLifecycle(persisted => {
+    paused = true;
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+  }, () => { paused = false; load(); });
   more.addEventListener("click", () => load(true));
   account.onChange(() => load());
   load();

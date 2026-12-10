@@ -1,4 +1,5 @@
 import { request } from "../../api/http.js";
+import { bindDebouncedSearch, createLatestRequest } from "../../components/async-control.js";
 import { formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
@@ -143,8 +144,6 @@ export function mountWholesaleFilterBar(target, {
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "Lọc theo trạng thái");
   let status = statuses.includes(initial?.status) ? initial.status : defaultStatus;
-  let composing = false;
-  let debounce;
   const controls = new Map();
   for (const value of statuses) {
     const button = filterButton(wholesaleStatusLabel(value));
@@ -173,15 +172,9 @@ export function mountWholesaleFilterBar(target, {
     clearButton.textContent = `Xóa bộ lọc (${count})`;
   }
   function change() {
-    clearTimeout(debounce);
+    searchControl.cancel();
     sync();
     if (!signal?.aborted) onChange?.();
-  }
-  function scheduleSearch() {
-    clearTimeout(debounce);
-    onInput?.();
-    sync();
-    debounce = setTimeout(change, 250);
   }
   function clear() {
     status = defaultStatus;
@@ -194,22 +187,22 @@ export function mountWholesaleFilterBar(target, {
     controls.get("ALL")?.button.focus();
     change();
   }
-  search.addEventListener("compositionstart", () => {
-    composing = true;
-    clearTimeout(debounce);
-    onInput?.();
+  const searchControl = bindDebouncedSearch(search, {
+    onImmediate() { onInput?.(); sync(); },
+    onSearch: change,
+    shouldIgnore: () => signal?.aborted,
   });
-  search.addEventListener("compositionend", () => { composing = false; scheduleSearch(); });
-  search.addEventListener("input", event => { if (!composing && !event.isComposing) scheduleSearch(); });
   weave.addEventListener("change", change);
   clearButton.addEventListener("click", clear);
-  signal?.addEventListener("abort", () => clearTimeout(debounce), { once: true });
+  if (signal?.aborted) searchControl.dispose();
+  else signal?.addEventListener("abort", searchControl.dispose, { once: true });
   sync();
   bar.append(row, tabs);
   target.append(bar);
 
   return {
     getParams, hasActiveFilters: () => activeCount() > 0, clear, resetToAll,
+    cancelSearch: searchControl.cancel,
     updateCounts(counts) {
       for (const [value, { count }] of controls) count.textContent = String(counts?.[value] ?? 0);
     },
@@ -234,12 +227,17 @@ export function mountPageList(target, {
 }) {
   const [pathname, baseQuery] = path.split("?");
   const filterKey = "filters:" + key;
+  const requests = createLatestRequest();
   const initial = filter?.url
     ? Object.fromEntries(new URL(location.href).searchParams)
     : state.get(filterKey);
   const filters = filter && mountWholesaleFilterBar(target, {
     ...filter, key, initial, signal,
-    onInput: () => requestController?.abort(),
+    onInput() {
+      requests.abort();
+      pending = true;
+      sync();
+    },
     onChange() {
       state.set(filterKey, filters.getParams());
       syncFilterUrl();
@@ -268,7 +266,10 @@ export function mountPageList(target, {
   let page = state.get(key) || 1;
   let visiblePage;
   let restoreFocus;
-  let requestController;
+  signal.addEventListener("abort", () => {
+    requests.abort();
+    visiblePage?.abort();
+  }, { once: true });
 
   function syncFilterUrl() {
     if (!filter?.url) return;
@@ -292,9 +293,8 @@ export function mountPageList(target, {
 
   async function load(destination, force = false) {
     if ((pending && !force) || signal.aborted) return;
-    requestController?.abort();
-    const controller = requestController = new AbortController();
-    signal.addEventListener("abort", () => controller.abort(), { once: true, signal: controller.signal });
+    filters?.cancelSearch();
+    const { signal: requestSignal, isCurrent } = requests.next();
     restoreFocus ??= keepFocus(status);
     pending = true;
     errorSlot.replaceChildren();
@@ -310,21 +310,20 @@ export function mountPageList(target, {
       const fetchPage = number => {
         query.set("page", String(number));
         query.set("limit", String(limit));
-        return request(pathname + "?" + query, { auth, signal: controller.signal });
+        return request(pathname + "?" + query, { auth, signal: requestSignal });
       };
       let result = await fetchPage(destination);
-      if (controller.signal.aborted) return;
+      if (!isCurrent()) return;
       if (!result.data.length && destination > 1) {
         const matching = result.counts?.[params.status || "ALL"];
         const last = matching == null ? destination - 1 : Math.ceil(matching / limit);
         result = await fetchPage(Math.max(1, Math.min(destination - 1, last)));
-        if (controller.signal.aborted) return;
+        if (!isCurrent()) return;
         if (matching == null && !result.data.length && destination > 2) result = await fetchPage(1);
       }
-      if (controller.signal.aborted) return;
+      if (!isCurrent()) return;
       const fragment = document.createDocumentFragment();
       const pageController = new AbortController();
-      signal.addEventListener("abort", () => pageController.abort(), { once: true, signal: pageController.signal });
       try {
         if (result.data.length) render(result.data, fragment, pageController.signal);
         else if (renderEmpty) renderEmpty(fragment, result);
@@ -350,13 +349,12 @@ export function mountPageList(target, {
       onResponse?.(result);
       status.textContent = !result.data.length && !items.childElementCount ? empty : "";
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (!isCurrent()) return;
       status.textContent = "";
       errorSlot.replaceChildren(createErrorState({ error, onRetry: () => load(destination), compact: true }));
     } finally {
       if (skeleton) skeleton.remove();
-      controller.abort();
-      if (controller === requestController && !signal.aborted) {
+      if (isCurrent()) {
         if (status.textContent === "Đang tải…") status.textContent = "";
         pending = false;
         sync();

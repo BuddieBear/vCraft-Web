@@ -1,4 +1,5 @@
 import { request, signedIn } from "../api/http.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates, retailStatusLabel } from "../data/retail-status.js";
@@ -69,13 +70,11 @@ export function mountRetailOrders(section, account) {
   let activeStatus = "";
   let page = 1;
   let hasNext = false;
-  let version = 0;
   let saving = false;
   let loading = false;
-  let currentController = null;
+  const requests = createLatestRequest();
+  let paused = false;
   let confirmController = null;
-  let debounceTimer = null;
-  let composing = false;
   let actorKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
   let restoreFocus;
 
@@ -158,23 +157,21 @@ export function mountRetailOrders(section, account) {
   let displayedStatus;
   let displayedPage;
   async function load(targetPage = page, message = "", recoverPage = true) {
-    clearTimeout(debounceTimer);
-    currentController?.abort();
-    currentController = new AbortController();
-    const signal = currentController.signal;
-    const revision = ++version;
+    if (paused) return;
+    searchControl.cancel();
+    const { signal, isCurrent } = requests.next();
     access.replaceChildren();
     content.querySelector("[data-error-state]")?.remove();
     if (!account.profile && signedIn()) {
       access.textContent = "Đang xác minh tài khoản…";
       try { await account.resolveProfile(); }
       catch (error) {
-        if (!signal.aborted && revision === version) {
+        if (isCurrent()) {
           access.replaceChildren(createErrorState({ error, onRetry: () => load(), live: "assertive" }));
         }
         return;
       }
-      if (signal.aborted || revision !== version) return;
+      if (!isCurrent()) return;
       access.replaceChildren();
     }
     const seller = account.profile?.role === "ARTISAN";
@@ -209,7 +206,7 @@ export function mountRetailOrders(section, account) {
       if (sort.value) query.set("sort", sort.value);
       const path = seller ? "/retail/sales" : "/retail/admin/orders";
       const { data, pagination: pages, counts } = await request(path + "?" + query, { auth: true, signal });
-      if (signal.aborted || revision !== version) return;
+      if (!isCurrent()) return;
       if (recoverPage && targetPage > 1 && !data.length) {
         const matching = counts[activeStatus || "ALL"];
         const lastPage = Math.max(1, Math.ceil(matching / pageSize));
@@ -227,7 +224,7 @@ export function mountRetailOrders(section, account) {
       pagination.querySelector("span").textContent = "Trang " + page;
       status.textContent = message || "";
     } catch (error) {
-      if (revision === version && !signal.aborted) {
+      if (isCurrent()) {
         status.textContent = message;
         content.prepend(createErrorState({
           error, requiredRole, onRetry: () => load(targetPage, message, recoverPage), live: "assertive",
@@ -235,7 +232,7 @@ export function mountRetailOrders(section, account) {
       }
     } finally {
       if (skeleton) skeleton.remove();
-      if (revision === version) {
+      if (isCurrent()) {
         loading = false;
         syncControls();
       }
@@ -476,32 +473,27 @@ export function mountRetailOrders(section, account) {
     page = 1;
     load();
   });
-  search.addEventListener("compositionstart", () => {
-    if (saving) return;
-    composing = true;
-    clearTimeout(debounceTimer);
-    currentController?.abort();
-  });
-  search.addEventListener("compositionend", () => {
-    composing = false;
-    if (saving) return;
-    triggerSearch();
-  });
-  search.addEventListener("input", e => {
-    if (composing || e.isComposing) return;
-    triggerSearch();
-  });
-  function triggerSearch() {
-    if (saving) return;
-    clearTimeout(debounceTimer);
-    currentController?.abort();
-    syncClearButton();
-    debounceTimer = setTimeout(() => {
-      if (saving) return;
+  const searchControl = bindDebouncedSearch(search, {
+    shouldIgnore: () => saving || paused,
+    onImmediate() {
+      if (saving || paused) return;
+      requests.abort();
+      loading = true;
+      syncControls();
+      syncClearButton();
+    },
+    onSearch() {
       page = 1;
       load();
-    }, 250);
-  }
+    },
+  });
+  bindPageLifecycle(persisted => {
+    paused = true;
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+    confirmController?.abort();
+  }, () => { paused = false; load(); });
   clearBtn.addEventListener("click", clearFilters);
   previous.addEventListener("click", () => load(page - 1));
   nextPage.addEventListener("click", () => load(page + 1));

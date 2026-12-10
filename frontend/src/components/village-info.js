@@ -1,6 +1,7 @@
 import { faqCategories, faqItems, filterFaqItems, villageContactInfo } from "../data/village-faq.js";
 import { homeContactId, homeFaqId, sitePaths } from "../site-paths.js";
 import { icon } from "./ui.js";
+import { bindDebouncedSearch, bindPageLifecycle } from "./async-control.js";
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -66,6 +67,7 @@ function renderFaqSection() {
       chip.dataset.faqCategory = category.id;
       chip.setAttribute("aria-pressed", String(category.id === activeCategory));
       chip.addEventListener("click", () => {
+        searchControl.cancel();
         activeCategory = category.id;
         renderFilterChips();
         renderFaqList();
@@ -88,6 +90,7 @@ function renderFaqSection() {
       const reset = createElement("button", "button button-outline", "Xóa bộ lọc");
       reset.type = "button";
       reset.addEventListener("click", () => {
+        searchControl.cancel();
         activeCategory = "all";
         search.value = "";
         renderFilterChips();
@@ -121,10 +124,15 @@ function renderFaqSection() {
   }
 
   toggleAll.addEventListener("click", () => {
+    searchControl.cancel();
     allExpanded = !allExpanded;
     renderFaqList();
   });
-  search.addEventListener("input", renderFaqList);
+  const searchControl = bindDebouncedSearch(search, { delay: 200, onSearch: renderFaqList });
+  bindPageLifecycle(persisted => {
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+  }, renderFaqList);
 
   renderFilterChips();
   renderFaqList();

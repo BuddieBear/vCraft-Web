@@ -71,7 +71,8 @@ export function mountSearchSuggestions(input, select) {
     }
   });
 
-  return function showMatches(matches) {
+  return function showMatches(matches, expectedQuery) {
+    if (expectedQuery !== undefined && expectedQuery !== input.value.trim()) return;
     options = input.value.trim().length >= 2 ? matches.slice(0, 5) : [];
     list.replaceChildren(...options.map((product, index) => {
       const option = document.createElement("li");

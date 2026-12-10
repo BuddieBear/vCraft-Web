@@ -1,4 +1,5 @@
 import { request, mediaUrl } from "../api/http.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { newsArticlePath, sitePaths } from "../site-paths.js";
 import { confirmAction, icon, keepFocus } from "../components/ui.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
@@ -66,7 +67,21 @@ function articleLink(item, label) {
   return link;
 }
 
-export async function mountNewsArticle(section, slug) {
+export function mountNewsArticle(section, slug) {
+  const requests = createLatestRequest();
+  let pending = false;
+  function load() {
+    const current = requests.next();
+    pending = true;
+    return renderNewsArticle(section, slug, current, load).finally(() => {
+      if (current.isCurrent()) pending = false;
+    });
+  }
+  bindPageLifecycle(() => requests.abort(), () => { if (pending) load(); });
+  return load();
+}
+
+async function renderNewsArticle(section, slug, { signal, isCurrent }, retry) {
   section.innerHTML = `
     <article class="news-article trade-card">
       <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
@@ -81,7 +96,8 @@ export async function mountNewsArticle(section, slug) {
   const article = section.querySelector("article");
   const status = article.querySelector("[role=status]");
   try {
-    const { data } = await request("/news/" + encodeURIComponent(slug));
+    const { data } = await request("/news/" + encodeURIComponent(slug), { signal });
+    if (!isCurrent()) return;
     breadcrumb.setCurrent(data.title);
     article.querySelector("h1").textContent = data.title;
     document.title = data.title + " · vCraft";
@@ -93,8 +109,9 @@ export async function mountNewsArticle(section, slug) {
     article.append(body);
     status.remove();
   } catch (error) {
+    if (!isCurrent()) return;
     status.replaceWith(createErrorState({
-      error, onRetry: () => mountNewsArticle(section, slug), live: "assertive",
+      error, onRetry: retry, live: "assertive",
       actions: [{ label: "Về bảng tin cộng đồng", href: sitePaths.news }],
     }));
   }
@@ -164,10 +181,9 @@ export function mountNews(section, account) {
   const uploads = new WeakMap();
   let page = 1;
   let appendNext = false;
-  let loadController;
+  const requests = createLatestRequest();
+  let paused = false;
   let confirmController;
-  let debounce;
-  let composing = false;
   search.value = q;
 
   function filterParams() {
@@ -204,19 +220,12 @@ export function mountNews(section, account) {
     });
     categoryTabs.append(tab);
   }
-  function changeFilters(delay = 0) {
-    const nextQ = searchText(search.value);
-    if (delay && nextQ === q) return;
-    clearTimeout(debounce);
-    q = nextQ;
+  function changeFilters() {
+    searchControl.cancel();
+    q = searchText(search.value);
     if (admin === undefined) return;
     syncFilters();
-    if (delay) {
-      loadController?.abort();
-      list.removeAttribute("aria-busy");
-      more.disabled = true;
-      debounce = setTimeout(() => load(), delay);
-    } else load();
+    load();
   }
 
   function clearFilters() {
@@ -326,11 +335,10 @@ export function mountNews(section, account) {
   }
 
   async function load(append = false, message = "") {
-    if (admin === undefined) return;
+    if (paused || admin === undefined) return;
     const restoreFocus = keepFocus(more, status);
-    loadController?.abort();
-    loadController = new AbortController();
-    const { signal } = loadController;
+    const { signal, isCurrent } = requests.next();
+    const query = q;
     const requestedPage = append ? page + 1 : 1;
     const params = filterParams();
     params.set("page", requestedPage);
@@ -342,7 +350,7 @@ export function mountNews(section, account) {
     if (skeleton) list.replaceChildren(skeleton);
     try {
       const { data, pagination } = await request(`/news${admin ? "/admin/list" : ""}?${params}`, { auth: admin, signal });
-      if (signal.aborted || !section.isConnected) return;
+      if (!isCurrent() || !section.isConnected || searchText(search.value) !== query) return;
       const items = data.map(item => render(item, admin));
       if (append) list.append(...items);
       else list.replaceChildren(...(items.length ? items : [emptyResults()]));
@@ -352,7 +360,7 @@ export function mountNews(section, account) {
       page = requestedPage;
       appendNext = true;
     } catch (error) {
-      if (!signal.aborted) {
+      if (isCurrent() && searchText(search.value) === query) {
         if (list.querySelector(".trade-card")) {
           status.textContent = "Chưa cập nhật được bảng tin. Các bài đã tải vẫn hiển thị.";
           more.textContent = "Thử tải lại";
@@ -369,7 +377,7 @@ export function mountNews(section, account) {
       }
     } finally {
       if (skeleton) skeleton.remove();
-      if (!signal.aborted) {
+      if (isCurrent() && searchText(search.value) === query) {
         more.disabled = false;
         list.removeAttribute("aria-busy");
         restoreFocus();
@@ -377,15 +385,12 @@ export function mountNews(section, account) {
     }
   }
 
-  search.addEventListener("compositionstart", () => {
-    composing = true;
-    clearTimeout(debounce);
-    loadController?.abort();
-    list.removeAttribute("aria-busy");
-  });
-  search.addEventListener("compositionend", () => { composing = false; changeFilters(250); });
-  search.addEventListener("input", event => {
-    if (!composing && !event.isComposing) changeFilters(250);
+  const searchControl = bindDebouncedSearch(search, {
+    onImmediate() {
+      requests.abort();
+      more.disabled = true;
+    },
+    onSearch: changeFilters,
   });
   stateFilter.addEventListener("change", () => changeFilters());
   clear.addEventListener("click", clearFilters);
@@ -460,5 +465,12 @@ export function mountNews(section, account) {
     changeFilters();
   }
   account.onChange(syncRole);
+  bindPageLifecycle(persisted => {
+    paused = true;
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+    confirmController?.abort();
+  }, () => { paused = false; changeFilters(); });
   account.resolveProfile().catch(() => {}).then(syncRole);
 }

@@ -4,6 +4,7 @@ import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { saleUnitLabel } from "../data/display-labels.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
@@ -97,8 +98,9 @@ export function mountCatalog(container) {
   syncPresetState();
   const requestedPage = url.searchParams.get("page") || "";
   let page = /^[1-9]\d{0,4}$/.test(requestedPage) && Number(requestedPage) <= 10000 ? Number(requestedPage) : 1;
-  let current;
-  let debounce;
+  const requests = createLatestRequest();
+  const filterRequests = createLatestRequest();
+  let priceTimer;
   const title = container.querySelector("#catalog-title");
   const originalPageTitle = document.title;
   let backToWorkshops;
@@ -188,7 +190,9 @@ export function mountCatalog(container) {
   }
 
   function cancelLoading() {
-    current?.abort();
+    requests.abort();
+    showMatches([]);
+    previous.disabled = next.disabled = true;
     grid.querySelector("[data-skeleton]")?.remove();
     if (grid.hasAttribute("aria-busy")) {
       grid.removeAttribute("aria-busy");
@@ -226,8 +230,8 @@ export function mountCatalog(container) {
   }
 
   async function update(fallbackPage = page > 1 ? page - 1 : 1) {
-    clearTimeout(debounce);
-    current?.abort();
+    searchControl.cancel();
+    clearTimeout(priceTimer);
     const priceValidation = validatePrices();
     if (priceValidation) {
       cancelLoading();
@@ -235,7 +239,8 @@ export function mountCatalog(container) {
       syncPresetState();
       return;
     }
-    const { signal } = current = new AbortController();
+    setPriceError();
+    const { signal, isCurrent } = requests.next();
     const query = search.value.trim();
     min = cleanPrice(minPrice.value.trim());
     max = cleanPrice(maxPrice.value.trim());
@@ -254,7 +259,7 @@ export function mountCatalog(container) {
     if (inStock.checked) params.set("inStock", "true");
     try {
       const result = await request("/products?" + params, { signal });
-      if (signal.aborted) return;
+      if (!isCurrent() || query !== search.value.trim()) return;
       if (!result.data.length && page > 1) {
         page = fallbackPage;
         return update(1);
@@ -271,14 +276,14 @@ export function mountCatalog(container) {
             : [{ ...reference, primary: true }, { label: "Xem hồ sơ xưởng", href: sitePaths.artisans }],
         }));
       }
-      showMatches(result.data);
+      showMatches(result.data, query);
       count.textContent = result.data.length ? `${result.data.length} sản phẩm trên trang${workshopId ? " · " + result.data[0].artisan.workshopName : ""}` : "";
       pagination.querySelector("[aria-current]").textContent = "Trang " + page;
       previous.disabled = page === 1;
       next.disabled = !result.pagination.hasNext || page === 10000;
       pagination.hidden = page === 1 && !result.pagination.hasNext;
     } catch (error) {
-      if (signal.aborted) return;
+      if (!isCurrent() || query !== search.value.trim()) return;
       grid.querySelector("[data-skeleton]")?.remove();
       if (grid.querySelector(".product-card")) {
         count.textContent = "Chưa cập nhật được kết quả. Đang hiển thị kết quả trước đó.";
@@ -292,7 +297,7 @@ export function mountCatalog(container) {
         }));
       }
     } finally {
-      if (!signal.aborted) grid.removeAttribute("aria-busy");
+      if (isCurrent()) grid.removeAttribute("aria-busy");
     }
   }
 
@@ -321,41 +326,50 @@ export function mountCatalog(container) {
     backToWorkshops.href = sitePaths.artisans;
     backToWorkshops.textContent = "Xem tất cả xưởng";
     container.prepend(backToWorkshops);
-    const id = workshopId;
-    request("/artisans/" + encodeURIComponent(id) + "?storefront=true").then(({ data }) => {
-      if (workshopId === id) updateWorkshopHeading(data.workshopName);
-    }).catch(() => {});
   }
-  request("/artisans?storefront=true&limit=100").then(({ data }) => {
-    for (const item of data) workshopSelect.add(new Option(item.workshopName, item.id));
-    if (workshopId) workshopSelect.value = workshopId;
-    if (workshopId && workshopSelect.selectedOptions[0]?.textContent) updateWorkshopHeading(workshopSelect.selectedOptions[0].textContent);
-  }).catch(() => {});
-  request("/categories").then(({ data }) => data.forEach(item => addCategory(item.name, item.slug))).catch(() => {
-    const message = document.createElement("p");
-    message.textContent = "Chưa tải được bộ lọc danh mục.";
-    chips.append(message);
-  });
+
+  function loadFilters() {
+    const { signal, isCurrent } = filterRequests.next();
+    const id = workshopId;
+    if (id) request("/artisans/" + encodeURIComponent(id) + "?storefront=true", { signal }).then(({ data }) => {
+      if (isCurrent() && workshopId === id) updateWorkshopHeading(data.workshopName);
+    }).catch(() => {});
+    request("/artisans?storefront=true&limit=100", { signal }).then(({ data }) => {
+      if (!isCurrent()) return;
+      workshopSelect.replaceChildren(new Option("Tất cả xưởng", ""), ...data.map(item => new Option(item.workshopName, item.id)));
+      if (workshopId) workshopSelect.value = workshopId;
+      if (workshopId && workshopSelect.selectedOptions[0]?.textContent) updateWorkshopHeading(workshopSelect.selectedOptions[0].textContent);
+    }).catch(() => {});
+    request("/categories", { signal }).then(({ data }) => {
+      if (!isCurrent()) return;
+      chips.replaceChildren();
+      addCategory("Tất cả", "");
+      data.forEach(item => addCategory(item.name, item.slug));
+    }).catch(() => {
+      if (!isCurrent() || chips.querySelector("p")) return;
+      const message = document.createElement("p");
+      message.textContent = "Chưa tải được bộ lọc danh mục.";
+      chips.append(message);
+    });
+  }
 
   function schedulePrice() {
-    clearTimeout(debounce);
+    searchControl.cancel();
+    clearTimeout(priceTimer);
+    cancelLoading();
     const error = validatePrices();
     setPriceError(error);
     syncPresetState();
-    if (error) {
-      cancelLoading();
-      clearTimeout(debounce);
-      return;
-    }
-    debounce = setTimeout(resetPage, 250);
+    if (!error) priceTimer = setTimeout(resetPage, 250);
   }
-  search.addEventListener("input", event => {
-    if (event.isComposing) return;
-    clearTimeout(debounce);
-    debounce = setTimeout(resetPage, 250);
+  const searchControl = bindDebouncedSearch(search, {
+    onImmediate() {
+      clearTimeout(priceTimer);
+      cancelLoading();
+      updateClearButton();
+    },
+    onSearch: resetPage,
   });
-  search.addEventListener("compositionstart", () => { cancelLoading(); clearTimeout(debounce); });
-  search.addEventListener("compositionend", schedulePrice);
   minPrice.addEventListener("input", schedulePrice);
   maxPrice.addEventListener("input", schedulePrice);
   minPrice.addEventListener("change", schedulePrice);
@@ -366,7 +380,6 @@ export function mountCatalog(container) {
     minPrice.value = active ? "" : chip.dataset.min;
     maxPrice.value = active ? "" : chip.dataset.max;
     chip.setAttribute("aria-pressed", String(!active));
-    clearTimeout(debounce);
     resetPage();
   }));
   inStock.addEventListener("change", resetPage);
@@ -381,6 +394,14 @@ export function mountCatalog(container) {
     update();
     count.scrollIntoView({ block: "start" });
   });
+  bindPageLifecycle(persisted => {
+    clearTimeout(priceTimer);
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    cancelLoading();
+    filterRequests.abort();
+  }, () => { loadFilters(); update(); });
+  loadFilters();
   update();
 
   return { focusSearch() { container.scrollIntoView(); search.focus({ preventScroll: true }); return true; } };

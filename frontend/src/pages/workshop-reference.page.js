@@ -5,6 +5,7 @@ import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -20,12 +21,15 @@ export function mountReferenceWorkshops(section) {
     <div class="reference-grid"></div>`;
   const status = section.querySelector("[role=status]");
   const grid = section.querySelector(".reference-grid");
+  const requests = createLatestRequest();
 
   async function load() {
+    const { signal, isCurrent } = requests.next();
     status.textContent = "Đang tải danh sách cơ sở…";
     if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("card-list"));
     try {
-      const { data } = await request("/artisans/reference");
+      const { data } = await request("/artisans/reference", { signal });
+      if (!isCurrent()) return;
       grid.replaceChildren(...data.map(workshop => {
         const link = document.createElement("a");
         link.href = referenceWorkshopPath(workshop.slug);
@@ -44,15 +48,31 @@ export function mountReferenceWorkshops(section) {
       }));
       status.textContent = "";
     } catch (error) {
+      if (!isCurrent()) return;
       status.textContent = "";
       grid.replaceChildren(createErrorState({ error, onRetry: load, compact: true }));
     }
   }
 
+  bindPageLifecycle(() => requests.abort(), load);
   load();
 }
 
-export async function mountReferenceShowroom(section, slug) {
+export function mountReferenceShowroom(section, slug) {
+  const requests = createLatestRequest();
+  let pending = false;
+  function load() {
+    const current = requests.next();
+    pending = true;
+    return renderShowroom(section, slug, current, load).finally(() => {
+      if (current.isCurrent()) pending = false;
+    });
+  }
+  bindPageLifecycle(() => requests.abort(), () => { if (pending) load(); });
+  return load();
+}
+
+async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
   section.innerHTML = `
     <h1 id="artisans-title" class="page-title">Gian trưng bày làng nghề</h1>
     <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
@@ -79,7 +99,8 @@ export async function mountReferenceShowroom(section, slug) {
   section.prepend(breadcrumb.element);
   const status = section.querySelector("[role=status]");
   try {
-    const { data: workshop } = await request("/artisans/reference/" + encodeURIComponent(slug));
+    const { data: workshop } = await request("/artisans/reference/" + encodeURIComponent(slug), { signal });
+    if (!isCurrent()) return;
     breadcrumb.setCurrent(workshop.name);
     section.querySelector("h1").textContent = workshop.name;
     document.title = workshop.name + " · vCraft";
@@ -120,8 +141,9 @@ export async function mountReferenceShowroom(section, slug) {
     showroom.hidden = !workshop.products.length && known.hidden;
     status.textContent = "";
   } catch (error) {
+    if (!isCurrent()) return;
     status.replaceWith(createErrorState({
-      error, onRetry: () => mountReferenceShowroom(section, slug), live: "assertive",
+      error, onRetry: retry, live: "assertive",
       actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
     }));
   }
@@ -159,23 +181,31 @@ export function mountReferenceCatalog(section, slug) {
   const search = section.querySelector('input[type="search"]');
   const url = new URL(location.href);
   search.value = (url.searchParams.get("q") || "").slice(0, search.maxLength);
-  const showMatches = mountSearchSuggestions(search, updateProducts);
+  const showMatches = mountSearchSuggestions(search, applySearch);
   const type = section.querySelector("[data-type]");
   const sort = section.querySelector("[data-sort]");
   const requestedType = url.searchParams.get("loai");
   sort.value = url.searchParams.get("sort") || "";
   const filters = section.querySelector(".reference-filters");
+  const requests = createLatestRequest();
   let products;
+  let appliedQuery = search.value.trim();
 
   function searchKey(text) {
     return text.toLowerCase().normalize("NFD").replace(/\p{Mark}/gu, "").replaceAll("đ", "d").trim();
   }
 
+  function applySearch() {
+    searchControl.cancel();
+    appliedQuery = search.value.trim();
+    updateProducts();
+  }
+
   function updateProducts() {
     if (!products) return;
-    const query = searchKey(search.value);
+    const query = searchKey(appliedQuery);
     const address = new URL(location.href);
-    for (const [name, value] of Object.entries({ q: search.value.trim(), loai: type.value, sort: sort.value })) {
+    for (const [name, value] of Object.entries({ q: appliedQuery, loai: type.value, sort: sort.value })) {
       if (value) address.searchParams.set(name, value);
       else address.searchParams.delete(name);
     }
@@ -198,20 +228,22 @@ export function mountReferenceCatalog(section, slug) {
       actions: hasFilters ? [{
         label: "Xóa từ khóa và bộ lọc", primary: true, onClick() {
           search.value = type.value = sort.value = "";
-          updateProducts();
+          applySearch();
           search.focus({ preventScroll: true });
         },
       }, retail] : [{ ...retail, primary: true }],
     })]));
-    showMatches(matches);
+    showMatches(matches, appliedQuery);
     status.textContent = "";
   }
 
   async function load() {
+    const { signal, isCurrent } = requests.next();
     status.textContent = "Đang tải sản phẩm…";
     if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("product-grid"));
     try {
-      const { data } = await request("/artisans/reference/" + (slug ? encodeURIComponent(slug) : "products"));
+      const { data } = await request("/artisans/reference/" + (slug ? encodeURIComponent(slug) : "products"), { signal });
+      if (!isCurrent()) return;
       if (slug) {
         heading.textContent = data.name;
         document.title = data.name + " · vCraft";
@@ -235,6 +267,7 @@ export function mountReferenceCatalog(section, slug) {
       if (productTypes.has(requestedType)) type.value = requestedType;
       updateProducts();
     } catch (error) {
+      if (!isCurrent()) return;
       status.textContent = "";
       grid.replaceChildren(createErrorState({
         error, onRetry: load, live: "assertive",
@@ -243,9 +276,17 @@ export function mountReferenceCatalog(section, slug) {
     }
   }
 
-  search.addEventListener("input", event => { if (!event.isComposing) updateProducts(); });
-  type.addEventListener("change", updateProducts);
-  sort.addEventListener("change", updateProducts);
+  const searchControl = bindDebouncedSearch(search, { onImmediate: () => showMatches([]), onSearch: applySearch });
+  type.addEventListener("change", applySearch);
+  sort.addEventListener("change", applySearch);
+  bindPageLifecycle(persisted => {
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+  }, () => {
+    applySearch();
+    if (!products) load();
+  });
   load();
   return {
     focusSearch() {

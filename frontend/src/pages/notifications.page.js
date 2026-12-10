@@ -3,6 +3,7 @@ import { keepFocus } from "../components/ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
+import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 const notificationActions = {
   ADMIN: { label: "Mở tổng quan quản trị", href: sitePaths.dashboard },
@@ -18,12 +19,6 @@ function notifyUnreadCount(unreadCount) {
   if (typeof unreadCount === "number") {
     window.dispatchEvent(new CustomEvent("vcraft:unread-count", { detail: { unreadCount } }));
   }
-}
-
-function resyncUnreadCount() {
-  request("/notifications/unread-count", { auth: true })
-    .then(res => notifyUnreadCount(res?.data?.unreadCount))
-    .catch(() => {});
 }
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
@@ -50,11 +45,22 @@ export function mountNotifications(section, account) {
   const more = section.querySelector("[data-more]");
   const list = section.querySelector(".trade-content");
   let page = 1;
-  let version = 0;
+  const listRequests = createLatestRequest();
+  const unreadRequests = createLatestRequest();
   let readRevision = 0;
 
+  function resyncUnreadCount(profile) {
+    if (!active || !profile || account.profile !== profile) return;
+    const { signal, isCurrent } = unreadRequests.next();
+    request("/notifications/unread-count", { auth: true, signal })
+      .then(res => {
+        if (isCurrent() && account.profile === profile) notifyUnreadCount(res?.data?.unreadCount);
+      })
+      .catch(() => {});
+  }
+
   function publishRead(profile, detail, unreadCount) {
-    if (account.profile !== profile) return;
+    if (!active || account.profile !== profile) return;
     window.dispatchEvent(new CustomEvent("vcraft:notifications-read", { detail }));
     notifyUnreadCount(unreadCount);
   }
@@ -111,7 +117,7 @@ export function mountNotifications(section, account) {
               publishRead(profile, { id: item.id }, res?.data?.unreadCount);
             })
             .catch(() => {
-              resyncUnreadCount();
+              resyncUnreadCount(profile);
             });
         }
       });
@@ -130,8 +136,8 @@ export function mountNotifications(section, account) {
           const res = await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
           publishRead(profile, { id: item.id }, res?.data?.unreadCount);
         } catch (error) {
-          if (card.isConnected) status.textContent = error.message;
-          resyncUnreadCount();
+          if (active && card.isConnected && account.profile === profile) status.textContent = error.message;
+          resyncUnreadCount(profile);
         } finally {
           read.disabled = false;
           restoreFocus();
@@ -151,7 +157,8 @@ export function mountNotifications(section, account) {
   }
 
   async function load() {
-    const current = ++version;
+    if (!active) return;
+    const { signal, isCurrent } = listRequests.next();
     more.disabled = true;
     list.querySelector("[data-error-state]")?.remove();
     if (page === 1 && !list.querySelector("[data-id]")) {
@@ -161,8 +168,8 @@ export function mountNotifications(section, account) {
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = readRevision;
-        const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true });
-        if (version !== current) return;
+        const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true, signal });
+        if (!isCurrent()) return;
         if (readRevision !== revision) continue;
         list.querySelector("[data-skeleton]")?.remove();
         for (const item of data) {
@@ -184,13 +191,13 @@ export function mountNotifications(section, account) {
       status.textContent = "Thông báo vừa thay đổi. Bạn có thể thử tải lại danh sách.";
       more.hidden = false;
     } catch (error) {
-      if (version === current) {
+      if (isCurrent()) {
         status.textContent = "";
         more.hidden = true;
         list.prepend(createErrorState({ error, onRetry: load, live: "assertive" }));
       }
     } finally {
-      if (version === current) {
+      if (isCurrent()) {
         list.querySelector("[data-skeleton]")?.remove();
         more.disabled = false;
       }
@@ -198,24 +205,26 @@ export function mountNotifications(section, account) {
   }
 
   async function sync() {
-    const current = ++version;
+    const { isCurrent } = listRequests.next();
+    unreadRequests.abort();
     page = 1;
     list.replaceChildren();
     more.hidden = true;
+    markAll.disabled = false;
     markAll.hidden = true;
     status.textContent = "";
     if (!account.profile && signedIn()) {
       status.textContent = "Đang xác minh tài khoản…";
       try { await account.resolveProfile(); }
       catch (error) {
-        if (version === current && active) {
+        if (isCurrent()) {
           status.textContent = "";
           list.append(createErrorState({ error, onRetry: sync, live: "assertive" }));
         }
         return;
       }
     }
-    if (version !== current || !active) return;
+    if (!isCurrent()) return;
     status.textContent = "";
     if (account.profile) load();
     else list.append(createErrorState({ kind: "auth", title: "Đăng nhập để xem thông báo", live: "assertive" }));
@@ -228,18 +237,21 @@ export function mountNotifications(section, account) {
     try {
       const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
       publishRead(profile, { all: true }, res?.data?.unreadCount ?? 0);
-      status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
+      if (active && account.profile === profile) status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
     } catch (error) {
-      status.textContent = error.message;
-      resyncUnreadCount();
+      if (active && account.profile === profile) status.textContent = error.message;
+      resyncUnreadCount(profile);
     } finally {
-      markAll.disabled = false;
-      restoreFocus();
+      if (active && account.profile === profile) {
+        markAll.disabled = false;
+        restoreFocus();
+      }
     }
   });
 
   function onLiveNotification(event) {
-    if (!section.isConnected || !account.profile) return;
+    if (!active || !section.isConnected || !account.profile) return;
+    unreadRequests.abort();
     const item = event.detail;
     if (!item?.id || list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) return;
     list.querySelector("[data-empty-state], [data-skeleton]")?.remove();
@@ -249,18 +261,21 @@ export function mountNotifications(section, account) {
   }
 
   function onUnreadSync(event) {
-    if (!section.isConnected) return;
+    if (!active || !section.isConnected) return;
+    unreadRequests.abort();
     if (event.detail?.unreadCount === 0) {
+      readRevision++;
       for (const card of list.querySelectorAll(".trade-card.is-unread")) markCardRead(card);
       syncMarkAllButton();
     }
   }
 
   function onNotificationsRead(event) {
-    if (!section.isConnected || !account.profile) return;
+    if (!active || !section.isConnected || !account.profile) return;
     const detail = event.detail;
     if (!detail || (detail.all !== true && detail.id == null)) return;
 
+    unreadRequests.abort();
     readRevision++;
     const restoreFocus = keepFocus(status, markAll);
     if (detail.all === true) {
@@ -291,11 +306,23 @@ export function mountNotifications(section, account) {
 
   activeCleanup = () => {
     active = false;
+    listRequests.abort();
+    unreadRequests.abort();
+    removeLifecycle();
     window.removeEventListener("vcraft:notification", onLiveNotification);
     window.removeEventListener("vcraft:unread-count", onUnreadSync);
     window.removeEventListener("vcraft:notifications-read", onNotificationsRead);
     if (currentAccountSync === accountHandler) currentAccountSync = null;
   };
+  const removeLifecycle = bindPageLifecycle(persisted => {
+    if (!persisted) {
+      activeCleanup();
+      return;
+    }
+    active = false;
+    listRequests.abort();
+    unreadRequests.abort();
+  }, () => { active = true; sync(); });
 
   sync();
 }

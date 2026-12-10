@@ -1,4 +1,5 @@
 import { batchStatusLabel } from "../data/display-labels.js";
+import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { request } from "../api/http.js";
 import { batchQr } from "../components/batch-qr.js";
 import { keepFocus } from "../components/ui.js";
@@ -163,8 +164,9 @@ export function mountExhibition(container, account) {
   const find = search.querySelector("button[type=submit]");
   const samplesContainer = container.querySelector(".batch-samples");
 
-  let revision = 0;
-  let abortController = null;
+  const lookupRequests = createLatestRequest();
+  const batchRequests = createLatestRequest();
+  let paused = false;
   let lastLookupInput = null;
   let editingCode = false;
   const url = new URL(location.href);
@@ -183,12 +185,12 @@ export function mountExhibition(container, account) {
     if (!code) {
       if (!url.searchParams.has("lo")) return;
       url.searchParams.delete("lo");
-      history.replaceState(null, "", url);
+      history.replaceState(history.state, "", url);
       return;
     }
     if (url.searchParams.get("lo") === code) return;
     url.searchParams.set("lo", code);
-    history.replaceState(null, "", url);
+    history.replaceState(history.state, "", url);
   }
 
   function renderSampleChips(batches) {
@@ -245,16 +247,16 @@ export function mountExhibition(container, account) {
     return `${signInPath}?returnTo=${encodeURIComponent(privateBatchTracePath(code))}`;
   }
 
-  async function handlePrivateScope(code, signal, current) {
+  async function handlePrivateScope(code, { signal, isCurrent }) {
     const role = currentRole();
     if (role === "BUYER" || role === "ARTISAN") {
       try {
         const { data } = await request(`/traceability/private/${encodeURIComponent(code)}/timeline`, { auth: true, signal });
-        if (current !== revision) return;
+        if (!isCurrent()) return;
         renderPrivateBatch(data);
         setStatus("");
       } catch (error) {
-        if (current !== revision || error.name === "AbortError") return;
+        if (!isCurrent()) return;
         if (error.status === 404) {
           setStatus(`Không tìm thấy lô riêng tư thuộc quyền xem của tài khoản hiện tại với mã “${code}”.`, { isError: true });
           target.replaceChildren();
@@ -266,7 +268,7 @@ export function mountExhibition(container, account) {
     }
 
     if (role === "ADMIN") {
-      if (current !== revision) return;
+      if (!isCurrent()) return;
       setStatus("");
       target.replaceChildren(createNoticeCard({
         message: "Nhật ký lô riêng tư chỉ hiển thị cho người mua đặt sỉ và xưởng dệt thực hiện đơn hàng đó.",
@@ -276,7 +278,7 @@ export function mountExhibition(container, account) {
       return;
     }
 
-    if (current !== revision) return;
+    if (!isCurrent()) return;
     setStatus("Mã lô riêng tư yêu cầu đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt.");
     target.replaceChildren(createNoticeCard({
       message: `Mã “${code}” là đường dẫn nhật ký lô riêng tư của đơn đặt sỉ. Đăng nhập để hệ thống tự động mở lại đúng lô này.`,
@@ -286,25 +288,25 @@ export function mountExhibition(container, account) {
     }));
   }
 
-  async function handlePublicOrAutoScope(code, scope, signal, current, { updateUrl = true } = {}) {
+  async function handlePublicOrAutoScope(code, scope, { signal, isCurrent }, { updateUrl }) {
     try {
       const { data } = await request(`/traceability/by-code/${encodeURIComponent(code)}`, { signal });
-      if (current !== revision) return;
+      if (!isCurrent()) return;
       renderPublicBatch(data, { updateUrl });
       setStatus("");
     } catch (error) {
-      if (current !== revision || error.name === "AbortError") return;
+      if (!isCurrent()) return;
       if (error.status === 404 && scope === "auto") {
         const role = currentRole();
         if (role === "BUYER" || role === "ARTISAN") {
           try {
             const { data } = await request(`/traceability/private/${encodeURIComponent(code)}/timeline`, { auth: true, signal });
-            if (current !== revision) return;
+            if (!isCurrent()) return;
             renderPrivateBatch(data);
             setStatus("");
             return;
           } catch (privateError) {
-            if (current !== revision || privateError.name === "AbortError") return;
+            if (!isCurrent()) return;
             if (privateError.status !== 404) throw privateError;
           }
           setStatus(`Không tìm thấy lô công khai hoặc lô riêng tư thuộc quyền xem của bạn với mã “${code}”.`, { isError: true });
@@ -340,7 +342,10 @@ export function mountExhibition(container, account) {
     }
   }
 
-  async function lookupCode(rawInput, current, { updateUrl = true } = {}) {
+  async function lookupCode(rawInput, { updateUrl = true } = {}) {
+    if (paused) return;
+    batchRequests.abort();
+    const current = lookupRequests.next();
     const parsed = parseBatchLookupInput(rawInput);
     if (parsed.error) {
       lastLookupInput = null;
@@ -351,9 +356,6 @@ export function mountExhibition(container, account) {
 
     lastLookupInput = rawInput;
     const { code, scope } = parsed;
-    if (abortController) abortController.abort();
-    abortController = new AbortController();
-    const { signal } = abortController;
     const restoreFocus = keepFocus(input, status);
 
     find.disabled = true;
@@ -363,15 +365,15 @@ export function mountExhibition(container, account) {
 
     try {
       if (scope === "private") {
-        await handlePrivateScope(code, signal, current);
+        await handlePrivateScope(code, current);
       } else {
-        await handlePublicOrAutoScope(code, scope, signal, current, { updateUrl });
+        await handlePublicOrAutoScope(code, scope, current, { updateUrl });
       }
     } catch (error) {
-      if (current !== revision || error.name === "AbortError") return;
+      if (!current.isCurrent()) return;
       setStatus(error.message || "Không thể tra cứu mã lô. Vui lòng thử lại.", { isError: true });
     } finally {
-      if (current === revision) {
+      if (current.isCurrent()) {
         find.disabled = false;
         restoreFocus();
       }
@@ -379,14 +381,17 @@ export function mountExhibition(container, account) {
   }
 
   async function loadBatches() {
-    const current = ++revision;
+    if (paused) return;
+    lookupRequests.abort();
+    find.disabled = false;
+    const { signal, isCurrent } = batchRequests.next();
     let errorMessage;
     retry.hidden = true;
     setStatus("Đang tải danh sách lô…");
 
     try {
-      const { data } = await request("/traceability/public/recent");
-      if (current !== revision) return;
+      const { data } = await request("/traceability/public/recent", { signal });
+      if (!isCurrent()) return;
       for (const { batchCode, product } of data) {
         const label = `${batchCode} · ${product.name}`;
         const option = [...select.options].find(item => item.value === batchCode);
@@ -396,12 +401,11 @@ export function mountExhibition(container, account) {
       renderSampleChips(data);
       select.disabled = select.options.length < 2;
     } catch (error) {
-      if (current !== revision) return;
+      if (!isCurrent()) return;
       errorMessage = error.message;
       retry.hidden = false;
     }
 
-    if (current !== revision) return;
     if (editingCode) {
       setStatus(errorMessage || "", { isError: Boolean(errorMessage) });
       return;
@@ -409,9 +413,9 @@ export function mountExhibition(container, account) {
     const requestedCode = url.searchParams.get("lo");
     if (requestedCode) {
       input.value = requestedCode;
-      await lookupCode(requestedCode, current, { updateUrl: false });
+      await lookupCode(requestedCode, { updateUrl: false });
     } else if (select.options.length > 1) {
-      await lookupCode(select.options[1].value, current, { updateUrl: false });
+      await lookupCode(select.options[1].value, { updateUrl: false });
     } else {
       setStatus(errorMessage || "Chưa có lô công khai.", { isError: Boolean(errorMessage) });
     }
@@ -419,7 +423,7 @@ export function mountExhibition(container, account) {
 
   function submitLookup(code) {
     editingCode = false;
-    lookupCode(code, ++revision);
+    lookupCode(code);
   }
 
   select.addEventListener("change", () => {
@@ -435,26 +439,38 @@ export function mountExhibition(container, account) {
 
   input.addEventListener("input", () => {
     editingCode = true;
-    if (input.getAttribute("aria-invalid") === "true") {
-      setStatus("");
-    }
+    lastLookupInput = null;
+    lookupRequests.abort();
+    if (find.disabled || input.getAttribute("aria-invalid") === "true") setStatus("");
+    find.disabled = false;
   });
 
   retry.addEventListener("click", loadBatches);
 
-  let previousRole = currentRole();
+  const currentActor = () => account?.profile ? account.profile.id + ":" + currentRole() : null;
+  let previousActor = currentActor();
   if (account?.onChange) {
     account.onChange(() => {
-      const nextRole = currentRole();
-      if (nextRole === previousRole) return;
-      previousRole = nextRole;
-      if (lastLookupInput) {
-        lookupCode(lastLookupInput, ++revision);
+      const nextActor = currentActor();
+      if (nextActor === previousActor) return;
+      previousActor = nextActor;
+      if (editingCode) {
+        target.replaceChildren();
+      } else if (lastLookupInput) {
+        lookupCode(lastLookupInput);
       } else if (url.searchParams.get("lo")) {
-        lookupCode(url.searchParams.get("lo"), ++revision, { updateUrl: false });
+        lookupCode(url.searchParams.get("lo"), { updateUrl: false });
       }
     });
   }
-
+  bindPageLifecycle(() => {
+    paused = true;
+    lookupRequests.abort();
+    batchRequests.abort();
+  }, () => {
+    paused = false;
+    if (lastLookupInput && !editingCode) lookupCode(lastLookupInput, { updateUrl: false });
+    else loadBatches();
+  });
   loadBatches();
 }

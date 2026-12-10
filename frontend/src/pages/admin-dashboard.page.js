@@ -1,4 +1,5 @@
 import { wholesaleStatusLabel } from "../data/display-labels.js";
+import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { request, requestBlob, signedIn } from "../api/http.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { createTableScrollRegion, renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
@@ -191,7 +192,8 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   const breakdownEl = section.querySelector("[data-breakdown]");
   const wholesaleEl = section.querySelector("[data-wholesale]");
   const bottomEl = section.querySelector("[data-bottom]");
-  let loadController;
+  const requests = createLatestRequest();
+  let paused = false;
   let exportController;
   let lastRole;
 
@@ -312,7 +314,8 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   }
 
   async function load(message = "") {
-    loadController?.abort();
+    if (paused) return;
+    const { signal, isCurrent } = requests.next();
     const restoreFocus = keepFocus(status);
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
@@ -331,8 +334,6 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       } : { kind: "auth", title: "Đăng nhập để xem Tổng quan quản trị", live: "assertive" }));
       return;
     }
-    loadController = new AbortController();
-    const { signal } = loadController;
     const days = Number(daysSelect.value) || 30;
     status.textContent = "Đang tải thống kê quản trị…";
     refreshBtn.disabled = true;
@@ -340,11 +341,11 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     if (!kpisEl.childElementCount && !dataRegion.querySelector("[data-skeleton]")) dataRegion.prepend(createSkeleton("dashboard"));
     try {
       const { data } = await request(`/admin/analytics?days=${encodeURIComponent(days)}`, { auth: true, signal });
-      if (signal.aborted || !section.isConnected) return;
+      if (!isCurrent() || !section.isConnected) return;
       renderSnapshot(data);
       status.textContent = message;
     } catch (error) {
-      if (!signal.aborted) {
+      if (isCurrent()) {
         for (const panel of dataRegion.children) panel.replaceChildren();
         dataRegion.prepend(createErrorState({
           error, requiredRole: "Ban quản lý", onRetry: () => load(), live: "assertive",
@@ -352,7 +353,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
         status.textContent = "";
       }
     } finally {
-      if (!signal.aborted) {
+      if (isCurrent()) {
         dataRegion.querySelector("[data-skeleton]")?.remove();
         refreshBtn.disabled = false;
         dataRegion.removeAttribute("aria-busy");
@@ -362,7 +363,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   }
 
   async function downloadReport(format, button) {
-    if (exportController) return;
+    if (paused || exportController) return;
     const restoreFocus = keepFocus(exportStatus);
     const days = Number(daysSelect.value) || 30;
     exportController = new AbortController();
@@ -424,6 +425,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       await account.resolveProfile();
       syncRole();
     } catch (error) {
+      if (paused) return;
       if (!account.profile && signedIn()) {
         status.textContent = "";
         access.replaceChildren(createErrorState({ error, onRetry: resolveAccess, live: "assertive" }));
@@ -431,5 +433,10 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     }
   }
   account.onChange(syncRole);
+  bindPageLifecycle(() => {
+    paused = true;
+    requests.abort();
+    exportController?.abort();
+  }, () => { paused = false; lastRole = undefined; resolveAccess(); });
   resolveAccess();
 }

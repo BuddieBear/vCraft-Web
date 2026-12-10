@@ -5,11 +5,24 @@ import { card, mountPageList, paragraph } from "./wholesale/view.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState } from "../components/ui-states.js";
+import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 export function renderArtisans(container, referenceSlug) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
   const workshopId = new URLSearchParams(location.search).get("xuong");
-  if (workshopId) return renderWorkshop(container, workshopId);
+  if (workshopId) {
+    const requests = createLatestRequest();
+    let pending = false;
+    function load() {
+      const current = requests.next();
+      pending = true;
+      return renderWorkshop(container, workshopId, current, load).finally(() => {
+        if (current.isCurrent()) pending = false;
+      });
+    }
+    bindPageLifecycle(() => requests.abort(), () => { if (pending) load(); });
+    return load();
+  }
   container.innerHTML = `
     <div class="section-heading">
       <div><p class="eyebrow"><span></span> Người giữ nghề</p><h1 id="artisans-title" class="page-title">Hồ sơ <em>xưởng lụa.</em></h1></div>
@@ -19,25 +32,34 @@ export function renderArtisans(container, referenceSlug) {
       <h2 id="registered-workshops-title">Xưởng đã xác minh trên vCraft</h2>
     </section>
     <section class="reference-workshops" aria-labelledby="reference-workshops"></section>`;
-  mountPageList(container.querySelector(".workshop-directory"), {
-    key: "public-workshops", path: "/artisans?storefront=true", label: "xưởng đã xác minh", auth: false,
-    state: new Map(), signal: new AbortController().signal, empty: "Chưa có xưởng được công bố trên vCraft.",
-    render(workshops, target) {
-      for (const workshop of workshops) {
-        const entry = card(target, workshop.workshopName, workshop.address);
-        entry.append(paragraph(visitorStatus(workshop)));
-        const link = document.createElement("a");
-        link.className = "text-link";
-        link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
-        link.textContent = "Xem hồ sơ và sản phẩm";
-        entry.append(link);
-      }
-    },
-  });
+  let directory;
+  const pages = new Map();
+  function loadDirectory() {
+    directory = new AbortController();
+    const target = container.querySelector(".workshop-directory");
+    while (target.children.length > 1) target.lastElementChild.remove();
+    mountPageList(target, {
+      key: "public-workshops", path: "/artisans?storefront=true", label: "xưởng đã xác minh", auth: false,
+      state: pages, signal: directory.signal, empty: "Chưa có xưởng được công bố trên vCraft.",
+      render(workshops, target) {
+        for (const workshop of workshops) {
+          const entry = card(target, workshop.workshopName, workshop.address);
+          entry.append(paragraph(visitorStatus(workshop)));
+          const link = document.createElement("a");
+          link.className = "text-link";
+          link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
+          link.textContent = "Xem hồ sơ và sản phẩm";
+          entry.append(link);
+        }
+      },
+    });
+  }
+  bindPageLifecycle(() => directory?.abort(), loadDirectory);
+  loadDirectory();
   mountReferenceWorkshops(container.querySelector(".reference-workshops"));
 }
 
-async function renderWorkshop(container, id) {
+async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
   container.innerHTML = `
     <h1 id="artisans-title" class="page-title">Hồ sơ xưởng</h1>
     <p class="reference-status" role="status">Đang tải hồ sơ…</p>
@@ -60,7 +82,8 @@ async function renderWorkshop(container, id) {
   container.prepend(breadcrumb.element);
   const status = container.querySelector("[role=status]");
   try {
-    const { data: workshop } = await request("/artisans/" + encodeURIComponent(id) + "?storefront=true");
+    const { data: workshop } = await request("/artisans/" + encodeURIComponent(id) + "?storefront=true", { signal });
+    if (!isCurrent()) return;
     breadcrumb.setCurrent(workshop.workshopName);
     container.querySelector("h1").textContent = workshop.workshopName;
     document.title = workshop.workshopName + " · vCraft";
@@ -112,8 +135,9 @@ async function renderWorkshop(container, id) {
     status.textContent = "";
     mountPublicReviews(container, { workshopId: workshop.id });
   } catch (error) {
+    if (!isCurrent()) return;
     status.replaceWith(createErrorState({
-      error, onRetry: () => renderWorkshop(container, id), live: "assertive",
+      error, onRetry: retry, live: "assertive",
       actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
     }));
   }

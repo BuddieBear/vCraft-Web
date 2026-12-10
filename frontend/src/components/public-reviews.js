@@ -1,4 +1,5 @@
 import { mediaUrl, request } from "../api/http.js";
+import { bindPageLifecycle, createLatestRequest } from "./async-control.js";
 import { icon, keepFocus } from "./ui.js";
 
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
@@ -112,7 +113,8 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
   const more = section.querySelector("[data-review-more]");
   let rating = 0;
   let page = 1;
-  let controller;
+  const requests = createLatestRequest();
+  let pending = false;
 
   const buttons = filterValues.map(value => {
     const button = document.createElement("button");
@@ -135,9 +137,8 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
   }
 
   async function load() {
-    controller?.abort();
-    controller = new AbortController();
-    const { signal } = controller;
+    const { signal, isCurrent } = requests.next();
+    pending = true;
     const params = new URLSearchParams({ page, limit: 6 });
     if (rating) params.set("rating", rating);
     const restoreFocus = keepFocus(filters.querySelector('[aria-pressed="true"]'), status);
@@ -146,7 +147,7 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
     status.textContent = "Đang tải đánh giá…";
     try {
       const result = await request(path + "?" + params, { signal });
-      if (signal.aborted || !section.isConnected) return;
+      if (!isCurrent() || !section.isConnected) return;
       const { totalReviews, averageRating } = result.summary;
       overview.hidden = filters.hidden = totalReviews === 0;
       if (totalReviews) {
@@ -167,12 +168,13 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
       more.textContent = "Xem thêm đánh giá";
       page++;
     } catch {
-      if (signal.aborted) return;
+      if (!isCurrent()) return;
       status.textContent = "Chưa tải được đánh giá.";
       more.textContent = "Thử lại";
       more.hidden = false;
     } finally {
-      if (!signal.aborted) {
+      if (isCurrent()) {
+        pending = false;
         more.disabled = false;
         list.removeAttribute("aria-busy");
         restoreFocus();
@@ -184,5 +186,6 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
     buttons[0].focus();
   });
   more.addEventListener("click", load);
+  bindPageLifecycle(() => requests.abort(), () => { if (pending && section.isConnected) load(); });
   load();
 }

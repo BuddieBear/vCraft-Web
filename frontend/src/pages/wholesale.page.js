@@ -1,4 +1,5 @@
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
+import { bindPageLifecycle } from "../components/async-control.js";
 import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
 import { confirmAction, keepFocus } from "../components/ui.js";
@@ -161,7 +162,9 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     errorSlot.replaceChildren(createErrorState({ requiredRole, live: "assertive", ...options }));
   }
 
+  let paused = false;
   async function load(message) {
+    if (paused) return;
     if (activeLoad !== visibleView?.controller) activeLoad?.abort();
     const controller = activeLoad = new AbortController();
     const { signal } = controller;
@@ -290,6 +293,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     }
   }
 
+  bindPageLifecycle(() => {
+    paused = true;
+    activeLoad?.abort();
+    visibleView?.controller.abort();
+  }, () => { paused = false; load(); });
   account.onChange(() => { pages.clear(); openSections.clear(); discardView(); load(); });
   refresh.addEventListener("click", () => {
     if (busy || loading) return;
