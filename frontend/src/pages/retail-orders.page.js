@@ -478,7 +478,8 @@ export function mountRetailOrders(section, account) {
     onImmediate() {
       if (saving || paused) return;
       requests.abort();
-      loading = true;
+      loading = false;
+      if (status.textContent === "Đang tải đơn bán lẻ…") status.textContent = "";
       syncControls();
       syncClearButton();
     },

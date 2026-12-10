@@ -467,6 +467,7 @@ export function mountExhibition(container, account) {
     paused = true;
     lookupRequests.abort();
     batchRequests.abort();
+    find.disabled = false;
   }, () => {
     paused = false;
     if (lastLookupInput && !editingCode) lookupCode(lastLookupInput, { updateUrl: false });

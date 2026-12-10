@@ -108,6 +108,33 @@ test("ignore, cancel, flush and dispose respect the pending search lifecycle", t
   assert.deepEqual(searches, ["chạy ngay"]);
 });
 
+test("IME compositionstart and compositionend respect shouldIgnore", t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const input = new EventTarget();
+  let saving = true;
+  let immediateCalls = 0;
+  const searches = [];
+  bindDebouncedSearch(input, {
+    shouldIgnore: () => saving,
+    onImmediate: () => { immediateCalls++; },
+    onSearch: () => searches.push(input.value),
+  });
+  input.dispatchEvent(new Event("compositionstart"));
+  inputEvent(input, "đang lưu", true);
+  input.value = "đang lưu";
+  input.dispatchEvent(new Event("compositionend"));
+  t.mock.timers.tick(250);
+  assert.equal(immediateCalls, 0);
+  assert.deepEqual(searches, []);
+  saving = false;
+  input.dispatchEvent(new Event("compositionstart"));
+  assert.equal(immediateCalls, 1);
+  input.value = "đã xong";
+  input.dispatchEvent(new Event("compositionend"));
+  t.mock.timers.tick(250);
+  assert.deepEqual(searches, ["đã xong"]);
+});
+
 test("pagehide cleans up pending work and only a persisted page resumes", t => {
   const previous = globalThis.window;
   const window = globalThis.window = new EventTarget();

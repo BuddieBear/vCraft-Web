@@ -388,7 +388,10 @@ export function mountNews(section, account) {
   const searchControl = bindDebouncedSearch(search, {
     onImmediate() {
       requests.abort();
-      more.disabled = true;
+      list.removeAttribute("aria-busy");
+      list.querySelector("[data-skeleton]")?.remove();
+      if (status.textContent === "Đang tải tin…") status.textContent = "";
+      more.disabled = false;
     },
     onSearch: changeFilters,
   });

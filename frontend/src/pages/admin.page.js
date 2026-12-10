@@ -498,7 +498,9 @@ export function mountArtisanAdministration(section, account) {
       const query = search.value.trim().slice(0, 100);
       resetStaleCounts(query);
       clearSearch.hidden = !query;
-      more.disabled = true;
+      list.querySelector("[data-skeleton]")?.remove();
+      if (status.textContent === "Đang tải hồ sơ…") status.textContent = "";
+      more.disabled = false;
     },
     onSearch: () => load(),
   });

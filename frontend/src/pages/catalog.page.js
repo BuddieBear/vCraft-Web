@@ -98,6 +98,7 @@ export function mountCatalog(container) {
   syncPresetState();
   const requestedPage = url.searchParams.get("page") || "";
   let page = /^[1-9]\d{0,4}$/.test(requestedPage) && Number(requestedPage) <= 10000 ? Number(requestedPage) : 1;
+  let hasNextPage = false;
   const requests = createLatestRequest();
   const filterRequests = createLatestRequest();
   let priceTimer;
@@ -192,7 +193,8 @@ export function mountCatalog(container) {
   function cancelLoading() {
     requests.abort();
     showMatches([]);
-    previous.disabled = next.disabled = true;
+    previous.disabled = page === 1;
+    next.disabled = !hasNextPage || page === 10000;
     grid.querySelector("[data-skeleton]")?.remove();
     if (grid.hasAttribute("aria-busy")) {
       grid.removeAttribute("aria-busy");
@@ -279,9 +281,10 @@ export function mountCatalog(container) {
       showMatches(result.data, query);
       count.textContent = result.data.length ? `${result.data.length} sản phẩm trên trang${workshopId ? " · " + result.data[0].artisan.workshopName : ""}` : "";
       pagination.querySelector("[aria-current]").textContent = "Trang " + page;
+      hasNextPage = Boolean(result.pagination.hasNext);
       previous.disabled = page === 1;
-      next.disabled = !result.pagination.hasNext || page === 10000;
-      pagination.hidden = page === 1 && !result.pagination.hasNext;
+      next.disabled = !hasNextPage || page === 10000;
+      pagination.hidden = page === 1 && !hasNextPage;
     } catch (error) {
       if (!isCurrent() || query !== search.value.trim()) return;
       grid.querySelector("[data-skeleton]")?.remove();

@@ -49,12 +49,14 @@ export function bindDebouncedSearch(input, { delay = 250, onImmediate, onSearch,
   }
 
   function startComposition() {
+    if (disposed) return;
     composing = true;
     cancel();
-    onImmediate?.();
+    if (!shouldIgnore?.()) onImmediate?.();
   }
 
   function endComposition() {
+    if (disposed) return;
     composing = false;
     schedule();
   }

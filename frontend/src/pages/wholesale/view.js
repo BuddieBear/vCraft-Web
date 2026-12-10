@@ -235,7 +235,8 @@ export function mountPageList(target, {
     ...filter, key, initial, signal,
     onInput() {
       requests.abort();
-      pending = true;
+      pending = false;
+      if (status.textContent === "Đang tải…") status.textContent = "";
       sync();
     },
     onChange() {
@@ -351,7 +352,7 @@ export function mountPageList(target, {
     } catch (error) {
       if (!isCurrent()) return;
       status.textContent = "";
-      errorSlot.replaceChildren(createErrorState({ error, onRetry: () => load(destination), compact: true }));
+      errorSlot.replaceChildren(createErrorState({ error, onRetry: () => load(destination, true), compact: true }));
     } finally {
       if (skeleton) skeleton.remove();
       if (isCurrent()) {
