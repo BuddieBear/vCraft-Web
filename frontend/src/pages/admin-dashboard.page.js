@@ -1,6 +1,6 @@
 import { request, requestBlob, signedIn } from "../api/http.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
-import { renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
+import { createTableScrollRegion, renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
 import { retailStatusLabels } from "../data/retail-status.js";
 import { sitePaths } from "../site-paths.js";
 import { createSkeleton } from "../components/ui-states.js";
@@ -95,8 +95,7 @@ function buildTopWorkshopsTable(topWorkshops) {
     empty.textContent = "Chưa có dữ liệu giao dịch từ các xưởng đang hoạt động.";
     return empty;
   }
-  const wrap = document.createElement("div");
-  wrap.className = "dashboard-table-wrap";
+  const wrap = createTableScrollRegion("Bảng xếp hạng xưởng nổi bật, có thể cuộn ngang");
   const table = document.createElement("table");
   table.className = "dashboard-table";
   table.innerHTML = `

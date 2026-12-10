@@ -7,6 +7,7 @@ import { createToastStack } from "./components/toast.js";
 import { mountBackofficeNav } from "./components/backoffice-nav.js";
 import { mountScrollToTop } from "./components/scroll-to-top.js";
 import { mountKeyboardShortcuts } from "./components/keyboard-shortcuts.js";
+import { mountMobileMenu } from "./components/mobile-menu.js";
 import { mountStickyHeader } from "./components/sticky-header.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
@@ -177,31 +178,8 @@ function renderPage() {
   header.querySelector("#search-button").addEventListener("click", openSearch);
   cartButton.addEventListener("click", cart.open);
 
-  const menuToggle = header.querySelector(".menu-toggle");
-  function setMenu(open) {
-    menuToggle.setAttribute("aria-expanded", open);
-    menuToggle.setAttribute("aria-label", open ? "Đóng menu" : "Mở menu");
-    menuToggle.innerHTML = icon(open ? "close" : "menu");
-    nav.classList.toggle("is-open", open);
-  }
-  menuToggle.addEventListener("click", () => setMenu(menuToggle.getAttribute("aria-expanded") !== "true"));
-  nav.addEventListener("click", event => {
-    if (event.target.closest("a")) setMenu(false);
-  });
-  document.addEventListener("pointerdown", event => {
-    if (nav.classList.contains("is-open") && !header.contains(event.target)) setMenu(false);
-  });
-  window.matchMedia?.("(min-width: 931px)")?.addEventListener?.("change", event => {
-    if (event.matches && nav.classList.contains("is-open")) setMenu(false);
-  });
-  mountKeyboardShortcuts({
-    onSearch: openSearch,
-    onEscape() {
-      if (!nav.classList.contains("is-open")) return;
-      setMenu(false);
-      menuToggle.focus({ preventScroll: true });
-    },
-  });
+  mountMobileMenu(header, nav, header.querySelector(".menu-toggle"));
+  mountKeyboardShortcuts({ onSearch: openSearch });
 
   for (const link of nav.querySelectorAll("a")) {
     if (link.hidden) link.removeAttribute("aria-current");

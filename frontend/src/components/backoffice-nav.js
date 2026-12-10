@@ -78,14 +78,17 @@ export function mountBackofficeNav(main, account, currentPath) {
   let listeners;
   let refreshTimer;
   let hasUnreadEvent = false;
+  let revealActiveLink;
 
   function setBadge(key, count) {
     const badge = badges.get(key);
     if (!badge) return;
     const text = formatBackofficeBadge(count);
+    const sizeChanged = badge.pill.textContent !== text;
     badge.pill.hidden = badge.description.hidden = !text;
     badge.pill.textContent = text;
     badge.description.textContent = text ? `, ${count} ${badge.label}` : "";
+    if (sizeChanged) revealActiveLink?.();
   }
 
   function render(model) {
@@ -124,13 +127,21 @@ export function mountBackofficeNav(main, account, currentPath) {
     nav.append(heading, links);
     bar.replaceChildren(nav);
     bar.hidden = false;
-    if (current) links.scrollLeft = Math.max(0, current.offsetLeft + current.offsetWidth + 2 - links.clientWidth);
+    revealActiveLink = () => {
+      if (!current || !links.clientWidth || links.scrollWidth <= links.clientWidth) return;
+      const view = links.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      if (item.left < view.left) links.scrollLeft -= Math.ceil(view.left - item.left);
+      else if (item.right > view.right) links.scrollLeft += Math.ceil(item.right - view.right);
+    };
+    revealActiveLink();
   }
 
   function reset() {
     badgeController?.abort();
     clearTimeout(refreshTimer);
     scope = undefined;
+    revealActiveLink = undefined;
     hasUnreadEvent = false;
     badges.clear();
     bar.hidden = true;
@@ -186,6 +197,7 @@ export function mountBackofficeNav(main, account, currentPath) {
     if (listeners) return;
     listeners = new AbortController();
     const options = { signal: listeners.signal };
+    window.addEventListener("resize", () => revealActiveLink?.(), options);
     window.addEventListener("vcraft:unread-count", event => {
       const count = event.detail?.unreadCount;
       if (!scope || !Number.isSafeInteger(count) || count < 0) return;

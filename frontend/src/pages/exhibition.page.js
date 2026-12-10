@@ -171,6 +171,7 @@ export function mountExhibition(container, account) {
   let revision = 0;
   let abortController = null;
   let lastLookupInput = null;
+  let editingCode = false;
   const url = new URL(location.href);
 
   function currentRole() {
@@ -213,7 +214,7 @@ export function mountExhibition(container, account) {
       chip.textContent = batchCode;
       chip.addEventListener("click", () => {
         input.value = batchCode;
-        lookupCode(batchCode, ++revision);
+        submitLookup(batchCode);
       });
       samplesContainer.append(chip);
     }
@@ -229,7 +230,7 @@ export function mountExhibition(container, account) {
     else select.add(new Option(optionLabel, canonicalCode));
     select.value = canonicalCode;
     select.disabled = false;
-    input.value = canonicalCode;
+    if (!editingCode) input.value = canonicalCode;
 
     target.replaceChildren(
       createSummaryCard(data, { isPrivate: false }),
@@ -240,7 +241,7 @@ export function mountExhibition(container, account) {
 
   function renderPrivateBatch(data) {
     select.value = "";
-    input.value = data.batchCode;
+    if (!editingCode) input.value = data.batchCode;
     target.replaceChildren(createSummaryCard(data, { isPrivate: true }));
     setCodeQuery(null);
   }
@@ -406,6 +407,10 @@ export function mountExhibition(container, account) {
     }
 
     if (current !== revision) return;
+    if (editingCode) {
+      setStatus(errorMessage || "", { isError: Boolean(errorMessage) });
+      return;
+    }
     const requestedCode = url.searchParams.get("lo");
     if (requestedCode) {
       input.value = requestedCode;
@@ -417,18 +422,24 @@ export function mountExhibition(container, account) {
     }
   }
 
+  function submitLookup(code) {
+    editingCode = false;
+    lookupCode(code, ++revision);
+  }
+
   select.addEventListener("change", () => {
     if (!select.value) return;
     input.value = select.value;
-    lookupCode(select.value, ++revision);
+    submitLookup(select.value);
   });
 
   search.addEventListener("submit", event => {
     event.preventDefault();
-    lookupCode(input.value, ++revision);
+    submitLookup(input.value);
   });
 
   input.addEventListener("input", () => {
+    editingCode = true;
     if (input.getAttribute("aria-invalid") === "true") {
       setStatus("");
     }

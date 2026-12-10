@@ -39,6 +39,15 @@ function fullDate(isoDate) {
   return `${day}/${month}/${year}`;
 }
 
+export function createTableScrollRegion(label) {
+  const region = document.createElement("div");
+  region.className = "dashboard-table-wrap";
+  region.tabIndex = 0;
+  region.setAttribute("role", "region");
+  region.setAttribute("aria-label", label);
+  return region;
+}
+
 export function renderDailyRevenueChart(series) {
   const wrapper = document.createElement("div");
   wrapper.className = "chart-box";
@@ -135,8 +144,7 @@ export function renderDailyRevenueChart(series) {
   summary.textContent = nonZero.length
     ? `Xem bảng số liệu theo ngày (${nonZero.length} ngày có đơn)`
     : "Xem bảng số liệu 7 ngày gần nhất";
-  const tableWrap = document.createElement("div");
-  tableWrap.className = "dashboard-table-wrap";
+  const tableWrap = createTableScrollRegion("Bảng số liệu doanh thu theo ngày, có thể cuộn ngang");
   const table = document.createElement("table");
   table.className = "dashboard-table";
   table.innerHTML = "<thead><tr><th>Ngày</th><th>Số đơn</th><th>Đã giao</th><th>Doanh thu</th></tr></thead><tbody></tbody>";
