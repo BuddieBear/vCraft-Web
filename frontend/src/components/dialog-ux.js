@@ -30,23 +30,24 @@ export function restoreDialogFocus(...candidates) {
   }
 }
 
-export function enhanceDialog(dialog, { trigger = null, closeOnBackdrop = true } = {}) {
+export function enhanceDialog(dialog, { trigger = null, closeOnBackdrop = true, signal } = {}) {
+  const options = signal ? { signal } : undefined;
   let lastOpener = null;
   function recordOpener(element) {
-    const focused = document.activeElement;
-    lastOpener = element instanceof HTMLElement ? element
-      : focused instanceof HTMLElement && focused !== document.body && !dialog.contains(focused) ? focused
+    const focused = typeof document !== "undefined" ? document.activeElement : null;
+    lastOpener = typeof HTMLElement !== "undefined" && element instanceof HTMLElement ? element
+      : typeof HTMLElement !== "undefined" && focused instanceof HTMLElement && focused !== document.body && !dialog.contains(focused) ? focused
       : trigger;
   }
   trigger?.addEventListener("click", () => {
     if (!dialog.open) recordOpener(trigger);
-  });
-  if (closeOnBackdrop) bindDialogBackdrop(dialog, () => dialog.close());
+  }, options);
+  if (closeOnBackdrop) bindDialogBackdrop(dialog, () => dialog.close(), options);
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     const opener = lastOpener;
     lastOpener = null;
-    if (!document.querySelector("dialog[open]")) restoreDialogFocus(opener, trigger);
-  });
+    if (typeof document !== "undefined" && !document.querySelector("dialog[open]")) restoreDialogFocus(opener, trigger);
+  }, options);
   return { recordOpener };
 }

@@ -491,6 +491,9 @@ export function mountAccount(dialog, trigger) {
       if (profileError) throw profileError;
       return profile;
     },
-    onChange(listener) { users.add(listener); },
+    onChange(listener) {
+      users.add(listener);
+      return () => users.delete(listener);
+    },
   };
 }

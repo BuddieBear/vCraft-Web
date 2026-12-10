@@ -519,6 +519,8 @@ export function mountNews(section, account) {
     else searchControl.dispose();
     requests.abort();
     confirmController?.abort();
+    list.removeAttribute("aria-busy");
+    more.disabled = false;
   }, () => { paused = false; changeFilters(); });
   account.resolveProfile().catch(() => {}).then(syncRole);
 }

@@ -15,6 +15,10 @@ function writeEvent(response, event, payload) {
 }
 
 export function subscribeNotificationStream({ userId, jti, request, response, unreadCount }) {
+    if (!request || !response || request.destroyed || response.writableEnded || response.destroyed) {
+        return;
+    }
+
     response.set({
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "private, no-cache, no-store, no-transform",
@@ -36,7 +40,10 @@ export function subscribeNotificationStream({ userId, jti, request, response, un
 
     let closed = false;
     let heartbeat;
-    const client = {
+    let client;
+    const onDisconnect = () => client?.close();
+
+    client = {
         response,
         jti,
         heartbeat: null,
@@ -44,6 +51,10 @@ export function subscribeNotificationStream({ userId, jti, request, response, un
             if (closed) return;
             closed = true;
             clearInterval(heartbeat);
+            request.off?.("close", onDisconnect);
+            request.off?.("error", onDisconnect);
+            response.off?.("close", onDisconnect);
+            response.off?.("error", onDisconnect);
             const current = clientsByUser.get(userId);
             if (current) {
                 current.delete(client);
@@ -76,14 +87,24 @@ export function subscribeNotificationStream({ userId, jti, request, response, un
 
     set.add(client);
 
-    const onDisconnect = () => client.close();
     request.on("close", onDisconnect);
+    request.on("error", onDisconnect);
     response.on("close", onDisconnect);
+    response.on("error", onDisconnect);
 
-    writeEvent(response, "connected", {
+    if (!writeEvent(response, "connected", {
         unreadCount,
         connectedAt: new Date().toISOString(),
-    });
+    })) {
+        client.close();
+    }
+}
+
+export function getActiveStreamCount(userId = null) {
+    if (userId !== null) return clientsByUser.get(userId)?.size ?? 0;
+    let total = 0;
+    for (const set of clientsByUser.values()) total += set.size;
+    return total;
 }
 
 export function publishNotificationEvent(userId, event, payload) {

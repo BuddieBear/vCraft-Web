@@ -23,5 +23,6 @@ export async function readAllNotifications(userId) {
 
 export async function openNotificationStream({ userId, jti, request, response }) {
     const unreadCount = await countUnreadNotifications(userId);
+    if (!request || !response || request.destroyed || response.writableEnded || response.destroyed) return;
     subscribeNotificationStream({ userId, jti, request, response, unreadCount });
 }

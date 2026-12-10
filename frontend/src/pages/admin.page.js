@@ -557,6 +557,8 @@ export function mountArtisanAdministration(section, account) {
     if (persisted) searchControl.cancel();
     else searchControl.dispose();
     requests.abort();
+    list.removeAttribute("aria-busy");
+    more.disabled = false;
   }, () => { paused = false; load(); });
   more.addEventListener("click", () => { if (!mutations.pending) load(true); });
   account.onChange(() => load());

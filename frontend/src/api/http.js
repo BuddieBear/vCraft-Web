@@ -1,17 +1,24 @@
 import { batchImageParts } from "../data/batch-media.js";
 
-let token = sessionStorage.getItem("vcraft-access-token");
+let token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("vcraft-access-token") : null;
 const listeners = new Set();
 
 export function setToken(value) {
   token = value;
-  if (value) sessionStorage.setItem("vcraft-access-token", value);
-  else sessionStorage.removeItem("vcraft-access-token");
+  if (typeof sessionStorage !== "undefined") {
+    if (value) sessionStorage.setItem("vcraft-access-token", value);
+    else sessionStorage.removeItem("vcraft-access-token");
+  }
   listeners.forEach(listener => listener());
 }
 
 export function onSessionChange(listener) {
   listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getSessionToken() {
+  return token;
 }
 
 export function signedIn() {
@@ -104,11 +111,15 @@ export async function openEventStream(path, { signal, onEvent } = {}) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let completed = false;
 
   try {
     while (true) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        completed = true;
+        break;
+      }
       buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
       let boundary = buffer.indexOf("\n\n");
       while (boundary !== -1) {
@@ -134,6 +145,7 @@ export async function openEventStream(path, { signal, onEvent } = {}) {
       }
     }
   } finally {
+    if (!completed) await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }

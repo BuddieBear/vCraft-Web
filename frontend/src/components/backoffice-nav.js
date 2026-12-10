@@ -72,12 +72,13 @@ export function mountBackofficeNav(main, account, currentPath) {
   main.prepend(bar);
   if (!Object.keys(sections).some(role => resolveBackofficeNav(role, currentPath))) return;
 
-  const badges = new Map();
+  let badges = new Map();
   let scope;
   let badgeController;
   let listeners;
   let refreshTimer;
   let hasUnreadEvent = false;
+  let pendingVisibilityRefresh = false;
   let revealActiveLink;
 
   function setBadge(key, count) {
@@ -139,10 +140,13 @@ export function mountBackofficeNav(main, account, currentPath) {
 
   function reset() {
     badgeController?.abort();
+    badgeController = undefined;
     clearTimeout(refreshTimer);
+    refreshTimer = undefined;
     scope = undefined;
     revealActiveLink = undefined;
     hasUnreadEvent = false;
+    pendingVisibilityRefresh = false;
     badges.clear();
     bar.hidden = true;
     bar.replaceChildren();
@@ -206,8 +210,20 @@ export function mountBackofficeNav(main, account, currentPath) {
     }, options);
     window.addEventListener("vcraft:notification", () => {
       if (!scope) return;
+      if (document.hidden) {
+        pendingVisibilityRefresh = true;
+        return;
+      }
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(refreshBadges, 800);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        refreshBadges();
+      }, 800);
+    }, options);
+    document.addEventListener("visibilitychange", () => {
+      if (!scope || document.hidden || !pendingVisibilityRefresh) return;
+      pendingVisibilityRefresh = false;
+      refreshBadges();
     }, options);
     syncAccount();
   }
