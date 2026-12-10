@@ -1,5 +1,6 @@
 import { request, signedIn } from "../api/http.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates, retailStatusLabel } from "../data/retail-status.js";
@@ -71,6 +72,8 @@ export function mountRetailOrders(section, account) {
   let page = 1;
   let hasNext = false;
   let saving = false;
+  let confirming = false;
+  const mutations = createSubmitGuard();
   let loading = false;
   const requests = createLatestRequest();
   let paused = false;
@@ -392,47 +395,51 @@ export function mountRetailOrders(section, account) {
     form.append(feedback);
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      if (saving || loading) return;
+      if (saving || confirming || loading) return;
       const profile = account.profile;
       const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
       const statusToSave = submitter?.value === "CANCELLED" ? "CANCELLED" : next;
       if (statusToSave === "CANCELLED") {
-        confirmController?.abort();
         confirmController = new AbortController();
-        const confirmed = await confirmAction({
-          title: "Hủy phần hàng của xưởng",
-          message: "Hủy phần hàng thuộc đơn " + order.orderCode + " và hoàn toàn bộ số lượng sản phẩm về kho?",
-          confirmLabel: "Xác nhận hủy & hoàn kho",
-          cancelLabel: "Quay lại",
-          tone: "danger",
-          trigger: submitter,
-          signal: confirmController.signal,
-        });
+        confirming = true;
+        let confirmed;
+        try {
+          confirmed = await confirmAction({
+            title: "Hủy phần hàng của xưởng",
+            message: "Hủy phần hàng thuộc đơn " + order.orderCode + " và hoàn toàn bộ số lượng sản phẩm về kho?",
+            confirmLabel: "Xác nhận hủy & hoàn kho",
+            cancelLabel: "Quay lại",
+            tone: "danger",
+            trigger: submitter,
+            signal: confirmController.signal,
+          });
+        } finally { confirming = false; }
         if (!confirmed || saving || loading || profile !== account.profile || !form.isConnected) return;
       }
       restoreFocus ??= keepFocus(status);
-      saving = button.disabled = true;
+      saving = true;
       syncControls();
       status.textContent = "";
-      feedback.textContent = "Đang lưu trạng thái…";
       let staleOrderError;
       try {
-        await request("/retail/orders/" + encodeURIComponent(order.id) + "/workshops/" + encodeURIComponent(part.artisanId) + "/status", {
-          method: "PATCH",
-          auth: true,
-          body: { status: statusToSave, ...(collect ? { paymentCollected: true } : {}) },
-        });
-        if (profile === account.profile) {
-          feedback.textContent = "Đã cập nhật trạng thái.";
-          await load(page, "Đã cập nhật đơn " + order.orderCode + ".");
-        }
+        await mutations.run(submitter ?? button, async () => {
+          await request("/retail/orders/" + encodeURIComponent(order.id) + "/workshops/" + encodeURIComponent(part.artisanId) + "/status", {
+            method: "PATCH", auth: true,
+            body: { status: statusToSave, ...(collect ? { paymentCollected: true } : {}) },
+          });
+          if (profile === account.profile) {
+            feedback.textContent = "Đã cập nhật trạng thái.";
+            await load(page, "Đã cập nhật đơn " + order.orderCode + ".");
+          }
+        }, { lockControls: form.querySelectorAll('button[type="submit"]'), statusEl: feedback,
+          pendingLabel: statusToSave === "CANCELLED" ? "Đang hủy…" : "Đang lưu…" });
       } catch (error) {
         if (profile === account.profile) {
           feedback.textContent = error.message;
           if (error.status === 409) staleOrderError = error;
         }
       } finally {
-        saving = button.disabled = false;
+        saving = false;
         syncControls();
         if (staleOrderError) await load(page, staleOrderError.message);
       }

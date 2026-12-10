@@ -3,6 +3,7 @@ import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInPath, sitePath
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { bindPasswordMeter, maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { usernameError, usernamePattern } from "../data/input-values.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 
 const form = document.querySelector("#sign-in-form");
 const title = document.querySelector("#sign-in-title");
@@ -64,6 +65,7 @@ if (reason === "password-changed") {
 
 let registration = false;
 let resetToken;
+const authWrite = createSubmitGuard();
 function updateMode() {
   clearFormErrors(form);
   form.hidden = false;
@@ -209,29 +211,26 @@ tokenForm.addEventListener("submit", event => {
 resetRequest.addEventListener("submit", async event => {
   event.preventDefault();
   const button = resetRequest.querySelector('button[type="submit"]');
-  if (button.disabled) return;
+  if (authWrite.pending || resetRequest.hidden || button.disabled) return;
   clearFormErrors(resetRequest);
-  button.disabled = forgot.disabled = tokenSubmit.disabled = true;
-  status.textContent = "";
   try {
-    await request("/auth/password/reset/request", {
+    await authWrite.run(button, () => request("/auth/password/reset/request", {
       method: "POST",
       body: { identifier: resetRequest.elements.namedItem("identifier").value.trim() },
-    });
+    }), { lockControls: [forgot, tokenSubmit], statusEl: status, pendingLabel: "Đang gửi yêu cầu…" });
     if (!resetRequest.hidden) status.textContent = "Nếu tài khoản tồn tại, bạn sẽ nhận được email hướng dẫn đặt lại mật khẩu.";
   } catch (error) {
     if (resetRequest.hidden) return;
+    status.textContent = "";
     const fields = (error.fields || []).map(f => f.name === "email" ? { ...f, name: "identifier" } : f);
     if (!showFormErrors(resetRequest, fields)) status.textContent = error.message;
-  } finally {
-    button.disabled = forgot.disabled = tokenSubmit.disabled = false;
   }
 });
 
 resetConfirm.addEventListener("submit", async event => {
   event.preventDefault();
   const button = resetConfirm.querySelector('button[type="submit"]');
-  if (button.disabled) return;
+  if (authWrite.pending || resetConfirm.hidden || button.disabled) return;
   clearFormErrors(resetConfirm);
   status.textContent = "";
   const newPassword = resetPassword.value;
@@ -242,10 +241,9 @@ resetConfirm.addEventListener("submit", async event => {
   }
   const token = resetToken;
   resetAgain.hidden = true;
-  button.disabled = forgot.disabled = true;
-  status.textContent = "";
   try {
-    await request("/auth/password/reset/confirm", { method: "POST", body: { token, newPassword } });
+    await authWrite.run(button, () => request("/auth/password/reset/confirm", { method: "POST", body: { token, newPassword } }),
+      { lockControls: [forgot], statusEl: status, pendingLabel: "Đang đặt lại mật khẩu…" });
     if (resetToken !== token) return;
     setToken(null);
     showLogin();
@@ -253,19 +251,18 @@ resetConfirm.addEventListener("submit", async event => {
     identifierInput.focus();
   } catch (error) {
     if (resetToken !== token) return;
+    status.textContent = "";
     if (!showFormErrors(resetConfirm, error.fields)) status.textContent = error.message;
     if (error.code === "INVALID_RESET_TOKEN") {
       resetAgain.hidden = false;
       resetAgain.focus();
     }
-  } finally {
-    button.disabled = forgot.disabled = false;
   }
 });
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
-  if (submit.disabled) return;
+  if (authWrite.pending || form.hidden || submit.disabled) return;
   clearFormErrors(form);
   status.textContent = "";
   const values = Object.fromEntries(new FormData(form));
@@ -285,30 +282,36 @@ form.addEventListener("submit", async event => {
     showFormErrors(form, [{ name: "password", message: "Mật khẩu không được vượt quá 72 byte UTF-8." }]);
     return;
   }
-  submit.disabled = toggle.disabled = forgot.disabled = true;
+  const creatingAccount = registration;
+  let registered = false;
   try {
-    if (registration) {
-      const registerBody = {
-        email: rawIdentifier,
-        fullName: trimmedFullName,
-        password: values.password,
-        ...(username ? { username } : {}),
-      };
-      await request("/auth/register", { method: "POST", body: registerBody });
+    await authWrite.run(submit, async ({ setLabel, keepLocked }) => {
+      if (creatingAccount) {
+        const registerBody = {
+          email: rawIdentifier, fullName: trimmedFullName, password: values.password,
+          ...(username ? { username } : {}),
+        };
+        await request("/auth/register", { method: "POST", body: registerBody });
+        registered = true;
+        setLabel("Đang đăng nhập…");
+      }
+      const { data } = await request("/auth/login", {
+        method: "POST",
+        body: { identifier: rawIdentifier, password: values.password },
+      });
+      setToken(data.accessToken);
+      keepLocked();
+      if (quoteSignIn) location.replace(returnTo);
+      else location.assign(returnTo);
+    }, { lockControls: [toggle, forgot], statusEl: status,
+      pendingLabel: creatingAccount ? "Đang tạo tài khoản…" : "Đang đăng nhập…" });
+  } catch (error) {
+    if (registered) {
       registration = false;
       updateMode();
     }
-    const { data } = await request("/auth/login", {
-      method: "POST",
-      body: { identifier: rawIdentifier, password: values.password },
-    });
-    setToken(data.accessToken);
-    if (quoteSignIn) location.replace(returnTo);
-    else location.assign(returnTo);
-  } catch (error) {
+    status.textContent = "";
     const fields = (error.fields || []).map(f => f.name === "email" ? { ...f, name: "identifier" } : f);
     if (!showFormErrors(form, fields)) status.textContent = error.message;
-  } finally {
-    submit.disabled = toggle.disabled = forgot.disabled = false;
   }
 });

@@ -1,4 +1,5 @@
 import { confirmAction, formatPrice, icon } from "../components/ui.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { request, signedIn } from "../api/http.js";
 import { paymentLabel, paymentMethodLabel } from "../data/payment-labels.js";
 import { saleUnitLabel } from "../data/display-labels.js";
@@ -131,6 +132,8 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
 
   let items = [];
   let busy = false;
+  let confirming = false;
+  const cartWrite = createSubmitGuard();
   let revision = 0;
   let confirmedItems = [];
   let mergePromise = null;
@@ -516,13 +519,14 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       dialog.close();
       return;
     }
-    if (busy) return;
+    if (busy || confirming || control.disabled) return;
     const buyer = account.profile;
     if (action === "cancel-order") {
       const closeSignal = new AbortController();
       const abortOnClose = () => closeSignal.abort();
       dialog.addEventListener("close", abortOnClose, { once: true });
       let confirmed = false;
+      confirming = true;
       try {
         confirmed = await confirmAction({
           title: "Hủy đơn hàng lẻ",
@@ -534,38 +538,43 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
           signal: closeSignal.signal,
         });
       } finally {
+        confirming = false;
         dialog.removeEventListener("close", abortOnClose);
       }
       if (!confirmed || busy || !dialog.open || buyer !== account.profile || !control.isConnected) return;
     }
-    busy = control.disabled = true;
+    busy = true;
     const cartMutation = action !== "orders" && action !== "cancel-order";
     let draft = null;
     try {
-      if (!cartMutation) {
-        if (action === "cancel-order") {
-          await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
-          notify("Đã hủy đơn hàng.", "success");
+      const pendingLabel = action === "cancel-order" ? "Đang hủy đơn…"
+        : action === "remove-unavailable" ? "Đang dọn giỏ…" : action === "remove" ? "Đang xóa…" : null;
+      await cartWrite.run(control, async () => {
+        if (!cartMutation) {
+          if (action === "cancel-order") {
+            await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
+            if (buyer !== account.profile || !dialog.open) return;
+            notify("Đã hủy đơn hàng.", "success");
+          }
+          await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
+          return;
         }
-        await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
-        return;
-      }
-      const form = dialog.querySelector(".checkout-form");
-      draft = form && !form.hidden ? new FormData(form) : null;
-      let partialFailure;
-      if (action === "remove-unavailable") {
-        if (!isBuyer()) return;
-        partialFailure = await removeUnavailable();
-      } else {
-        const id = control.closest("[data-product]")?.dataset.product;
-        const item = items.find(entry => entry.product.id === id);
-        if (!item) return;
-        await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
-      }
-      if (!dialog.open) return;
-      if (buyer !== account.profile) return;
-      render(draft);
-      if (partialFailure) report(partialFailure);
+        const form = dialog.querySelector(".checkout-form");
+        draft = form && !form.hidden ? new FormData(form) : null;
+        let partialFailure;
+        if (action === "remove-unavailable") {
+          if (!isBuyer()) return;
+          partialFailure = await removeUnavailable();
+        } else {
+          const id = control.closest("[data-product]")?.dataset.product;
+          const item = items.find(entry => entry.product.id === id);
+          if (!item) return;
+          await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
+        }
+        if (!dialog.open || buyer !== account.profile) return;
+        render(draft);
+        if (partialFailure) report(partialFailure);
+      }, { pendingLabel });
     } catch (error) {
       if (cartMutation && isBuyer() && error.status === 409 && dialog.open && buyer === account.profile) {
         try {
@@ -577,7 +586,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         }
       }
       if (dialog.open) report(error);
-    } finally { busy = control.disabled = false; }
+    } finally { busy = false; }
   });
 
   dialog.addEventListener("submit", async event => {
@@ -585,7 +594,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     event.preventDefault();
     const form = event.target;
     const button = form.querySelector('[type="submit"]');
-    if (busy || button.disabled) return;
+    if (busy || confirming || button.disabled) return;
     clearFormErrors(form);
     const feedback = form.querySelector("[data-checkout-status]");
     feedback.textContent = "";
@@ -602,12 +611,11 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       return;
     }
     const buyer = account.profile;
-    busy = button.disabled = true;
-    feedback.textContent = "Đang tạo đơn…";
+    busy = true;
     try {
-      const { data } = await request("/retail/checkout", {
+      const { data } = await cartWrite.run(button, () => request("/retail/checkout", {
         method: "POST", auth: true, body: { ...values, shippingNote: values.shippingNote || null, confirmedItems },
-      });
+      }), { inert: form, statusEl: feedback, pendingLabel: "Đang tạo đơn…" });
       if (buyer !== account.profile) return;
       items = [];
       updateBadge(0);
@@ -629,7 +637,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       const renderedForm = dialog.querySelector(".checkout-form");
       if (!renderedForm || renderedForm.hidden || !showFormErrors(renderedForm, error.fields)) report(error, true);
       else renderedForm.querySelector("[data-checkout-status]").textContent = "";
-    } finally { busy = button.disabled = false; }
+    } finally { busy = false; }
   });
 
   let wasBuyerSession = isBuyer();
@@ -652,7 +660,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
 
   return {
     async add(product) {
-      if (busy) return false;
+      if (busy || confirming) return false;
       if (!isPurchasableRetailProduct(product)) {
         if (!product || product.price === null || product.price === undefined || product.pricingMode === "CONTACT") {
           throw new Error("Sản phẩm giá liên hệ chỉ hỗ trợ yêu cầu báo giá / đặt sỉ.");
@@ -677,7 +685,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       } finally { busy = false; }
     },
     async open(orderId) {
-      if (busy) return;
+      if (busy || confirming) return;
       const opener = typeof orderId === "string" ? trigger : orderId?.currentTarget ?? document.activeElement;
       busy = true;
       try {

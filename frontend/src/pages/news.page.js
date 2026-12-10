@@ -1,5 +1,6 @@
 import { request, mediaUrl } from "../api/http.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { newsArticlePath, sitePaths } from "../site-paths.js";
 import { confirmAction, icon, keepFocus } from "../components/ui.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
@@ -184,6 +185,8 @@ export function mountNews(section, account) {
   const requests = createLatestRequest();
   let paused = false;
   let confirmController;
+  let confirming = false;
+  const writing = createSubmitGuard();
   search.value = q;
 
   function filterParams() {
@@ -283,6 +286,7 @@ export function mountNews(section, account) {
     edit.className = "button button-outline";
     edit.textContent = "Sửa bài";
     edit.addEventListener("click", () => {
+      if (writing.pending || confirming) return;
       editing = item;
       clearFormErrors(form);
       formStatus.textContent = "";
@@ -306,28 +310,33 @@ export function mountNews(section, account) {
     remove.className = "button button-danger-outline";
     remove.textContent = "Xóa bài";
     remove.addEventListener("click", async () => {
-      if (actions.inert) return;
+      if (writing.pending || confirming) return;
       const profile = account.profile;
-      confirmController?.abort();
       confirmController = new AbortController();
-      const confirmed = await confirmAction({
-        title: "Xóa bài tin cộng đồng",
-        message: "Bạn có chắc muốn xóa bài “" + item.title + "”? Thao tác này không thể hoàn tác.",
-        confirmLabel: "Xóa bài viết",
-        cancelLabel: "Giữ lại",
-        tone: "danger",
-        trigger: remove,
-        signal: confirmController.signal,
-      });
-      if (!confirmed || actions.inert || profile !== account.profile || !remove.isConnected) return;
-      const restoreFocus = keepFocus(status);
-      actions.inert = true;
+      confirming = true;
+      let confirmed;
       try {
-        await request("/news/" + encodeURIComponent(item.id), { method: "DELETE", auth: true });
-        if (editing?.id === item.id) form.reset();
-        await load(false, "Đã xóa bài.");
+        confirmed = await confirmAction({
+          title: "Xóa bài tin cộng đồng",
+          message: "Bạn có chắc muốn xóa bài “" + item.title + "”? Thao tác này không thể hoàn tác.",
+          confirmLabel: "Xóa bài viết",
+          cancelLabel: "Giữ lại",
+          tone: "danger",
+          trigger: remove,
+          signal: confirmController.signal,
+        });
+      } finally { confirming = false; }
+      if (!confirmed || profile !== account.profile || !remove.isConnected) return;
+      const restoreFocus = keepFocus(status);
+      try {
+        await writing.run(remove, async () => {
+          await request("/news/" + encodeURIComponent(item.id), { method: "DELETE", auth: true });
+          if (profile !== account.profile) return;
+          if (editing?.id === item.id) form.reset();
+          await load(false, "Đã xóa bài.");
+        }, { lockControls: [edit], pendingLabel: "Đang xóa…" });
       } catch (error) { status.textContent = error.message; }
-      finally { actions.inert = false; restoreFocus(); }
+      finally { restoreFocus(); }
     });
     actions.append(edit, remove);
     card.append(actions);
@@ -415,7 +424,9 @@ export function mountNews(section, account) {
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const publishNow = event.submitter?.dataset.mode === "publish-now";
+    if (writing.pending || confirming) return;
+    const trigger = event.submitter ?? submit;
+    const publishNow = trigger.dataset.mode === "publish-now";
     clearFormErrors(form);
     formStatus.textContent = "";
     const { id } = editing || {};
@@ -423,33 +434,36 @@ export function mountNews(section, account) {
     const body = { ...values, slug: values.slug.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
     const file = form.elements.namedItem("thumbnailFile").files?.[0];
     const restoreFocus = keepFocus(formStatus);
-    form.inert = true;
+    const profile = account.profile;
     try {
-      if (file) {
-        if (!uploads.has(file)) {
-          try {
-            await validateImageFiles([file], { maxCount: 1 });
-          } catch (err) {
-            throw Object.assign(new Error(err.message), { fields: [{ name: "thumbnailFile", message: err.message }] });
+      const saved = await writing.run(trigger, async ({ setLabel }) => {
+        if (file) {
+          if (!uploads.has(file)) {
+            try { await validateImageFiles([file], { maxCount: 1 }); }
+            catch (error) { throw Object.assign(error, { fields: [{ name: "thumbnailFile", message: error.message }] }); }
+            if (profile !== account.profile) return false;
+            const fd = new FormData();
+            fd.append("images", file);
+            const { data } = await request("/media/images", { method: "POST", auth: true, body: fd });
+            uploads.set(file, data.urls[0]);
           }
-          const fd = new FormData();
-          fd.append("images", file);
-          const { data } = await request("/media/images", { method: "POST", auth: true, body: fd });
-          uploads.set(file, data.urls[0]);
+          body.thumbnailUrl = uploads.get(file);
         }
-        body.thumbnailUrl = uploads.get(file);
-      }
-      if (publishNow) body.publishedAt = new Date().toISOString();
-      else if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
-      else body.publishedAt = null;
-      await request(id ? "/news/" + encodeURIComponent(id) : "/news", { method: id ? "PUT" : "POST", auth: true, body });
+        if (profile !== account.profile) return false;
+        setLabel("Đang lưu bài viết…");
+        if (publishNow) body.publishedAt = new Date().toISOString();
+        else if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
+        else body.publishedAt = null;
+        await request(id ? "/news/" + encodeURIComponent(id) : "/news", { method: id ? "PUT" : "POST", auth: true, body });
+        return true;
+      }, { lockControls: form.querySelectorAll('button[type="submit"]'), inert: form,
+        pendingLabel: file && !uploads.has(file) ? "Đang tải ảnh bìa…" : "Đang lưu bài viết…" });
+      if (!saved || profile !== account.profile) return;
       form.reset();
       await load(false, "Đã lưu bài viết.");
     } catch (error) {
-      // An inert form cannot take focus, so release it before showFormErrors focuses the invalid field.
-      form.inert = false;
-      if (!showFormErrors(form, error.fields)) formStatus.textContent = error.message;
-    } finally { form.inert = false; restoreFocus(); }
+      if (profile === account.profile && !showFormErrors(form, error.fields)) formStatus.textContent = error.message;
+    } finally { restoreFocus(); }
   });
   more.addEventListener("click", () => load(appendNext));
 

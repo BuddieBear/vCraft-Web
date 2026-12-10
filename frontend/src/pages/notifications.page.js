@@ -4,6 +4,7 @@ import { resolveNotificationLink } from "../data/notification-links.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { markNotificationRead, notificationReadPending } from "../components/notification-write.js";
 
 const notificationActions = {
   ADMIN: { label: "Mở tổng quan quản trị", href: sitePaths.dashboard },
@@ -106,13 +107,9 @@ export function mountNotifications(section, account) {
       link.href = resolved.href;
       link.textContent = resolved.label;
       link.addEventListener("click", () => {
-        if (card.classList.contains("is-unread")) {
+        if (card.classList.contains("is-unread") && !notificationReadPending(account, item.id)) {
           const profile = account.profile;
-          request("/notifications/" + encodeURIComponent(item.id) + "/read", {
-            method: "PATCH",
-            auth: true,
-            keepalive: true,
-          })
+          markNotificationRead(account, item.id)
             .then(res => {
               publishRead(profile, { id: item.id }, res?.data?.unreadCount);
             })
@@ -129,17 +126,16 @@ export function mountNotifications(section, account) {
       read.type = "button";
       read.textContent = "Đánh dấu đã đọc";
       read.addEventListener("click", async () => {
+        if (!card.classList.contains("is-unread") || notificationReadPending(account, item.id)) return;
         const restoreFocus = keepFocus(status, markAll);
         const profile = account.profile;
-        read.disabled = true;
         try {
-          const res = await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
+          const res = await markNotificationRead(account, item.id, read);
           publishRead(profile, { id: item.id }, res?.data?.unreadCount);
         } catch (error) {
           if (active && card.isConnected && account.profile === profile) status.textContent = error.message;
           resyncUnreadCount(profile);
         } finally {
-          read.disabled = false;
           restoreFocus();
         }
       });
@@ -210,7 +206,6 @@ export function mountNotifications(section, account) {
     page = 1;
     list.replaceChildren();
     more.hidden = true;
-    markAll.disabled = false;
     markAll.hidden = true;
     status.textContent = "";
     if (!account.profile && signedIn()) {
@@ -231,11 +226,11 @@ export function mountNotifications(section, account) {
   }
 
   markAll.addEventListener("click", async () => {
+    if (markAll.hidden || notificationReadPending(account)) return;
     const restoreFocus = keepFocus(status);
     const profile = account.profile;
-    markAll.disabled = true;
     try {
-      const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
+      const res = await markNotificationRead(account, null, markAll);
       publishRead(profile, { all: true }, res?.data?.unreadCount ?? 0);
       if (active && account.profile === profile) status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
     } catch (error) {
@@ -243,7 +238,6 @@ export function mountNotifications(section, account) {
       resyncUnreadCount(profile);
     } finally {
       if (active && account.profile === profile) {
-        markAll.disabled = false;
         restoreFocus();
       }
     }

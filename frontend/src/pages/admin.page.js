@@ -4,6 +4,7 @@ import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 function evidencePhoto(value, label, lazy = true) {
@@ -85,7 +86,7 @@ function renderEvidence(target, workshop) {
   target.append(info, heading, gallery.childElementCount ? gallery : missing, certificates, list);
 }
 
-function reviewPanel(item, decide, listStatus) {
+function reviewPanel(item, decide, listStatus, mutations) {
   const details = document.createElement("details");
   details.className = "admin-review";
   const summary = document.createElement("summary");
@@ -122,6 +123,7 @@ function reviewPanel(item, decide, listStatus) {
           </div>`;
         form.addEventListener("submit", async event => {
           event.preventDefault();
+          if (mutations.pending) return;
           const decision = event.submitter?.value ?? "REJECTED";
           const reason = form.elements.namedItem("reason").value.trim();
           if (decision === "REJECTED" && !reason) {
@@ -130,9 +132,15 @@ function reviewPanel(item, decide, listStatus) {
           }
           const restoreFocus = keepFocus(status, listStatus);
           let shouldRestoreFocus = true;
-          form.inert = true;
+          const buttons = [...form.querySelectorAll('button[type="submit"]')];
+          const trigger = event.submitter ?? buttons.find(button => button.value === decision);
           try {
-            await decide({ status: decision, expectedVersion: data.reviewVersion, ...(decision === "REJECTED" && { reason }) });
+            await mutations.run(trigger, () => decide({
+              status: decision, expectedVersion: data.reviewVersion, ...(decision === "REJECTED" && { reason }),
+            }), {
+              lockControls: buttons, inert: form,
+              pendingLabel: decision === "APPROVED" ? "Đang duyệt…" : "Đang từ chối…",
+            });
           } catch (error) {
             if (error.status === 409) {
               shouldRestoreFocus = false;
@@ -164,7 +172,6 @@ function reviewPanel(item, decide, listStatus) {
               status.textContent = error.message;
             }
           } finally {
-            form.inert = false;
             if (shouldRestoreFocus) restoreFocus();
           }
         });
@@ -252,6 +259,7 @@ export function mountArtisanAdministration(section, account) {
   search.value = (url.searchParams.get("q") || "").slice(0, 100);
   let page = 1;
   const requests = createLatestRequest();
+  const mutations = createSubmitGuard();
   let paused = false;
   let countsQuery;
 
@@ -396,7 +404,7 @@ export function mountArtisanAdministration(section, account) {
           button.className = body.isSuspended ? "button button-danger-outline" : "button button-outline";
           button.textContent = label;
           button.disabled = !item.user.isActive;
-          button.addEventListener("click", () => save(actions, async () => {
+          button.addEventListener("click", () => save(button, async () => {
             const payload = {
               ...body,
               ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
@@ -411,13 +419,13 @@ export function mountArtisanAdministration(section, account) {
             if (error.status !== 409) return false;
             load(false, error.message);
             return true;
-          }));
+          }, { lockControls: actions.querySelectorAll("button") }));
           actions.append(button);
         }
         card.append(header, body, reviewPanel(item, review ? async decision => {
           await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
           await load(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.");
-        } : null, status));
+        } : null, status, mutations));
         if (item.rejectionReason) {
           const reason = document.createElement("p");
           reason.className = "field-hint";
@@ -449,13 +457,13 @@ export function mountArtisanAdministration(section, account) {
     }
   }
 
-  async function save(control, work, onError) {
+  async function save(trigger, work, onError, options) {
+    if (mutations.pending) return;
     const restoreFocus = keepFocus(status);
-    control.inert = true;
     let failure;
-    try { await work(); }
+    try { await mutations.run(trigger, work, options); }
     catch (error) { failure = error; }
-    finally { control.inert = false; restoreFocus(); }
+    finally { restoreFocus(); }
     if (failure && account.profile?.role === "ADMIN") {
       if (!onError?.(failure)) status.textContent = failure.message;
     }
@@ -465,6 +473,7 @@ export function mountArtisanAdministration(section, account) {
   const issueSection = content.querySelector("[data-issue-artisan]");
   form.addEventListener("submit", event => {
     event.preventDefault();
+    if (mutations.pending) return;
     clearFormErrors(form);
     status.textContent = "";
     const raw = Object.fromEntries(new FormData(form));
@@ -478,14 +487,15 @@ export function mountArtisanAdministration(section, account) {
       latitude: Number(raw.latitude),
       longitude: Number(raw.longitude),
     };
-    save(form, async () => {
+    const trigger = event.submitter ?? form.querySelector('button[type="submit"]');
+    save(trigger, async () => {
       await request("/admin/artisans", { method: "POST", auth: true, body });
       form.reset();
       if (issueSection) issueSection.open = false;
       activeStatus = "PENDING";
       search.value = "";
       await load(false, "Đã cấp tài khoản. Hồ sơ đang chờ duyệt.");
-    }, error => showFormErrors(form, error.fields));
+    }, error => showFormErrors(form, error.fields), { inert: form, pendingLabel: "Đang cấp tài khoản…" });
   });
   clearSearch.addEventListener("click", () => {
     search.value = "";

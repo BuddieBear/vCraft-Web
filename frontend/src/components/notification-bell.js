@@ -4,6 +4,7 @@ import { resolveNotificationLink } from "../data/notification-links.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "./ui-states.js";
 import { enhanceDialog } from "./dialog-ux.js";
+import { markNotificationRead, notificationReadPending } from "./notification-write.js";
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "medium",
@@ -129,14 +130,11 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       link.textContent = resolved.label;
       link.addEventListener("click", () => {
         const profile = account.profile;
-        if (!item.isRead) {
+        if (!item.isRead && !notificationReadPending(account, item.id)) {
+          const write = markNotificationRead(account, item.id);
           item.isRead = true;
           setUnreadCount(Math.max(0, unreadCount - 1));
-          request("/notifications/" + encodeURIComponent(item.id) + "/read", {
-            method: "PATCH",
-            auth: true,
-            keepalive: true,
-          })
+          write
             .then(res => {
               if (account.profile !== profile || !signedIn()) return;
               if (typeof res?.data?.unreadCount === "number") setUnreadCount(res.data.unreadCount);
@@ -158,23 +156,20 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
       mark.className = "text-button";
       mark.textContent = "Đánh dấu đã đọc";
       mark.addEventListener("click", async () => {
+        if (item.isRead || notificationReadPending(account, item.id)) return;
         const profile = account.profile;
         const status = dialog.querySelector("[data-drawer-status]");
         const restoreFocus = keepFocus(status, dialog.querySelector("[data-mark-all]"));
-        mark.disabled = true;
         try {
-          const { data } = await request("/notifications/" + encodeURIComponent(item.id) + "/read", {
-            method: "PATCH",
-            auth: true,
-          });
+          const { data } = await markNotificationRead(account, item.id, mark);
           if (account.profile !== profile) return;
           if (typeof data?.unreadCount === "number") setUnreadCount(data.unreadCount);
           publishNotificationsRead({ id: item.id }, profile);
         } catch (error) {
+          if (account.profile !== profile) return;
           if (status) status.textContent = error.message;
           fetchUnreadFallback();
         } finally {
-          mark.disabled = false;
           restoreFocus();
         }
       });
@@ -244,20 +239,20 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify) {
     dialog.querySelector("[data-mark-all]").addEventListener("click", async () => {
       const profile = account.profile;
       const btn = dialog.querySelector("[data-mark-all]");
+      if (btn.hidden || notificationReadPending(account)) return;
       const status = dialog.querySelector("[data-drawer-status]");
       const restoreFocus = keepFocus(status, dialog.querySelector("[data-close-drawer]"));
-      btn.disabled = true;
       try {
-        const res = await request("/notifications/read-all", { method: "PATCH", auth: true });
+        const res = await markNotificationRead(account, null, btn);
         if (account.profile !== profile) return;
         setUnreadCount(typeof res?.data?.unreadCount === "number" ? res.data.unreadCount : 0);
         publishNotificationsRead({ all: true }, profile);
         status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
       } catch (error) {
+        if (account.profile !== profile) return;
         status.textContent = error.message;
         fetchUnreadFallback();
       } finally {
-        btn.disabled = false;
         restoreFocus();
       }
     });

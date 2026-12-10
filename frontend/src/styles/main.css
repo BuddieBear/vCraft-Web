@@ -83,6 +83,7 @@ button, input, select { font: inherit; }
 select option { background: var(--white); color: var(--ink); }
 button { cursor: pointer; color: inherit; }
 button:disabled { opacity: .42; cursor: default; }
+button[aria-busy="true"] { opacity: 1; cursor: progress; }
 img { max-width: 100%; display: block; }
 a { color: inherit; }
 svg { flex: 0 0 auto; }

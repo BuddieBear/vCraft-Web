@@ -2,6 +2,7 @@ import { request } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { keepFocus } from "../components/ui.js";
 import { validateImageFiles } from "../data/upload-validation.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 
 const maxComment = 10000;
 const number = new Intl.NumberFormat("vi-VN");
@@ -50,6 +51,7 @@ export function reviewForm(order, orderKey, items) {
   const status = form.querySelector("[role=status]");
   const submit = form.querySelector("button");
   let upload;
+  const submitting = createSubmitGuard();
   bindFormErrors(form);
   const updateCount = () => { count.textContent = `${number.format(commentField.value.length)} / 10.000 ký tự`; };
   commentField.addEventListener("input", updateCount);
@@ -83,6 +85,7 @@ export function reviewForm(order, orderKey, items) {
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
+    if (submitting.pending) return;
     const option = choice.selectedOptions[0];
     if (!option || submit.disabled) return;
     clearFormErrors(form);
@@ -96,33 +99,27 @@ export function reviewForm(order, orderKey, items) {
     else if (rawComment.length > maxComment) errors.push({ name: "comment", message: "Nhận xét không được vượt quá 10.000 ký tự." });
     if (showFormErrors(form, errors)) return;
     const restoreFocus = keepFocus(choice, status);
-    submit.disabled = true;
-    form.inert = true;
-    form.setAttribute("aria-busy", "true");
     const files = Array.from(imageField.files);
     try {
-      let mediaUrls;
-      try {
-        mediaUrls = await uploadImages(files);
-      } catch (error) {
-        form.inert = false;
-        showFormErrors(form, [{ name: "images", message: error.message }]);
-        return;
-      }
-      await request("/reviews", {
-        method: "POST", auth: true,
-        body: { ...target, [orderKey]: order.id, rating, comment: rawComment.trim(), mediaUrls },
+      await submitting.run(submit, async ({ setLabel }) => {
+        let mediaUrls;
+        try { mediaUrls = await uploadImages(files); }
+        catch (error) { throw Object.assign(error, { fields: [{ name: "images", message: error.message }] }); }
+        setLabel("Đang gửi đánh giá…");
+        await request("/reviews", {
+          method: "POST", auth: true,
+          body: { ...target, [orderKey]: order.id, rating, comment: rawComment.trim(), mediaUrls },
+        });
+      }, {
+        inert: form, statusEl: status, pendingLabel: files.length ? "Đang tải ảnh…" : "Đang gửi đánh giá…",
       });
       completeTarget(option, "Đã gửi đánh giá cho " + name + ".");
     } catch (error) {
-      form.inert = false;
+      status.textContent = "";
       if (error.status === 409 && error.code === "REVIEW_ALREADY_EXISTS") completeTarget(option, error.message);
       else if (!showFormErrors(form, error.fields?.map(field => field.name === "mediaUrls" || field.name.startsWith("mediaUrls.")
         ? { ...field, name: "images" } : field))) status.textContent = error.message;
     } finally {
-      form.inert = false;
-      form.removeAttribute("aria-busy");
-      submit.disabled = false;
       restoreFocus();
     }
   });

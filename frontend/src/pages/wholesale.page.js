@@ -1,5 +1,6 @@
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { bindPageLifecycle } from "../components/async-control.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
 import { confirmAction, keepFocus } from "../components/ui.js";
@@ -40,6 +41,8 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   let activeLoad;
   let visibleView;
   let busy = false;
+  let confirming = false;
+  const mutations = createSubmitGuard();
   let loading = false;
   let focusAssignments = bidding && location.hash === "#don-phan-cong";
   const pages = new Map();
@@ -62,10 +65,14 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     control.type = type;
     control.textContent = label;
     if (action) control.addEventListener("click", async () => {
+      if (busy || confirming || loading || mutations.pending) return;
       if (options.confirm) {
-        if (busy || loading) return;
         const profile = account.profile;
-        const confirmed = await confirmAction({ ...options.confirm, trigger: control, signal: visibleView?.controller.signal });
+        confirming = true;
+        let confirmed;
+        try {
+          confirmed = await confirmAction({ ...options.confirm, trigger: control, signal: visibleView?.controller.signal });
+        } finally { confirming = false; }
         if (!confirmed || busy || loading || profile !== account.profile || !control.isConnected) return;
       }
       await act(control, action);
@@ -95,6 +102,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     bindFormErrors(node);
     node.addEventListener("submit", event => {
       event.preventDefault();
+      if (busy || confirming || loading || mutations.pending) return;
       clearFormErrors(node);
       const activeControl = event.submitter?.closest("button") || control;
       act(activeControl, () => submit(new FormData(node), activeControl.dataset.submitMode));
@@ -103,31 +111,34 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   }
 
   async function act(control, action) {
-    if (busy || loading) return;
+    if (busy || confirming || loading || mutations.pending) return;
     const profile = account.profile;
     const fields = control.closest("form");
     const feedback = fields?.querySelector(".trade-feedback") || status;
     let failure;
     let conflictReload = false;
     restoreFocus ??= keepFocus(status);
-    busy = control.disabled = true;
+    busy = true;
     syncControls();
     status.textContent = "";
-    feedback.textContent = "Đang lưu…";
     try {
-      const nextPage = await action();
-      if (nextPage === false) {
-        feedback.textContent = "";
-        return;
-      }
-      if (profile === account.profile) {
-        if (typeof nextPage === "string") {
-          location.assign(nextPage);
+      await mutations.run(control, async ({ keepLocked }) => {
+        const nextPage = await action();
+        if (nextPage === false) {
+          feedback.textContent = "";
           return;
         }
-        feedback.textContent = "Đã lưu.";
-        await load("Đã lưu.");
-      }
+        if (profile === account.profile) {
+          if (typeof nextPage === "string") {
+            keepLocked();
+            location.assign(nextPage);
+            return;
+          }
+          feedback.textContent = "Đã lưu.";
+          await load("Đã lưu.");
+        }
+      }, { lockControls: fields?.querySelectorAll('button[type="submit"]'),
+        statusEl: feedback, pendingLabel: fields ? "Đang lưu…" : "Đang xử lý…" });
     } catch (error) {
       if (profile === account.profile) {
         failure = error;
@@ -140,7 +151,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         ].includes(error.code);
       }
     } finally {
-      busy = control.disabled = false;
+      busy = false;
       syncControls();
       if (failure) {
         if (conflictReload) {
@@ -300,7 +311,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   }, () => { paused = false; load(); });
   account.onChange(() => { pages.clear(); openSections.clear(); discardView(); load(); });
   refresh.addEventListener("click", () => {
-    if (busy || loading) return;
+    if (busy || confirming || loading || mutations.pending) return;
     const reloadLists = visibleView?.reloadLists;
     if (quoteId || !reloadLists?.length) {
       load();

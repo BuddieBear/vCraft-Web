@@ -1,4 +1,5 @@
 import { icon, keepFocus } from "../components/ui.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { signInPath, sitePaths } from "../site-paths.js";
 import { mediaUrl, onSessionChange, request, setToken, signedIn } from "../api/http.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
@@ -130,9 +131,9 @@ export function mountAccount(dialog, trigger) {
   let loading;
   let profileError;
   let avatarEditor;
-  let savingProfile = false;
-  let savingPassword = false;
-  let signingOut = false;
+  const profileWrite = createSubmitGuard();
+  const passwordWrite = createSubmitGuard();
+  const logoutWrite = createSubmitGuard();
   const users = new Set();
 
   function syncDialog() {
@@ -331,7 +332,7 @@ export function mountAccount(dialog, trigger) {
       event.preventDefault();
       const saveBtn = profileForm.querySelector('button[type="submit"]');
       const feedback = profileForm.querySelector("[role=status]");
-      if (savingProfile) return;
+      if (profileWrite.pending) return;
       clearFormErrors(profileForm);
       const values = Object.fromEntries(new FormData(profileForm));
       const fullName = values.fullName.trim();
@@ -352,24 +353,17 @@ export function mountAccount(dialog, trigger) {
       }
       const pending = version;
       const restoreFocus = keepFocus();
-      savingProfile = profileForm.inert = true;
-      saveBtn.disabled = true;
-      feedback.textContent = "Đang lưu thông tin…";
       try {
-        const avatar = await editor.changes(() => pending === version && signedIn());
-        if (pending !== version || !signedIn()) return;
-        const { data } = await request("/auth/me", {
-          method: "PATCH",
-          auth: true,
-          body: {
-            fullName,
-            username: username || null,
-            phone: phone || null,
-            ...avatar,
-          },
-        });
-        if (pending !== version || !signedIn()) return;
-        profile = data;
+        const result = await profileWrite.run(saveBtn, async () => {
+          const avatar = await editor.changes(() => pending === version && signedIn());
+          if (pending !== version || !signedIn()) return;
+          return request("/auth/me", {
+            method: "PATCH", auth: true,
+            body: { fullName, username: username || null, phone: phone || null, ...avatar },
+          });
+        }, { inert: profileForm, statusEl: feedback, pendingLabel: "Đang lưu…" });
+        if (!result || pending !== version || !signedIn()) return;
+        profile = result.data;
         editor.saved();
         delete profileForm.dataset.dirty;
         for (const listener of users) listener(profile);
@@ -377,12 +371,9 @@ export function mountAccount(dialog, trigger) {
         feedback.textContent = "Đã cập nhật thông tin tài khoản.";
       } catch (error) {
         if (pending !== version || !signedIn()) return;
-        profileForm.inert = false;
         if (!showFormErrors(profileForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
       } finally {
-        savingProfile = profileForm.inert = false;
-        saveBtn.disabled = false;
         if (dialog.open && pending === version) restoreFocus();
       }
     });
@@ -394,7 +385,7 @@ export function mountAccount(dialog, trigger) {
       event.preventDefault();
       const saveBtn = passwordForm.querySelector('button[type="submit"]');
       const feedback = passwordForm.querySelector("[role=status]");
-      if (savingPassword) return;
+      if (passwordWrite.pending || logoutWrite.pending) return;
       clearFormErrors(passwordForm);
       feedback.textContent = "";
       const currentPassword = passwordForm.elements.namedItem("currentPassword").value;
@@ -409,21 +400,18 @@ export function mountAccount(dialog, trigger) {
         showFormErrors(passwordForm, fields);
         return;
       }
-      savingPassword = saveBtn.disabled = true;
-      feedback.textContent = "Đang cập nhật mật khẩu…";
       try {
-        await request("/auth/password/change", {
-          method: "POST",
-          auth: true,
-          body: { currentPassword, newPassword },
-        });
-        if (signedIn()) setToken(null);
-        location.assign(signInUrl("password-changed"));
+        await passwordWrite.run(saveBtn, async ({ keepLocked }) => {
+          await request("/auth/password/change", {
+            method: "POST", auth: true, body: { currentPassword, newPassword },
+          });
+          if (signedIn()) setToken(null);
+          keepLocked();
+          location.assign(signInUrl("password-changed"));
+        }, { lockControls: logoutButtons, statusEl: feedback, pendingLabel: "Đang cập nhật…" });
       } catch (error) {
         if (!showFormErrors(passwordForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
-      } finally {
-        savingPassword = saveBtn.disabled = false;
       }
     });
 
@@ -437,27 +425,22 @@ export function mountAccount(dialog, trigger) {
       options.hidden = false;
       logoutAll.focus();
     });
-    logout.addEventListener("click", () => signOut("logout"));
-    submit.addEventListener("click", () => signOut("logout-all"));
+    logout.addEventListener("click", () => signOut("logout", logout));
+    submit.addEventListener("click", () => signOut("logout-all", submit));
 
-    async function signOut(action) {
-      if (signingOut) return;
-      signingOut = true;
-      logoutButtons.forEach(control => { control.disabled = true; });
-      status.textContent = "Đang đăng xuất…";
+    async function signOut(action, trigger) {
+      if (logoutWrite.pending || passwordWrite.pending) return;
       try {
-        await request("/auth/" + action, { method: "POST", auth: true });
-        if (signedIn()) setToken(null);
+        await logoutWrite.run(trigger, async ({ keepLocked }) => {
+          try { await request("/auth/" + action, { method: "POST", auth: true }); }
+          catch (error) { if (signedIn()) throw error; }
+          if (signedIn()) setToken(null);
+          keepLocked();
+          location.replace(sitePaths.home);
+        }, { lockControls: logoutButtons, statusEl: status, pendingLabel: "Đang đăng xuất…" });
       } catch (error) {
-        if (signedIn()) {
-          status.textContent = error.message;
-          return;
-        }
-      } finally {
-        signingOut = false;
-        logoutButtons.forEach(control => { control.disabled = false; });
+        status.textContent = error.message;
       }
-      location.replace(sitePaths.home);
     }
   }
 
@@ -481,7 +464,7 @@ export function mountAccount(dialog, trigger) {
   }
 
   function openProfile(event) {
-    if (signingOut) return;
+    if (logoutWrite.pending || passwordWrite.pending || profileWrite.pending) return;
     render();
     if (!dialog.open) {
       dialogUx.recordOpener(event?.currentTarget);
@@ -494,7 +477,7 @@ export function mountAccount(dialog, trigger) {
     open,
     requireSignIn(reason) { location.replace(signInUrl(reason)); },
     get profile() { return profile; },
-    get revokingSelf() { return signingOut || savingPassword; },
+    get revokingSelf() { return logoutWrite.pending || passwordWrite.pending; },
     async resolveProfile() {
       if (!profile && signedIn()) await (loading || loadProfile());
       if (profileError) throw profileError;

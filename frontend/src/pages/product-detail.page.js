@@ -1,4 +1,5 @@
 import { formatPrice, icon } from "../components/ui.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
 import { mediaUrl, request } from "../api/http.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, sitePaths } from "../site-paths.js";
@@ -168,18 +169,17 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         add.setAttribute("aria-disabled", "true");
       }
       add.disabled = !product.stockQuantity;
+      const adding = createSubmitGuard();
       add.addEventListener("click", async () => {
-        add.disabled = true;
+        if (adding.pending || add.disabled) return;
         try {
-          if (await addToCart(product)) {
+          if (await adding.run(add, () => addToCart(product), { pendingLabel: "Đang thêm…" })) {
             status.textContent = "Đã thêm sản phẩm vào giỏ.";
             notify("Đã thêm “" + product.name + "” vào giỏ hàng.", { type: "success" });
           }
         } catch (error) {
           status.textContent = error.message;
           notify(error.message, { type: "error" });
-        } finally {
-          add.disabled = !product.stockQuantity;
         }
       });
       actions.append(add);
