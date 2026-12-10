@@ -3,7 +3,7 @@ import { formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
 import { weaveTypes } from "../../data/weave-types.js";
-import { createEmptyState, createSkeleton } from "../../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../../components/ui-states.js";
 
 export const labels = {
   DRAFT: "Bản nháp riêng", PENDING_DISPATCH: "Chờ Ban quản lý điều phối", SENT_TO_ARTISANS: "Đã gửi", ARTISANS_BIDDING: "Đang nhận báo giá",
@@ -257,11 +257,7 @@ export function mountPageList(target, {
   toolbar.className = "trade-toolbar trade-list-toolbar";
   const status = paragraph("");
   status.setAttribute("role", "status");
-  const retry = document.createElement("button");
-  retry.type = "button";
-  retry.className = "text-button";
-  retry.textContent = "Thử lại";
-  retry.hidden = true;
+  const errorSlot = document.createElement("div");
   const nav = document.createElement("nav");
   nav.className = "trade-toolbar";
   nav.setAttribute("aria-label", "Phân trang " + label);
@@ -269,13 +265,12 @@ export function mountPageList(target, {
     <span aria-current="page"></span><button type="button" class="button button-outline">Trang sau</button>`;
   nav.hidden = true;
   const [previous, pageLabel, next] = nav.children;
-  toolbar.append(status, retry, nav);
-  target.append(items, toolbar);
+  toolbar.append(status, nav);
+  target.append(errorSlot, items, toolbar);
 
   let pending = false;
   let hasNext = false;
   let page = state.get(key) || 1;
-  let requestedPage = page;
   let visiblePage;
   let restoreFocus;
   let requestController;
@@ -307,8 +302,7 @@ export function mountPageList(target, {
     signal.addEventListener("abort", () => controller.abort(), { once: true, signal: controller.signal });
     restoreFocus ??= keepFocus(status);
     pending = true;
-    requestedPage = destination;
-    retry.hidden = true;
+    errorSlot.replaceChildren();
     status.textContent = "Đang tải…";
     sync();
     const skeleton = destination === 1 && (!items.childElementCount || items.firstElementChild.matches("[data-empty-state], [data-skeleton]"))
@@ -362,8 +356,8 @@ export function mountPageList(target, {
       status.textContent = !result.data.length && !items.childElementCount ? empty : "";
     } catch (error) {
       if (controller.signal.aborted) return;
-      status.textContent = error.message;
-      retry.hidden = false;
+      status.textContent = "";
+      errorSlot.replaceChildren(createErrorState({ error, onRetry: () => load(destination), compact: true }));
     } finally {
       if (skeleton) skeleton.remove();
       controller.abort();
@@ -377,7 +371,6 @@ export function mountPageList(target, {
 
   previous.addEventListener("click", () => load(page - 1));
   next.addEventListener("click", () => load(page + 1));
-  retry.addEventListener("click", () => load(requestedPage));
   syncFilterUrl();
   load(page);
   return (destination = page) => load(destination, true);

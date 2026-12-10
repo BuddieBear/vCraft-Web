@@ -2,7 +2,7 @@ import { formatPrice, icon, saleUnits } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
-import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
@@ -279,8 +279,17 @@ export function mountCatalog(container) {
     } catch (error) {
       if (signal.aborted) return;
       grid.querySelector("[data-skeleton]")?.remove();
-      count.textContent = error.message + (grid.querySelector(".product-card") ? " Đang hiển thị kết quả trước đó." : "");
-      retry.hidden = false;
+      if (grid.querySelector(".product-card")) {
+        count.textContent = "Chưa cập nhật được kết quả. Đang hiển thị kết quả trước đó.";
+        retry.hidden = false;
+      } else {
+        count.textContent = "";
+        pagination.hidden = true;
+        grid.replaceChildren(createErrorState({
+          error, onRetry: () => update(), live: "assertive",
+          actions: [{ label: "Xem mẫu lụa tham khảo", href: sitePaths.catalog }],
+        }));
+      }
     } finally {
       if (!signal.aborted) grid.removeAttribute("aria-busy");
     }

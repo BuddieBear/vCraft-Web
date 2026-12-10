@@ -4,7 +4,7 @@ import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
-import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -17,14 +17,11 @@ export function mountReferenceWorkshops(section) {
   section.innerHTML = `
     <h2 id="reference-workshops">Cơ sở dệt lụa Nha Xá</h2>
     <p class="reference-status" role="status">Đang tải danh sách cơ sở…</p>
-    <div class="reference-grid"></div>
-    <button class="text-button" type="button" hidden>Thử lại</button>`;
+    <div class="reference-grid"></div>`;
   const status = section.querySelector("[role=status]");
   const grid = section.querySelector(".reference-grid");
-  const retry = section.querySelector("button");
 
   async function load() {
-    retry.hidden = true;
     status.textContent = "Đang tải danh sách cơ sở…";
     if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("card-list"));
     try {
@@ -47,13 +44,11 @@ export function mountReferenceWorkshops(section) {
       }));
       status.textContent = "";
     } catch (error) {
-      grid.querySelector("[data-skeleton]")?.remove();
-      status.textContent = error.message;
-      retry.hidden = false;
+      status.textContent = "";
+      grid.replaceChildren(createErrorState({ error, onRetry: load, compact: true }));
     }
   }
 
-  retry.addEventListener("click", load);
   load();
 }
 
@@ -75,8 +70,7 @@ export async function mountReferenceShowroom(section, slug) {
       <h2>Sản phẩm của cơ sở</h2>
       <div class="reference-grid"></div>
       <ul class="reference-known-products" hidden></ul>
-    </section>
-    <button class="text-button" type="button" hidden>Thử lại</button>`;
+    </section>`;
   const breadcrumb = createBreadcrumb([
     { label: "Trang chủ", href: sitePaths.home },
     { label: "Hồ sơ xưởng", href: sitePaths.artisans },
@@ -84,7 +78,6 @@ export async function mountReferenceShowroom(section, slug) {
   ]);
   section.prepend(breadcrumb.element);
   const status = section.querySelector("[role=status]");
-  const retry = section.querySelector("button");
   try {
     const { data: workshop } = await request("/artisans/reference/" + encodeURIComponent(slug));
     breadcrumb.setCurrent(workshop.name);
@@ -127,9 +120,10 @@ export async function mountReferenceShowroom(section, slug) {
     showroom.hidden = !workshop.products.length && known.hidden;
     status.textContent = "";
   } catch (error) {
-    status.textContent = error.message;
-    retry.hidden = error.status === 404;
-    retry.addEventListener("click", () => mountReferenceShowroom(section, slug), { once: true });
+    status.replaceWith(createErrorState({
+      error, onRetry: () => mountReferenceShowroom(section, slug), live: "assertive",
+      actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
+    }));
   }
 }
 
@@ -157,13 +151,11 @@ export function mountReferenceCatalog(section, slug) {
     <section class="reference-other-products" hidden>
       <h2>Các dòng sản phẩm của cơ sở</h2>
       <ul class="reference-known-products"></ul>
-    </section>
-    <button class="text-button" type="button" hidden>Thử lại</button>`;
+    </section>`;
   const heading = section.querySelector("h1");
   const description = section.querySelector(".reference-description");
   const status = section.querySelector("[role=status]");
   const grid = section.querySelector(".reference-grid");
-  const retry = section.querySelector(".text-button");
   const search = section.querySelector('input[type="search"]');
   const url = new URL(location.href);
   search.value = (url.searchParams.get("q") || "").slice(0, search.maxLength);
@@ -216,7 +208,6 @@ export function mountReferenceCatalog(section, slug) {
   }
 
   async function load() {
-    retry.hidden = true;
     status.textContent = "Đang tải sản phẩm…";
     if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("product-grid"));
     try {
@@ -244,13 +235,14 @@ export function mountReferenceCatalog(section, slug) {
       if (productTypes.has(requestedType)) type.value = requestedType;
       updateProducts();
     } catch (error) {
-      grid.querySelector("[data-skeleton]")?.remove();
-      status.textContent = error.message;
-      retry.hidden = error.status === 404;
+      status.textContent = "";
+      grid.replaceChildren(createErrorState({
+        error, onRetry: load, live: "assertive",
+        actions: [{ label: "Xem sản phẩm đang bán", href: sitePaths.catalog + "?mua=1" }],
+      }));
     }
   }
 
-  retry.addEventListener("click", load);
   search.addEventListener("input", event => { if (!event.isComposing) updateProducts(); });
   type.addEventListener("change", updateProducts);
   sort.addEventListener("change", updateProducts);

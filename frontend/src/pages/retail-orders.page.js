@@ -2,7 +2,7 @@ import { request, signedIn } from "../api/http.js";
 import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates } from "../data/retail-status.js";
-import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
 const nextLabel = { CONFIRMED: "Xác nhận đơn", SHIPPING: "Bắt đầu giao", DELIVERED: "Xác nhận đã giao" };
@@ -14,10 +14,7 @@ const statusKeys = Object.keys(orderStates);
 export function mountRetailOrders(section, account) {
   section.innerHTML = `
     <div class="section-heading"><h1 id="retail-orders-title" class="page-title">Đơn bán lẻ</h1></div>
-    <div class="retail-access">
-      <p>Trang này dành cho nghệ nhân và ban quản lý.</p>
-      <button type="button" class="button button-outline">Đăng nhập</button>
-    </div>
+    <div class="retail-access"></div>
     <div class="trade-toolbar retail-toolbar" hidden>
       <div class="retail-filter-bar">
         <div class="retail-search-row">
@@ -40,7 +37,6 @@ export function mountRetailOrders(section, account) {
   const toolbar = section.querySelector(".retail-toolbar");
   const title = section.querySelector("h1");
   const access = section.querySelector(".retail-access");
-  const signIn = access.querySelector("button");
   const status = section.querySelector("[role=status]");
   const content = section.querySelector(".trade-content");
   const pagination = section.querySelector(".retail-pagination");
@@ -52,6 +48,7 @@ export function mountRetailOrders(section, account) {
   const tabsContainer = section.querySelector(".retail-status-tabs");
   const tabButtons = {};
   const tabCounts = {};
+  const requiredRole = "Nghệ nhân (Xưởng dệt) hoặc Ban quản lý";
   const allTabKeys = ["", ...statusKeys];
   for (const key of allTabKeys) {
     const btn = document.createElement("button");
@@ -166,12 +163,25 @@ export function mountRetailOrders(section, account) {
     currentController = new AbortController();
     const signal = currentController.signal;
     const revision = ++version;
+    access.replaceChildren();
+    content.querySelector("[data-error-state]")?.remove();
+    if (!account.profile && signedIn()) {
+      access.textContent = "Đang xác minh tài khoản…";
+      try { await account.resolveProfile(); }
+      catch (error) {
+        if (!signal.aborted && revision === version) {
+          access.replaceChildren(createErrorState({ error, onRetry: () => load(), live: "assertive" }));
+        }
+        return;
+      }
+      if (signal.aborted || revision !== version) return;
+      access.replaceChildren();
+    }
     const seller = account.profile?.role === "ARTISAN";
     const allowed = seller || account.profile?.role === "ADMIN";
     title.textContent = seller ? "Đơn bán của xưởng" : "Đơn bán lẻ";
     toolbar.hidden = content.hidden = !allowed;
     access.hidden = allowed;
-    signIn.hidden = signedIn();
     updateSearchPlaceholder();
     loading = allowed;
     syncControls();
@@ -180,6 +190,9 @@ export function mountRetailOrders(section, account) {
       content.replaceChildren();
       status.textContent = "";
       pagination.hidden = true;
+      access.replaceChildren(createErrorState(account.profile ? {
+        kind: "forbidden", requiredRole, live: "assertive",
+      } : { kind: "auth", title: "Đăng nhập để xem đơn bán lẻ", live: "assertive" }));
       return;
     }
     syncUrl();
@@ -214,7 +227,12 @@ export function mountRetailOrders(section, account) {
       pagination.querySelector("span").textContent = "Trang " + page;
       status.textContent = message || "";
     } catch (error) {
-      if (revision === version && !signal.aborted) status.textContent = error.message;
+      if (revision === version && !signal.aborted) {
+        status.textContent = message;
+        content.prepend(createErrorState({
+          error, requiredRole, onRetry: () => load(targetPage, message, recoverPage), live: "assertive",
+        }));
+      }
     } finally {
       if (skeleton) skeleton.remove();
       if (revision === version) {
@@ -443,7 +461,6 @@ export function mountRetailOrders(section, account) {
     pagination.hidden = true;
     load(page);
   });
-  signIn.addEventListener("click", account.open);
   refresh.addEventListener("click", () => load());
   for (const key of allTabKeys) {
     tabButtons[key].addEventListener("click", () => {

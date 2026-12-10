@@ -1,7 +1,7 @@
-import { request } from "../api/http.js";
+import { request, signedIn } from "../api/http.js";
 import { keepFocus } from "../components/ui.js";
 import { resolveNotificationLink } from "../data/notification-links.js";
-import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
 
 const notificationActions = {
@@ -43,11 +43,9 @@ export function mountNotifications(section, account) {
       </div>
     </div>
     <p role="status"></p>
-    <button class="button button-outline" type="button" data-sign-in>Đăng nhập để xem thông báo</button>
     <div class="trade-content"></div>
     <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>`;
   const status = section.querySelector("[role=status]");
-  const signIn = section.querySelector("[data-sign-in]");
   const markAll = section.querySelector("[data-mark-all]");
   const more = section.querySelector("[data-more]");
   const list = section.querySelector(".trade-content");
@@ -155,6 +153,7 @@ export function mountNotifications(section, account) {
   async function load() {
     const current = ++version;
     more.disabled = true;
+    list.querySelector("[data-error-state]")?.remove();
     if (page === 1 && !list.querySelector("[data-id]")) {
       list.replaceChildren(createSkeleton("card-list"));
       status.textContent = "Đang tải thông báo…";
@@ -186,8 +185,9 @@ export function mountNotifications(section, account) {
       more.hidden = false;
     } catch (error) {
       if (version === current) {
-        status.textContent = error.message;
-        more.hidden = false;
+        status.textContent = "";
+        more.hidden = true;
+        list.prepend(createErrorState({ error, onRetry: load, live: "assertive" }));
       }
     } finally {
       if (version === current) {
@@ -197,15 +197,28 @@ export function mountNotifications(section, account) {
     }
   }
 
-  function sync() {
-    version++;
+  async function sync() {
+    const current = ++version;
     page = 1;
     list.replaceChildren();
     more.hidden = true;
     markAll.hidden = true;
-    signIn.hidden = Boolean(account.profile);
-    status.textContent = account.profile ? "Đang tải thông báo…" : "";
+    status.textContent = "";
+    if (!account.profile && signedIn()) {
+      status.textContent = "Đang xác minh tài khoản…";
+      try { await account.resolveProfile(); }
+      catch (error) {
+        if (version === current && active) {
+          status.textContent = "";
+          list.append(createErrorState({ error, onRetry: sync, live: "assertive" }));
+        }
+        return;
+      }
+    }
+    if (version !== current || !active) return;
+    status.textContent = "";
     if (account.profile) load();
+    else list.append(createErrorState({ kind: "auth", title: "Đăng nhập để xem thông báo", live: "assertive" }));
   }
 
   markAll.addEventListener("click", async () => {
@@ -264,7 +277,6 @@ export function mountNotifications(section, account) {
   window.addEventListener("vcraft:notification", onLiveNotification);
   window.addEventListener("vcraft:unread-count", onUnreadSync);
   window.addEventListener("vcraft:notifications-read", onNotificationsRead);
-  signIn.addEventListener("click", account.open);
   more.addEventListener("click", load);
 
   let active = true;

@@ -18,6 +18,10 @@ export function signedIn() {
   return Boolean(token);
 }
 
+function networkError(cause) {
+  return Object.assign(new Error("Không kết nối được với máy chủ. Hãy thử lại.", { cause }), { code: "NETWORK_ERROR" });
+}
+
 export async function request(path, { method = "GET", body, signal, auth = false, keepalive = false } = {}) {
   const headers = { Accept: "application/json" };
   const session = auth ? token : null;
@@ -31,7 +35,7 @@ export async function request(path, { method = "GET", body, signal, auth = false
     });
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
-    throw new Error("Không kết nối được với máy chủ. Hãy thử lại.", { cause: error });
+    throw networkError(error);
   }
   if (response.status === 204 || (method === "HEAD" && response.ok)) return {};
   const result = await response.json().catch(() => null);
@@ -55,7 +59,7 @@ export async function requestBlob(path, { auth = false, accept = "*/*", signal }
     response = await fetch("/api" + path, { headers, cache: "no-store", redirect: "error", signal });
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
-    throw new Error("Không kết nối được với máy chủ. Hãy thử lại.", { cause: error });
+    throw networkError(error);
   }
   if (!response.ok) {
     const result = await response.json().catch(() => null);

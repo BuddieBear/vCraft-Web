@@ -5,7 +5,7 @@ import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/f
 import { slugError } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
-import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 
 const categories = {
   PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
@@ -98,15 +98,10 @@ export async function mountNewsArticle(section, slug) {
     article.append(body);
     status.remove();
   } catch (error) {
-    status.textContent = error.message;
-    if (error.status !== 404) {
-      const retry = document.createElement("button");
-      retry.className = "text-button";
-      retry.type = "button";
-      retry.textContent = "Thử lại";
-      retry.addEventListener("click", () => mountNewsArticle(section, slug));
-      article.append(retry);
-    }
+    status.replaceWith(createErrorState({
+      error, onRetry: () => mountNewsArticle(section, slug), live: "assertive",
+      actions: [{ label: "Về bảng tin cộng đồng", href: sitePaths.news }],
+    }));
   }
 }
 
@@ -363,10 +358,19 @@ export function mountNews(section, account) {
       appendNext = true;
     } catch (error) {
       if (!signal.aborted) {
-        status.textContent = error.message;
-        more.textContent = "Thử tải lại";
-        more.hidden = false;
-        appendNext = append;
+        if (list.querySelector(".trade-card")) {
+          status.textContent = "Chưa cập nhật được bảng tin. Các bài đã tải vẫn hiển thị.";
+          more.textContent = "Thử tải lại";
+          more.hidden = false;
+          appendNext = append;
+        } else {
+          status.textContent = "";
+          more.hidden = true;
+          list.replaceChildren(createErrorState({
+            error, onRetry: () => load(append, message), live: "assertive",
+            actions: [{ label: "Về bảng tin cộng đồng", href: sitePaths.news }],
+          }));
+        }
       }
     } finally {
       if (skeleton) skeleton.remove();

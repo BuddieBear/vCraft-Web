@@ -8,6 +8,7 @@ import { mountBackofficeNav } from "./components/backoffice-nav.js";
 import { mountScrollToTop } from "./components/scroll-to-top.js";
 import { mountKeyboardShortcuts } from "./components/keyboard-shortcuts.js";
 import { mountMobileMenu } from "./components/mobile-menu.js";
+import { createErrorState } from "./components/ui-states.js";
 import { mountStickyHeader } from "./components/sticky-header.js";
 import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
@@ -120,11 +121,18 @@ function renderPage() {
   mountScrollToTop();
   if (page.title) document.title = page.title + " · vCraft";
 
-  const pageReady = mountContent(section, account, cart, notify).catch(() => {
-    section.innerHTML = `<h1 id="${page.titleId}" class="page-title">${page.title || "Trang chủ"}</h1>
-      <p role="status">Chưa tải được trang. Vui lòng thử lại.</p>
-      <button type="button" class="text-button">Tải lại trang</button>`;
-    section.querySelector("button").addEventListener("click", () => location.reload());
+  const pageReady = mountContent(section, account, cart, notify).catch(error => {
+    const heading = document.createElement("h1");
+    heading.id = page.titleId;
+    heading.className = "page-title";
+    heading.textContent = page.title || "Trang chủ";
+    section.replaceChildren(heading, createErrorState({
+      error,
+      live: "assertive",
+      onRetry: () => location.reload(),
+      retryLabel: "Tải lại trang",
+      actions: [{ label: "Về trang chủ", href: sitePaths.home }],
+    }));
   });
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);

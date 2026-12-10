@@ -4,6 +4,7 @@ import { sitePaths } from "../site-paths.js";
 import { card, mountPageList, paragraph } from "./wholesale/view.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createErrorState } from "../components/ui-states.js";
 
 export function renderArtisans(container, referenceSlug) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
@@ -111,7 +112,10 @@ async function renderWorkshop(container, id) {
     status.textContent = "";
     mountPublicReviews(container, { workshopId: workshop.id });
   } catch (error) {
-    status.textContent = error.message;
+    status.replaceWith(createErrorState({
+      error, onRetry: () => renderWorkshop(container, id), live: "assertive",
+      actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
+    }));
   }
 }
 

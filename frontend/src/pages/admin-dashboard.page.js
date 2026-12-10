@@ -3,7 +3,7 @@ import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { createTableScrollRegion, renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
 import { retailStatusLabels } from "../data/retail-status.js";
 import { sitePaths } from "../site-paths.js";
-import { createSkeleton } from "../components/ui-states.js";
+import { createErrorState, createSkeleton } from "../components/ui-states.js";
 
 const QUOTE_STEPS = [
   ["DRAFT", "Bản nháp riêng", "muted"],
@@ -144,7 +144,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       </div>
     </div>
     <p role="status" data-dashboard-status></p>
-    <button class="button button-outline" type="button" data-sign-in>Đăng nhập</button>
+    <div data-dashboard-access></div>
     <div class="dashboard-content" hidden>
       <div class="trade-toolbar dashboard-toolbar">
         <label class="retail-filter">Khoảng thống kê
@@ -178,7 +178,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     </div>`;
 
   const status = section.querySelector("[data-dashboard-status]");
-  const signIn = section.querySelector("[data-sign-in]");
+  const access = section.querySelector("[data-dashboard-access]");
   const content = section.querySelector(".dashboard-content");
   const dataRegion = section.querySelector(".dashboard-data");
   const daysSelect = section.querySelector("[data-days]");
@@ -315,7 +315,8 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     const restoreFocus = keepFocus(status);
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
-    signIn.hidden = signedIn();
+    access.replaceChildren();
+    dataRegion.querySelector("[data-error-state]")?.remove();
     if (!allowed) {
       exportController?.abort();
       exportStatus.textContent = "";
@@ -323,7 +324,10 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       refreshBtn.disabled = false;
       dataRegion.querySelector("[data-skeleton]")?.remove();
       for (const panel of dataRegion.children) panel.replaceChildren();
-      status.textContent = "Trang này dành cho ban quản lý.";
+      status.textContent = "";
+      access.replaceChildren(createErrorState(account.profile ? {
+        kind: "forbidden", requiredRole: "Ban quản lý (Quản trị viên)", live: "assertive",
+      } : { kind: "auth", title: "Đăng nhập để xem Tổng quan quản trị", live: "assertive" }));
       return;
     }
     loadController = new AbortController();
@@ -339,7 +343,13 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       renderSnapshot(data);
       status.textContent = message;
     } catch (error) {
-      if (!signal.aborted) status.textContent = error.message;
+      if (!signal.aborted) {
+        for (const panel of dataRegion.children) panel.replaceChildren();
+        dataRegion.prepend(createErrorState({
+          error, requiredRole: "Ban quản lý (Quản trị viên)", onRetry: () => load(), live: "assertive",
+        }));
+        status.textContent = "";
+      }
     } finally {
       if (!signal.aborted) {
         dataRegion.querySelector("[data-skeleton]")?.remove();
@@ -392,7 +402,6 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     }
   }
 
-  signIn.addEventListener("click", account.open);
   daysSelect.addEventListener("change", () => load());
   refreshBtn.addEventListener("click", () => load("Đã cập nhật số liệu mới nhất."));
   for (const button of exportButtons) {
@@ -400,14 +409,26 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   }
   function syncRole() {
     const role = account.profile?.role ?? null;
+    if (!role && signedIn()) return;
     if (role === lastRole) return;
     lastRole = role;
     load();
   }
-  if (signedIn() && !account.profile) {
-    signIn.hidden = true;
-    status.textContent = "Đang xác minh tài khoản…";
+  async function resolveAccess() {
+    if (signedIn() && !account.profile) {
+      access.replaceChildren();
+      status.textContent = "Đang xác minh tài khoản…";
+    }
+    try {
+      await account.resolveProfile();
+      syncRole();
+    } catch (error) {
+      if (!account.profile && signedIn()) {
+        status.textContent = "";
+        access.replaceChildren(createErrorState({ error, onRetry: resolveAccess, live: "assertive" }));
+      } else syncRole();
+    }
   }
   account.onChange(syncRole);
-  account.resolveProfile().catch(() => {}).then(syncRole);
+  resolveAccess();
 }

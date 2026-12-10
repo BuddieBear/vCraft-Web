@@ -7,7 +7,7 @@ import { batchQr } from "../components/batch-qr.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
-import { createSkeleton } from "../components/ui-states.js";
+import { createErrorState, createSkeleton } from "../components/ui-states.js";
 
 export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   section.innerHTML = `
@@ -187,15 +187,13 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     syncBuyerActions(account.profile);
     mountPublicReviews(section, { productSlug: slug });
   } catch (error) {
-    status.textContent = error.message;
-    if (error.status !== 404) {
-      const retry = document.createElement("button");
-      retry.className = "text-button";
-      retry.type = "button";
-      retry.textContent = "Thử lại";
-      retry.addEventListener("click", () => mountProductDetail(section, { slug, reference }, addToCart, account, notify));
-      status.append(" ", retry);
-    }
+    status.textContent = "";
+    section.querySelector(".detail-copy").append(createErrorState({
+      error,
+      onRetry: () => mountProductDetail(section, { slug, reference }, addToCart, account, notify),
+      actions: [{ label: "Về danh mục lụa", href: catalog.href }],
+      live: "assertive",
+    }));
     return;
   } finally {
     skeleton.remove();

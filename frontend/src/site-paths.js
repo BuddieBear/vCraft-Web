@@ -36,6 +36,21 @@ export function internalHref(value) {
   } catch { /* Invalid URLs are omitted. */ }
 }
 
+export function signInReturnUrl(target) {
+  const location = globalThis.location;
+  const currentPath = location && location.pathname + location.search + location.hash;
+  const href = internalHref(target === undefined ? currentPath : target);
+  if (!href) return signInPath;
+  try {
+    const url = new URL(href, location?.origin ?? "https://vcraft.invalid");
+    const path = decodeURIComponent(url.pathname).toLowerCase().replace(/\/+$/, "");
+    if (path.startsWith("//") || path === signInPath || path === "/login.html") return signInPath;
+    return signInPath + "?" + new URLSearchParams({ returnTo: url.pathname + url.search + url.hash });
+  } catch {
+    return signInPath;
+  }
+}
+
 export function referenceWorkshopPath(slug) {
   return referenceWorkshopRoot + "/" + encodeURIComponent(slug);
 }

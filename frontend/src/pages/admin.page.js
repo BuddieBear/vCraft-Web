@@ -2,7 +2,7 @@ import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
-import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 
 function evidencePhoto(value, label, lazy = true) {
   const src = mediaUrl(value);
@@ -211,7 +211,7 @@ export function mountArtisanAdministration(section, account) {
       <a class="button button-outline" href="${sitePaths.dashboard}">${icon("chart")} Tổng quan thống kê</a>
     </div>
     <p role="status"></p>
-    <button class="button button-outline" type="button" data-sign-in>Đăng nhập</button>
+    <div data-admin-access></div>
     <div class="admin-content" hidden>
       <details class="trade-card" data-issue-artisan>
         <summary>Cấp tài khoản nghệ nhân</summary>
@@ -246,7 +246,7 @@ export function mountArtisanAdministration(section, account) {
   const content = section.querySelector(".admin-content");
   const list = content.querySelector(".trade-content");
   const form = content.querySelector("form");
-  const signIn = section.querySelector("[data-sign-in]");
+  const access = section.querySelector("[data-admin-access]");
   const more = section.querySelector("[data-more]");
   const search = section.querySelector("#admin-workshop-search");
   const clearSearch = section.querySelector("#clear-admin-search");
@@ -260,7 +260,6 @@ export function mountArtisanAdministration(section, account) {
   let debounce;
   let currentController;
   let composing = false;
-  let retryAppend = null;
 
   function syncUrl() {
     const next = new URL(location.href);
@@ -326,14 +325,29 @@ export function mountArtisanAdministration(section, account) {
     const signal = controller.signal;
     const restoreFocus = keepFocus(status);
     const current = ++version;
-    retryAppend = null;
+    access.replaceChildren();
+    list.querySelector("[data-error-state]")?.remove();
     renderTabs();
+    if (!account.profile && signedIn()) {
+      status.textContent = "Đang xác minh tài khoản…";
+      try { await account.resolveProfile(); }
+      catch (error) {
+        if (!signal.aborted && current === version) {
+          status.textContent = "";
+          access.replaceChildren(createErrorState({ error, onRetry: () => load(), live: "assertive" }));
+        }
+        return;
+      }
+      if (signal.aborted || current !== version) return;
+    }
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
-    signIn.hidden = signedIn();
     if (!allowed) {
       list.replaceChildren();
-      status.textContent = "Trang này dành cho ban quản lý.";
+      status.textContent = "";
+      access.replaceChildren(createErrorState(account.profile ? {
+        kind: "forbidden", requiredRole: "Ban quản lý (Quản trị viên)", live: "assertive",
+      } : { kind: "auth", title: "Đăng nhập để quản lý hồ sơ xưởng", live: "assertive" }));
       return;
     }
     if (!append) page = 1;
@@ -351,7 +365,6 @@ export function mountArtisanAdministration(section, account) {
       const response = await request("/admin/artisans?" + params, { auth: true, signal });
       if (signal.aborted || current !== version) return;
       renderTabs(response.counts);
-      retryAppend = null;
       if (!append) list.replaceChildren();
       for (const item of response.data) {
         const card = document.createElement("article");
@@ -421,10 +434,11 @@ export function mountArtisanAdministration(section, account) {
       page++;
     } catch (error) {
       if (!signal.aborted && current === version) {
-        retryAppend = append;
-        status.textContent = error.message;
-        more.textContent = "Thử tải lại";
-        more.hidden = false;
+        status.textContent = message;
+        more.hidden = true;
+        list.append(createErrorState({
+          error, requiredRole: "Ban quản lý (Quản trị viên)", onRetry: () => load(append, message), live: "assertive",
+        }));
       }
     } finally {
       if (skeleton) skeleton.remove();
@@ -471,7 +485,6 @@ export function mountArtisanAdministration(section, account) {
       await load(false, "Đã cấp tài khoản. Hồ sơ đang chờ duyệt.");
     }, error => showFormErrors(form, error.fields));
   });
-  signIn.addEventListener("click", account.open);
   clearSearch.addEventListener("click", () => { search.value = ""; syncUrl(); load(); });
   search.addEventListener("compositionstart", () => { composing = true; clearTimeout(debounce); currentController?.abort(); });
   search.addEventListener("compositionend", () => { composing = false; clearTimeout(debounce); debounce = setTimeout(() => load(), 250); });
@@ -481,7 +494,7 @@ export function mountArtisanAdministration(section, account) {
     clearTimeout(debounce);
     debounce = setTimeout(() => load(), 250);
   });
-  more.addEventListener("click", () => load(retryAppend ?? true));
+  more.addEventListener("click", () => load(true));
   account.onChange(() => load());
   load();
 }
