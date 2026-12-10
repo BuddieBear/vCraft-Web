@@ -51,9 +51,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   let restoreFocus;
 
   function syncControls() {
-    if (busy || loading) restoreFocus ??= keepFocus(status);
-    refresh.disabled = content.inert = busy || loading;
-    if (!(busy || loading)) {
+    const locked = busy || loading || mutations.pending;
+    if (locked) restoreFocus ??= keepFocus(status);
+    refresh.disabled = content.inert = locked;
+    if (!locked) {
       restoreFocus?.();
       restoreFocus = undefined;
     }
@@ -138,7 +139,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           await load("Đã lưu.");
         }
       }, { lockControls: fields?.querySelectorAll('button[type="submit"]'),
-        statusEl: feedback, pendingLabel: fields ? "Đang lưu…" : "Đang xử lý…" });
+        statusEl: feedback, pendingLabel: fields ? "Đang lưu…" : "Đang xử lý…", onUnlock: syncControls });
     } catch (error) {
       if (profile === account.profile) {
         failure = error;

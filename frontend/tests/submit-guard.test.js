@@ -100,3 +100,60 @@ test("successful navigation keeps pending controls locked until the page is rest
   assert.equal(button.childNodes[0], original[0]);
   assert.equal(button.childNodes[1], original[1]);
 });
+
+test("guard accepts null lockControls and invokes onUnlock on completion and pageshow", async t => {
+  const previous = globalThis.window;
+  const window = globalThis.window = new EventTarget();
+  t.after(() => { globalThis.window = previous; });
+  const guard = createSubmitGuard();
+  const button = new Button();
+  let unlocks = 0;
+
+  await guard.run(button, () => "ok", { lockControls: null, onUnlock: () => { unlocks++; } });
+  assert.equal(unlocks, 1);
+
+  await guard.run(button, ({ keepLocked }) => { keepLocked(); }, { onUnlock: () => { unlocks++; } });
+  assert.equal(unlocks, 1);
+  window.dispatchEvent(new Event("pageshow"));
+  assert.equal(unlocks, 2);
+});
+
+test("notificationReadPending and markNotificationRead deduplicate single read while read-all is in flight", async t => {
+  const prevStorage = globalThis.sessionStorage;
+  const prevFetch = globalThis.fetch;
+  globalThis.sessionStorage = { getItem: () => "test-token", setItem() {}, removeItem() {} };
+  const pendingFetch = Promise.withResolvers();
+  const fetchCalls = [];
+  globalThis.fetch = (url, init) => {
+    fetchCalls.push({ url, method: init.method });
+    return pendingFetch.promise;
+  };
+  t.after(() => {
+    globalThis.sessionStorage = prevStorage;
+    globalThis.fetch = prevFetch;
+  });
+
+  const { markNotificationRead, notificationReadPending } = await import("../src/components/notification-write.js");
+  const account = { profile: { id: "user-1" } };
+  const readAllBtn = new Button();
+  const itemBtn = new Button();
+
+  const readAllPromise = markNotificationRead(account, null, readAllBtn);
+  assert.equal(notificationReadPending(account, null), true);
+  assert.equal(notificationReadPending(account, "notif-42"), true);
+  assert.equal(readAllBtn.disabled, true);
+
+  const singlePromise = markNotificationRead(account, "notif-42", itemBtn);
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].url, "/api/notifications/read-all");
+  assert.equal(fetchCalls[0].method, "PATCH");
+
+  pendingFetch.resolve(new Response(JSON.stringify({ data: { unreadCount: 0 } }), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+  await Promise.all([readAllPromise, singlePromise]);
+  assert.equal(notificationReadPending(account, null), false);
+  assert.equal(notificationReadPending(account, "notif-42"), false);
+  assert.equal(readAllBtn.disabled, false);
+});

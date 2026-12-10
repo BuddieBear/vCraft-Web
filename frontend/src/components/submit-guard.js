@@ -3,13 +3,13 @@ export function createSubmitGuard() {
 
   return {
     get pending() { return Boolean(pending); },
-    run(button, work, { pendingLabel = "Đang xử lý…", lockControls = [], inert, statusEl, keepLocked = false } = {}) {
+    run(button, work, { pendingLabel = "Đang xử lý…", lockControls = [], inert, statusEl, keepLocked = false, onUnlock } = {}) {
       if (pending) return pending;
       const result = Promise.withResolvers();
       pending = result.promise;
 
       async function execute() {
-        const controls = [...new Set([button, ...lockControls].filter(Boolean))]
+        const controls = [...new Set([button, ...(lockControls ?? [])].filter(Boolean))]
           .map(control => [control, control.disabled]);
         const labelNodes = button ? [...button.childNodes] : [];
         const previousBusy = button?.getAttribute("aria-busy");
@@ -29,6 +29,7 @@ export function createSubmitGuard() {
           if (inert) inert.inert = wasInert;
           for (const [control, disabled] of controls) control.disabled = disabled;
           pending = undefined;
+          onUnlock?.();
         }
 
         try {

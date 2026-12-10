@@ -293,7 +293,7 @@ export function mountArtisanAdministration(section, account) {
         count.dataset.count = value;
         count.textContent = "…";
         button.append(text, count);
-        button.addEventListener("click", () => { activeStatus = value; load(); });
+        button.addEventListener("click", () => { if (mutations.pending) return; activeStatus = value; load(); });
         tabs.append(button);
       }
     }
@@ -498,11 +498,13 @@ export function mountArtisanAdministration(section, account) {
     }, error => showFormErrors(form, error.fields), { inert: form, pendingLabel: "Đang cấp tài khoản…" });
   });
   clearSearch.addEventListener("click", () => {
+    if (mutations.pending) return;
     search.value = "";
     search.focus({ preventScroll: true });
     load();
   });
   const searchControl = bindDebouncedSearch(search, {
+    shouldIgnore: () => mutations.pending || paused,
     onImmediate() {
       requests.abort();
       const query = search.value.trim().slice(0, 100);
@@ -520,7 +522,7 @@ export function mountArtisanAdministration(section, account) {
     else searchControl.dispose();
     requests.abort();
   }, () => { paused = false; load(); });
-  more.addEventListener("click", () => load(true));
+  more.addEventListener("click", () => { if (!mutations.pending) load(true); });
   account.onChange(() => load());
   load();
 }

@@ -327,12 +327,14 @@ export function mountAccount(dialog, trigger) {
     const profileForm = dialog.querySelector("[data-profile-form]");
     bindFormErrors(profileForm);
     const editor = avatarEditor = mountAvatarEditor(profileForm, () => profile);
+    const profileSaveBtn = profileForm.querySelector('button[type="submit"]');
+    const getPasswordSaveBtn = () => dialog.querySelector('[data-password-form] button[type="submit"]');
     profileForm.addEventListener("input", () => { profileForm.dataset.dirty = "1"; });
     profileForm.addEventListener("submit", async event => {
       event.preventDefault();
-      const saveBtn = profileForm.querySelector('button[type="submit"]');
+      const saveBtn = profileSaveBtn;
       const feedback = profileForm.querySelector("[role=status]");
-      if (profileWrite.pending) return;
+      if (profileWrite.pending || passwordWrite.pending || logoutWrite.pending) return;
       clearFormErrors(profileForm);
       const values = Object.fromEntries(new FormData(profileForm));
       const fullName = values.fullName.trim();
@@ -361,8 +363,11 @@ export function mountAccount(dialog, trigger) {
             method: "PATCH", auth: true,
             body: { fullName, username: username || null, phone: phone || null, ...avatar },
           });
-        }, { inert: profileForm, statusEl: feedback, pendingLabel: "Đang lưu…" });
-        if (!result || pending !== version || !signedIn()) return;
+        }, { inert: profileForm, lockControls: [...logoutButtons, getPasswordSaveBtn()], statusEl: feedback, pendingLabel: "Đang lưu…" });
+        if (!result || pending !== version || !signedIn()) {
+          if (feedback.textContent === "Đang lưu…") feedback.textContent = "";
+          return;
+        }
         profile = result.data;
         editor.saved();
         delete profileForm.dataset.dirty;
@@ -385,7 +390,7 @@ export function mountAccount(dialog, trigger) {
       event.preventDefault();
       const saveBtn = passwordForm.querySelector('button[type="submit"]');
       const feedback = passwordForm.querySelector("[role=status]");
-      if (passwordWrite.pending || logoutWrite.pending) return;
+      if (profileWrite.pending || passwordWrite.pending || logoutWrite.pending) return;
       clearFormErrors(passwordForm);
       feedback.textContent = "";
       const currentPassword = passwordForm.elements.namedItem("currentPassword").value;
@@ -408,7 +413,7 @@ export function mountAccount(dialog, trigger) {
           if (signedIn()) setToken(null);
           keepLocked();
           location.assign(signInUrl("password-changed"));
-        }, { lockControls: logoutButtons, statusEl: feedback, pendingLabel: "Đang cập nhật…" });
+        }, { lockControls: [...logoutButtons, profileSaveBtn], statusEl: feedback, pendingLabel: "Đang cập nhật…" });
       } catch (error) {
         if (!showFormErrors(passwordForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
@@ -429,7 +434,7 @@ export function mountAccount(dialog, trigger) {
     submit.addEventListener("click", () => signOut("logout-all", submit));
 
     async function signOut(action, trigger) {
-      if (logoutWrite.pending || passwordWrite.pending) return;
+      if (profileWrite.pending || passwordWrite.pending || logoutWrite.pending) return;
       try {
         await logoutWrite.run(trigger, async ({ keepLocked }) => {
           try { await request("/auth/" + action, { method: "POST", auth: true }); }
@@ -437,7 +442,7 @@ export function mountAccount(dialog, trigger) {
           if (signedIn()) setToken(null);
           keepLocked();
           location.replace(sitePaths.home);
-        }, { lockControls: logoutButtons, statusEl: status, pendingLabel: "Đang đăng xuất…" });
+        }, { lockControls: [...logoutButtons, profileSaveBtn, getPasswordSaveBtn()], statusEl: status, pendingLabel: "Đang đăng xuất…" });
       } catch (error) {
         status.textContent = error.message;
       }

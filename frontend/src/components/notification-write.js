@@ -8,7 +8,9 @@ function readKey(account, id) {
 }
 
 export function notificationReadPending(account, id) {
-  return writes.get(account)?.has(readKey(account, id)) ?? false;
+  const inFlight = writes.get(account);
+  if (!inFlight) return false;
+  return inFlight.has(readKey(account, id)) || (id != null && inFlight.has(readKey(account, null)));
 }
 
 export async function markNotificationRead(account, id, button) {
@@ -19,6 +21,7 @@ export async function markNotificationRead(account, id, button) {
   }
   const key = readKey(account, id);
   if (inFlight.has(key)) return inFlight.get(key);
+  if (id != null && inFlight.has(readKey(account, null))) return inFlight.get(readKey(account, null));
 
   const path = id == null ? "/notifications/read-all" : "/notifications/" + encodeURIComponent(id) + "/read";
   const guard = createSubmitGuard();
