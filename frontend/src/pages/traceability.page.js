@@ -59,6 +59,10 @@ function stageMedia(log) {
   const media = document.createDocumentFragment();
   for (const path of log.evidenceImageUrls) {
     const image = document.createElement("img");
+    image.width = 480;
+    image.height = 360;
+    image.loading = "lazy";
+    image.decoding = "async";
     image.alt = `Minh chứng công đoạn ${log.stageTitle}`;
     image.referrerPolicy = "no-referrer";
     if (setEvidenceImage(image, path)) media.append(image);

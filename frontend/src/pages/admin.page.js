@@ -18,8 +18,11 @@ function evidencePhoto(value, label, lazy = true) {
   link.setAttribute("aria-label", "Mở ảnh đầy đủ · " + label);
   const image = document.createElement("img");
   image.src = src;
+  image.width = 240;
+  image.height = 180;
   image.alt = label;
   if (lazy) image.loading = "lazy";
+  image.decoding = "async";
   image.referrerPolicy = "no-referrer";
   link.append(image);
   return link;

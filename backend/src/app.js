@@ -48,7 +48,7 @@ app.use("/uploads", async (request, response, next) => {
     const filename = request.path.slice(1);
     if (!imageFilename.test(filename) || await isLegacyPrivateImage(filename)) return response.set("Cache-Control", "no-store").status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy ảnh." } });
     next();
-}, express.static(uploadDirectory, { dotfiles: "deny", index: false, maxAge: "1d", setHeaders: (response) => response.setHeader("X-Content-Type-Options", "nosniff") }));
+}, express.static(uploadDirectory, { dotfiles: "deny", index: false, maxAge: "1d", immutable: true, setHeaders: (response) => response.setHeader("X-Content-Type-Options", "nosniff") }));
 app.use("/api", routes);
 app.use("/api", (_request, response) => {
     response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy đường dẫn." } });
@@ -60,6 +60,21 @@ app.use("/vendor/maplibre", express.static(fileURLToPath(new URL("../../node_mod
 app.get("/vendor/maplibre-leaflet.js", (_request, response) => {
     response.sendFile(fileURLToPath(new URL("../../node_modules/@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js", import.meta.url)), { maxAge: "1d" });
 });
-app.use(express.static(frontendDirectory, { dotfiles: "deny" }));
+app.use(express.static(frontendDirectory, {
+    dotfiles: "deny",
+    index: false,
+    setHeaders(response, filePath) {
+        const normalized = filePath.replaceAll("\\", "/").toLowerCase();
+        if (normalized.includes("/public/fonts/") && normalized.endsWith(".woff2")) {
+            response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        } else if (normalized.includes("/public/images/") || normalized.endsWith("/public/favicon.svg")) {
+            response.setHeader("Cache-Control", "public, max-age=86400");
+        } else if (normalized.includes("/src/") && (normalized.endsWith(".js") || normalized.endsWith(".css"))) {
+            response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+        } else if (normalized.endsWith(".html")) {
+            response.setHeader("Cache-Control", "no-cache");
+        }
+    },
+}));
 app.use(siteNotFound);
 app.use(errorHandler);

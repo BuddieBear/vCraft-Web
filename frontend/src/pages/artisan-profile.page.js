@@ -64,7 +64,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     <h1 id="artisans-title" class="page-title">Hồ sơ xưởng</h1>
     <p class="reference-status" role="status">Đang tải hồ sơ…</p>
     <article class="trade-card workshop-showroom" hidden>
-      <img alt="" width="440" height="330" loading="lazy" hidden>
+      <img alt="" width="440" height="330" loading="lazy" decoding="async" hidden>
       <p class="workshop-address"></p>
       <p class="workshop-hours"></p>
       <p class="workshop-title"></p>
@@ -107,8 +107,11 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
       const src = mediaUrl(photo);
       if (!src) continue;
       const image = document.createElement("img");
+      image.width = 126;
+      image.height = 95;
       image.alt = `Ảnh xưởng ${index + 1}`;
       image.loading = "lazy";
+      image.decoding = "async";
       image.referrerPolicy = "no-referrer";
       image.src = src;
       article.querySelector(".workshop-pictures").append(image);

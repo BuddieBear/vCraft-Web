@@ -14,7 +14,7 @@ import { saleUnitLabel } from "../data/display-labels.js";
 export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   section.innerHTML = `
     <div class="detail-grid">
-      <figure class="detail-visual" hidden><img class="detail-image" width="414" height="414" alt="" referrerpolicy="no-referrer"><figcaption hidden></figcaption></figure>
+      <figure class="detail-visual" hidden><img class="detail-image" width="414" height="414" fetchpriority="high" decoding="async" alt="" referrerpolicy="no-referrer"><figcaption hidden></figcaption></figure>
       <div class="detail-copy">
         <header class="detail-heading">
           <p class="eyebrow"></p><h1 id="detail-title">Chi tiết sản phẩm</h1><p class="detail-price"></p>
@@ -72,8 +72,11 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         button.setAttribute("aria-pressed", String(index === 0));
         const thumb = document.createElement("img");
         thumb.src = thumbSrc;
+        thumb.width = 64;
+        thumb.height = 64;
         thumb.alt = product.name + " — ảnh " + (index + 1);
         thumb.loading = "lazy";
+        thumb.decoding = "async";
         thumb.referrerPolicy = "no-referrer";
         button.append(thumb);
         button.addEventListener("click", () => {

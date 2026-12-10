@@ -33,8 +33,11 @@ function bidImageGallery(urls) {
     link.rel = "noopener noreferrer";
     const image = document.createElement("img");
     image.src = address;
+    image.width = 150;
+    image.height = 113;
     image.alt = `Ảnh mẫu ${index + 1}`;
     image.loading = "lazy";
+    image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     link.append(image);
     gallery.append(link);
@@ -323,6 +326,10 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
 
 function evidenceThumbnail(url, index) {
   const photo = document.createElement("img");
+  photo.width = 100;
+  photo.height = 75;
+  photo.loading = "lazy";
+  photo.decoding = "async";
   photo.alt = "Ảnh minh chứng " + (index + 1);
   photo.referrerPolicy = "no-referrer";
   return setEvidenceImage(photo, url) ? photo : null;

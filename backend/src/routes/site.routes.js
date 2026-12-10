@@ -9,7 +9,7 @@ import { getNews } from "../services/news.service.js";
 import { frontendDirectory, sendNotFound } from "../config/site-pages.js";
 
 const router = Router();
-const sendIndex = (_request, response) => response.sendFile("index.html", { root: frontendDirectory });
+const sendIndex = (_request, response) => response.set("Cache-Control", "no-cache").sendFile("index.html", { root: frontendDirectory });
 
 function publicSlugPage(findRecord, { demoRedirect = false } = {}) {
     return async (request, response) => {
@@ -23,7 +23,7 @@ function publicSlugPage(findRecord, { demoRedirect = false } = {}) {
     };
 }
 
-router.get(signInPath, (_request, response) => response.sendFile("login.html", { root: frontendDirectory }));
+router.get(signInPath, (_request, response) => response.set("Cache-Control", "no-cache").sendFile("login.html", { root: frontendDirectory }));
 router.get("/login.html", (request, response) => {
     const query = new URL(request.originalUrl, "http://localhost").search;
     response.redirect(302, signInPath + query);

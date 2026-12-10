@@ -1458,7 +1458,7 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 .batch-actions, .trade-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .batch-story { margin-block: 10px; }
 .stage-list time { display: block; margin-left: 29px; font-size: .8rem; }
-.stage-list img { margin: 0 0 10px 29px; max-width: min(360px, calc(100% - 29px)); }
+.stage-list img { margin: 0 0 10px 29px; max-width: min(360px, calc(100% - 29px)); height: auto; }
 .account-form { display: grid; gap: 10px; margin-block: 14px; }
 .account-field { display: grid; gap: 5px; align-content: start; }
 .account-field .field-error { margin-top: 0; }
@@ -1776,7 +1776,7 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 .admin-review summary, .production-log-list summary { cursor: pointer; font-weight: 650; }
 .admin-review [role="status"]:empty { display: none; }
 .admin-proof-list { display: grid; gap: 12px; padding: 0; list-style: none; }
-.admin-proof-list img { display: block; max-width: min(240px, 100%); max-height: 230px; object-fit: contain; object-position: left; }
+.admin-proof-list img { display: block; max-width: min(240px, 100%); height: auto; max-height: 230px; object-fit: contain; object-position: left; }
 .workshop-map { position: relative; display: flex; width: fit-content; margin-top: 8px; }
 @media (max-width: 700px) {
   .trade-content { grid-template-columns: minmax(0, 1fr); }
@@ -2016,6 +2016,7 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 .news-search-row .search-field, .news-search-row select, .news-filter-bar .button, .news-list .button { min-height: 44px; }
 .news-filter-tabs .button[aria-pressed="true"] { background: var(--indigo); color: var(--white); border-color: var(--indigo); }
 .news-list > *, .news-article { min-width: 0; overflow-wrap: anywhere; }
+.news-list .trade-card > img, .news-article > img { width: 100%; height: auto; max-height: 360px; object-fit: cover; border-radius: 4px; }
 .news-list .trade-card summary { min-height: 44px; }
 .news-summary-heading, .news-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .news-summary-heading { justify-content: space-between; flex: 1 1 auto; min-width: 0; }

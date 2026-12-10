@@ -15,7 +15,7 @@ import { getCategories } from "../services/products.service.js";
 
 const router = Router();
 router.use("/health", health);
-router.get("/categories", async (_req, res) => res.json({ data: await getCategories() }));
+router.get("/categories", async (_req, res) => res.set("Cache-Control", "public, max-age=60").json({ data: await getCategories() }));
 router.use("/auth", auth);
 router.use("/admin", admin);
 router.use("/media", media);

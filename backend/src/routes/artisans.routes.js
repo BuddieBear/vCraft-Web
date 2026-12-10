@@ -12,21 +12,21 @@ const own = [authenticate, (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     next();
 }, authorize("ARTISAN")];
-router.get("/reference", (_req, res) => res.json({
+router.get("/reference", (_req, res) => res.set("Cache-Control", "public, max-age=60").json({
     data: workshopReferences.map(({ slug, name, description, location, isOpenForVisitors, products }) => ({ slug, name, description, location, isOpenForVisitors: Boolean(isOpenForVisitors), productCount: products.length })),
 }));
-router.get("/reference/products", (_req, res) => res.json({
+router.get("/reference/products", (_req, res) => res.set("Cache-Control", "public, max-age=60").json({
     data: workshopReferences.flatMap(({ name, products }) => products.map(product => ({ ...product, workshopName: name }))),
 }));
 router.get("/reference/products/:slug", (req, res) => {
     const product = findReferenceProduct(req.params.slug);
     if (!product) throw new ApiError(404, "PRODUCT_NOT_FOUND", "Không tìm thấy mẫu lụa.");
-    res.json({ data: product });
+    res.set("Cache-Control", "public, max-age=60").json({ data: product });
 });
 router.get("/reference/:slug", (req, res) => {
     const workshop = findReferenceWorkshop(req.params.slug);
     if (!workshop) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy cơ sở dệt lụa.");
-    res.json({ data: workshop });
+    res.set("Cache-Control", "public, max-age=60").json({ data: workshop });
 });
 router.get("/me", ...own, async (req, res) => res.json({ data: await getMyWorkshop(req.user.id) }));
 router.patch("/me", ...own, validate({ body: z.object({ workshopName: z.string().trim().min(1).max(200).optional(), artisanTitle: z.string().max(150).nullable().optional(), familyHistory: z.string().max(20000).nullable().optional(), experienceYears: z.number().int().min(0).max(32767).nullable().optional(), address: z.string().trim().min(1).max(255).optional(), latitude: z.number().min(-90).max(90).optional(), longitude: z.number().min(-180).max(180).optional(), openingHours: z.string().max(100).optional(), isOpenForVisitors: z.boolean().optional(), coverImageUrl: catalogMediaUrl.nullable().optional(), galleryImages: z.array(catalogMediaUrl).max(4).optional() }).strict().refine((v) => Object.keys(v).length > 0) }), async (req, res) => res.json({ data: await updateMyWorkshop(req.user.id, req.validatedBody) }));

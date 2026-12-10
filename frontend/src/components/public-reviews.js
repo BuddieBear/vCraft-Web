@@ -45,6 +45,8 @@ function renderReview(review, workshop) {
     link.rel = "noopener noreferrer";
     const image = document.createElement("img");
     image.src = src;
+    image.width = 126;
+    image.height = 95;
     image.alt = "Ảnh khách hàng đính kèm";
     image.loading = "lazy";
     image.decoding = "async";

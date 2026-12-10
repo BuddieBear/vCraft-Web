@@ -4,7 +4,7 @@ export function batchQr(code, { initiallyOpen = false, private: privateQr = fals
   const details = document.createElement("details");
   details.className = "batch-qr";
   details.innerHTML = `<summary>Xem mã QR</summary>
-    <img width="180" height="180" alt="" hidden>
+    <img width="180" height="180" decoding="async" alt="" hidden>
     <div class="batch-actions">
       <button class="button button-outline" type="button" disabled>Tải PNG</button>
     </div>

@@ -36,7 +36,7 @@ export function renderProductionGuide(product, { reference = false, cover, headi
           ${showTraceLink ? `<a class="text-link" href="/trace/product/${esc(segment)}">Mở trang quy trình ${icon("arrow")}</a>` : ""}
           ${showQr ? `<details class="production-qr">
             <summary>Mã QR quy trình mẫu sản phẩm</summary>
-            <img width="160" height="160" loading="lazy" src="/api/traceability/product-guide/${esc(segment)}/qr" alt="Mã QR quy trình mẫu sản phẩm của ${esc(product.name)}">
+            <img width="160" height="160" loading="lazy" decoding="async" src="/api/traceability/product-guide/${esc(segment)}/qr" alt="Mã QR quy trình mẫu sản phẩm của ${esc(product.name)}">
           </details>` : ""}
         </div>` : ""}
     </section>`;

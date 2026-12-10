@@ -55,8 +55,11 @@ function addPicture(card, item) {
   if (!src) return;
   const picture = document.createElement("img");
   picture.src = src;
+  picture.width = 640;
+  picture.height = 360;
   picture.alt = "";
   picture.loading = "lazy";
+  picture.decoding = "async";
   picture.referrerPolicy = "no-referrer";
   card.append(picture);
 }

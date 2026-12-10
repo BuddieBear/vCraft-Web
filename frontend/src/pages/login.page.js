@@ -32,6 +32,9 @@ function renderAvatar(target, src, name) {
   }
   const image = document.createElement("img");
   image.className = "account-avatar-img";
+  image.width = 64;
+  image.height = 64;
+  image.decoding = "async";
   image.alt = "";
   image.referrerPolicy = "no-referrer";
   image.addEventListener("error", () => {

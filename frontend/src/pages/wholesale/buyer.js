@@ -97,8 +97,11 @@ function imageGallery(urls, altPrefix) {
     link.rel = "noopener noreferrer";
     const image = document.createElement("img");
     image.src = address;
+    image.width = 150;
+    image.height = 113;
     image.alt = `${altPrefix} ${index + 1}`;
     image.loading = "lazy";
+    image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     link.append(image);
     gallery.append(link);
