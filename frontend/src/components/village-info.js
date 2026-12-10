@@ -134,7 +134,7 @@ function renderFaqSection() {
   return section;
 }
 
-function renderContactSection(showAboutIntro) {
+function renderContactSection(showAboutIntro, showCraftSteps) {
   const section = createElement("section", "village-contact");
   section.id = homeContactId;
   section.setAttribute("aria-labelledby", "contact-title");
@@ -156,21 +156,24 @@ function renderContactSection(showAboutIntro) {
     story.append(createElement("p", "", paragraph));
   }
 
-  const steps = createElement("ol", "village-craft-steps");
-  villageContactInfo.craftSteps.forEach((stepName, index) => {
-    const li = createElement("li");
-    const stepNum = createElement("span", "village-craft-step-index", `0${index + 1}`);
-    const stepLabel = createElement("strong", "", stepName);
-    li.append(stepNum, stepLabel);
-    steps.append(li);
-  });
+  if (showCraftSteps) {
+    const steps = createElement("ol", "village-craft-steps");
+    villageContactInfo.craftSteps.forEach((stepName, index) => {
+      const li = createElement("li");
+      const stepNum = createElement("span", "village-craft-step-index", `0${index + 1}`);
+      const stepLabel = createElement("strong", "", stepName);
+      li.append(stepNum, stepLabel);
+      steps.append(li);
+    });
+    story.append(steps);
+  }
 
   const commitment = createElement("aside", "village-commitment");
   commitment.append(
     createElement("strong", "", villageContactInfo.commitmentTitle),
     createElement("p", "", villageContactInfo.commitmentText),
   );
-  story.append(steps, commitment);
+  story.append(commitment);
 
   const card = createElement("aside", "village-contact-card");
   card.setAttribute("aria-label", "Thông tin liên hệ Ban quản lý");
@@ -205,9 +208,9 @@ function renderContactSection(showAboutIntro) {
   return section;
 }
 
-export function mountVillageFaqAndContact(container, { showAboutIntro = false } = {}) {
+export function mountVillageFaqAndContact(container, { showAboutIntro = false, showCraftSteps = true } = {}) {
   const faqSection = renderFaqSection();
-  const contactSection = renderContactSection(showAboutIntro);
+  const contactSection = renderContactSection(showAboutIntro, showCraftSteps);
   container.append(faqSection, contactSection);
   return { faqSection, contactSection };
 }

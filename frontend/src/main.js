@@ -151,12 +151,15 @@ function renderPage() {
     else if (bounds.right > right) nav.scrollLeft += bounds.right - right;
   }
   function syncNavigation(profile) {
-    const artisan = profile?.role === "ARTISAN";
-    const admin = profile?.role === "ADMIN";
+    const role = profile?.role || "GUEST";
+    const artisan = role === "ARTISAN";
+    const admin = role === "ADMIN";
+    header.dataset.role = role;
     retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
     workshopLink.hidden = !artisan;
     dashboardLink.hidden = !admin;
+    dashboardLink.textContent = "Quản trị";
     administrationLink.hidden = !admin;
     newsLink.hidden = !admin;
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;
@@ -173,6 +176,12 @@ function renderPage() {
       if (current && !link.hidden) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
+    const adminDesktopRoutes = [sitePaths.dashboard, sitePaths.administration, sitePaths.wholesale, sitePaths.retailOrders, sitePaths.news, sitePaths.notifications];
+    const artisanDesktopRoutes = [sitePaths.workshop, sitePaths.bidding, sitePaths.retailOrders, sitePaths.notifications];
+    if (admin && adminDesktopRoutes.includes(path)) dashboardLink.dataset.desktopActive = "true";
+    else delete dashboardLink.dataset.desktopActive;
+    if (artisan && artisanDesktopRoutes.includes(path)) workshopLink.dataset.desktopActive = "true";
+    else delete workshopLink.dataset.desktopActive;
     revealCurrentLink();
   }
   account.onChange(syncNavigation);

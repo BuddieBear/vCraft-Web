@@ -27,7 +27,7 @@ export function renderProductionGuide(product, { reference = false, cover, headi
               <summary><span class="production-step-number" aria-hidden="true">${index + 1}</span><strong>${esc(title)}</strong><span class="production-toggle">${icon("plus")}${icon("minus")}</span></summary>
               <div class="production-step-body">
                 <p>${esc(description)}</p>
-                ${image ? `<figure><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(image.src)}" alt="${esc(image.alt)}"><figcaption>${esc(image.caption)}</figcaption></figure>` : ""}
+                ${image ? `<figure><img width="480" height="360" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(image.src)}" alt="${esc(image.alt)}"><figcaption>${esc(image.caption)}</figcaption></figure>` : ""}
               </div>
             </details></li>`).join("")}
         </ol>

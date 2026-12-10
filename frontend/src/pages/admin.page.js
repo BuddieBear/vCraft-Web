@@ -201,7 +201,7 @@ export function mountArtisanAdministration(section, account) {
   section.innerHTML = `
     <div class="section-heading">
       <h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1>
-      <a class="button button-outline" href="${sitePaths.dashboard}">${icon("chart")} Tổng quan thống kê</a>
+      <a class="button button-outline" href="${sitePaths.dashboard}" data-admin-dashboard-link hidden>${icon("chart")} Tổng quan thống kê</a>
     </div>
     <p role="status"></p>
     <div data-admin-access></div>
@@ -240,6 +240,7 @@ export function mountArtisanAdministration(section, account) {
   const list = content.querySelector(".trade-content");
   const form = content.querySelector("form");
   const access = section.querySelector("[data-admin-access]");
+  const dashboardLink = section.querySelector("[data-admin-dashboard-link]");
   const more = section.querySelector("[data-more]");
   const search = section.querySelector("#admin-workshop-search");
   const clearSearch = section.querySelector("#clear-admin-search");
@@ -335,6 +336,7 @@ export function mountArtisanAdministration(section, account) {
     }
     const allowed = account.profile?.role === "ADMIN";
     content.hidden = !allowed;
+    dashboardLink.hidden = !allowed;
     if (!allowed) {
       list.replaceChildren();
       status.textContent = "";

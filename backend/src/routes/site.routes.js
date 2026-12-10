@@ -44,6 +44,13 @@ router.get("/trace/private/:code", (request, response) => {
     return response.set("Cache-Control", "private, no-store").sendFile("index.html", { root: frontendDirectory });
 });
 router.get("/trace/:code", batchPage);
+router.get(sitePaths.home, (_request, response) => {
+    response.set(
+        "Link",
+        '</public/images/nha-xa-weaver.webp>; rel=preload; as=image; imagesrcset="/public/images/nha-xa-weaver-small.webp 720w, /public/images/nha-xa-weaver.webp 1600w"; imagesizes="100vw"',
+    );
+    return sendIndex(_request, response);
+});
 router.get(Object.values(sitePaths), sendIndex);
 
 export function siteNotFound(request, response) {

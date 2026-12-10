@@ -124,7 +124,7 @@ export function mountNews(section, account) {
         <label>Đường dẫn bài viết<input name="slug" placeholder="lich-le-hoi-nha-xa" maxlength="280" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="${slugError}" required></label>
         <label>Danh mục<select name="category">${options}</select></label>
         <label>Nội dung<textarea name="content" maxlength="50000" required></textarea></label>
-        <label>URL ảnh bìa<input name="thumbnailUrl" type="text" inputmode="url" maxlength="500" placeholder="https://... hoặc /uploads/..."></label>
+        <label>URL ảnh bìa<input name="thumbnailUrl" type="text" inputmode="url" maxlength="500" placeholder="https://… hoặc /uploads/…"></label>
         <label>Hoặc tải ảnh bìa từ máy (JPG/PNG/WebP, tối đa 5 MB)<input name="thumbnailFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <label>Thời điểm đăng (để trống để lưu bản nháp)<input name="publishedAt" type="datetime-local"></label>
         <label class="trade-choice"><input name="isPinned" type="checkbox">Ghim bài viết</label>

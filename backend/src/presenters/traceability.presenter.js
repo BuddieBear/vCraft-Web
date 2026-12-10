@@ -66,7 +66,7 @@ function renderPage(product, { title, eyebrow, caption, attribution, cover, back
         </dl>
         ${caption ? `<a class="trace-guide-link" href="#production-guide-title">Xem cách làm sản phẩm ${icon("arrow")}</a>` : ""}
       </div>
-      ${cover ? `<img class="trace-cover" src="${html(cover)}" alt="${html(product.name)}" fetchpriority="high" referrerpolicy="no-referrer">` : ""}
+      ${cover ? `<img class="trace-cover" width="800" height="600" src="${html(cover)}" alt="${html(product.name)}" fetchpriority="high" referrerpolicy="no-referrer">` : ""}
     </section>
     ${body}
   </main>

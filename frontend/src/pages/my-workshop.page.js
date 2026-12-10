@@ -53,6 +53,9 @@ function picture(url, alt) {
   const image = document.createElement("img");
   image.src = src;
   image.alt = alt;
+  image.width = 480;
+  image.height = 360;
+  image.decoding = "async";
   image.loading = "lazy";
   image.referrerPolicy = "no-referrer";
   return image;

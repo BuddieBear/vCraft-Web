@@ -86,7 +86,7 @@ export function renderHome(container) {
   if (location.hash === "#" + homeMapId) mapSection.scrollIntoView();
 
   const villageInfo = container.querySelector(".home-village-info");
-  mountVillageFaqAndContact(villageInfo);
+  mountVillageFaqAndContact(villageInfo, { showCraftSteps: false });
   if (location.hash === "#" + homeFaqId || location.hash === "#" + homeContactId) {
     const target = container.querySelector(location.hash);
     if (target) target.scrollIntoView();
