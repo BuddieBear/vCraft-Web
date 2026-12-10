@@ -156,11 +156,12 @@ export async function artisanBidView(root, tools) {
     <label>Ghi chú<textarea name="note" maxlength="10000"></textarea></label>`, editing ? "Lưu báo giá đã sửa" : "Gửi báo giá", async values => {
     const uploadedImages = await uploadBidImages(values.getAll("sampleImages"));
     const sampleImages = uploadedImages.length ? uploadedImages : (bid?.sampleImages || []);
-    return write(path, {
+    await write(path, {
       proposedPrice: values.get("proposedPrice"), proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
       ...(sampleImages.length && { sampleImages }),
       ...(editing && { expectedRevision: bid.revision }),
     }, editing ? "PATCH" : "POST");
+    return { refresh: ["artisan-quotes", "artisan-bids"] };
   });
   if (bid) {
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
@@ -168,7 +169,10 @@ export async function artisanBidView(root, tools) {
     bidForm.elements.namedItem("note").value = bid.note || "";
   }
   panel.append(bidForm);
-  if (editing) panel.append(button("Rút báo giá", () => write(path + "/withdraw", { expectedRevision: bid.revision })));
+  if (editing) panel.append(button("Rút báo giá", async () => {
+    await write(path + "/withdraw", { expectedRevision: bid.revision });
+    return { refresh: ["artisan-quotes", "artisan-bids"] };
+  }));
 }
 
 function renderAssignment(root, assignment, tools, pageSignal) {
@@ -182,7 +186,10 @@ function renderAssignment(root, assignment, tools, pageSignal) {
   const next = { ASSIGNED: "IN_PRODUCTION", IN_PRODUCTION: "READY_FOR_DELIVERY", READY_FOR_DELIVERY: "COMPLETED" }[assignment.status];
   if (next && (next !== "READY_FOR_DELIVERY" || canShip)) {
     panel.append(button(next === "COMPLETED" ? "Xác nhận đã giao" : next === "IN_PRODUCTION" ? "Bắt đầu sản xuất" : wholesaleStatusLabel(next),
-      () => write("/wholesale/assignments/" + assignment.id, { status: next }, "PATCH")));
+      async () => {
+        await write("/wholesale/assignments/" + assignment.id, { status: next }, "PATCH");
+        return { refresh: ["assignments"] };
+      }));
   }
   if (next === "READY_FOR_DELIVERY" && !canShip) panel.append(paragraph("Hoàn thành đủ số lượng theo lô để sẵn sàng giao."));
   if (assignment.status === "IN_PRODUCTION" && remaining > 0) {
@@ -210,13 +217,14 @@ export function createBatchForm(form, { productId, assignmentId, maximum = 21474
   const node = form(`
     ${productId ? "" : "<div data-product-options></div>"}
     <label>Mã lô<input name="batchCode" pattern="[a-zA-Z0-9_\\-]+" title="Dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." maxlength="50" required></label>
-    <label>Số lượng lô<input name="totalQuantity" type="number" min="1" required></label>`, "Tạo lô", values => {
+    <label>Số lượng lô<input name="totalQuantity" type="number" min="1" required></label>`, "Tạo lô", async values => {
     if (values.get("batchCode").toLowerCase() === "mine") throw new Error("Hãy dùng mã lô khác.");
     const selectedProduct = productId || values.get("productId");
     if (!selectedProduct) throw new Error("Chọn sản phẩm để tạo lô.");
-    return write("/traceability/batches", {
+    await write("/traceability/batches", {
       productId: selectedProduct, batchCode: values.get("batchCode"), totalQuantity: Number(values.get("totalQuantity")), orderAssignmentId: assignmentId,
     });
+    return { refresh: [assignmentId ? "assignments" : "my-products"] };
   });
   node.elements.namedItem("totalQuantity").max = maximum;
   return node;
@@ -267,6 +275,10 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     block.append(link);
   }
   const path = "/traceability/batches/" + batch.id;
+  async function saveBatch(suffix, body, method) {
+    await write(path + suffix, body, method);
+    return { refresh: [batch.orderAssignmentId ? "assignments" : "my-products"] };
+  }
   const uploadPath = "/media/images" + (batch.orderAssignmentId ? `?batchId=${encodeURIComponent(batch.id)}` : "");
   const editable = batch.status === "IN_PROGRESS";
   const timeline = document.createElement("ol");
@@ -278,7 +290,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     summary.textContent = entry.stageTitle + " · " + displayLogDate.format(new Date(entry.loggedAt));
     details.append(summary);
     if (editable) {
-      details.append(logForm(form, uploadPath, entry.stageTitle, body => write(path + "/logs/" + encodeURIComponent(entry.id), body, "PUT"), entry));
+      details.append(logForm(form, uploadPath, entry.stageTitle, body => saveBatch("/logs/" + encodeURIComponent(entry.id), body, "PUT"), entry));
     } else {
       details.append(paragraph(entry.description));
       const gallery = document.createElement("div");
@@ -294,11 +306,11 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   }
   if (step) block.append(timeline);
   if (editable && step < stages.length) {
-    block.append(logForm(form, uploadPath, stages[step], body => write(path + "/logs", { ...body, stepOrder: step + 1 })));
-  } else if (editable) block.append(button("Hoàn thành lô", () => write(path + "/complete")));
+    block.append(logForm(form, uploadPath, stages[step], body => saveBatch("/logs", { ...body, stepOrder: step + 1 })));
+  } else if (editable) block.append(button("Hoàn thành lô", () => saveBatch("/complete")));
   if (canCancel && ["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
     const cancel = button("Hủy lô nhập sai");
-    const action = button("Xác nhận hủy lô", () => write(path + "/cancel"));
+    const action = button("Xác nhận hủy lô", () => saveBatch("/cancel"));
     action.hidden = true;
     cancel.addEventListener("click", () => {
       action.hidden = !action.hidden;

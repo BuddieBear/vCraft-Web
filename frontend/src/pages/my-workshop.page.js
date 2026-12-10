@@ -11,6 +11,7 @@ import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp";
 const maxProductImages = 20;
+const productListUpdate = { refresh: ["my-products"] };
 
 async function selectedImages(values, name, maxCount) {
   const files = values.getAll(name).filter(file => file?.name);
@@ -268,14 +269,15 @@ function saveProduct(product, data) {
   }, "PUT");
 }
 
-function republishProduct(product) {
+async function republishProduct(product) {
   const { name, slug, categoryId, weaveType, rawMaterial, description, culturalStory, productionSteps,
     pricingMode, price, saleUnit, stockQuantity, mediaUrls, isUniquePiece } = product;
-  return saveProduct(product, {
+  await saveProduct(product, {
     name, slug, categoryId, weaveType, rawMaterial, description, culturalStory,
     ...(productionSteps.length && { productionSteps }),
     pricingMode, price, saleUnit, stockQuantity, mediaUrls, isUniquePiece, isPublished: true,
   });
+  return productListUpdate;
 }
 
 function productForm(form, categories, product) {
@@ -332,10 +334,18 @@ function productForm(form, categories, product) {
       culturalStory: values.get("culturalStory").trim() || null, pricingMode, price: pricingMode === "CONTACT" ? null : values.get("price"),
       saleUnit: values.get("saleUnit"), stockQuantity: Number(values.get("stockQuantity")), isUniquePiece: values.has("isUniquePiece"), isPublished: values.has("isPublished"),
     };
-    return saveProduct(product, data);
+    await saveProduct(product, data);
+    if (!product) {
+      editor.reset();
+      syncPrice();
+      syncSlug();
+      syncSteps();
+    }
+    return productListUpdate;
   });
   const fields = editor.elements;
-  fields.namedItem("productionSteps").value = productionStepTitles(product?.productionSteps).join("\n");
+  const productionSteps = fields.namedItem("productionSteps");
+  productionSteps.defaultValue = productionStepTitles(product?.productionSteps).join("\n");
   const category = fields.namedItem("categoryId");
   category.add(new Option("Chưa chọn", ""));
   for (const item of categories) category.add(new Option(item.name, item.id));
@@ -345,11 +355,11 @@ function productForm(form, categories, product) {
     if (product?.[name] != null) fields.namedItem(name).value = product[name];
   }
   if (!product) {
-    fields.namedItem("stockQuantity").value = "0";
-    fields.namedItem("rawMaterial").value = "Tơ tằm";
+    fields.namedItem("stockQuantity").defaultValue = "0";
+    fields.namedItem("rawMaterial").defaultValue = "Tơ tằm";
   }
   fields.namedItem("isUniquePiece").checked = Boolean(product?.isUniquePiece);
-  fields.namedItem("isPublished").checked = product?.isPublished ?? true;
+  fields.namedItem("isPublished").defaultChecked = product?.isPublished ?? true;
   mountMediaPicker(editor, "images", product?.mediaUrls ?? [], "keepMedia", "Ảnh hiện có · ảnh đầu là ảnh bìa", index => "Giữ ảnh " + (index + 1));
   const price = fields.namedItem("price");
   const pricing = fields.namedItem("pricingMode");
@@ -416,7 +426,10 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     link.className = "text-link";
     link.textContent = "Xem trang sản phẩm";
     panel.append(link);
-    panel.append(tools.button("Ẩn sản phẩm", () => write("/products/" + encodeURIComponent(product.id), undefined, "DELETE"), "button", {
+    panel.append(tools.button("Ẩn sản phẩm", async () => {
+      await write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
+      return productListUpdate;
+    }, "button", {
       variant: "warning-outline",
       confirm: {
         title: "Ẩn sản phẩm khỏi danh mục",

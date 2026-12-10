@@ -1,6 +1,7 @@
 import { request, mediaUrl } from "../api/http.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
+import { captureDetails, preserveScroll, readListPages, restoreDetails } from "../components/partial-updates.js";
 import { newsArticlePath, sitePaths } from "../site-paths.js";
 import { confirmAction, icon, keepFocus } from "../components/ui.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
@@ -181,6 +182,7 @@ export function mountNews(section, account) {
   let manualSlug = false;
   const uploads = new WeakMap();
   let page = 1;
+  let displayedFilters;
   let appendNext = false;
   const requests = createLatestRequest();
   let paused = false;
@@ -272,6 +274,7 @@ export function mountNews(section, account) {
     summary.append(headline);
     const card = document.createElement("details");
     card.className = "trade-card";
+    card.dataset.newsId = card.dataset.contextKey = item.id;
     const body = document.createElement("p");
     body.className = "news-body";
     card.append(summary, articleMeta(item));
@@ -332,8 +335,15 @@ export function mountNews(section, account) {
         await writing.run(remove, async () => {
           await request("/news/" + encodeURIComponent(item.id), { method: "DELETE", auth: true });
           if (profile !== account.profile) return;
-          if (editing?.id === item.id) form.reset();
-          await load(false, "Đã xóa bài.");
+          preserveScroll(() => {
+            if (editing?.id === item.id) {
+              form.reset();
+              editor.open = false;
+            }
+            list.querySelector(`[data-news-id="${CSS.escape(item.id)}"]`)?.remove();
+            if (!list.childElementCount) list.append(emptyResults());
+          });
+          await load(false, "Đã xóa bài.", true);
         }, { lockControls: [edit], pendingLabel: "Đang xóa…" });
       } catch (error) { status.textContent = error.message; }
       finally { restoreFocus(); }
@@ -343,30 +353,44 @@ export function mountNews(section, account) {
     return card;
   }
 
-  async function load(append = false, message = "") {
+  async function load(append = false, message = "", keepPages = false) {
     if (paused || admin === undefined) return;
+    const savedScrollY = window.scrollY;
     const restoreFocus = keepFocus(more, status);
     const { signal, isCurrent } = requests.next();
     const query = q;
-    const requestedPage = append ? page + 1 : 1;
     const params = filterParams();
-    params.set("page", requestedPage);
+    const filterKey = params.toString();
+    const sameFilters = filterKey === displayedFilters;
+    append = append && sameFilters;
     params.set("limit", pageSize);
     more.disabled = true;
     list.setAttribute("aria-busy", "true");
     status.textContent = "Đang tải tin…";
-    const skeleton = !append && !list.querySelector(".trade-card") && createSkeleton("card-list");
+    const skeleton = !append && !keepPages && !list.querySelector(".trade-card") && createSkeleton("card-list");
     if (skeleton) list.replaceChildren(skeleton);
     try {
-      const { data, pagination } = await request(`/news${admin ? "/admin/list" : ""}?${params}`, { auth: admin, signal });
+      const fetchPage = number => {
+        params.set("page", number);
+        return request(`/news${admin ? "/admin/list" : ""}?${params}`, { auth: admin, signal });
+      };
+      const { data, pagination } = append ? await fetchPage(page + 1)
+        : await readListPages(fetchPage, keepPages && sameFilters ? page : 1);
       if (!isCurrent() || !section.isConnected || searchText(search.value) !== query) return;
+      const details = captureDetails(list);
       const items = data.map(item => render(item, admin));
-      if (append) list.append(...items);
-      else list.replaceChildren(...(items.length ? items : [emptyResults()]));
-      status.textContent = message;
-      more.textContent = "Xem thêm";
-      more.hidden = !(pagination?.hasNext ?? data.length >= pageSize);
-      page = requestedPage;
+      preserveScroll(() => {
+        if (append) list.append(...items);
+        else {
+          list.replaceChildren(...(items.length ? items : [emptyResults()]));
+          restoreDetails(list, details);
+        }
+        status.textContent = message;
+        more.textContent = "Xem thêm";
+        more.hidden = !(pagination?.hasNext ?? data.length >= pageSize);
+      }, savedScrollY);
+      page = pagination?.page ?? (append ? page + 1 : 1);
+      displayedFilters = filterKey;
       appendNext = true;
     } catch (error) {
       if (isCurrent() && searchText(search.value) === query) {
@@ -379,7 +403,7 @@ export function mountNews(section, account) {
           status.textContent = "";
           more.hidden = true;
           list.replaceChildren(createErrorState({
-            error, onRetry: () => load(append, message), live: "assertive",
+            error, onRetry: () => load(append, message, keepPages), live: "assertive",
             actions: [{ label: "Về bảng tin cộng đồng", href: sitePaths.news }],
           }));
         }
@@ -433,7 +457,7 @@ export function mountNews(section, account) {
     const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
     const body = { ...values, slug: values.slug.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
     const file = form.elements.namedItem("thumbnailFile").files?.[0];
-    const restoreFocus = keepFocus(formStatus);
+    const restoreFocus = keepFocus(formStatus, editor.querySelector("summary"));
     const profile = account.profile;
     try {
       const saved = await writing.run(trigger, async ({ setLabel }) => {
@@ -459,8 +483,11 @@ export function mountNews(section, account) {
       }, { lockControls: form.querySelectorAll('button[type="submit"]'), inert: form,
         pendingLabel: file && !uploads.has(file) ? "Đang tải ảnh bìa…" : "Đang lưu bài viết…" });
       if (!saved || profile !== account.profile) return;
-      form.reset();
-      await load(false, "Đã lưu bài viết.");
+      preserveScroll(() => {
+        form.reset();
+        editor.open = false;
+      });
+      await load(false, "Đã lưu bài viết.", true);
     } catch (error) {
       if (profile === account.profile && !showFormErrors(form, error.fields)) formStatus.textContent = error.message;
     } finally { restoreFocus(); }
@@ -472,6 +499,7 @@ export function mountNews(section, account) {
     const isAdmin = account.profile?.role === "ADMIN";
     if (isAdmin === admin) return;
     admin = isAdmin;
+    displayedFilters = undefined;
     editor.hidden = !admin;
     stateFilter.closest("label").hidden = !admin;
     stateFilter.value = admin && Object.hasOwn(newsStates, initialState) ? initialState : "ALL";

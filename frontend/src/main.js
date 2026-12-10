@@ -121,19 +121,25 @@ function renderPage() {
   mountScrollToTop();
   if (page.title) document.title = page.title + " · vCraft";
 
-  const pageReady = mountContent(section, account, cart, notify).catch(error => {
-    const heading = document.createElement("h1");
-    heading.id = page.titleId;
-    heading.className = "page-title";
-    heading.textContent = page.title || "Trang chủ";
-    section.replaceChildren(heading, createErrorState({
-      error,
-      live: "assertive",
-      onRetry: () => location.reload(),
-      retryLabel: "Tải lại trang",
-      actions: [{ label: "Về trang chủ", href: sitePaths.home }],
-    }));
-  });
+  function loadContent() {
+    return mountContent(section, account, cart, notify).catch(error => {
+      const heading = document.createElement("h1");
+      heading.id = page.titleId;
+      heading.className = "page-title";
+      heading.textContent = page.title || "Trang chủ";
+      section.replaceChildren(heading, createErrorState({
+        error,
+        live: "assertive",
+        onRetry() {
+          section.replaceChildren();
+          pageReady = loadContent();
+          return pageReady;
+        },
+        actions: [{ label: "Về trang chủ", href: sitePaths.home }],
+      }));
+    });
+  }
+  let pageReady = loadContent();
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
   const nav = header.querySelector("#nav");

@@ -5,6 +5,7 @@ import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
+import { captureDetails, preserveScroll, readListPages, restoreDetails } from "../components/partial-updates.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 function evidencePhoto(value, label, lazy = true) {
@@ -89,6 +90,7 @@ function renderEvidence(target, workshop) {
 function reviewPanel(item, decide, listStatus, mutations) {
   const details = document.createElement("details");
   details.className = "admin-review";
+  details.dataset.contextKey = item.id;
   const summary = document.createElement("summary");
   summary.textContent = "Xem hồ sơ và minh chứng";
   const result = document.createElement("div");
@@ -257,7 +259,10 @@ export function mountArtisanAdministration(section, account) {
   const url = new URL(location.href);
   let activeStatus = validStatuses.has(url.searchParams.get("status")) ? url.searchParams.get("status") : "PENDING";
   search.value = (url.searchParams.get("q") || "").slice(0, 100);
-  let page = 1;
+  let page = 0;
+  let displayedStatus;
+  let displayedQuery;
+  const cardSnapshots = new WeakMap();
   const requests = createLatestRequest();
   const mutations = createSubmitGuard();
   let paused = false;
@@ -318,15 +323,16 @@ export function mountArtisanAdministration(section, account) {
       onClick() { activeStatus = "ALL"; renderTabs(); tabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); load(); },
     });
     if (!actions.length) actions.push({ label: "Về tổng quan quản trị", href: sitePaths.dashboard, primary: true });
-    list.append(createEmptyState({
+    return createEmptyState({
       title: query ? "Không tìm thấy xưởng phù hợp" : "Chưa có xưởng trong mục này",
       description: query ? `Thử đổi từ khóa “${query}” hoặc chọn trạng thái khác.` : "Bạn có thể xem hồ sơ xưởng ở các mục khác hoặc quay về tổng quan.",
       actions,
-    }));
+    });
   }
 
-  async function load(append = false, message = "") {
+  async function load(append = false, message = "", keepPages = false) {
     if (paused) return;
+    const savedScrollY = window.scrollY;
     searchControl.cancel();
     const { signal, isCurrent } = requests.next();
     const restoreFocus = keepFocus(status);
@@ -349,6 +355,7 @@ export function mountArtisanAdministration(section, account) {
     content.hidden = !allowed;
     dashboardLink.hidden = !allowed;
     if (!allowed) {
+      list.removeAttribute("aria-busy");
       list.replaceChildren();
       status.textContent = "";
       access.replaceChildren(createErrorState(account.profile ? {
@@ -356,27 +363,42 @@ export function mountArtisanAdministration(section, account) {
       } : { kind: "auth", title: "Đăng nhập để quản lý hồ sơ xưởng", live: "assertive" }));
       return;
     }
-    if (!append) page = 1;
     const query = search.value.trim().slice(0, 100);
+    append = append && displayedStatus === activeStatus && displayedQuery === query;
     search.value = search.value.slice(0, 100);
     resetStaleCounts(query);
     clearSearch.hidden = !query;
     syncUrl();
     status.textContent = "Đang tải hồ sơ…";
     more.disabled = true;
-    const skeleton = !append && createSkeleton("card-list", { count: 4 });
+    list.setAttribute("aria-busy", "true");
+    const skeleton = !append && !list.querySelector(".trade-card") && createSkeleton("card-list", { count: 4 });
     if (skeleton) list.replaceChildren(skeleton);
     try {
-      const params = new URLSearchParams({ page, limit: 24, status: activeStatus });
+      const requestedStatus = activeStatus;
+      const params = new URLSearchParams({ limit: 24, status: requestedStatus });
       if (query) params.set("q", query);
-      const response = await request("/admin/artisans?" + params, { auth: true, signal });
+      const fetchPage = number => {
+        params.set("page", number);
+        return request("/admin/artisans?" + params, { auth: true, signal });
+      };
+      const sameTab = displayedStatus === requestedStatus;
+      const response = append ? await fetchPage(page + 1)
+        : await readListPages(fetchPage, keepPages && sameTab && displayedQuery === query ? page : 1);
       if (!isCurrent()) return;
-      renderTabs(response.counts);
+      const details = sameTab ? captureDetails(list) : new Map();
+      const previousCards = sameTab && !append
+        ? new Map(Array.from(list.querySelectorAll("[data-workshop-id]"), card => [card.dataset.workshopId, card]))
+        : new Map();
       countsQuery = query;
-      if (!append) list.replaceChildren();
-      for (const item of response.data) {
+      const cards = response.data.map(item => {
+        const previousCard = previousCards.get(item.id);
+        const snapshot = JSON.stringify(item);
+        if (previousCard && cardSnapshots.get(previousCard) === snapshot) return previousCard;
         const card = document.createElement("article");
         card.className = "trade-card";
+        card.dataset.workshopId = item.id;
+        cardSnapshots.set(card, snapshot);
         const header = document.createElement("div");
         header.className = "workshop-card-header";
         const heading = document.createElement("h3");
@@ -414,17 +436,17 @@ export function mountArtisanAdministration(section, account) {
               auth: true,
               body: payload,
             });
-            await load(false, actionMessage);
+            await load(false, actionMessage, true);
           }, error => {
             if (error.status !== 409) return false;
-            load(false, error.message);
+            load(false, error.message, true);
             return true;
           }, { lockControls: actions.querySelectorAll("button") }));
           actions.append(button);
         }
         card.append(header, body, reviewPanel(item, review ? async decision => {
           await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
-          await load(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.");
+          await load(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.", true);
         } : null, status, mutations));
         if (item.rejectionReason) {
           const reason = document.createElement("p");
@@ -433,24 +455,34 @@ export function mountArtisanAdministration(section, account) {
           card.append(reason);
         }
         if (actionOptions.length) card.append(actions);
-        list.append(card);
-      }
-      if (!append && response.data.length === 0) renderEmpty(query, response.counts);
-      status.textContent = message || (response.data.length ? `Đang hiển thị ${list.querySelectorAll(".trade-card").length} xưởng.` : "");
-      more.textContent = "Xem thêm";
-      more.hidden = !response.pagination.hasNext;
-      page++;
+        return card;
+      });
+      preserveScroll(() => {
+        if (append) list.append(...cards);
+        else {
+          list.replaceChildren(...(cards.length ? cards : [renderEmpty(query, response.counts)]));
+          restoreDetails(list, details);
+        }
+        renderTabs(response.counts);
+        status.textContent = message || (cards.length ? `Đang hiển thị ${list.querySelectorAll(".trade-card").length} xưởng.` : "");
+        more.textContent = "Xem thêm";
+        more.hidden = !response.pagination.hasNext;
+      }, savedScrollY);
+      page = response.pagination.page;
+      displayedStatus = requestedStatus;
+      displayedQuery = query;
     } catch (error) {
       if (isCurrent()) {
         status.textContent = message;
         more.hidden = true;
         list.append(createErrorState({
-          error, requiredRole: "Ban quản lý", onRetry: () => load(append, message), live: "assertive",
+          error, requiredRole: "Ban quản lý", onRetry: () => load(append, message, keepPages), live: "assertive",
         }));
       }
     } finally {
       if (skeleton) skeleton.remove();
       if (isCurrent()) {
+        list.removeAttribute("aria-busy");
         more.disabled = false;
         restoreFocus();
       }
@@ -507,6 +539,7 @@ export function mountArtisanAdministration(section, account) {
     shouldIgnore: () => mutations.pending || paused,
     onImmediate() {
       requests.abort();
+      list.removeAttribute("aria-busy");
       const query = search.value.trim().slice(0, 100);
       resetStaleCounts(query);
       clearSearch.hidden = !query;

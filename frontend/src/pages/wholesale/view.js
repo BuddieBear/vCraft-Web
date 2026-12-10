@@ -1,5 +1,6 @@
 import { request } from "../../api/http.js";
 import { bindDebouncedSearch, createLatestRequest } from "../../components/async-control.js";
+import { preserveScroll } from "../../components/partial-updates.js";
 import { formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
@@ -338,17 +339,19 @@ export function mountPageList(target, {
         pageController.abort();
         throw error;
       }
-      visiblePage?.abort();
-      visiblePage = pageController;
-      items.replaceChildren(fragment);
-      page = result.pagination.page;
-      hasNext = result.pagination.hasNext;
-      state.set(key, page);
-      pageLabel.textContent = "Trang " + page;
-      nav.hidden = page === 1 && !hasNext;
-      filters?.updateCounts(result.counts);
-      onResponse?.(result);
-      status.textContent = !result.data.length && !items.childElementCount ? empty : "";
+      preserveScroll(() => {
+        visiblePage?.abort();
+        visiblePage = pageController;
+        items.replaceChildren(fragment);
+        page = result.pagination.page;
+        hasNext = result.pagination.hasNext;
+        state.set(key, page);
+        pageLabel.textContent = "Trang " + page;
+        nav.hidden = page === 1 && !hasNext;
+        filters?.updateCounts(result.counts);
+        onResponse?.(result);
+        status.textContent = !result.data.length && !items.childElementCount ? empty : "";
+      });
     } catch (error) {
       if (!isCurrent()) return;
       status.textContent = "";
@@ -366,8 +369,8 @@ export function mountPageList(target, {
   previous.addEventListener("click", () => load(page - 1));
   next.addEventListener("click", () => load(page + 1));
   syncFilterUrl();
-  load(page);
-  return (destination = page) => load(destination, true);
+  const ready = load(page);
+  return Object.assign((destination = page) => load(destination, true), { ready });
 }
 
 export function paragraph(text) {

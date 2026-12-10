@@ -1,6 +1,7 @@
 import { request, signedIn } from "../api/http.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
+import { captureDetails, preserveScroll, restoreDetails, restoreScroll } from "../components/partial-updates.js";
 import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates, retailStatusLabel } from "../data/retail-status.js";
@@ -98,6 +99,8 @@ export function mountRetailOrders(section, account) {
     const busy = saving || loading;
     if (busy) restoreFocus ??= keepFocus(status);
     refresh.disabled = content.inert = busy;
+    if (loading) content.setAttribute("aria-busy", "true");
+    else content.removeAttribute("aria-busy");
     search.readOnly = saving;
     sort.disabled = saving;
     for (const key of allTabKeys) tabButtons[key].disabled = saving;
@@ -159,7 +162,7 @@ export function mountRetailOrders(section, account) {
 
   let displayedStatus;
   let displayedPage;
-  async function load(targetPage = page, message = "", recoverPage = true) {
+  async function load(targetPage = page, message = "", recoverPage = true, savedScrollY = window.scrollY) {
     if (paused) return;
     searchControl.cancel();
     const { signal, isCurrent } = requests.next();
@@ -213,19 +216,23 @@ export function mountRetailOrders(section, account) {
       if (recoverPage && targetPage > 1 && !data.length) {
         const matching = counts[activeStatus || "ALL"];
         const lastPage = Math.max(1, Math.ceil(matching / pageSize));
-        return load(Math.min(targetPage - 1, lastPage), message, false);
+        return load(Math.min(targetPage - 1, lastPage), message, false, savedScrollY);
       }
-      page = targetPage;
-      hasNext = pages.hasNext;
-      updateCounts(counts);
-      syncUrl();
-      syncClearButton();
-      renderContent(data, seller);
-      displayedStatus = activeStatus;
-      displayedPage = targetPage;
-      pagination.hidden = page === 1 && !hasNext;
-      pagination.querySelector("span").textContent = "Trang " + page;
-      status.textContent = message || "";
+      const details = captureDetails(content);
+      preserveScroll(() => {
+        page = targetPage;
+        hasNext = pages.hasNext;
+        updateCounts(counts);
+        syncUrl();
+        syncClearButton();
+        renderContent(data, seller);
+        restoreDetails(content, details);
+        displayedStatus = activeStatus;
+        displayedPage = targetPage;
+        pagination.hidden = page === 1 && !hasNext;
+        pagination.querySelector("span").textContent = "Trang " + page;
+        status.textContent = message || "";
+      }, savedScrollY);
     } catch (error) {
       if (isCurrent()) {
         status.textContent = message;
@@ -243,12 +250,7 @@ export function mountRetailOrders(section, account) {
   }
 
   function renderContent(data, seller) {
-    content.replaceChildren();
-    if (data.length === 0) {
-      content.append(renderEmpty(seller));
-      return;
-    }
-    content.append(...data.map(order => renderOrder(order, seller)));
+    content.replaceChildren(...(data.length ? data.map(order => renderOrder(order, seller)) : [renderEmpty(seller)]));
   }
 
   function clearFilters() {
@@ -289,6 +291,7 @@ export function mountRetailOrders(section, account) {
   function renderOrder(order, seller) {
     const card = document.createElement("article");
     card.className = "trade-card retail-order";
+    card.dataset.orderId = order.id;
     const header = document.createElement("header");
     const heading = document.createElement("h2");
     heading.textContent = order.orderCode;
@@ -302,7 +305,7 @@ export function mountRetailOrders(section, account) {
     summary.textContent = [orderDate.format(new Date(order.createdAt)), formatPrice(order.totalAmount), paymentLabel(order)].join(" · ");
     card.append(header, summary);
     if (seller) {
-      card.append(renderDetails(order.items, order));
+      card.append(renderDetails(order.items, order, order.id, "Xem chi tiết đơn hàng"));
       appendAction(card, order, order);
     } else {
       for (const part of order.fulfillments) {
@@ -312,18 +315,25 @@ export function mountRetailOrders(section, account) {
         heading.textContent = part.artisan.workshopName;
         const summary = document.createElement("p");
         summary.textContent = retailStatusLabel(part.status) + " · " + paymentLabel({ ...part, paymentMethod: order.paymentMethod });
-        workshop.append(heading, summary, renderDetails(order.items.filter(item => item.artisanId === part.artisanId)));
+        workshop.append(heading, summary, renderDetails(order.items.filter(item => item.artisanId === part.artisanId),
+          null, order.id + ":" + part.artisanId, "Xem sản phẩm của xưởng"));
         appendAction(workshop, order, part);
         card.append(workshop);
       }
-      card.append(renderDetails([], order));
+      card.append(renderDetails([], order, order.id, "Xem thông tin giao nhận"));
     }
     return card;
   }
 
-  function renderDetails(items, order) {
-    const details = document.createElement("div");
-    details.className = "retail-order-details";
+  function renderDetails(items, order, key, label) {
+    const details = document.createElement("details");
+    details.className = "retail-order-disclosure";
+    details.dataset.contextKey = key;
+    const summary = document.createElement("summary");
+    summary.textContent = label;
+    const body = document.createElement("div");
+    body.className = "retail-order-details";
+    details.append(summary, body);
     const lines = document.createElement("ul");
     lines.className = "retail-order-items";
     for (const item of items) {
@@ -335,7 +345,7 @@ export function mountRetailOrders(section, account) {
       row.append(name, value);
       lines.append(row);
     }
-    if (items.length) details.append(lines);
+    if (items.length) body.append(lines);
     if (!order) return details;
     const shipping = document.createElement("dl");
     for (const [label, value] of [
@@ -349,7 +359,7 @@ export function mountRetailOrders(section, account) {
       detail.textContent = value;
       shipping.append(term, detail);
     }
-    details.append(shipping);
+    body.append(shipping);
     return details;
   }
 
@@ -416,11 +426,13 @@ export function mountRetailOrders(section, account) {
         } finally { confirming = false; }
         if (!confirmed || saving || loading || profile !== account.profile || !form.isConnected) return;
       }
+      const savedScrollY = window.scrollY;
       restoreFocus ??= keepFocus(status);
       saving = true;
       syncControls();
       status.textContent = "";
       let staleOrderError;
+      let updated = false;
       try {
         await mutations.run(submitter ?? button, async () => {
           await request("/retail/orders/" + encodeURIComponent(order.id) + "/workshops/" + encodeURIComponent(part.artisanId) + "/status", {
@@ -429,7 +441,8 @@ export function mountRetailOrders(section, account) {
           });
           if (profile === account.profile) {
             feedback.textContent = "Đã cập nhật trạng thái.";
-            await load(page, "Đã cập nhật đơn " + order.orderCode + ".");
+            await load(page, "Đã cập nhật đơn " + order.orderCode + ".", true, savedScrollY);
+            updated = true;
           }
         }, { lockControls: form.querySelectorAll('button[type="submit"]'), statusEl: feedback,
           pendingLabel: statusToSave === "CANCELLED" ? "Đang hủy…" : "Đang lưu…" });
@@ -441,7 +454,8 @@ export function mountRetailOrders(section, account) {
       } finally {
         saving = false;
         syncControls();
-        if (staleOrderError) await load(page, staleOrderError.message);
+        if (updated && profile === account.profile) restoreScroll(savedScrollY);
+        if (staleOrderError) await load(page, staleOrderError.message, true, savedScrollY);
       }
     });
     card.append(form);
@@ -500,6 +514,7 @@ export function mountRetailOrders(section, account) {
     if (persisted) searchControl.cancel();
     else searchControl.dispose();
     requests.abort();
+    content.removeAttribute("aria-busy");
     confirmController?.abort();
   }, () => { paused = false; load(); });
   clearBtn.addEventListener("click", clearFilters);

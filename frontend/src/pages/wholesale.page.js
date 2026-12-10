@@ -1,6 +1,7 @@
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { bindPageLifecycle } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
+import { preserveScroll, refreshLists, restoreScroll } from "../components/partial-updates.js";
 import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
 import { confirmAction, keepFocus } from "../components/ui.js";
@@ -116,27 +117,37 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     const profile = account.profile;
     const fields = control.closest("form");
     const feedback = fields?.querySelector(".trade-feedback") || status;
+    const listKey = control.closest("[data-refresh-list]")?.dataset.refreshList;
+    const savedScrollY = window.scrollY;
     let failure;
     let conflictReload = false;
+    let saved = false;
     restoreFocus ??= keepFocus(status);
     busy = true;
     syncControls();
     status.textContent = "";
     try {
       await mutations.run(control, async ({ keepLocked }) => {
-        const nextPage = await action();
-        if (nextPage === false) {
+        const result = await action();
+        if (result === false) {
           feedback.textContent = "";
           return;
         }
         if (profile === account.profile) {
-          if (typeof nextPage === "string") {
+          if (typeof result === "string") {
             keepLocked();
-            location.assign(nextPage);
+            location.assign(result);
             return;
           }
-          feedback.textContent = "Đã lưu.";
-          await load("Đã lưu.");
+          const message = result?.message || "Đã lưu.";
+          feedback.textContent = message;
+          const refreshed = result?.refresh && refreshLists(visibleView?.reloadLists, result.refresh);
+          if (refreshed) {
+            const view = visibleView;
+            await refreshed;
+            if (profile === account.profile && view === visibleView) status.textContent = message;
+          } else await load(message, savedScrollY);
+          saved = true;
         }
       }, { lockControls: fields?.querySelectorAll('button[type="submit"]'),
         statusEl: feedback, pendingLabel: fields ? "Đang lưu…" : "Đang xử lý…", onUnlock: syncControls });
@@ -154,9 +165,14 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     } finally {
       busy = false;
       syncControls();
+      if (saved && profile === account.profile) restoreScroll(savedScrollY);
       if (failure) {
         if (conflictReload) {
-          await load(failure.message);
+          const refreshed = listKey && refreshLists(visibleView?.reloadLists, [listKey]);
+          if (refreshed) {
+            status.textContent = failure.message;
+            await refreshed;
+          } else await load(failure.message, savedScrollY);
         } else {
           feedback.textContent = fields && showFormErrors(fields, failure.fields) ? "" : failure.message;
         }
@@ -175,7 +191,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   }
 
   let paused = false;
-  async function load(message) {
+  async function load(message, savedScrollY = window.scrollY) {
     if (paused) return;
     if (activeLoad !== visibleView?.controller) activeLoad?.abort();
     const controller = activeLoad = new AbortController();
@@ -193,7 +209,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     status.textContent = "Đang xác minh tài khoản…";
     let profile;
     try {
-      profile = await account.resolveProfile();
+      profile = account.profile ?? await account.resolveProfile();
     } catch (error) {
       if (signal.aborted) return;
       discardView();
@@ -217,7 +233,8 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     }
     status.textContent = workshop ? "Đang tải hồ sơ xưởng…" : "Đang tải yêu cầu…";
     try {
-      const reloadLists = [];
+      const reloadLists = new Map();
+      const initialLists = visibleView ? [] : null;
       let currentLabel;
       const tools = {
         button, form, query, quoteId, bidQuoteId, signal,
@@ -227,7 +244,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         rejectionReason: profile.artisanProfile?.rejectionReason,
         list(target, options, parentSignal = signal) {
           const reload = mountPageList(target, { ...options, state: pages, signal: parentSignal });
-          if (parentSignal === signal) reloadLists.push(reload);
+          if (parentSignal === signal) {
+            target.dataset.refreshList = options.key;
+            reloadLists.set(options.key, reload);
+            initialLists?.push(reload.ready);
+          }
         },
         expand: (target, options, parentSignal = signal) => expandable(target, { ...options, openSections, signal: parentSignal }),
       };
@@ -275,12 +296,16 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         if (signal.aborted) return;
         adminView(root, tools);
       }
+      // Keep the current layout until its replacement has real list rows.
+      if (initialLists?.length) await Promise.all(initialLists);
       if (signal.aborted) return;
       visibleView?.controller.abort();
-      visibleView = { controller, reloadLists: workshop ? [] : reloadLists };
-      content.replaceChildren(root);
-      breadcrumb?.setCurrent(currentLabel ?? breadcrumbLabel);
-      status.textContent = message || "";
+      visibleView = { controller, reloadLists };
+      preserveScroll(() => {
+        content.replaceChildren(root);
+        breadcrumb?.setCurrent(currentLabel ?? breadcrumbLabel);
+        status.textContent = message || "";
+      }, savedScrollY);
       if (focusAssignments) {
         content.querySelector("#don-phan-cong")?.scrollIntoView();
         focusAssignments = false;
@@ -288,8 +313,8 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     } catch (error) {
       if (!signal.aborted) {
         controller.abort();
-        if (message || [401, 403, 404].includes(error.status)) discardView();
-        status.textContent = message ? "Đã lưu. Chưa tải lại được dữ liệu." : "";
+        if ([401, 403, 404].includes(error.status)) discardView();
+        status.textContent = message ? message + " Chưa tải lại được dữ liệu." : "";
         showLoadError({
           error, onRetry: () => load(), actions: error.status === 404
             ? [{ label: "Về danh sách", href: privateBatchCode || journal ? sitePaths.journal : bidding ? sitePaths.bidding : sitePaths.wholesale }]
@@ -313,13 +338,12 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   account.onChange(() => { pages.clear(); openSections.clear(); discardView(); load(); });
   refresh.addEventListener("click", () => {
     if (busy || confirming || loading || mutations.pending) return;
-    const reloadLists = visibleView?.reloadLists;
-    if (quoteId || !reloadLists?.length) {
+    const refreshed = !quoteId && !workshop && refreshLists(visibleView?.reloadLists);
+    if (!refreshed) {
       load();
       return;
     }
     status.textContent = "";
-    for (const reload of reloadLists) reload();
   });
   load();
 }
