@@ -5,7 +5,8 @@ import { ApiError } from "../middlewares/api-error.js";
 import { findArtisanForReview } from "../repositories/artisans.repository.js";
 import { normalizeUsername, validatePassword } from "./auth.service.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
-import { retailStatusLabels } from "../../../frontend/src/data/retail-status.js";
+import { retailStatusLabel } from "../../../frontend/src/data/retail-status.js";
+import { wholesaleStatusLabel } from "../../../frontend/src/data/display-labels.js";
 
 export async function issueArtisan(adminId, { email, username, password, fullName, ...profile }) {
     validatePassword(password);
@@ -46,17 +47,6 @@ export async function changeArtisanSuspension(adminId, id, isSuspended, expected
     const result = await setArtisanSuspension(adminId, id, isSuspended, expectedVersion);
     if (!result.count) throw new ApiError(409, "CONFLICT", "Trạng thái hồ sơ xưởng đã thay đổi ở phiên khác. Vui lòng tải lại danh sách.");
 }
-
-const QUOTE_STATUS_LABELS = {
-    DRAFT: "Bản nháp riêng",
-    PENDING_DISPATCH: "Chờ Ban quản lý điều phối",
-    SENT_TO_ARTISANS: "Đã gửi tới xưởng",
-    ARTISANS_BIDDING: "Đang nhận báo giá",
-    BUYER_ACCEPTED: "Khách đã chốt báo giá",
-    IN_PRODUCTION: "Đang sản xuất",
-    DELIVERED: "Đã giao",
-    CANCELLED: "Đã hủy",
-};
 
 const WORKSHOP_STATUS_LABELS = {
     approved: "Đang hoạt động",
@@ -102,36 +92,36 @@ export async function exportAnalyticsReport({ days = 30, format = "csv" } = {}) 
         csvRow(["Bao_cao_Ban_quan_ly_vCraft", report.generatedAt]),
         csvRow(["Khoang_thoi_gian_ngay", report.rangeDays]),
         "",
-        csvRow(["Chi_so", "Gia_tri"]),
-        csvRow(["Tong_xuong", report.workshops.total]),
-        csvRow(["Xuong_dang_hoat_dong", report.workshops.approved]),
-        csvRow(["Don_ban_le_hop_le", report.retail.activeOrders]),
-        csvRow(["Doanh_thu_ban_le_VND", report.retail.grossRevenue]),
-        csvRow(["Doanh_thu_da_thu_VND", report.retail.paidRevenue]),
-        csvRow(["Yeu_cau_dat_si", report.wholesale.totalRequests]),
-        csvRow(["Gia_tri_dat_si_da_chot_VND", report.wholesale.committedValue]),
-        csvRow(["Gia_tri_dat_si_hoan_thanh_VND", report.wholesale.completedValue]),
+        csvRow(["Chỉ số", "Giá trị"]),
+        csvRow(["Tổng số xưởng", report.workshops.total]),
+        csvRow(["Xưởng đang hoạt động", report.workshops.approved]),
+        csvRow(["Đơn bán lẻ hợp lệ", report.retail.activeOrders]),
+        csvRow(["Doanh thu bán lẻ (VND)", report.retail.grossRevenue]),
+        csvRow(["Doanh thu đã thu (VND)", report.retail.paidRevenue]),
+        csvRow(["Yêu cầu đặt sỉ", report.wholesale.totalRequests]),
+        csvRow(["Giá trị đặt sỉ đã chốt (VND)", report.wholesale.committedValue]),
+        csvRow(["Giá trị đặt sỉ hoàn thành (VND)", report.wholesale.completedValue]),
         "",
-        csvRow(["Trang_thai_xuong", "So_luong"]),
+        csvRow(["Trạng thái xưởng", "Số lượng"]),
         ...Object.entries(WORKSHOP_STATUS_LABELS).map(([key, label]) => csvRow([label, report.workshops[key] ?? 0])),
         "",
-        csvRow(["Trang_thai_don_le", "So_don", "Tong_tien_VND"]),
+        csvRow(["Trạng thái đơn bán lẻ", "Số đơn", "Tổng tiền (VND)"]),
         ...Object.entries(report.retail.byStatus).map(([status, count]) => csvRow([
-            retailStatusLabels[status] || status,
+            retailStatusLabel(status),
             count,
             report.retail.revenueByStatus[status] ?? "0.00",
         ])),
         "",
-        csvRow(["Giai_doan_dat_si", "So_yeu_cau"]),
+        csvRow(["Giai đoạn đặt sỉ", "Số yêu cầu"]),
         ...Object.entries(report.wholesale.byStatus).map(([status, count]) => csvRow([
-            QUOTE_STATUS_LABELS[status] || status,
+            wholesaleStatusLabel(status),
             count,
         ])),
         "",
-        csvRow(["Ngay", "So_don", "Don_da_giao", "Doanh_thu_VND"]),
+        csvRow(["Ngày", "Số đơn", "Đơn đã giao", "Doanh thu (VND)"]),
         ...report.retail.dailySeries.map(day => csvRow([day.date, day.orderCount, day.deliveredCount, day.revenue])),
         "",
-        csvRow(["Ten_xuong", "Doanh_thu_ban_le_VND", "Gia_tri_dat_si_VND", "Tong_gia_tri_VND", "Diem_danh_gia"]),
+        csvRow(["Tên xưởng", "Doanh thu bán lẻ (VND)", "Giá trị đặt sỉ (VND)", "Tổng giá trị (VND)", "Điểm đánh giá"]),
         ...report.topWorkshops.map(workshop => csvRow([
             workshop.workshopName,
             workshop.retailRevenue,

@@ -1,11 +1,12 @@
-import { confirmAction, formatPrice, icon, saleUnits } from "../components/ui.js";
+import { confirmAction, formatPrice, icon } from "../components/ui.js";
 import { request, signedIn } from "../api/http.js";
-import { paymentLabel } from "../data/payment-labels.js";
+import { paymentLabel, paymentMethodLabel } from "../data/payment-labels.js";
+import { saleUnitLabel } from "../data/display-labels.js";
 import { decimalFromCents, moneyCents } from "../data/quote-pricing.js";
 import { reviewForm } from "./reviews.page.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
-import { retailStatusLabels as orderStatus } from "../data/retail-status.js";
+import { retailStatusLabel } from "../data/retail-status.js";
 import { productPagePath, signInPath, sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
@@ -37,7 +38,7 @@ function available(product) {
 function syncPayment(form) {
   const transfer = form.elements.namedItem("paymentMethod").value === "BANK_TRANSFER";
   form.querySelector(".checkout-payment-note").hidden = !transfer;
-  form.querySelector(".cart-checkout").textContent = transfer ? "Đặt hàng · Chuyển khoản" : "Đặt hàng · Thanh toán COD";
+  form.querySelector(".cart-checkout").textContent = "Đặt hàng · " + paymentMethodLabel(transfer ? "BANK_TRANSFER" : "COD");
 }
 
 function renderCartItem({ product, quantity }, subtotal) {
@@ -50,7 +51,7 @@ function renderCartItem({ product, quantity }, subtotal) {
   }
   name.textContent = product.name;
   const price = document.createElement("p");
-  const unit = saleUnits[product.saleUnit];
+  const unit = saleUnitLabel(product.saleUnit);
   price.textContent = formatPrice(product.price ?? null, unit);
   if (subtotal !== null && unit && unit !== "mét") price.textContent += " / " + unit;
   const sum = document.createElement("p");
@@ -208,9 +209,9 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       }
 
       if (mergedCount > 0 && adjustedOrSkipped === 0) {
-        notify("Đã giữ nguyên giỏ lụa của bạn sau khi đăng nhập.", "success");
+        notify("Đã giữ nguyên giỏ hàng của bạn sau khi đăng nhập.", "success");
       } else if (adjustedOrSkipped > 0) {
-        notify("Đã đồng bộ giỏ lụa; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
+        notify("Đã đồng bộ giỏ hàng; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
       }
     })().finally(() => {
       mergePromise = null;
@@ -246,7 +247,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     confirmedItems = items.filter(({ product }) => product.price != null)
       .map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
     dialog.innerHTML = `
-      <div class="cart-header"><h2 id="cart-title">Giỏ lụa <small>(${itemCount()})</small></h2>
+      <div class="cart-header"><h2 id="cart-title">Giỏ hàng <small>(${itemCount()})</small></h2>
         <button type="button" class="icon-button" data-action="close" aria-label="Đóng giỏ hàng">${icon("close")}</button>
       </div>
       <p class="cart-footnote" role="status"></p>
@@ -259,11 +260,11 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         <label>Ghi chú giao hàng<textarea name="shippingNote" maxlength="2000"></textarea></label>
         <fieldset class="checkout-payment">
           <legend>Phương thức thanh toán</legend>
-          <label><input type="radio" name="paymentMethod" value="COD" checked> Thanh toán khi nhận hàng (COD)</label>
+          <label><input type="radio" name="paymentMethod" value="COD" checked> ${paymentMethodLabel("COD")}</label>
           <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER"> Chuyển khoản ngân hàng (xác nhận khi giao)</label>
           <p class="checkout-payment-note" hidden>Sau khi tạo đơn, vui lòng ghi đúng mã đơn hàng trong nội dung chuyển khoản. Xưởng sẽ xác nhận đã nhận tiền trước khi hoàn tất giao hàng.</p>
         </fieldset>
-        <button class="button button-primary cart-checkout" type="submit">Đặt hàng · Thanh toán COD</button>
+        <button class="button button-primary cart-checkout" type="submit">Đặt hàng · ${paymentMethodLabel("COD")}</button>
         <p class="trade-feedback" data-checkout-status role="status" tabindex="-1"></p>
       </form>
       <button class="text-button" type="button" data-action="orders">Xem đơn hàng</button>
@@ -275,7 +276,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     if (!items.length) {
       list.append(createEmptyState({
         compact: true,
-        title: "Giỏ lụa đang trống",
+        title: "Giỏ hàng đang trống",
         description: "Chọn các mẫu lụa thủ công đang mở bán từ các xưởng Nha Xá.",
         actions: [{ ...browseProducts, className: "cart-empty-cta" }],
       }));
@@ -314,7 +315,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       guestCheckout.className = "cart-guest-checkout";
       guestCheckout.innerHTML = `
         <strong>Đăng nhập để thanh toán</strong>
-        <p>Đăng nhập tài khoản người mua để hoàn tất đặt hàng — giỏ lụa của bạn sẽ được tự động giữ nguyên.</p>
+        <p>Đăng nhập tài khoản người mua để hoàn tất đặt hàng — giỏ hàng của bạn sẽ được tự động giữ nguyên.</p>
         <a class="button button-primary cart-checkout" href="${checkoutLoginHref()}">Đăng nhập để thanh toán</a>`;
       total.after(guestCheckout);
       return;
@@ -421,7 +422,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       const badge = document.createElement("span");
       badge.className = "cart-order-badge";
       badge.dataset.state = order.status;
-      badge.textContent = orderStatus[order.status];
+      badge.textContent = retailStatusLabel(order.status);
       header.append(code, badge);
       const date = document.createElement("time");
       date.dateTime = order.createdAt;
@@ -434,7 +435,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         progress.className = "cart-order-progress";
         for (const part of order.fulfillments) {
           const row = document.createElement("li");
-          row.textContent = `${part.artisan.workshopName} · ${orderStatus[part.status]} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
+          row.textContent = `${part.artisan.workshopName} · ${retailStatusLabel(part.status)} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
           progress.append(row);
         }
         item.append(progress);

@@ -2,16 +2,10 @@ import { request } from "../../api/http.js";
 import { formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
-import { weaveTypes } from "../../data/weave-types.js";
+import { weaveTypeLabel, weaveTypes } from "../../data/weave-types.js";
+import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../../components/ui-states.js";
 
-export const labels = {
-  DRAFT: "Bản nháp riêng", PENDING_DISPATCH: "Chờ Ban quản lý điều phối", SENT_TO_ARTISANS: "Đã gửi", ARTISANS_BIDDING: "Đang nhận báo giá",
-  BUYER_ACCEPTED: "Đã chốt báo giá", ASSIGNED: "Đã phân công", IN_PRODUCTION: "Đang sản xuất",
-  READY_FOR_DELIVERY: "Sẵn sàng giao", COMPLETED: "Hoàn thành", DELIVERED: "Đã giao", CANCELLED: "Đã hủy",
-  SUBMITTED: "Đã gửi", ACCEPTED: "Đã chọn", REJECTED: "Không được chọn", WITHDRAWN: "Đã rút",
-  ALL: "Tất cả", EXPIRED: "Đã quá hạn",
-};
 const quoteSteps = ["DRAFT", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"];
 const openQuoteStates = ["DRAFT", "PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
 const deliveryStates = ["BUYER_ACCEPTED", "IN_PRODUCTION", "ASSIGNED", "READY_FOR_DELIVERY"];
@@ -19,14 +13,15 @@ export const quoteFilterStatuses = ["ALL", ...openQuoteStates, "BUYER_ACCEPTED",
 export const hasQuoteJournal = status => quoteSteps.indexOf(status) >= quoteSteps.indexOf("BUYER_ACCEPTED");
 
 export function quoteProgress(status) {
-  if (status === "CANCELLED") return paragraph(labels[status]);
+  if (status === "CANCELLED") return paragraph(wholesaleStatusLabel(status));
   const current = quoteSteps.indexOf(status === "PENDING_DISPATCH" ? "DRAFT" : status);
+  if (current < 0) return paragraph(wholesaleStatusLabel(status));
   const list = document.createElement("ol");
   list.className = "quote-progress";
   list.setAttribute("aria-label", "Tiến độ đặt sỉ");
   for (const [index, step] of quoteSteps.entries()) {
     const item = document.createElement("li");
-    item.textContent = step === "SENT_TO_ARTISANS" ? "Đã gửi tới xưởng" : labels[step];
+    item.textContent = wholesaleStatusLabel(step);
     if (index < current) item.dataset.completed = "";
     if (index === current) item.setAttribute("aria-current", "step");
     list.append(item);
@@ -78,10 +73,10 @@ export function quoteMeta(record) {
   code.className = "quote-code-tag";
   code.textContent = "#" + (record.quotationRequestId ?? record.id).slice(0, 8);
   meta.append(code);
-  const weave = weaveTypes[record.preferredWeaveType ?? record.quotationRequest?.preferredWeaveType];
+  const weave = record.preferredWeaveType ?? record.quotationRequest?.preferredWeaveType;
   if (weave) {
     const tag = document.createElement("span");
-    tag.textContent = weave;
+    tag.textContent = weaveTypeLabel(weave);
     meta.append(tag);
   }
   const badge = deadlineBadge(record);
@@ -90,7 +85,7 @@ export function quoteMeta(record) {
 }
 
 export const quoteExpired = quote => (daysUntilDeadline(quote.deadline) ?? 0) < 0;
-export const quoteLabel = quote => openQuoteStates.includes(quote.status) && quoteExpired(quote) ? "Đã hết hạn" : labels[quote.status];
+export const quoteLabel = quote => openQuoteStates.includes(quote.status) && quoteExpired(quote) ? "Đã hết hạn" : wholesaleStatusLabel(quote.status);
 export function allocationPreview(output, quote, bids, allocations) {
   if (!allocations.length || allocations.some(item => !Number.isInteger(item.quantity) || item.quantity <= 0) || allocations.reduce((sum, item) => sum + item.quantity, 0) !== quote.targetQuantity) {
     output.textContent = `Chia đủ ${quote.targetQuantity} sản phẩm để xem tổng tiền.`;
@@ -152,7 +147,7 @@ export function mountWholesaleFilterBar(target, {
   let debounce;
   const controls = new Map();
   for (const value of statuses) {
-    const button = filterButton(labels[value]);
+    const button = filterButton(wholesaleStatusLabel(value));
     button.className = "wholesale-status-tab";
     button.dataset.status = value;
     const count = document.createElement("span");

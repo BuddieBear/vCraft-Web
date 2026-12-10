@@ -26,8 +26,6 @@ export function icon(name) {
 }
 
 const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 2 });
-export const saleUnits = { METER: "mét", PIECE: "sản phẩm", SET: "bộ", BOX: "hộp" };
-
 export function formatPrice(price, unit) {
   if (price === null) return "Liên hệ";
   return unit === "mét" ? `${currency.format(price)} / mét` : currency.format(price);

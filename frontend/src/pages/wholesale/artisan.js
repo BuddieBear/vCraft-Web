@@ -1,10 +1,11 @@
+import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { validateImageFiles } from "../../data/upload-validation.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
-import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
+import { card, displayDate, displayLogDate, get, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
 
@@ -98,7 +99,7 @@ export function artisanView(root, tools) {
 function renderQuoteSummary(root, quote) {
   const panel = card(root, quote.title, [quoteLabel(quote), `${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`].join(" · "));
   panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
-  if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + labels[quote.bids[0].status]));
+  if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + wholesaleStatusLabel(quote.bids[0].status)));
   const link = document.createElement("a");
   link.className = "text-link";
   link.href = biddingPagePath(quote.id);
@@ -133,7 +134,7 @@ export async function artisanBidView(root, tools) {
   }
   const [bid] = quote.bids;
   if (bid) {
-    panel.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày · ${labels[bid.status]}`));
+    panel.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày · ${wholesaleStatusLabel(bid.status)}`));
     if (bid.note) panel.append(paragraph(bid.note));
     if (bid.sampleImages?.length) panel.append(bidImageGallery(bid.sampleImages));
     if (bid.status === "ACCEPTED") {
@@ -172,7 +173,7 @@ export async function artisanBidView(root, tools) {
 
 function renderAssignment(root, assignment, tools, pageSignal) {
   const { button, expand, list } = tools;
-  const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm · " + labels[assignment.status]);
+  const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm · " + wholesaleStatusLabel(assignment.status));
   panel.append(quoteMeta(assignment), paragraph("Giá phần hàng · " + formatPrice(assignment.agreedPrice)));
   const remaining = assignment.allocatedQuantity - assignment.batchedQuantity;
   const completed = assignment.completedQuantity;
@@ -180,7 +181,7 @@ function renderAssignment(root, assignment, tools, pageSignal) {
   panel.append(paragraph(`Đã hoàn thành ${completed}/${assignment.allocatedQuantity} sản phẩm.`));
   const next = { ASSIGNED: "IN_PRODUCTION", IN_PRODUCTION: "READY_FOR_DELIVERY", READY_FOR_DELIVERY: "COMPLETED" }[assignment.status];
   if (next && (next !== "READY_FOR_DELIVERY" || canShip)) {
-    panel.append(button(next === "COMPLETED" ? "Xác nhận đã giao" : next === "IN_PRODUCTION" ? "Bắt đầu sản xuất" : labels[next],
+    panel.append(button(next === "COMPLETED" ? "Xác nhận đã giao" : next === "IN_PRODUCTION" ? "Bắt đầu sản xuất" : wholesaleStatusLabel(next),
       () => write("/wholesale/assignments/" + assignment.id, { status: next }, "PATCH")));
   }
   if (next === "READY_FOR_DELIVERY" && !canShip) panel.append(paragraph("Hoàn thành đủ số lượng theo lô để sẵn sàng giao."));

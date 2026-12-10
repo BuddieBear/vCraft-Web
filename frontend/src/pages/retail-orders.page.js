@@ -1,7 +1,7 @@
 import { request, signedIn } from "../api/http.js";
 import { confirmAction, formatPrice, icon, keepFocus } from "../components/ui.js";
 import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
-import { retailStatusLabels as orderStates } from "../data/retail-status.js";
+import { retailStatusLabels as orderStates, retailStatusLabel } from "../data/retail-status.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
@@ -48,7 +48,7 @@ export function mountRetailOrders(section, account) {
   const tabsContainer = section.querySelector(".retail-status-tabs");
   const tabButtons = {};
   const tabCounts = {};
-  const requiredRole = "Nghệ nhân (Xưởng dệt) hoặc Ban quản lý";
+  const requiredRole = "Nghệ nhân hoặc Ban quản lý";
   const allTabKeys = ["", ...statusKeys];
   for (const key of allTabKeys) {
     const btn = document.createElement("button");
@@ -295,7 +295,7 @@ export function mountRetailOrders(section, account) {
     const badge = document.createElement("span");
     badge.className = "retail-order-badge";
     badge.dataset.state = order.status;
-    badge.textContent = orderStates[order.status];
+    badge.textContent = retailStatusLabel(order.status);
     header.append(heading, badge);
     const summary = document.createElement("p");
     summary.className = "retail-order-meta";
@@ -311,7 +311,7 @@ export function mountRetailOrders(section, account) {
         const heading = document.createElement("h3");
         heading.textContent = part.artisan.workshopName;
         const summary = document.createElement("p");
-        summary.textContent = orderStates[part.status] + " · " + paymentLabel({ ...part, paymentMethod: order.paymentMethod });
+        summary.textContent = retailStatusLabel(part.status) + " · " + paymentLabel({ ...part, paymentMethod: order.paymentMethod });
         workshop.append(heading, summary, renderDetails(order.items.filter(item => item.artisanId === part.artisanId)));
         appendAction(workshop, order, part);
         card.append(workshop);
@@ -373,7 +373,7 @@ export function mountRetailOrders(section, account) {
       input.required = true;
       label.append(input, order.paymentMethod === "BANK_TRANSFER"
         ? "Đã nhận đủ tiền chuyển khoản cho phần hàng của xưởng này"
-        : "Đã thu tiền COD cho phần hàng của xưởng này");
+        : "Đã thu tiền khi giao phần hàng của xưởng này");
       form.append(label);
     }
     const button = document.createElement("button");

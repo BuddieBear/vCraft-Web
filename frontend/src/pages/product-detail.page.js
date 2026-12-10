@@ -1,4 +1,4 @@
-import { formatPrice, icon, saleUnits } from "../components/ui.js";
+import { formatPrice, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, sitePaths } from "../site-paths.js";
@@ -8,6 +8,7 @@ import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
+import { saleUnitLabel } from "../data/display-labels.js";
 
 export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   section.innerHTML = `
@@ -96,7 +97,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       title.before(badge);
     }
     document.title = product.name + " · vCraft";
-    price.textContent = reference ? referenceProductPrice(product) : formatPrice(product.price, saleUnits[product.saleUnit]);
+    price.textContent = reference ? referenceProductPrice(product) : formatPrice(product.price, saleUnitLabel(product.saleUnit));
     status.textContent = "";
     grid.insertAdjacentHTML("beforeend", renderProductionGuide(product, { cover: src, reference, showTraceLink: true }));
     const description = section.querySelector(".product-description");
@@ -115,8 +116,8 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       for (const control of actions.querySelectorAll("[data-buyer-action]")) control.hidden = Boolean(profile && profile.role !== "BUYER");
       roleNote.textContent = profile?.role === "ARTISAN"
         ? reference
-          ? "Tài khoản xưởng dệt không gửi yêu cầu đặt sỉ mẫu tham khảo. Vui lòng đăng nhập tài khoản khách hàng (Người mua) để tạo yêu cầu."
-          : "Tài khoản xưởng dệt không thể đặt mua lẻ sản phẩm. Vui lòng đăng nhập tài khoản khách hàng (Người mua) để mua sắm."
+          ? "Tài khoản xưởng dệt không gửi yêu cầu đặt sỉ mẫu tham khảo. Vui lòng đăng nhập tài khoản người mua để tạo yêu cầu."
+          : "Tài khoản xưởng dệt không thể đặt mua lẻ sản phẩm. Vui lòng đăng nhập tài khoản người mua để mua sắm."
         : profile?.role === "ADMIN"
           ? reference
             ? "Tài khoản Ban quản lý chỉ dùng để điều phối và quản trị, không gửi yêu cầu đặt sỉ."

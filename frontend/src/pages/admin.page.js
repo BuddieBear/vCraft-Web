@@ -3,6 +3,7 @@ import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/f
 import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
+import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
 
 function evidencePhoto(value, label, lazy = true) {
   const src = mediaUrl(value);
@@ -184,22 +185,14 @@ function reviewPanel(item, decide, listStatus) {
   return details;
 }
 
-const ADMIN_STATUS_LABELS = new Map([
-  ["ALL", "Tất cả"],
-  ["PENDING", "Chờ duyệt"],
-  ["IDENTITY_REVIEW", "Chờ duyệt đổi định danh"],
-  ["APPROVED", "Đang hoạt động"],
-  ["REJECTED", "Bị từ chối"],
-  ["SUSPENDED", "Đang đình chỉ"],
-]);
-
 function workshopBadges(item) {
   const badges = [];
-  if (item.verificationStatus === "PENDING") badges.push(["Chờ duyệt", "is-pending"]);
-  if (item.verificationStatus === "REJECTED") badges.push(["Bị từ chối", "is-rejected"]);
-  if (item.verificationStatus === "APPROVED" && !item.isSuspended) badges.push(["Đang hoạt động", "is-approved"]);
-  if (item.verificationStatus === "APPROVED" && item.isSuspended) badges.push(["Đang đình chỉ", "is-suspended"]);
-  if (item.verificationStatus === "APPROVED" && item.pendingIdentity) badges.push(["Chờ duyệt đổi định danh", "is-identity"]);
+  if (item.verificationStatus === "PENDING") badges.push([workshopStatusLabel("PENDING"), "is-pending"]);
+  if (item.verificationStatus === "REJECTED") badges.push([workshopStatusLabel("REJECTED"), "is-rejected"]);
+  if (item.verificationStatus === "APPROVED" && !item.isSuspended) badges.push([workshopStatusLabel("APPROVED"), "is-approved"]);
+  if (item.verificationStatus === "APPROVED" && item.isSuspended) badges.push([workshopStatusLabel("SUSPENDED"), "is-suspended"]);
+  if (item.verificationStatus === "APPROVED" && item.pendingIdentity) badges.push([workshopStatusLabel("IDENTITY_REVIEW"), "is-identity"]);
+  if (!badges.length) badges.push([workshopStatusLabel(item.verificationStatus), ""]);
   if (!item.user.isActive) badges.push(["Tài khoản đã khóa", "is-suspended"]);
   return badges;
 }
@@ -236,7 +229,7 @@ export function mountArtisanAdministration(section, account) {
         </form>
       </details>
       <div class="admin-filter-bar" data-workshop-filter>
-        <div class="admin-search-row"><label class="search-field">${icon("search")}<span class="sr-only">Tìm kiếm xưởng</span><input id="admin-workshop-search" type="search" maxlength="100" placeholder="Tìm tên xưởng, nghệ nhân, email, @username…"></label><button class="button button-outline" id="clear-admin-search" type="button" hidden>Xóa tìm kiếm</button></div>
+        <div class="admin-search-row"><label class="search-field">${icon("search")}<span class="sr-only">Tìm kiếm xưởng</span><input id="admin-workshop-search" type="search" maxlength="100" placeholder="Tìm tên xưởng, nghệ nhân, email, @tên đăng nhập…"></label><button class="button button-outline" id="clear-admin-search" type="button" hidden>Xóa tìm kiếm</button></div>
         <div class="admin-status-tabs" role="group" aria-label="Lọc xưởng theo trạng thái"></div>
       </div>
       <div class="trade-content"></div>
@@ -251,7 +244,7 @@ export function mountArtisanAdministration(section, account) {
   const search = section.querySelector("#admin-workshop-search");
   const clearSearch = section.querySelector("#clear-admin-search");
   const tabs = section.querySelector(".admin-status-tabs");
-  const validStatuses = new Set(ADMIN_STATUS_LABELS.keys());
+  const validStatuses = new Set(Object.keys(workshopStatusLabels));
   const url = new URL(location.href);
   let activeStatus = validStatuses.has(url.searchParams.get("status")) ? url.searchParams.get("status") : "PENDING";
   search.value = (url.searchParams.get("q") || "").slice(0, 100);
@@ -272,7 +265,7 @@ export function mountArtisanAdministration(section, account) {
 
   function renderTabs(counts) {
     if (!tabs.childElementCount) {
-      for (const [value, label] of ADMIN_STATUS_LABELS) {
+      for (const [value, label] of Object.entries(workshopStatusLabels)) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "admin-status-tab";
@@ -346,7 +339,7 @@ export function mountArtisanAdministration(section, account) {
       list.replaceChildren();
       status.textContent = "";
       access.replaceChildren(createErrorState(account.profile ? {
-        kind: "forbidden", requiredRole: "Ban quản lý (Quản trị viên)", live: "assertive",
+        kind: "forbidden", requiredRole: "Ban quản lý", live: "assertive",
       } : { kind: "auth", title: "Đăng nhập để quản lý hồ sơ xưởng", live: "assertive" }));
       return;
     }
@@ -437,7 +430,7 @@ export function mountArtisanAdministration(section, account) {
         status.textContent = message;
         more.hidden = true;
         list.append(createErrorState({
-          error, requiredRole: "Ban quản lý (Quản trị viên)", onRetry: () => load(append, message), live: "assertive",
+          error, requiredRole: "Ban quản lý", onRetry: () => load(append, message), live: "assertive",
         }));
       }
     } finally {

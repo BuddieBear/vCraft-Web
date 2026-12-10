@@ -1,6 +1,7 @@
 import { mediaUrl, request } from "../api/http.js";
-import { formatPrice, saleUnits } from "../components/ui.js";
-import { weaveTypes } from "../data/weave-types.js";
+import { formatPrice } from "../components/ui.js";
+import { pricingModeLabels, saleUnitLabel, saleUnits } from "../data/display-labels.js";
+import { weaveTypeLabel, weaveTypes } from "../data/weave-types.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
@@ -253,7 +254,7 @@ function stepLines(text) {
 }
 
 function productPrice(price, saleUnit) {
-  const unit = saleUnits[saleUnit];
+  const unit = saleUnitLabel(saleUnit);
   return formatPrice(price) + (price != null && unit ? " / " + unit : "");
 }
 
@@ -296,7 +297,7 @@ function productForm(form, categories, product) {
         <span class="field-hint" data-step-count></span>
       </div>
     </fieldset>
-    <label>Cách niêm yết<select name="pricingMode"><option value="FIXED">Có giá bán</option><option value="CONTACT">Liên hệ</option></select></label>
+    <label>Cách niêm yết<select name="pricingMode">${Object.entries(pricingModeLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
     <label>Giá bán (đồng)<input name="price" type="number" min="0" max="9999999999.99" step="0.01"></label>
     <label>Đơn vị bán<select name="saleUnit"></select></label>
     <p class="product-price-preview" aria-live="polite"></p>
@@ -396,7 +397,7 @@ function productForm(form, categories, product) {
 function renderProduct(target, product, categories, tools, pageSignal, isSuspended) {
   const visibility = isSuspended && product.isPublished ? "Tạm ẩn do xưởng bị đình chỉ" : product.isPublished ? "Đang công bố" : "Đang ẩn";
   const panel = card(target, product.name, [categories.find(item => item.id === product.categoryId)?.name,
-    weaveTypes[product.weaveType], productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
+    product.weaveType && weaveTypeLabel(product.weaveType), productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
   const badges = document.createElement("div");
   badges.className = "product-status-badges";
   for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.pricingMode === "FIXED" && product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {

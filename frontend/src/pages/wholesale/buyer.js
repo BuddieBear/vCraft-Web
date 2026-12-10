@@ -1,4 +1,5 @@
-import { formatPrice, saleUnits } from "../../components/ui.js";
+import { saleUnitLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
+import { formatPrice } from "../../components/ui.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
@@ -8,7 +9,7 @@ import { validateImageFiles } from "../../data/upload-validation.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, displayDate, get, hasQuoteJournal, labels, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, displayDate, get, hasQuoteJournal, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
 
 const workshopFields = `<fieldset class="quote-workshops">
   <legend>Chọn xưởng nhận yêu cầu</legend>
@@ -142,7 +143,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   if (signal.aborted) return;
   const sample = source?.product;
   const listedPrice = sample?.price == null ? "" : "Giá niêm yết tham khảo · " + (
-    source.reference ? referenceProductPrice(sample) : formatPrice(sample.price, saleUnits[sample.saleUnit])
+    source.reference ? referenceProductPrice(sample) : formatPrice(sample.price, saleUnitLabel(sample.saleUnit))
   );
   const priceNote = listedPrice ? `${listedPrice} (mẫu ${sample.name})\n\n` : "";
   const selectedWorkshops = new Map();
@@ -347,7 +348,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   } else {
     for (const bid of quote.bids) {
       const block = document.createElement("div");
-      block.append(paragraph(bidText(bid) + " · " + labels[bid.status]));
+      block.append(paragraph(bidText(bid) + " · " + wholesaleStatusLabel(bid.status)));
       if (bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
       panel.append(block);
     }

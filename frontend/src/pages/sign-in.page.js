@@ -59,7 +59,7 @@ if (reason === "password-changed") {
 } else if (privateBatchSignIn) {
   status.textContent = "Vui lòng đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt để xem nhật ký lô riêng tư.";
 } else if (checkoutSignIn) {
-  status.textContent = "Vui lòng đăng nhập tài khoản người mua để hoàn tất thanh toán. Giỏ lụa của bạn sẽ được giữ nguyên.";
+  status.textContent = "Vui lòng đăng nhập tài khoản người mua để hoàn tất thanh toán. Giỏ hàng của bạn sẽ được giữ nguyên.";
 }
 
 let registration = false;
@@ -218,7 +218,7 @@ resetRequest.addEventListener("submit", async event => {
       method: "POST",
       body: { identifier: resetRequest.elements.namedItem("identifier").value.trim() },
     });
-    if (!resetRequest.hidden) status.textContent = "Nếu tài khoản tồn tại, liên kết đặt lại mật khẩu đã được gửi qua email (hoặc ghi trong log máy chủ cục bộ ở môi trường phát triển/demo).";
+    if (!resetRequest.hidden) status.textContent = "Nếu tài khoản tồn tại, bạn sẽ nhận được email hướng dẫn đặt lại mật khẩu.";
   } catch (error) {
     if (resetRequest.hidden) return;
     const fields = (error.fields || []).map(f => f.name === "email" ? { ...f, name: "identifier" } : f);

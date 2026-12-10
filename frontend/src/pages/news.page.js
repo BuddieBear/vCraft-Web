@@ -6,12 +6,7 @@ import { slugError } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
-
-const categories = {
-  PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
-  POLICY_SUPPORT: "Chính sách", FESTIVAL_EVENT: "Sự kiện",
-};
-const newsStates = { ALL: "Tất cả trạng thái", PUBLISHED: "Đã đăng", DRAFT: "Bản nháp", SCHEDULED: "Hẹn đăng" };
+import { newsCategories as categories, newsCategoryLabel, newsStates, newsStateLabel } from "../data/display-labels.js";
 const publishedDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const pageSize = 24;
 
@@ -24,7 +19,7 @@ function articleMeta(item) {
   const meta = document.createElement("p");
   meta.className = "news-meta";
   const date = item.publishedAt ? publishedDate.format(new Date(item.publishedAt)) : "";
-  meta.textContent = [categories[item.category], date].filter(Boolean).join(" · ");
+  meta.textContent = [newsCategoryLabel(item.category), date].filter(Boolean).join(" · ");
   return meta;
 }
 
@@ -42,7 +37,7 @@ function articleBadges(item, admin) {
     const state = publicationState(item);
     const badge = document.createElement("span");
     badge.className = "news-state-badge is-" + state.toLowerCase();
-    badge.textContent = newsStates[state];
+    badge.textContent = newsStateLabel(state);
     badges.append(badge);
   }
   return badges;

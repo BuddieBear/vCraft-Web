@@ -1,5 +1,6 @@
 import { setEvidenceImage } from "../api/http.js";
 import { icon } from "../components/ui.js";
+import { batchStatusLabel } from "../data/display-labels.js";
 
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 
@@ -7,7 +8,7 @@ export function renderTimeline(target, batch, accordion) {
   const heading = document.createElement("h3");
   heading.textContent = batch.product.name;
   const progress = document.createElement("p");
-  const state = batch.status === "COMPLETED" ? "Đã hoàn thành" : "Đang sản xuất";
+  const state = batchStatusLabel(batch.status);
   progress.textContent = `${batch.product.artisan.workshopName} · ${state} · ${batch.logs.length} công đoạn đã ghi nhận`;
   target.replaceChildren(heading, progress);
   const storyText = batch.product.culturalStory || batch.product.description;

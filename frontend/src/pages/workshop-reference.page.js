@@ -33,7 +33,7 @@ export function mountReferenceWorkshops(section) {
         link.querySelector("h3").textContent = workshop.name;
         link.querySelector("p").textContent = workshop.description;
         const action = link.querySelector(".reference-link");
-        action.textContent = "Xem showroom";
+        action.textContent = "Xem gian trưng bày";
         action.insertAdjacentHTML("beforeend", icon("arrow"));
         return card(link, "reference-card");
       }));
@@ -54,8 +54,8 @@ export function mountReferenceWorkshops(section) {
 
 export async function mountReferenceShowroom(section, slug) {
   section.innerHTML = `
-    <h1 id="artisans-title" class="page-title">Showroom làng nghề</h1>
-    <p class="reference-status" role="status">Đang tải showroom…</p>
+    <h1 id="artisans-title" class="page-title">Gian trưng bày làng nghề</h1>
+    <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
     <article class="trade-card reference-showroom" hidden>
       <p class="workshop-story"></p>
       <dl>
@@ -74,7 +74,7 @@ export async function mountReferenceShowroom(section, slug) {
   const breadcrumb = createBreadcrumb([
     { label: "Trang chủ", href: sitePaths.home },
     { label: "Hồ sơ xưởng", href: sitePaths.artisans },
-    { label: "Showroom làng nghề" },
+    { label: "Gian trưng bày làng nghề" },
   ]);
   section.prepend(breadcrumb.element);
   const status = section.querySelector("[role=status]");

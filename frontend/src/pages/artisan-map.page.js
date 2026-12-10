@@ -10,7 +10,7 @@ const landmarks = [
 ];
 const pageSize = 100;
 const detailedStyleUrl = "https://tiles.openfreemap.org/styles/liberty";
-const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Cộng đồng đóng góp';
 const detailedAttribution = '<a href="https://openfreemap.org/">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' + osmAttribution;
 const buildingAttribution = '<a href="https://docs.overturemaps.org/attribution/#buildings">Overture Maps Foundation</a>';
 const coordinateFormat = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 5, maximumFractionDigits: 5 });
@@ -495,6 +495,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       L = await loadLeaflet();
       mapNode.hidden = false;
       map = L.map(mapNode, { dragging: !touchDevice, scrollWheelZoom: false, zoomSnap: 0.25, maxZoom: 20, worldCopyJump: true }).setView(village, 16);
+      map.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Thư viện bản đồ tương tác Leaflet">Leaflet</a>');
+      map.on("popupopen", ({ popup }) => {
+        popup.getElement()?.querySelector(".leaflet-popup-close-button")?.setAttribute("aria-label", "Đóng thông tin trên bản đồ");
+      });
       map.on("dragstart", () => { viewChanged = true; });
       map.on("zoomstart", () => { if (!fittingVillage) viewChanged = true; });
       for (const [selector, label] of [[".leaflet-control-zoom-in", "Phóng to"], [".leaflet-control-zoom-out", "Thu nhỏ"]]) {
@@ -547,7 +551,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       workshopName: workshop.name,
       isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
       hours: "Giờ làm việc · " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
-      action: "Xem showroom",
+      action: "Xem gian trưng bày",
       href: referenceWorkshopPath(workshop.slug),
       productsAction: "Xem mẫu lụa của cơ sở",
       productsHref: sitePaths.catalog + "?" + new URLSearchParams({ "co-so": workshop.slug }),

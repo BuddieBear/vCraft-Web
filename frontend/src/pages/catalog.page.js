@@ -1,8 +1,9 @@
-import { formatPrice, icon, saleUnits } from "../components/ui.js";
+import { formatPrice, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
+import { saleUnitLabel } from "../data/display-labels.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRICE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
@@ -154,7 +155,7 @@ export function mountCatalog(container) {
     card.querySelector(".product-tag").textContent = product.category?.name || "Lụa Nha Xá";
     card.querySelector(".product-name").textContent = product.name;
     card.querySelector(".product-workshop").textContent = product.artisan.workshopName;
-    card.querySelector("strong").textContent = formatPrice(product.price, saleUnits[product.saleUnit]);
+    card.querySelector("strong").textContent = formatPrice(product.price, saleUnitLabel(product.saleUnit));
     const badges = card.querySelector(".product-badges");
     if (product.isUniquePiece) {
       const badge = document.createElement("span");

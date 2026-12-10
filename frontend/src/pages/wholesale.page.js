@@ -35,7 +35,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   const refresh = container.querySelector("[data-refresh]");
   const errorSlot = container.querySelector("[data-wholesale-error]");
   const requiredRole = privateBatchCode ? "Người mua hoặc Nghệ nhân phụ trách lô"
-    : bidding || workshop ? "Nghệ nhân (Xưởng dệt)" : quoteId ? "Người mua đã tạo yêu cầu" : "Người mua hoặc Ban quản lý";
+    : bidding || workshop ? "Nghệ nhân" : quoteId ? "Người mua đã tạo yêu cầu" : "Người mua hoặc Ban quản lý";
   let activeLoad;
   let visibleView;
   let busy = false;

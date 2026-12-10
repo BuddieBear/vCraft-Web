@@ -1,4 +1,5 @@
-import { allocationPreview, bidText, card, displayDate, labels, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
+import { wholesaleStatusLabel } from "../../data/display-labels.js";
+import { allocationPreview, bidText, card, displayDate, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
 import { sitePaths } from "../../site-paths.js";
 
@@ -39,7 +40,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
       for (const assignment of quote.assignments) {
-        panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${labels[assignment.status]}`));
+        panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}`));
       }
       continue;
     }

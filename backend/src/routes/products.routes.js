@@ -9,6 +9,7 @@ import { ApiError } from "../middlewares/api-error.js";
 import { byId, uuid, catalogMediaUrl, listPage, pageQuery, money } from "./schemas.js";
 import { getMyProducts, createProduct, replaceProduct, hideCatalogProduct } from "../services/products.service.js";
 import { maxProductionSteps, productionStepKey } from "../../../frontend/src/data/production-steps.js";
+import { productPricingError } from "../../../frontend/src/data/input-values.js";
 
 const router = Router();
 const stockQuantity = z.number().int().min(0).max(2147483647);
@@ -19,7 +20,7 @@ function validatePricing(v, ctx) {
         const price = new Decimal(v.price);
         if (v.pricingMode === "FIXED" && price.isFinite() && price.gte(0) && price.lte("9999999999.99") && price.decimalPlaces() <= 2) return;
     } catch { /* The field error below also covers unparsable amounts. */ }
-    ctx.addIssue({ code: "custom", path: ["price"], message: "Invalid pricing" });
+    ctx.addIssue({ code: "custom", path: ["price"], message: productPricingError });
 }
 const productionSteps = z.array(z.string().trim().min(1).max(150)).min(1).max(maxProductionSteps)
     .refine(steps => new Set(steps.map(productionStepKey)).size === steps.length, "Tên các công đoạn phải khác nhau.");

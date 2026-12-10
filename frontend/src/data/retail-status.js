@@ -1,6 +1,9 @@
+import { labelFor } from "./display-labels.js";
+
 export const retailStatusLabels = Object.freeze({
   PENDING: "Chờ xác nhận", CONFIRMED: "Đã xác nhận", SHIPPING: "Đang giao", DELIVERED: "Đã giao", CANCELLED: "Đã hủy",
 });
+export const retailStatusLabel = code => labelFor(retailStatusLabels, code);
 
 export function retailOrderLink(id) {
   return "/?don-hang=" + encodeURIComponent(id);

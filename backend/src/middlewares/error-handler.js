@@ -2,7 +2,7 @@ import { isPersistenceConflict } from "../database/prisma.js";
 import { ZodError } from "zod";
 import { ApiError } from "./api-error.js";
 import multer from "multer";
-import { quoteBudgetError, recipientPhoneError, slugError } from "../../../frontend/src/data/input-values.js";
+import { productPricingError, quoteBudgetError, recipientPhoneError, slugError, usernameError } from "../../../frontend/src/data/input-values.js";
 
 const invalid = new Set(["Invalid identifier", "Invalid text", "Invalid quantity", "Invalid amount", "Invalid deadline", "Invalid attachments", "Invalid images", "Invalid note", "Invalid bids", "Invalid allocations", "Invalid transition", "Invalid userId", "Invalid cart item", "Invalid review target", "Provide one order", "Invalid review", "Invalid media", "Invalid recipientName", "Invalid recipientPhone", "Invalid shippingAddress", "Invalid shippingNote", "Invalid paymentMethod"]);
 const conflict = new Set(["Quote not found or invalid state", "Quote deadline passed", "No eligible artisan", "Artisan cannot bid on quote", "Invalid or unavailable bids", "Too many bids for the requested quantity", "Allocations must cover accepted bids and requested quantity", "Assignment not found", "Assignment not found or invalid state", "Product is unavailable, changed price, or has insufficient stock", "Cart is empty", "Cart changed during checkout", "Artisan is unavailable", "Review target is not in a delivered order", "Invalid production step", "Incomplete production timeline", "Invalid order transition", "Batch exceeds allocated quantity"]);
@@ -13,12 +13,15 @@ function validationFields(issues) {
         const name = issue.path.map(String).join(".");
         if (!name || fields.has(name)) continue;
         let message = "Kiểm tra định dạng hoặc giá trị của mục này.";
+        if (issue.code === "invalid_value") message = "Chọn một giá trị hợp lệ trong danh sách.";
         if (issue.format === "email") message = "Nhập địa chỉ email hợp lệ.";
+        if (issue.format === "uuid") message = "Mã định danh không hợp lệ.";
         if (issue.code === "too_small" && issue.origin === "string") {
             message = issue.minimum === 1 ? "Vui lòng điền mục này." : `Nhập ít nhất ${issue.minimum} ký tự.`;
         }
         if (issue.code === "too_big" && issue.origin === "string") message = `Nhập tối đa ${issue.maximum} ký tự.`;
         if (name === "maxBudget") message = quoteBudgetError;
+        if (name === "price" && issue.code === "custom") message = productPricingError;
         if (name === "slug" && issue.code === "invalid_format") message = slugError;
         if (name === "rating") message = "Chọn mức đánh giá nguyên từ 1 đến 5 sao.";
         if (name === "comment") message = issue.code === "too_big"
@@ -30,8 +33,8 @@ function validationFields(issues) {
             message = issue.message === "Mật khẩu không được vượt quá 72 byte UTF-8."
                 ? issue.message : "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
         }
-        if (name === "currentPassword" && issue.code === "custom") message = issue.message;
-        if (name === "username" && issue.code !== "too_small" && issue.code !== "too_big") message = "Tên đăng nhập gồm 3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.";
+        if (name === "currentPassword" && issue.code === "custom") message = "Mật khẩu không được vượt quá 72 byte UTF-8.";
+        if (name === "username" && issue.code !== "too_small" && issue.code !== "too_big") message = usernameError;
         if (name === "identifier" && (issue.code === "too_small" || issue.code === "custom")) message = "Nhập email hoặc tên đăng nhập.";
         fields.set(name, { name, message });
     }

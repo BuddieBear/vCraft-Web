@@ -2,6 +2,7 @@ import { batches as demoBatches } from "../../../frontend/src/data/demo-data.js"
 import { productPagePath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { icon } from "../../../frontend/src/components/ui.js";
 import { escapeHtml as html, renderProductionGuide } from "../../../frontend/src/components/production-guide.js";
+import { batchStatusLabel } from "../../../frontend/src/data/display-labels.js";
 
 const demoCodes = new Set(demoBatches.map(({ code }) => code));
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
@@ -89,7 +90,7 @@ export function renderTraceabilityPage({ batchCode, product, productionSteps, lo
     <section class="trace-timeline" aria-labelledby="trace-timeline-title">
       <div class="trace-timeline-head">
         <h2 id="trace-timeline-title">Nhật ký sản xuất</h2>
-        <span class="trace-state${isComplete ? " is-complete" : ""}">${icon(isComplete ? "check" : "thread")} ${isComplete ? "Đã hoàn thành" : "Đang sản xuất"}</span>
+        <span class="trace-state${isComplete ? " is-complete" : ""}">${icon(isComplete ? "check" : "thread")} ${batchStatusLabel(status)}</span>
       </div>
       ${steps ? `<p class="trace-timeline-guide">${steps} công đoạn có ghi nhận trong nhật ký lô.</p>
       <ol class="trace-stages" role="list">${logs.map(renderLog).join("")}</ol>`
@@ -113,7 +114,7 @@ export function renderProductProductionPage(product, reference, batches) {
       <h2 id="product-batches-title">Nhật ký lô sản xuất</h2>
       ${batches.length ? `<ul class="trace-product-batches">${batches.map(batch => `
         <li><a class="text-link" href="/trace/${encodeURIComponent(batch.batchCode)}">${html(batch.batchCode)} ${icon("arrow")}</a>
-        <span>${batch.status === "COMPLETED" ? "Đã hoàn thành" : "Đang sản xuất"} · ${date.format(batch.startedAt)}</span></li>`).join("")}</ul>`
+        <span>${batchStatusLabel(batch.status)} · ${date.format(batch.startedAt)}</span></li>`).join("")}</ul>`
         : '<p class="trace-timeline-guide">Xưởng chưa công bố lô sản xuất cho sản phẩm này.</p>'}
     </section>`}
     ${renderProductionGuide(product, { reference, cover, showQr: true })}`,

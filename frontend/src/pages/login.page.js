@@ -7,7 +7,7 @@ import { bindPasswordMeter, maxPasswordBytes, newPasswordError, passwordBytes } 
 import { recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 
-const roleLabels = { BUYER: "Khách hàng", ARTISAN: "Nghệ nhân", ADMIN: "Quản trị viên" };
+import { roleLabel } from "../data/display-labels.js";
 
 function initials(name) {
   const parts = String(name || "")
@@ -148,7 +148,7 @@ export function mountAccount(dialog, trigger) {
         renderAvatar(card.querySelector(".account-avatar"), mediaUrl(profile.avatarUrl), profile.fullName);
         card.querySelector(".account-name").textContent = profile.fullName;
         const badge = card.querySelector(".account-role-badge");
-        badge.textContent = roleLabels[profile.role] || "Thành viên";
+        badge.textContent = roleLabel(profile.role);
         badge.dataset.role = profile.role;
         const meta = [];
         if (profile.username) meta.push("@" + profile.username);

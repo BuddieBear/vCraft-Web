@@ -5,7 +5,7 @@ import { lockRetailOrder } from "../database/postgresql/row-locks.js";
 import { countAdminOrdersByStatus, countArtisanOrdersByStatus, findMatchingAdminOrderIds, findMatchingArtisanOrderIds } from "../database/postgresql/retail-order-search.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { retailStatusLabels, retailOrderLink } from "../../../frontend/src/data/retail-status.js";
+import { retailStatusLabel, retailOrderLink } from "../../../frontend/src/data/retail-status.js";
 import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
@@ -227,7 +227,7 @@ function notifyBuyer(tx, order, status, workshopName) {
     return tx.notification.create({
         data: {
             userId: order.buyerId, title: "Tiến độ đơn bán lẻ",
-            message: `${order.orderCode}${workshopName ? ` · ${workshopName}` : ""}: ${retailStatusLabels[status]}`,
+            message: `${order.orderCode}${workshopName ? ` · ${workshopName}` : ""}: ${retailStatusLabel(status)}`,
             type: "ORDER_STATUS", linkUrl: retailOrderLink(order.id),
         },
         select: notificationSelect,

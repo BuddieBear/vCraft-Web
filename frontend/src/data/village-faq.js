@@ -14,16 +14,16 @@ export const faqItems = Object.freeze([
     category: "retail",
     question: "Khách vãng lai mua lẻ có bắt buộc đăng nhập trước không?",
     answer:
-      "Không. Bạn có thể xem toàn bộ mẫu lụa, sản phẩm đang bán, thêm vào giỏ và chỉnh số lượng mà chưa cần đăng nhập. Khi bấm Thanh toán, hệ thống mời bạn đăng nhập hoặc tạo tài khoản Khách hàng và tự động giữ nguyên toàn bộ giỏ lụa.",
+      "Không. Bạn có thể xem toàn bộ mẫu lụa, sản phẩm đang bán, thêm vào giỏ và chỉnh số lượng mà chưa cần đăng nhập. Khi bấm Thanh toán, hệ thống mời bạn đăng nhập hoặc tạo tài khoản Người mua và tự động giữ nguyên toàn bộ giỏ hàng.",
     linkLabel: "Xem sản phẩm đang bán",
     linkHref: `${sitePaths.catalog}?mua=1`,
   },
   {
     id: "retail-cod",
     category: "retail",
-    question: "Đơn mua lẻ thanh toán như thế nào? Có hỗ trợ COD không?",
+    question: "Đơn mua lẻ thanh toán như thế nào?",
     answer:
-      "Hệ thống hỗ trợ đặt hàng thanh toán khi nhận hàng (COD). Sau khi giao hàng thành công và xác nhận thu tiền, bạn có thể theo dõi trạng thái từng kiện hàng và gửi đánh giá xác minh ngay trong ngăn kéo giỏ hàng.",
+      "Bạn có thể thanh toán khi nhận hàng hoặc chuyển khoản. Sau khi giao hàng thành công và xác nhận thu tiền, bạn có thể theo dõi trạng thái từng kiện hàng và gửi đánh giá xác minh ngay trong ngăn kéo giỏ hàng.",
     linkLabel: "Mở danh mục sản phẩm",
     linkHref: `${sitePaths.catalog}?mua=1`,
   },
@@ -100,7 +100,7 @@ export const faqItems = Object.freeze([
     category: "quality",
     question: "Đánh giá trên trang sản phẩm có được kiểm chứng giao dịch thực không?",
     answer:
-      "Có. Hệ thống chỉ cho phép gửi đánh giá sau khi đơn bán lẻ hoặc đơn đặt sỉ tương ứng đã hoàn tất giao hàng (DELIVERED), mỗi giao dịch tối đa một lần, giúp điểm trung bình và nhận xét phản ánh đúng trải nghiệm mua thực tế.",
+      "Có. Hệ thống chỉ cho phép gửi đánh giá sau khi đơn bán lẻ hoặc đơn đặt sỉ tương ứng đã hoàn tất giao hàng, mỗi giao dịch tối đa một lần, giúp điểm trung bình và nhận xét phản ánh đúng trải nghiệm mua thực tế.",
   },
 ]);
 

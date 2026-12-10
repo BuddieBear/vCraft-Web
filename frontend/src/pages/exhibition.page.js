@@ -1,3 +1,4 @@
+import { batchStatusLabel } from "../data/display-labels.js";
 import { request } from "../api/http.js";
 import { batchQr } from "../components/batch-qr.js";
 import { keepFocus } from "../components/ui.js";
@@ -68,12 +69,6 @@ export function parseBatchLookupInput(raw) {
   }
 
   return { code: candidate, scope };
-}
-
-function batchStatusLabel(status) {
-  if (status === "COMPLETED") return "Hoàn thành";
-  if (status === "IN_PROGRESS") return "Đang sản xuất";
-  return "Đã cập nhật";
 }
 
 function createSummaryCard(data, { isPrivate = false } = {}) {

@@ -1,19 +1,20 @@
+import { wholesaleStatusLabel } from "../data/display-labels.js";
 import { request, requestBlob, signedIn } from "../api/http.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { createTableScrollRegion, renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
-import { retailStatusLabels } from "../data/retail-status.js";
+import { retailStatusLabel } from "../data/retail-status.js";
 import { sitePaths } from "../site-paths.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
 
 const QUOTE_STEPS = [
-  ["DRAFT", "Bản nháp riêng", "muted"],
-  ["PENDING_DISPATCH", "Chờ BQL điều phối", "accent"],
-  ["SENT_TO_ARTISANS", "Đã gửi tới xưởng", "primary"],
-  ["ARTISANS_BIDDING", "Đang nhận báo giá", "primary"],
-  ["BUYER_ACCEPTED", "Khách đã chốt", "primary"],
-  ["IN_PRODUCTION", "Đang sản xuất", "accent"],
-  ["DELIVERED", "Đã giao", "success"],
-  ["CANCELLED", "Đã hủy", "danger"],
+  ["DRAFT", "muted"],
+  ["PENDING_DISPATCH", "accent"],
+  ["SENT_TO_ARTISANS", "primary"],
+  ["ARTISANS_BIDDING", "primary"],
+  ["BUYER_ACCEPTED", "primary"],
+  ["IN_PRODUCTION", "accent"],
+  ["DELIVERED", "success"],
+  ["CANCELLED", "danger"],
 ];
 
 const RETAIL_TONES = {
@@ -242,7 +243,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       { key: "rejected", label: "Đã từ chối", value: workshops.rejected, color: "#a55a4c" },
     ];
     const retailItems = Object.entries(retail.byStatus).map(([state, count]) => ({
-      label: retailStatusLabels[state] || state,
+      label: retailStatusLabel(state),
       count,
       amount: retail.revenueByStatus[state],
       tone: RETAIL_TONES[state],
@@ -263,14 +264,14 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       ),
     );
 
-    const quoteItems = QUOTE_STEPS.map(([key, label, tone]) => ({
-      label,
+    const quoteItems = QUOTE_STEPS.map(([key, tone]) => ({
+      label: wholesaleStatusLabel(key),
       count: wholesale.byStatus[key] ?? 0,
       tone,
     }));
     wholesaleEl.replaceChildren(
       panelCard(
-        "Luồng đặt sỉ (Quotation State Machine)",
+        "Tiến độ đặt sỉ",
         `${periodLabel} · ${wholesale.totalRequests} yêu cầu đã gửi · ${wholesale.activePipeline} đang xử lý · ${wholesale.totalBids} lượt chào giá`,
         renderHorizontalFunnel(quoteItems),
         { href: sitePaths.wholesale, label: "Mở trang điều phối đặt sỉ" },
@@ -297,7 +298,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
 
     bottomEl.replaceChildren(
       panelCard(
-        "Top xưởng nổi bật",
+        "Xếp hạng xưởng nổi bật",
         `${periodLabel} · Xếp hạng theo tổng giá trị đơn bán lẻ hợp lệ và phân công đặt sỉ.`,
         buildTopWorkshopsTable(topWorkshops),
       ),
@@ -326,7 +327,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       for (const panel of dataRegion.children) panel.replaceChildren();
       status.textContent = "";
       access.replaceChildren(createErrorState(account.profile ? {
-        kind: "forbidden", requiredRole: "Ban quản lý (Quản trị viên)", live: "assertive",
+        kind: "forbidden", requiredRole: "Ban quản lý", live: "assertive",
       } : { kind: "auth", title: "Đăng nhập để xem Tổng quan quản trị", live: "assertive" }));
       return;
     }
@@ -346,7 +347,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       if (!signal.aborted) {
         for (const panel of dataRegion.children) panel.replaceChildren();
         dataRegion.prepend(createErrorState({
-          error, requiredRole: "Ban quản lý (Quản trị viên)", onRetry: () => load(), live: "assertive",
+          error, requiredRole: "Ban quản lý", onRetry: () => load(), live: "assertive",
         }));
         status.textContent = "";
       }
