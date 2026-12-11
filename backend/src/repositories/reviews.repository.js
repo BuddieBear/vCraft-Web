@@ -1,15 +1,17 @@
-export function findDeliveredRetailOrder(tx, orderId, buyerId) {
-    return tx.retailOrder.findFirst({ where: { id: orderId, buyerId, status: "DELIVERED", paymentStatus: "PAID" }, include: { items: { select: { productId: true, artisanId: true } }, fulfillments: { where: { status: "DELIVERED" }, select: { artisanId: true } } } });
-}
-
-export function findDeliveredQuote(tx, quoteId, buyerId) {
-    return tx.quotationRequest.findFirst({ where: { id: quoteId, buyerId, status: "DELIVERED" }, include: { assignments: { where: { status: "COMPLETED" }, select: { artisanId: true, batches: { where: { status: "COMPLETED" }, select: { productId: true } } } } } });
-}
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { tradingWorkshop } from "./artisans.repository.js";
-export function findActiveBuyer(tx, userId) { return tx.user.findFirst({ where: { id: userId, role: "BUYER", isActive: true }, select: { id: true } }); }
-export function createVerifiedReview(tx, data) { return tx.review.create({ data }); }
+
+function findDeliveredRetailOrder(tx, orderId, buyerId) {
+    return tx.retailOrder.findFirst({ where: { id: orderId, buyerId, status: "DELIVERED", paymentStatus: "PAID" }, include: { items: { select: { productId: true, artisanId: true } }, fulfillments: { where: { status: "DELIVERED" }, select: { artisanId: true } } } });
+}
+
+function findDeliveredQuote(tx, quoteId, buyerId) {
+    return tx.quotationRequest.findFirst({ where: { id: quoteId, buyerId, status: "DELIVERED" }, include: { assignments: { where: { status: "COMPLETED" }, select: { artisanId: true, batches: { where: { status: "COMPLETED" }, select: { productId: true } } } } } });
+}
+
+function findActiveBuyer(tx, userId) { return tx.user.findFirst({ where: { id: userId, role: "BUYER", isActive: true }, select: { id: true } }); }
+function createVerifiedReview(tx, data) { return tx.review.create({ data }); }
 export function createReview(data) {
     return prisma.$transaction(async (tx) => {
         if (!await findActiveBuyer(tx, data.userId)) throw new Error("Buyer is not active");

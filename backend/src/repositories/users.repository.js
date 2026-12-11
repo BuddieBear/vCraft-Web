@@ -18,7 +18,7 @@ export function createArtisanAccount(userId, account, profile) {
         return user;
     });
 }
-export const adminArtisanSelect = {
+const adminArtisanSelect = {
     id: true,
     userId: true,
     workshopName: true,

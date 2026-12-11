@@ -54,16 +54,16 @@ export function findBuyerJournal(quoteId, buyerId) {
     });
 }
 
-export async function lockQuote(tx, id) {
+async function lockQuote(tx, id) {
         const rows = await lockQuotation(tx, id);
         return rows.length ? tx.quotationRequest.findUnique({ where: { id } }) : null;
 }
 
-export function activeUser(tx, id, role) {
+function activeUser(tx, id, role) {
         return tx.user.findFirst({ where: { id, role, isActive: true }, select: { id: true } });
 }
 
-export function approvedArtisan(tx, userId) {
+function approvedArtisan(tx, userId) {
         return tx.artisanProfile.findFirst({ where: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } }, select: { id: true, userId: true, isSuspended: true } });
 }
 export function findApprovedArtisan(userId) { return approvedArtisan(prisma, userId); }

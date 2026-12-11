@@ -3,7 +3,7 @@ import { formatDateTimeVN } from "../../data/formatters.js";
 import { paymentLabel } from "../../data/payment-labels.js";
 import { retailStatusLabel } from "../../data/retail-status.js";
 
-export function renderOrderDetails(items, order, key, label) {
+function renderOrderDetails(items, order, key, label) {
   const details = document.createElement("details");
   details.className = "retail-order-disclosure";
   details.dataset.contextKey = key;

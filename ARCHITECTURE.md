@@ -1,6 +1,6 @@
 # Kiến trúc vCraft
 
-vCraft là ứng dụng JavaScript mô-đun gồm giao diện HTML/CSS thuần, máy chủ Express, Prisma và PostgreSQL. Mã giao diện không truy cập cơ sở dữ liệu; mã nghiệp vụ phía máy chủ không thao tác DOM. Các ranh giới này được kiểm tra tự động bằng `backend/tests/unit/architecture-boundaries.test.js`.
+vCraft là ứng dụng JavaScript mô-đun gồm [giao diện](frontend/README.md) HTML/CSS thuần, máy chủ Express, Prisma và PostgreSQL. Mã giao diện không truy cập cơ sở dữ liệu; mã nghiệp vụ phía máy chủ không thao tác DOM. Các ranh giới này được kiểm tra tự động bằng `backend/tests/unit/architecture-boundaries.test.js`. Xem thêm [hướng dẫn chạy cục bộ](README.md).
 
 ## Cấu trúc thư mục
 
@@ -11,6 +11,8 @@ vCraft/
 │   ├── scripts/
 │   │   └── export-catalog.js             # Xuất danh mục qua presenter dùng chung
 │   ├── src/
+│   │   ├── server.js                      # Điểm khởi động HTTP server
+│   │   ├── app.js                         # Cấu hình ứng dụng Express
 │   │   ├── config/                        # Cấu hình, bảo mật, đường dẫn và lưu media
 │   │   ├── routes/                        # Tuyến HTTP, lược đồ Zod và ghép middleware
 │   │   ├── middlewares/                   # Xác thực, phân quyền, kiểm tra và xử lý lỗi
@@ -71,7 +73,7 @@ Route / Lược đồ Zod / Middleware
 - **Controller** nhận request đã được kiểm tra, gọi service và định dạng response HTTP. Controller không gọi Prisma hoặc SQL trực tiếp.
 - **Service** chứa quy tắc nghiệp vụ, kiểm tra quyền theo tài nguyên và điều phối giao dịch. State machine báo giá nằm trong `backend/src/services/wholesale.service.js`.
 - **Presenter** chuẩn hóa DTO và HTML trước khi trả ra HTTP hoặc script xuất JSON. **Repository** tập trung truy vấn, ghi dữ liệu và các giao dịch.
-- **Prisma/PostgreSQL** là lớp lưu trữ cuối. Các truy vấn tìm kiếm và khóa hàng riêng PostgreSQL nằm trong `backend/src/database/postgresql/`.
+- **Prisma/PostgreSQL** là lớp lưu trữ cuối. Các truy vấn tìm kiếm và khóa hàng riêng PostgreSQL nằm trong `backend/src/database/postgresql/`. Xem [thiết kế Persistence Layer](docs/persistence-layer.md) và [tài liệu API](docs/api.md).
 - Kênh đẩy thời gian thực tách khỏi response thông thường: `backend/src/realtime/notification-stream.js` phát sự kiện qua SSE; service và repository chỉ phát thông báo qua giao diện đã định nghĩa.
 
 ### Frontend: bốn tầng

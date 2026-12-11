@@ -11,18 +11,18 @@ import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
 import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 
-export function findCheckoutBuyer(tx, userId) {
+function findCheckoutBuyer(tx, userId) {
         return tx.user.findFirst({ where: { id: userId, isActive: true, role: "BUYER" }, select: { id: true } });
 }
 
-export function findCheckoutItems(tx, userId) {
+function findCheckoutItems(tx, userId) {
         return tx.cartItem.findMany({
                 where: { userId }, orderBy: { productId: "asc" },
                 select: { id: true, quantity: true, product: { select: { id: true, artisanId: true, price: true, pricingMode: true } } },
         });
 }
 
-export function reserveStock(tx, product, quantity) {
+function reserveStock(tx, product, quantity) {
         return tx.product.updateMany({
                 where: {
                         id: product.id, artisanId: product.artisanId, isPublished: true,
@@ -33,8 +33,8 @@ export function reserveStock(tx, product, quantity) {
         });
 }
 
-export function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: true, fulfillments: fulfillmentWithWorkshop } }); }
-export function removePurchasedItem(tx, userId, item) {
+function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: true, fulfillments: fulfillmentWithWorkshop } }); }
+function removePurchasedItem(tx, userId, item) {
         return tx.cartItem.deleteMany({ where: { id: item.id, userId, quantity: item.quantity } });
 }
 

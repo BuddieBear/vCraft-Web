@@ -87,23 +87,50 @@ test("source trees do not contain empty JavaScript stubs", () => {
     }
 });
 
+function walkDirectories(directory) {
+    const directories = [directory];
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name === "node_modules") continue;
+        directories.push(...walkDirectories(join(directory, entry.name)));
+    }
+    return directories;
+}
+
 test("tracked test and public directories do not retain stale gitkeep files", () => {
+    for (const rootName of ["backend", "frontend", "scripts", "prisma"]) {
+        const rootPath = join(rootDir, rootName);
+        if (!existsSync(rootPath)) continue;
+        for (const directory of walkDirectories(rootPath)) {
+            const entries = readdirSync(directory, { withFileTypes: true });
+            if (entries.some(entry => entry.name === ".gitkeep")) {
+                assert.equal(entries.length, 1, `Stale .gitkeep remains in non-empty directory: ${relative(rootDir, directory).replace(/\\/g, "/")}`);
+            }
+        }
+    }
     for (const directory of ["backend/tests/integration", "backend/tests/unit", "frontend/public"]) {
         const gitkeep = join(rootDir, directory, ".gitkeep");
         assert.equal(existsSync(gitkeep), false, `Stale .gitkeep remains in ${directory}`);
-        assert.ok(walkJs(join(rootDir, directory)).length > 0 || readdirSync(join(rootDir, directory)).length > 0, `Expected populated directory: ${directory}`);
+        assert.ok(readdirSync(join(rootDir, directory)).length > 0, `Expected populated directory: ${directory}`);
     }
 });
 
-test("ARCHITECTURE.md internal links resolve to repository paths", () => {
+test("ARCHITECTURE.md internal links and repository paths resolve cleanly", () => {
     const architecturePath = join(rootDir, "ARCHITECTURE.md");
     const markdown = readFileSync(architecturePath, "utf8");
     const links = [...markdown.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1]);
-    for (const link of links) {
-        if (/^(?:[a-z]+:)?\/\//i.test(link) || link.startsWith("#")) continue;
+    const internalLinks = links.filter(link => !/^(?:[a-z]+:)?\/\//i.test(link) && !link.startsWith("#"));
+    assert.ok(internalLinks.length > 0, "Expected at least one internal Markdown link in ARCHITECTURE.md");
+    for (const link of internalLinks) {
         const target = link.split("#", 1)[0];
         assert.ok(target, `Empty internal link in ${architecturePath}`);
         assert.ok(existsSync(join(rootDir, target)), `Broken ARCHITECTURE.md link: ${link}`);
+    }
+
+    const backtickPaths = [...markdown.matchAll(/`((?:backend|frontend|prisma|scripts|database|docs|\.github)\/[^`\s]+)`/g)].map(match => match[1]);
+    assert.ok(backtickPaths.length > 0, "Expected at least one repository path in ARCHITECTURE.md");
+    for (const repoPath of backtickPaths) {
+        const cleanPath = repoPath.replace(/\/$/, "");
+        assert.ok(existsSync(join(rootDir, cleanPath)), `Broken ARCHITECTURE.md repository path: ${repoPath}`);
     }
 });
 

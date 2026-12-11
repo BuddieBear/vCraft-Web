@@ -20,11 +20,6 @@ export function countUnreadNotifications(userId) {
     return prisma.notification.count({ where: { userId, isRead: false, user: { isActive: true } } });
 }
 
-export function markNotificationRead(userId, id) {
-    requireId(userId);
-    requireId(id);
-    return prisma.notification.updateMany({ where: { id, userId, isRead: false, user: { isActive: true } }, data: { isRead: true } });
-}
 
 export function markNotificationReadWithCount(userId, id) {
     requireId(userId);
