@@ -1,6 +1,7 @@
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
-import { allocationPreview, bidText, card, displayDate, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
+import { formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
 
 const quoteListUpdate = { refresh: ["admin-quotes"] };
@@ -26,7 +27,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
   const quotes = allQuotes.filter(quote => quote.status !== "PENDING_DISPATCH");
   for (const quote of pending) {
     const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
-    panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+    panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
     if (quoteExpired(quote)) {
       panel.append(button("Đóng yêu cầu đã hết hạn", async () => {
         await write(`/wholesale/quotes/${quote.id}/close-dispatch`);

@@ -31,30 +31,39 @@ function collectJsFiles(dir) {
   return results;
 }
 
-test("formatPrice formats VND, handles missing prices, and appends meter unit", () => {
-  assert.equal(formatPrice(null), "Liên hệ");
-  assert.equal(formatPrice(undefined, "mét"), "Liên hệ");
-  assert.equal(formatPrice("", "chiếc"), "Liên hệ");
+test("formatPrice formats VND, handles missing or invalid inputs safely, and appends meter unit", () => {
+  for (const blank of [null, undefined, "", "   ", "abc", NaN, Infinity, -Infinity, true, false]) {
+    assert.equal(formatPrice(blank), "Liên hệ");
+    assert.equal(formatPrice(blank, "mét"), "Liên hệ");
+  }
   assert.equal(formatPrice(0), viCurrencyFormat.format(0));
   assert.equal(formatPrice(890000), viCurrencyFormat.format(890000));
+  assert.equal(formatPrice(" 500000.5 "), viCurrencyFormat.format(500000.5));
   assert.equal(formatPrice(500000, "mét"), `${viCurrencyFormat.format(500000)} / mét`);
   assert.equal(formatPrice(500000, "chiếc"), viCurrencyFormat.format(500000));
 });
 
-test("formatNumberVN formats Vietnamese integers and rounded decimals", () => {
+test("formatNumberVN formats Vietnamese integers, decimals, and rejects non-numeric or invalid precision safely", () => {
   assert.equal(formatNumberVN(12500), "12.500");
   assert.equal(formatNumberVN(4.75, { maximumFractionDigits: 1 }), "4,8");
   assert.equal(formatNumberVN(4.75, { maximumFractionDigits: 2 }), "4,75");
+  for (const invalid of [null, undefined, "", "   ", "abc", NaN, Infinity, -Infinity, true, false]) {
+    assert.equal(formatNumberVN(invalid), "");
+  }
+  for (const badDigits of [-1, 99, NaN, "2"]) {
+    assert.equal(formatNumberVN(1234, { maximumFractionDigits: badDigits }), "1.234");
+  }
 });
 
 test("Vietnamese date formatters respect Asia/Ho_Chi_Minh vs UTC and handle invalid inputs", () => {
   const iso = "2026-01-01T18:30:00.000Z";
-  assert.equal(formatDateTimeVN(iso).length > 0, true);
+  const formattedDateTime = formatDateTimeVN(iso);
+  assert.ok(formattedDateTime.includes("01:30"), `Expected Asia/Ho_Chi_Minh 01:30 in ${formattedDateTime}`);
   assert.equal(formatDateVN(iso), viDateFormat.format(new Date(iso)));
   assert.equal(formatUtcDateVN(iso), utcDateFormat.format(new Date(iso)));
   assert.notEqual(formatDateVN(iso), formatUtcDateVN(iso));
 
-  for (const empty of [null, undefined, "", "not-a-date"]) {
+  for (const empty of [null, undefined, "", "   ", "not-a-date", NaN, true, false, {}]) {
     assert.equal(formatDateTimeVN(empty), "");
     assert.equal(formatDateVN(empty), "");
     assert.equal(formatUtcDateVN(empty), "");
@@ -84,7 +93,7 @@ test("legacy module re-exports point to shared formatter implementations", () =>
   assert.equal(guideEscapeHtml, escapeHtml);
 });
 
-test("DRY guard: no duplicate vi-VN Intl.DateTimeFormat or NFD accent-folding helpers across frontend/src", () => {
+test("DRY guard: no duplicate vi-VN Intl formatters, toLocale*('vi-VN'), or NFD accent-folding helpers across frontend/src", () => {
   const files = collectJsFiles(frontendSrcDir);
   assert.ok(files.length > 30);
   assert.equal(existsSync(join(frontendSrcDir, "components/.gitkeep")), false);
@@ -94,9 +103,14 @@ test("DRY guard: no duplicate vi-VN Intl.DateTimeFormat or NFD accent-folding he
     if (rel === "data/formatters.js") continue;
     const content = readFileSync(file, "utf8");
     assert.equal(
-      /new\s+Intl\.DateTimeFormat\(\s*["']vi-VN["']/.test(content),
+      /new\s+Intl\.(?:DateTimeFormat|NumberFormat)\(\s*["']vi-VN["']/.test(content),
       false,
-      `Duplicate Intl.DateTimeFormat("vi-VN") found in ${rel}`,
+      `Duplicate Intl vi-VN formatter found in ${rel}`,
+    );
+    assert.equal(
+      /\.toLocale(?:String|DateString|TimeString)\(\s*["']vi-VN["']/.test(content),
+      false,
+      `Duplicate toLocale*("vi-VN") call found in ${rel}`,
     );
     assert.equal(
       /\.normalize\(\s*["']NFD["']\s*\)\.replace\(/.test(content),

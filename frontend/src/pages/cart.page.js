@@ -31,7 +31,6 @@ const unavailableMessages = {
   OUT_OF_STOCK: "Sản phẩm hiện đã hết hàng. Hãy xóa khỏi giỏ để tiếp tục.",
 };
 
-
 function available(product) {
   return !product.unavailableReason && product.isAvailable !== false && product.isPublished !== false &&
     product.price != null && product.stockQuantity > 0;

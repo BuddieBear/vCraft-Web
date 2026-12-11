@@ -255,8 +255,10 @@ function stepLines(text) {
 }
 
 function productPrice(price, saleUnit) {
+  const formatted = formatPrice(price);
+  if (formatted === "Liên hệ") return formatted;
   const unit = saleUnitLabel(saleUnit);
-  return formatPrice(price) + (price != null && unit ? " / " + unit : "");
+  return unit ? `${formatted} / ${unit}` : formatted;
 }
 
 function saveProduct(product, data) {

@@ -5,7 +5,8 @@ import { mediaUrl, setEvidenceImage } from "../../api/http.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { validateImageFiles } from "../../data/upload-validation.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
-import { card, displayDate, displayLogDate, get, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
+import { card, get, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
+import { formatDateVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
 
@@ -100,8 +101,8 @@ export function artisanView(root, tools) {
 }
 
 function renderQuoteSummary(root, quote) {
-  const panel = card(root, quote.title, [quoteLabel(quote), `${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`].join(" · "));
-  panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+  const panel = card(root, quote.title, [quoteLabel(quote), `${formatNumberVN(quote.targetQuantity)} sản phẩm`].join(" · "));
+  panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
   if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + wholesaleStatusLabel(quote.bids[0].status)));
   const link = document.createElement("a");
   link.className = "text-link";
@@ -116,11 +117,11 @@ export async function artisanBidView(root, tools) {
   const quote = await get("/wholesale/open-quotes/" + encodeURIComponent(bidQuoteId), signal);
   if (signal.aborted) return;
   setBreadcrumbLabel?.(quote.title);
-  const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`);
+  const panel = card(root, quote.title, `${quoteLabel(quote)} · ${formatNumberVN(quote.targetQuantity)} sản phẩm`);
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
-  panel.append(quoteMeta(quote), notes, paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+  panel.append(quoteMeta(quote), notes, paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   for (const [index, url] of quote.attachmentUrls.entries()) {
     const address = mediaUrl(url);
@@ -152,7 +153,7 @@ export async function artisanBidView(root, tools) {
   const editing = bid?.status === "SUBMITTED";
   const path = `/wholesale/quotes/${quote.id}/bids`;
   const bidForm = form(`
-    <p>Chào giá cho đủ ${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
+    <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" required></label>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -290,7 +291,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     const row = document.createElement("li");
     const details = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = entry.stageTitle + " · " + displayLogDate.format(new Date(entry.loggedAt));
+    summary.textContent = entry.stageTitle + " · " + formatDateVN(entry.loggedAt);
     details.append(summary);
     if (editable) {
       details.append(logForm(form, uploadPath, entry.stageTitle, body => saveBatch("/logs/" + encodeURIComponent(entry.id), body, "PUT"), entry));

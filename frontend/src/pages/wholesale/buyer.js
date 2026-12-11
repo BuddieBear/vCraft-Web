@@ -9,7 +9,8 @@ import { validateImageFiles } from "../../data/upload-validation.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, displayDate, get, hasQuoteJournal, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, get, hasQuoteJournal, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
+import { formatUtcDateVN } from "../../data/formatters.js";
 
 const workshopFields = `<fieldset class="quote-workshops">
   <legend>Chọn xưởng nhận yêu cầu</legend>
@@ -247,7 +248,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
   panel.append(quoteMeta(quote), quoteProgress(quote.status), notes);
-  panel.append(paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+  panel.append(paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   if (quote.attachmentUrls?.length) {
     const gallery = imageGallery(quote.attachmentUrls, "Ảnh yêu cầu");

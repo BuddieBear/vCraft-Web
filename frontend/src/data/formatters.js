@@ -6,6 +6,7 @@ export const viCurrencyFormat = new Intl.NumberFormat("vi-VN", {
 
 export const viNumberFormat = new Intl.NumberFormat("vi-VN");
 export const viDecimal1Format = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+const numberFormatCache = new Map([[1, viDecimal1Format]]);
 
 export const viDateTimeFormat = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "medium",
@@ -23,19 +24,37 @@ export const utcDateFormat = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "UTC",
 });
 
+function toFiniteNumber(value) {
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value === "string" && !value.trim()) return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
 export function formatPrice(price, unit) {
-  if (price === null || price === undefined || price === "") return "Liên hệ";
-  return unit === "mét" ? `${viCurrencyFormat.format(price)} / mét` : viCurrencyFormat.format(price);
+  const amount = toFiniteNumber(price);
+  if (amount === null) return "Liên hệ";
+  return unit === "mét" ? `${viCurrencyFormat.format(amount)} / mét` : viCurrencyFormat.format(amount);
 }
 
 export function formatNumberVN(value, { maximumFractionDigits } = {}) {
-  if (maximumFractionDigits === undefined) return viNumberFormat.format(value);
-  if (maximumFractionDigits === 1) return viDecimal1Format.format(value);
-  return new Intl.NumberFormat("vi-VN", { maximumFractionDigits }).format(value);
+  const number = toFiniteNumber(value);
+  if (number === null) return "";
+  if (maximumFractionDigits === undefined) return viNumberFormat.format(number);
+  if (Number.isInteger(maximumFractionDigits) && maximumFractionDigits >= 0 && maximumFractionDigits <= 20) {
+    let formatter = numberFormatCache.get(maximumFractionDigits);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat("vi-VN", { maximumFractionDigits });
+      numberFormatCache.set(maximumFractionDigits, formatter);
+    }
+    return formatter.format(number);
+  }
+  return viNumberFormat.format(number);
 }
 
 function toValidDate(value) {
-  if (value === null || value === undefined || value === "") return null;
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  if (typeof value === "string" && !value.trim()) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isFinite(date.valueOf()) ? date : null;
 }

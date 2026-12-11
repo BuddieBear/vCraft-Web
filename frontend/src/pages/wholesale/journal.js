@@ -2,7 +2,8 @@ import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { renderTimeline } from "../traceability.page.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { formatPrice } from "../../components/ui.js";
-import { card, displayDate, get, paragraph, quoteProgress, workshopName } from "./view.js";
+import { card, get, paragraph, quoteProgress, workshopName } from "./view.js";
+import { formatUtcDateVN } from "../../data/formatters.js";
 
 export async function buyerJournalView(root, { expand, quoteId, signal, setBreadcrumbLabel }) {
   const journal = await get("/wholesale/quotes/" + encodeURIComponent(quoteId) + "/journal", signal);
@@ -11,7 +12,7 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
 
   const panel = card(root, journal.title, wholesaleStatusLabel(journal.status) + " · " + journal.targetQuantity + " sản phẩm");
   panel.classList.add("quote-detail");
-  panel.append(quoteProgress(journal.status), paragraph("Ngày cần hàng · " + displayDate.format(new Date(journal.deadline))));
+  panel.append(quoteProgress(journal.status), paragraph("Ngày cần hàng · " + formatUtcDateVN(journal.deadline)));
   if (!journal.assignments.length) panel.append(paragraph("Đã chốt báo giá. Đang chờ phân công xưởng sản xuất."));
   for (const assignment of journal.assignments) {
     const section = document.createElement("section");
