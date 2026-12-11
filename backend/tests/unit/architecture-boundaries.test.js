@@ -78,10 +78,23 @@ test("frontend shared components do not import page orchestrators", () => {
 });
 
 test("source trees do not contain empty JavaScript stubs", () => {
-    const sourceRoots = ["backend/src", "backend/tests", "frontend/src", "frontend/tests", "prisma"];
+    const sourceRoots = ["backend/src", "backend/scripts", "backend/tests", "frontend/src", "frontend/tests", "prisma", "scripts"];
     for (const sourceRoot of sourceRoots) {
         for (const file of walkJs(join(rootDir, sourceRoot))) {
             assert.notEqual(statSync(file).size, 0, `Empty JavaScript stub: ${relative(rootDir, file).replace(/\\/g, "/")}`);
+            assert.ok(readFileSync(file, "utf8").trim().length > 0, `Blank JavaScript stub: ${relative(rootDir, file).replace(/\\/g, "/")}`);
+        }
+    }
+});
+
+test("backend/src and frontend/src do not leave console.log or console.debug statements", () => {
+    const allowed = new Set(["backend/src/server.js"]);
+    for (const sourceRoot of ["backend/src", "frontend/src"]) {
+        for (const file of walkJs(join(rootDir, sourceRoot))) {
+            const rel = relative(rootDir, file).replace(/\\/g, "/");
+            if (allowed.has(rel)) continue;
+            const content = readFileSync(file, "utf8");
+            assert.doesNotMatch(content, /\bconsole\.(log|debug)\s*\(/, `${rel} contains leftover console.log/console.debug`);
         }
     }
 });

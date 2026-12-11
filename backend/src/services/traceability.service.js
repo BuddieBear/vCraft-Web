@@ -37,7 +37,7 @@ export function getBuyerPurchasedBatch(code, buyerId) { return findBuyerTimeline
  */
 export function getPrivateBatchTimeline(code, user) { return findPrivateTimelineByBatchCode(code, user); }
 
-/** @param {object} user @param {string} batchId @param {object} options @returns {Promise<object|null>} Bản ghi ảnh đã được kiểm tra quyền. */
+/** @param {object} user @param {string} batchId @param {object} [options] @returns {Promise<object|null>} Bản ghi ảnh đã được kiểm tra quyền. */
 export function canAccessPrivateBatchImage(user, batchId, options) { return findPrivateImageBatch(user, batchId, options); }
 export async function getMyBatches(userId, options) {
     return (await listOwnedBatches(userId, options)).map(batch => batch.orderAssignmentId

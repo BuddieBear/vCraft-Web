@@ -15,7 +15,7 @@
     "db:seed": "node prisma/seed.js",
     "db:json": "node backend/scripts/export-catalog.js",
     "check:syntax": "node scripts/check-syntax.js",
-    "test:unit": "node --test --test-concurrency=1 \"backend/tests/unit/*.test.js\" \"frontend/tests/*.test.js\"",
+    "test:unit": "node scripts/run-unit-tests.js",
     "db:test": "node --test backend/tests/integration/orm.test.js",
     "test": "npm run db:test"
   },

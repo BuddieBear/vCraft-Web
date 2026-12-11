@@ -139,7 +139,7 @@ export function publishNotificationsCreated(records) {
     }
 }
 
-/** @param {string} userId @param {string|null} jti Thu hồi đúng phiên hoặc mọi phiên của user. @returns {void} */
+/** @param {string} userId @param {string|null} [jti=null] Thu hồi đúng phiên hoặc mọi phiên của user. @returns {void} */
 export function revokeSessionStreams(userId, jti = null) {
     const clients = clientsByUser.get(userId);
     if (!clients?.size) return;

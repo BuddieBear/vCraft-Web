@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const sourceRoots = ["backend/src", "backend/tests", "frontend/src", "frontend/tests", "prisma"];
+const sourceRoots = ["backend/src", "backend/scripts", "backend/tests", "frontend/src", "frontend/tests", "prisma", "scripts"];
 
 function javascriptFiles(directory) {
     const files = [];

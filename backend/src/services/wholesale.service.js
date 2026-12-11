@@ -42,10 +42,8 @@ function deadlinePassed(date) {
 }
 
 /**
- * State machine: DRAFT → PENDING_DISPATCH → SENT_TO_ARTISANS → ARTISANS_BIDDING
- * → BUYER_ACCEPTED → IN_PRODUCTION → DELIVERED; CANCELLED và EXPIRED là nhánh
- * kết thúc. Phần giao nhiều xưởng giữ quantity riêng và phân bổ giá trị theo tỷ lệ.
- * @param {string} userId @param {object} options @param {boolean} assignments
+ * Liệt kê danh sách yêu cầu đặt sỉ hoặc phần phân công giao xưởng cho nghệ nhân hiện tại.
+ * @param {string} userId @param {object} options @param {boolean} [assignments=false]
  * @returns {Promise<object[]>} Công việc báo giá được phép xem.
  */
 export async function listArtisanWork(userId, options, assignments = false) {
@@ -121,6 +119,12 @@ function validateWorkshops(artisanIds, minimum = 1) {
     artisanIds.forEach(id);
 }
 
+/**
+ * Khởi tạo yêu cầu đặt sỉ theo state machine: DRAFT → PENDING_DISPATCH → SENT_TO_ARTISANS
+ * → ARTISANS_BIDDING → BUYER_ACCEPTED → IN_PRODUCTION → DELIVERED (CANCELLED và EXPIRED là nhánh kết thúc).
+ * @param {object} params
+ * @returns {Promise<object>} Yêu cầu báo giá vừa tạo.
+ */
 export function createQuote({ userId, title, specifications, targetQuantity, deadline, targetArtisanId = null, artisanIds = [], maxBudget = null, preferredWeaveType = null, attachmentUrls = [], submitMode = "DRAFT" }) {
     id(userId);
     if (!["DRAFT", "SEND", "DISPATCH"].includes(submitMode)) throw new Error("Invalid transition");
@@ -167,6 +171,11 @@ export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDa
     return submitBidRecord({ userId, quoteId, price, proposedCompletionDays, note, sampleImages, expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
 }
 
+/**
+ * Chấp nhận báo giá và chuyển trạng thái sang BUYER_ACCEPTED (hoặc phân bổ nhiều xưởng theo tỷ lệ).
+ * @param {object} params
+ * @returns {Promise<object>} Yêu cầu báo giá và các phân công đã tạo.
+ */
 export function acceptBids({ userId, quoteId, bidIds, allocations, bidVersions }) {
     id(userId); id(quoteId);
     if (!Array.isArray(bidIds) || !bidIds.length || new Set(bidIds).size !== bidIds.length) throw new Error("Invalid bids");
@@ -180,12 +189,22 @@ function validateAllocations(allocations) {
     allocations.forEach((item) => { id(item.bidId); positive(item.quantity); });
 }
 
+/**
+ * Giao phần sản xuất cho nhiều xưởng với quantity riêng và phân bổ giá trị theo tỷ lệ.
+ * @param {object} params
+ * @returns {Promise<object>} Danh sách phân công sau cập nhật.
+ */
 export function assignBids({ userId, quoteId, allocations }) {
     id(userId); id(quoteId);
     validateAllocations(allocations);
     return assignBidsRecord(userId, quoteId, allocations);
 }
 
+/**
+ * Chuyển tiến độ phân công xưởng theo chuỗi IN_PRODUCTION → READY_FOR_DELIVERY → COMPLETED (đồng bộ DELIVERED ở cấp đơn sỉ).
+ * @param {object} params
+ * @returns {Promise<object>} Phân công sau khi chuyển trạng thái.
+ */
 export function advanceAssignment({ userId, assignmentId, status }) {
     id(userId); id(assignmentId);
     if (!["IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED"].includes(status)) throw new Error("Invalid transition");

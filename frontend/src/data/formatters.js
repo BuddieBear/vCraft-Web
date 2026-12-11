@@ -31,14 +31,14 @@ function toFiniteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
-/** @param {number|string|null} price @param {string} unit @returns {string} Giá VND hoặc nhãn liên hệ. */
+/** @param {number|string|null} price @param {string} [unit] @returns {string} Giá VND hoặc nhãn liên hệ. */
 export function formatPrice(price, unit) {
   const amount = toFiniteNumber(price);
   if (amount === null) return "Liên hệ";
   return unit === "mét" ? `${viCurrencyFormat.format(amount)} / mét` : viCurrencyFormat.format(amount);
 }
 
-/** @param {number|string|null} value @param {object} options @returns {string} Số theo locale vi-VN. */
+/** @param {number|string|null} value @param {object} [options] @returns {string} Số theo locale vi-VN. */
 export function formatNumberVN(value, { maximumFractionDigits } = {}) {
   const number = toFiniteNumber(value);
   if (number === null) return "";
