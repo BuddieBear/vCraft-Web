@@ -5,6 +5,7 @@ import { createEmptyState, createErrorState, createSkeleton } from "../component
 import { sitePaths } from "../site-paths.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { markNotificationRead, notificationReadPending } from "../components/notification-write.js";
+import { formatDateTimeVN } from "../data/formatters.js";
 
 const notificationActions = {
   ADMIN: { label: "Mở tổng quan quản trị", href: sitePaths.dashboard },
@@ -21,12 +22,6 @@ function notifyUnreadCount(unreadCount) {
     window.dispatchEvent(new CustomEvent("vcraft:unread-count", { detail: { unreadCount } }));
   }
 }
-
-const timeFormat = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
 
 export function mountNotifications(section, account) {
   activeCleanup?.();
@@ -95,7 +90,7 @@ export function mountNotifications(section, account) {
     body.textContent = item.message;
     const time = document.createElement("time");
     time.dateTime = item.createdAt;
-    time.textContent = timeFormat.format(new Date(item.createdAt));
+    time.textContent = formatDateTimeVN(item.createdAt);
     card.append(head, body, time);
 
     const actions = document.createElement("div");

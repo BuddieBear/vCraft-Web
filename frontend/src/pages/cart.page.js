@@ -1,4 +1,5 @@
 import { confirmAction, formatPrice, icon } from "../components/ui.js";
+import { formatDateTimeVN } from "../data/formatters.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { request, signedIn } from "../api/http.js";
 import { paymentLabel, paymentMethodLabel } from "../data/payment-labels.js";
@@ -29,7 +30,7 @@ const unavailableMessages = {
   CONTACT_ONLY: "Sản phẩm đã chuyển sang giá liên hệ, không hỗ trợ đặt mua lẻ.",
   OUT_OF_STOCK: "Sản phẩm hiện đã hết hàng. Hãy xóa khỏi giỏ để tiếp tục.",
 };
-const orderDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+
 
 function available(product) {
   return !product.unavailableReason && product.isAvailable !== false && product.isPublished !== false &&
@@ -429,7 +430,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       header.append(code, badge);
       const date = document.createElement("time");
       date.dateTime = order.createdAt;
-      date.textContent = "Ngày đặt · " + orderDate.format(new Date(order.createdAt));
+      date.textContent = "Ngày đặt · " + formatDateTimeVN(order.createdAt);
       const payment = document.createElement("p");
       payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
       item.append(header, date, payment);

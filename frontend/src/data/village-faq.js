@@ -1,5 +1,7 @@
 import { sitePaths } from "../site-paths.js";
 
+import { foldVietnamese } from "./formatters.js";
+
 export const faqCategories = Object.freeze([
   { id: "all", label: "Tất cả" },
   { id: "retail", label: "Mua lẻ & Giao hàng" },
@@ -122,19 +124,11 @@ export const villageContactInfo = Object.freeze({
     "Ban quản lý hỗ trợ xác minh tem QR, kết nối đặt may/đặt dệt số lượng lớn và sắp xếp lịch đón đoàn tham quan, trải nghiệm khung cửi tại các xưởng mở cửa.",
 });
 
-function normalizeVietnamese(value) {
-  return String(value ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLocaleLowerCase("vi");
-}
-
 export function filterFaqItems(items, { category = "all", query = "" } = {}) {
-  const normalizedQuery = normalizeVietnamese(query).trim();
+  const normalizedQuery = foldVietnamese(query);
   return items.filter(item => {
     if (category !== "all" && item.category !== category) return false;
     if (!normalizedQuery) return true;
-    return normalizeVietnamese(`${item.question} ${item.answer}`).includes(normalizedQuery);
+    return foldVietnamese(`${item.question} ${item.answer}`).includes(normalizedQuery);
   });
 }

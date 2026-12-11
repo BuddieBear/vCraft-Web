@@ -3,9 +3,9 @@ import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/f
 import { keepFocus } from "../components/ui.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
+import { formatNumberVN } from "../data/formatters.js";
 
 const maxComment = 10000;
-const number = new Intl.NumberFormat("vi-VN");
 let nextForm = 0;
 
 function targetKey({ targetType, productId, artisanId }) {
@@ -53,7 +53,7 @@ export function reviewForm(order, orderKey, items) {
   let upload;
   const submitting = createSubmitGuard();
   bindFormErrors(form);
-  const updateCount = () => { count.textContent = `${number.format(commentField.value.length)} / 10.000 ký tự`; };
+  const updateCount = () => { count.textContent = `${formatNumberVN(commentField.value.length)} / 10.000 ký tự`; };
   commentField.addEventListener("input", updateCount);
   imageField.addEventListener("change", () => { upload = undefined; });
   updateCount();

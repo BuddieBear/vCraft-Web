@@ -7,6 +7,7 @@ import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/qu
 import { weaveTypeLabel, weaveTypes } from "../../data/weave-types.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../../components/ui-states.js";
+import { utcDateFormat, viDateFormat } from "../../data/formatters.js";
 
 const quoteSteps = ["DRAFT", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"];
 const openQuoteStates = ["DRAFT", "PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
@@ -31,8 +32,8 @@ export function quoteProgress(status) {
   return list;
 }
 
-export const displayDate = new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC", dateStyle: "medium" });
-export const displayLogDate = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "medium" });
+export const displayDate = utcDateFormat;
+export const displayLogDate = viDateFormat;
 export function daysUntilDeadline(deadline) {
   const date = typeof deadline === "string" ? deadline.slice(0, 10) : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;

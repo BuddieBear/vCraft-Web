@@ -6,6 +6,7 @@ import { referenceProductCard } from "../components/reference-product-card.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { foldVietnamese } from "../data/formatters.js";
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -192,7 +193,7 @@ export function mountReferenceCatalog(section, slug) {
   let appliedQuery = search.value.trim();
 
   function searchKey(text) {
-    return text.toLowerCase().normalize("NFD").replace(/\p{Mark}/gu, "").replaceAll("đ", "d").trim();
+    return foldVietnamese(text);
   }
 
   function applySearch() {

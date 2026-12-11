@@ -5,12 +5,7 @@ import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "./ui-states.js";
 import { enhanceDialog } from "./dialog-ux.js";
 import { markNotificationRead, notificationReadPending } from "./notification-write.js";
-
-const timeFormat = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
+import { formatDateTimeVN } from "../data/formatters.js";
 
 const retryDelays = [2000, 4000, 8000, 15000, 30000];
 const MAX_BACKOFF_MS = 30000;
@@ -162,7 +157,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
     titleWrap.append(heading);
     const time = document.createElement("time");
     time.dateTime = item.createdAt;
-    time.textContent = timeFormat.format(new Date(item.createdAt));
+    time.textContent = formatDateTimeVN(item.createdAt);
     top.append(titleWrap, time);
 
     const body = document.createElement("p");

@@ -10,7 +10,7 @@ import { validateImageFiles } from "../data/upload-validation.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { newsCategories as categories, newsCategoryLabel, newsStates, newsStateLabel } from "../data/display-labels.js";
-const publishedDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+import { formatDateTimeVN, slugifyVietnamese } from "../data/formatters.js";
 const pageSize = 24;
 
 function publicationState(item) {
@@ -21,7 +21,7 @@ function publicationState(item) {
 function articleMeta(item) {
   const meta = document.createElement("p");
   meta.className = "news-meta";
-  const date = item.publishedAt ? publishedDate.format(new Date(item.publishedAt)) : "";
+  const date = item.publishedAt ? formatDateTimeVN(item.publishedAt) : "";
   meta.textContent = [newsCategoryLabel(item.category), date].filter(Boolean).join(" · ");
   return meta;
 }
@@ -436,7 +436,7 @@ export function mountNews(section, account) {
 
   titleInput.addEventListener("input", () => {
     if (!editing && !manualSlug) {
-      slugInput.value = titleInput.value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      slugInput.value = slugifyVietnamese(titleInput.value);
     }
   });
   slugInput.addEventListener("input", () => { manualSlug = true; });

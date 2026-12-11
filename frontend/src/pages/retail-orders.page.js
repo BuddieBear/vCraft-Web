@@ -7,10 +7,10 @@ import { paymentLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates, retailStatusLabel } from "../data/retail-status.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
+import { formatDateTimeVN } from "../data/formatters.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
 const nextLabel = { CONFIRMED: "Xác nhận đơn", SHIPPING: "Bắt đầu giao", DELIVERED: "Xác nhận đã giao" };
 const pageSize = 12;
-const orderDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const validSorts = ["newest", "oldest", "total_desc", "total_asc"];
 const statusKeys = Object.keys(orderStates);
 
@@ -302,7 +302,7 @@ export function mountRetailOrders(section, account) {
     header.append(heading, badge);
     const summary = document.createElement("p");
     summary.className = "retail-order-meta";
-    summary.textContent = [orderDate.format(new Date(order.createdAt)), formatPrice(order.totalAmount), paymentLabel(order)].join(" · ");
+    summary.textContent = [formatDateTimeVN(order.createdAt), formatPrice(order.totalAmount), paymentLabel(order)].join(" · ");
     card.append(header, summary);
     if (seller) {
       card.append(renderDetails(order.items, order, order.id, "Xem chi tiết đơn hàng"));

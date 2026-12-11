@@ -1,8 +1,7 @@
 import { setEvidenceImage } from "../api/http.js";
 import { icon } from "../components/ui.js";
 import { batchStatusLabel } from "../data/display-labels.js";
-
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
+import { formatDateVN } from "../data/formatters.js";
 
 export function renderTimeline(target, batch, accordion) {
   const heading = document.createElement("h3");
@@ -47,7 +46,7 @@ function renderStageNote(target, log) {
   if (log.loggedAt) {
     const time = document.createElement("time");
     time.dateTime = log.loggedAt;
-    time.textContent = date.format(new Date(log.loggedAt));
+    time.textContent = formatDateVN(log.loggedAt);
     target.append(time);
   }
   const note = document.createElement("p");

@@ -2,9 +2,9 @@ import { productProduction } from "../data/product-production.js";
 import { icon } from "./ui.js";
 import { productTraceSegment } from "../site-paths.js";
 import { usesDefaultProductionSteps } from "../data/production-steps.js";
+import { escapeHtml } from "../data/formatters.js";
 
-export const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, character =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+export { escapeHtml };
 
 export function renderProductionGuide(product, { reference = false, cover, heading = "h2", headingId = "production-guide-title", showTraceLink = false, showQr = false } = {}) {
   const configured = !reference && !usesDefaultProductionSteps(product.productionSteps);

@@ -1,4 +1,5 @@
 export { confirmAction } from "./confirm-modal.js";
+export { formatPrice } from "../data/formatters.js";
 
 const paths = {
   user: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -23,12 +24,6 @@ const paths = {
 
 export function icon(name) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
-}
-
-const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 2 });
-export function formatPrice(price, unit) {
-  if (price === null) return "Liên hệ";
-  return unit === "mét" ? `${currency.format(price)} / mét` : currency.format(price);
 }
 
 // Making the focused control (or its container) inert/disabled drops focus to <body>. Call this before going busy and

@@ -8,6 +8,7 @@ import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
+import { slugifyVietnamese } from "../data/formatters.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp";
 const maxProductImages = 20;
@@ -249,10 +250,6 @@ function mountCertificates(target, workshop, { form, button, expand }) {
   });
 }
 
-function productSlug(name) {
-  return name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
 function stepLines(text) {
   return text.split(/\r?\n/).map(title => title.trim()).filter(Boolean);
 }
@@ -311,7 +308,7 @@ function productForm(form, categories, product) {
     <label class="trade-choice"><input name="isUniquePiece" type="checkbox"> Sản phẩm độc bản</label>
     <label class="trade-choice"><input name="isPublished" type="checkbox"> Hiển thị trong danh mục</label>`, product ? "Lưu sản phẩm" : "Đăng sản phẩm", async values => {
     const name = values.get("name").trim();
-    const slug = values.get("slug").trim() || productSlug(name);
+    const slug = values.get("slug").trim() || slugifyVietnamese(name);
     const rawMaterial = values.get("rawMaterial").trim();
     if (!name) throw fieldError("name", "Nhập tên sản phẩm.");
     if (!rawMaterial) throw fieldError("rawMaterial", "Nhập chất liệu sản phẩm.");
@@ -380,7 +377,7 @@ function productForm(form, categories, product) {
   const slug = fields.namedItem("slug");
   const slugPreview = editor.querySelector("[data-slug-preview]");
   function syncSlug() {
-    const candidate = slug.value || productSlug(name.value);
+    const candidate = slug.value || slugifyVietnamese(name.value);
     const valid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(candidate) && candidate !== "mine" && candidate.length <= 280;
     slugPreview.textContent = valid ? "Đường dẫn dự kiến: " + productPagePath(candidate)
       : (slug.value || name.value.trim()) ? "Tên hoặc mã hiện tại không tạo được đường dẫn hợp lệ. Hãy sửa ô mã đường dẫn." : "";

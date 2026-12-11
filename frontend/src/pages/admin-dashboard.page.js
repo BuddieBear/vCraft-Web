@@ -6,6 +6,7 @@ import { createTableScrollRegion, renderDailyRevenueChart, renderDonutChart, ren
 import { retailStatusLabel } from "../data/retail-status.js";
 import { sitePaths } from "../site-paths.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
+import { formatDateTimeVN } from "../data/formatters.js";
 
 const QUOTE_STEPS = [
   ["DRAFT", "muted"],
@@ -25,12 +26,6 @@ const RETAIL_TONES = {
   DELIVERED: "success",
   CANCELLED: "danger",
 };
-
-const timestampFormat = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
 
 function kpiCard({ title, value, pictogram, days, highlights, action, alert = false }) {
   const card = document.createElement("article");
@@ -306,7 +301,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       ),
       panelCard(
         "Chỉ số hệ sinh thái vCraft",
-        `${liveLabel} · Cập nhật lúc ${timestampFormat.format(new Date(data.generatedAt))}`,
+        `${liveLabel} · Cập nhật lúc ${formatDateTimeVN(data.generatedAt)}`,
         pulseList,
         { href: sitePaths.news, label: "Quản lý tin cộng đồng" },
       ),
