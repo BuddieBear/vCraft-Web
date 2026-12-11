@@ -180,7 +180,7 @@ async function seed() {
         }
     }, { timeout: 30_000 });
 
-    console.log(`Nha Xá seed ready: ${accounts.length} accounts, ${artisans.length} workshops, ${products.length} products, ${batches.length} batches.`);
+    process.stdout.write(`Nha Xá seed ready: ${accounts.length} accounts, ${artisans.length} workshops, ${products.length} products, ${batches.length} batches.\n`);
 }
 
 try {

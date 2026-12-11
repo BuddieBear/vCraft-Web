@@ -31,12 +31,14 @@ function toFiniteNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+/** @param {number|string|null} price @param {string} unit @returns {string} Giá VND hoặc nhãn liên hệ. */
 export function formatPrice(price, unit) {
   const amount = toFiniteNumber(price);
   if (amount === null) return "Liên hệ";
   return unit === "mét" ? `${viCurrencyFormat.format(amount)} / mét` : viCurrencyFormat.format(amount);
 }
 
+/** @param {number|string|null} value @param {object} options @returns {string} Số theo locale vi-VN. */
 export function formatNumberVN(value, { maximumFractionDigits } = {}) {
   const number = toFiniteNumber(value);
   if (number === null) return "";
@@ -59,21 +61,25 @@ function toValidDate(value) {
   return Number.isFinite(date.valueOf()) ? date : null;
 }
 
+/** @param {string|Date|null} value @returns {string} Ngày giờ theo múi giờ Việt Nam. */
 export function formatDateTimeVN(value) {
   const date = toValidDate(value);
   return date ? viDateTimeFormat.format(date) : "";
 }
 
+/** @param {string|Date|null} value @returns {string} Ngày theo múi giờ Việt Nam. */
 export function formatDateVN(value) {
   const date = toValidDate(value);
   return date ? viDateFormat.format(date) : "";
 }
 
+/** @param {string|Date|null} value @returns {string} Ngày diễn giải theo UTC. */
 export function formatUtcDateVN(value) {
   const date = toValidDate(value);
   return date ? utcDateFormat.format(date) : "";
 }
 
+/** @param {unknown} value @returns {string} Chuỗi tiếng Việt thường, bỏ dấu và chuẩn hóa khoảng trắng. */
 export function foldVietnamese(value) {
   return String(value ?? "")
     .toLowerCase()
@@ -84,6 +90,7 @@ export function foldVietnamese(value) {
     .trim();
 }
 
+/** @param {unknown} value @returns {string} Slug ASCII ổn định từ chuỗi tiếng Việt. */
 export function slugifyVietnamese(value) {
   return foldVietnamese(value)
     .replace(/[^a-z0-9]+/g, "-")
@@ -92,6 +99,7 @@ export function slugifyVietnamese(value) {
 
 const htmlEscapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
+/** @param {unknown} value @returns {string} Chuỗi HTML đã escape các ký tự nguy hiểm. */
 export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => htmlEscapes[character]);
 }

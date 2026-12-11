@@ -1,3 +1,7 @@
+/**
+ * Các khóa FOR UPDATE/FOR SHARE giữ bản ghi nhất quán trong giao dịch cạnh tranh,
+ * ngăn bán vượt tồn kho và ngăn hai luồng chuyển trạng thái cùng lúc.
+ */
 export function lockRetailOrder(tx, orderId) {
     return tx.$queryRaw`SELECT id FROM retail_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
 }

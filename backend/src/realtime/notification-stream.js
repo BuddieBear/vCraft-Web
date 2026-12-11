@@ -1,3 +1,4 @@
+/** Giới hạn kết nối SSE đồng thời cho mỗi tài khoản; stream cũ nhất sẽ bị thu hồi. */
 const MAX_STREAMS_PER_USER = 5;
 const HEARTBEAT_MS = 25_000;
 
@@ -14,6 +15,11 @@ function writeEvent(response, event, payload) {
     }
 }
 
+/**
+ * Đăng ký SSE với giới hạn MAX_STREAMS_PER_USER, heartbeat 25 giây và tự dọn
+ * listener khi disconnect; revokeSessionStreams thu hồi theo jti khi phiên bị hủy.
+ * @param {object} options @returns {void}
+ */
 export function subscribeNotificationStream({ userId, jti, request, response, unreadCount }) {
     if (!request || !response || request.destroyed || response.writableEnded || response.destroyed) {
         return;
@@ -133,6 +139,7 @@ export function publishNotificationsCreated(records) {
     }
 }
 
+/** @param {string} userId @param {string|null} jti Thu hồi đúng phiên hoặc mọi phiên của user. @returns {void} */
 export function revokeSessionStreams(userId, jti = null) {
     const clients = clientsByUser.get(userId);
     if (!clients?.size) return;

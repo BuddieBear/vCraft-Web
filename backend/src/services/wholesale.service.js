@@ -41,6 +41,13 @@ function deadlinePassed(date) {
     return date.toISOString().slice(0, 10) < vietnamToday();
 }
 
+/**
+ * State machine: DRAFT → PENDING_DISPATCH → SENT_TO_ARTISANS → ARTISANS_BIDDING
+ * → BUYER_ACCEPTED → IN_PRODUCTION → DELIVERED; CANCELLED và EXPIRED là nhánh
+ * kết thúc. Phần giao nhiều xưởng giữ quantity riêng và phân bổ giá trị theo tỷ lệ.
+ * @param {string} userId @param {object} options @param {boolean} assignments
+ * @returns {Promise<object[]>} Công việc báo giá được phép xem.
+ */
 export async function listArtisanWork(userId, options, assignments = false) {
     id(userId);
     const artisan = await findApprovedArtisan(userId);

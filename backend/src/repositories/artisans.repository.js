@@ -34,6 +34,10 @@ export function findPublicArtisan(id, storefront = false) {
     });
 }
 
+/**
+ * Snapshot hồ sơ cho Admin; reviewVersion là phiên bản mà mutation phải đối chiếu
+ * với expectedVersion để từ chối thao tác duyệt/đình chỉ trên dữ liệu đã cũ.
+ */
 export function findArtisanForReview(id) {
     return prisma.artisanProfile.findUnique({
         where: { id, user: { role: "ARTISAN" } },
@@ -48,6 +52,8 @@ export function findArtisanForReview(id) {
 export function findOwnWorkshop(userId) {
     return prisma.artisanProfile.findFirst({ where: { userId, user: { isActive: true, role: "ARTISAN" } }, include: { certificates: true } });
 }
+
+/** Cập nhật hồ sơ trong giao dịch có khóa hàng và tăng reviewVersion sau mỗi thay đổi. */
 export async function updateOwnWorkshop(userId, { workshopName, address, latitude, longitude, ...profile }) {
     let createdNotifications = [];
     const updated = await prisma.$transaction(async tx => {

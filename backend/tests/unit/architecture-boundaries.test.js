@@ -77,6 +77,15 @@ test("frontend shared components do not import page orchestrators", () => {
     ]);
 });
 
+test("source trees do not contain empty JavaScript stubs", () => {
+    const sourceRoots = ["backend/src", "backend/tests", "frontend/src", "frontend/tests", "prisma"];
+    for (const sourceRoot of sourceRoots) {
+        for (const file of walkJs(join(rootDir, sourceRoot))) {
+            assert.notEqual(statSync(file).size, 0, `Empty JavaScript stub: ${relative(rootDir, file).replace(/\\/g, "/")}`);
+        }
+    }
+});
+
 test("createHealthRouter delegates DB probe via injected service and coalesces concurrent checks", async () => {
     let shouldFail = false;
     let calls = 0;
