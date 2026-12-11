@@ -20,7 +20,6 @@ export async function issueArtisan(adminId, { email, username, password, fullNam
 export function pendingArtisans(options) {
     return listAdminArtisans({ ...options, status: "PENDING" });
 }
-export const managedArtisans = listAdminArtisans;
 export async function managedArtisansWithCounts({ page, limit, status = "PENDING", q }) {
     const { rows, counts } = await listAdminArtisansWithCounts({ skip: (page - 1) * limit, take: limit + 1, status, q });
     return {

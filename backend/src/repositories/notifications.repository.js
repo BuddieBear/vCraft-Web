@@ -26,11 +26,6 @@ export function markNotificationRead(userId, id) {
     return prisma.notification.updateMany({ where: { id, userId, isRead: false, user: { isActive: true } }, data: { isRead: true } });
 }
 
-export function markAllNotificationsRead(userId) {
-    requireId(userId);
-    return prisma.notification.updateMany({ where: { userId, isRead: false, user: { isActive: true } }, data: { isRead: true } });
-}
-
 export function markNotificationReadWithCount(userId, id) {
     requireId(userId);
     requireId(id);

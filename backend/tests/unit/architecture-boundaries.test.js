@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -84,6 +84,26 @@ test("source trees do not contain empty JavaScript stubs", () => {
             assert.notEqual(statSync(file).size, 0, `Empty JavaScript stub: ${relative(rootDir, file).replace(/\\/g, "/")}`);
             assert.ok(readFileSync(file, "utf8").trim().length > 0, `Blank JavaScript stub: ${relative(rootDir, file).replace(/\\/g, "/")}`);
         }
+    }
+});
+
+test("tracked test and public directories do not retain stale gitkeep files", () => {
+    for (const directory of ["backend/tests/integration", "backend/tests/unit", "frontend/public"]) {
+        const gitkeep = join(rootDir, directory, ".gitkeep");
+        assert.equal(existsSync(gitkeep), false, `Stale .gitkeep remains in ${directory}`);
+        assert.ok(walkJs(join(rootDir, directory)).length > 0 || readdirSync(join(rootDir, directory)).length > 0, `Expected populated directory: ${directory}`);
+    }
+});
+
+test("ARCHITECTURE.md internal links resolve to repository paths", () => {
+    const architecturePath = join(rootDir, "ARCHITECTURE.md");
+    const markdown = readFileSync(architecturePath, "utf8");
+    const links = [...markdown.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1]);
+    for (const link of links) {
+        if (/^(?:[a-z]+:)?\/\//i.test(link) || link.startsWith("#")) continue;
+        const target = link.split("#", 1)[0];
+        assert.ok(target, `Empty internal link in ${architecturePath}`);
+        assert.ok(existsSync(join(rootDir, target)), `Broken ARCHITECTURE.md link: ${link}`);
     }
 });
 

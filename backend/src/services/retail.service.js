@@ -1,10 +1,7 @@
-import { checkoutOrder, findBuyerOrder, listArtisanOrders, listArtisanOrdersWithCounts, listAdminOrders, listAdminOrdersWithCounts, transitionOrder, transitionWorkshopOrder, listBuyerCart, listBuyerOrders, setCartItem as setCartItemRecord } from "../repositories/retail.repository.js";
+import { checkoutOrder, findBuyerOrder, listArtisanOrdersWithCounts, listAdminOrdersWithCounts, transitionOrder, transitionWorkshopOrder, listBuyerCart, listBuyerOrders, setCartItem as setCartItemRecord } from "../repositories/retail.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { shippingAddressMin, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
-
-export function listSales(userId, options) { return listArtisanOrders(userId, options); }
-export function listAdminSales(options) { return listAdminOrders(options); }
 
 async function listSalesPage({ page, limit, ...filters }, list) {
     const { rows, counts } = await list({ ...filters, skip: (page - 1) * limit, take: limit + 1 });

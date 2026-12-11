@@ -199,7 +199,3 @@ export function setEvidenceImage(image, path) {
     .catch(() => { image.hidden = true; });
   return true;
 }
-
-export function apiUrl(path) {
-  return "/api" + path;
-}

@@ -84,13 +84,6 @@ function artisanQuoteFields(artisanId) {
         bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, sampleImages: true, revision: true } },
     };
 }
-export function listOpenQuotes(artisanId, { skip, take, today, view }) {
-    const scope = view === "mine" ? { bids: { some: { artisanId } } } : openToArtisan(artisanId, today);
-    return prisma.quotationRequest.findMany({
-        where: { buyer: { isActive: true, role: "BUYER" }, ...scope }, select: artisanQuoteFields(artisanId),
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
-    });
-}
 export function findArtisanQuote(artisanId, quoteId, today, isSuspended) {
     const ownBid = { bids: { some: { artisanId } } };
     return prisma.quotationRequest.findFirst({
@@ -98,13 +91,6 @@ export function findArtisanQuote(artisanId, quoteId, today, isSuspended) {
         select: artisanQuoteFields(artisanId),
     });
 }
-export function listArtisanAssignments(artisanId, { skip, take }) {
-    return prisma.$transaction(async (tx) => {
-        const assignments = await tx.orderAssignment.findMany({ where: { artisanId }, include: { quotationRequest: { select: { title: true, deadline: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
-        return withBatchProgress(tx, assignments);
-    }, repeatableRead);
-}
-
 async function withBatchProgress(tx, assignments) {
     if (!assignments.length) return assignments;
     const totals = await tx.productBatch.groupBy({
@@ -121,9 +107,6 @@ async function withBatchProgress(tx, assignments) {
     }
     return assignments.map(assignment => ({ ...assignment, ...progress.get(assignment.id) }));
 }
-export function listBuyerQuotes(userId, { skip, take }) {
-        return prisma.quotationRequest.findMany({ where: { buyerId: userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
-}
 const workshopName = { select: { workshopName: true } };
 const adminQuoteRelations = {
     targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
@@ -131,13 +114,6 @@ const adminQuoteRelations = {
     recipients: { select: { artisanId: true } },
     assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan: workshopName } },
 };
-
-export function listAcceptedQuotes({ skip, take, status = "BUYER_ACCEPTED" }) {
-    return prisma.quotationRequest.findMany({
-        where: { status: { not: "DRAFT", ...(status !== "ALL" && { equals: status }) } },
-        include: adminQuoteRelations, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
-    });
-}
 
 function pageWithCounts(options, findIds, count, load) {
     return prisma.$transaction(async tx => {

@@ -1,5 +1,5 @@
 import {
-    findApprovedArtisan, findArtisanQuote, listOpenQuotes, listArtisanAssignments, listBuyerQuotes, listAcceptedQuotes,
+    findApprovedArtisan, findArtisanQuote,
     listArtisanAssignmentsWithCounts, listOpenQuotesWithCounts, listBuyerQuotesWithCounts, listAdminQuotesWithCounts,
     findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, createQuote as createQuoteRecord,
     replaceDraftWorkshops, sendQuote as sendQuoteRecord, submitForDispatch, dispatchQuote as dispatchQuoteRecord,
@@ -41,33 +41,10 @@ function deadlinePassed(date) {
     return date.toISOString().slice(0, 10) < vietnamToday();
 }
 
-/**
- * Liệt kê danh sách yêu cầu đặt sỉ hoặc phần phân công giao xưởng cho nghệ nhân hiện tại.
- * @param {string} userId @param {object} options @param {boolean} [assignments=false]
- * @returns {Promise<object[]>} Công việc báo giá được phép xem.
- */
-export async function listArtisanWork(userId, options, assignments = false) {
-    id(userId);
-    const artisan = await findApprovedArtisan(userId);
-    if (!artisan) throw new Error("Artisan is not active");
-    if (assignments) return listArtisanAssignments(artisan.id, options);
-    if (artisan.isSuspended && options.view !== "mine") return [];
-    return listOpenQuotes(artisan.id, { ...options, today: new Date(`${vietnamToday()}T00:00:00.000Z`) });
-}
-
 export async function getArtisanQuote(userId, quoteId) {
     const artisan = await findApprovedArtisan(userId);
     if (!artisan) throw new Error("Artisan is not active");
     return findArtisanQuote(artisan.id, quoteId, new Date(`${vietnamToday()}T00:00:00.000Z`), artisan.isSuspended);
-}
-
-export function listQuotesForBuyer(userId, options) {
-    id(userId);
-    return listBuyerQuotes(userId, options);
-}
-
-export function listQuotesForAllocation(options) {
-    return listAcceptedQuotes(options);
 }
 
 const zeroQuoteCounts = {

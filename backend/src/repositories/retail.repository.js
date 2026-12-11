@@ -189,14 +189,6 @@ async function adminOrders(tx, { skip, take, status, q, sort = "newest" }) {
     return preserveOrder(ids, rows);
 }
 
-export function listArtisanOrders(userId, options) {
-    return prisma.$transaction(tx => artisanOrders(tx, userId, options), repeatableRead);
-}
-
-export function listAdminOrders(options) {
-    return prisma.$transaction(tx => adminOrders(tx, options), repeatableRead);
-}
-
 export function listArtisanOrdersWithCounts(userId, options) {
     return prisma.$transaction(async tx => ({
         rows: await artisanOrders(tx, userId, options),
