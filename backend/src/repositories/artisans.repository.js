@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { lockWorkshopForUser } from "../database/postgresql/row-locks.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
-import { publishNotificationsCreated } from "../services/notification-stream.js";
+import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 
 export const tradingWorkshop = { verificationStatus: "APPROVED", isSuspended: false, user: { isActive: true, role: "ARTISAN" } };
 const publicWorkshop = tradingWorkshop;

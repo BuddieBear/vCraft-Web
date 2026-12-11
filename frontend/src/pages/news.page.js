@@ -72,6 +72,16 @@ function articleLink(item, label) {
   return link;
 }
 
+function renderPublicNewsCard(item) {
+  const card = document.createElement("article");
+  card.className = "trade-card";
+  const heading = document.createElement("h2");
+  heading.append(articleLink(item, item.title));
+  card.append(heading, articleBadges(item, false), articleMeta(item));
+  addPicture(card, item);
+  return card;
+}
+
 export function mountNewsArticle(section, slug) {
   const requests = createLatestRequest();
   let pending = false;
@@ -259,15 +269,7 @@ export function mountNews(section, account) {
   }
 
   function render(item, admin) {
-    if (!admin) {
-      const card = document.createElement("article");
-      card.className = "trade-card";
-      const heading = document.createElement("h2");
-      heading.append(articleLink(item, item.title));
-      card.append(heading, articleBadges(item, false), articleMeta(item));
-      addPicture(card, item);
-      return card;
-    }
+    if (!admin) return renderPublicNewsCard(item);
     const summary = document.createElement("summary");
     const headline = document.createElement("span");
     headline.className = "news-summary-heading";

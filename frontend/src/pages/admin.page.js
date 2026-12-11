@@ -210,6 +210,72 @@ function workshopBadges(item) {
   return badges;
 }
 
+function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutations, onReload, onSave }) {
+  const snapshot = JSON.stringify(item);
+  if (previousCard && cardSnapshots.get(previousCard) === snapshot) return previousCard;
+  const card = document.createElement("article");
+  card.className = "trade-card";
+  card.dataset.workshopId = item.id;
+  cardSnapshots.set(card, snapshot);
+  const header = document.createElement("div");
+  header.className = "workshop-card-header";
+  const heading = document.createElement("h3");
+  heading.textContent = item.workshopName;
+  const badges = document.createElement("div");
+  badges.className = "workshop-status-badges";
+  for (const [text, tone] of workshopBadges(item)) {
+    const badge = document.createElement("span");
+    badge.className = `workshop-status-badge ${tone}`;
+    badge.textContent = text;
+    badges.append(badge);
+  }
+  header.append(heading, badges);
+  const body = document.createElement("p");
+  body.textContent = [item.user.fullName, item.user.username ? "@" + item.user.username : null, item.user.email, item.address].filter(Boolean).join(" · ");
+  const actions = document.createElement("div");
+  actions.className = "trade-toolbar";
+  const review = item.verificationStatus === "PENDING" || (item.verificationStatus === "APPROVED" && Boolean(item.pendingIdentity));
+  const actionOptions = item.verificationStatus === "APPROVED"
+    ? [[item.isSuspended ? "Mở lại xưởng" : "Đình chỉ xưởng", "/suspension", { isSuspended: !item.isSuspended }, item.isSuspended ? "Đã mở lại xưởng." : "Đã đình chỉ xưởng."]]
+    : [];
+  for (const [label, endpoint, payloadBody, actionMessage] of actionOptions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = payloadBody.isSuspended ? "button button-danger-outline" : "button button-outline";
+    button.textContent = label;
+    button.disabled = !item.user.isActive;
+    button.addEventListener("click", () => onSave(button, async () => {
+      const payload = {
+        ...payloadBody,
+        ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
+      };
+      await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, {
+        method: "PATCH",
+        auth: true,
+        body: payload,
+      });
+      await onReload(false, actionMessage, true);
+    }, error => {
+      if (error.status !== 409) return false;
+      onReload(false, error.message, true);
+      return true;
+    }, { lockControls: actions.querySelectorAll("button") }));
+    actions.append(button);
+  }
+  card.append(header, body, reviewPanel(item, review ? async decision => {
+    await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
+    await onReload(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.", true);
+  } : null, status, mutations));
+  if (item.rejectionReason) {
+    const reason = document.createElement("p");
+    reason.className = "field-hint";
+    reason.textContent = `Lý do từ chối gần nhất: ${item.rejectionReason}`;
+    card.append(reason);
+  }
+  if (actionOptions.length) card.append(actions);
+  return card;
+}
+
 export function mountArtisanAdministration(section, account) {
   section.innerHTML = `
     <div class="section-heading">
@@ -394,72 +460,14 @@ export function mountArtisanAdministration(section, account) {
         ? new Map(Array.from(list.querySelectorAll("[data-workshop-id]"), card => [card.dataset.workshopId, card]))
         : new Map();
       countsQuery = query;
-      const cards = response.data.map(item => {
-        const previousCard = previousCards.get(item.id);
-        const snapshot = JSON.stringify(item);
-        if (previousCard && cardSnapshots.get(previousCard) === snapshot) return previousCard;
-        const card = document.createElement("article");
-        card.className = "trade-card";
-        card.dataset.workshopId = item.id;
-        cardSnapshots.set(card, snapshot);
-        const header = document.createElement("div");
-        header.className = "workshop-card-header";
-        const heading = document.createElement("h3");
-        heading.textContent = item.workshopName;
-        const badges = document.createElement("div");
-        badges.className = "workshop-status-badges";
-        for (const [text, tone] of workshopBadges(item)) {
-          const badge = document.createElement("span");
-          badge.className = `workshop-status-badge ${tone}`;
-          badge.textContent = text;
-          badges.append(badge);
-        }
-        header.append(heading, badges);
-        const body = document.createElement("p");
-        body.textContent = [item.user.fullName, item.user.username ? "@" + item.user.username : null, item.user.email, item.address].filter(Boolean).join(" · ");
-        const actions = document.createElement("div");
-        actions.className = "trade-toolbar";
-        const review = item.verificationStatus === "PENDING" || (item.verificationStatus === "APPROVED" && Boolean(item.pendingIdentity));
-        const actionOptions = item.verificationStatus === "APPROVED"
-          ? [[item.isSuspended ? "Mở lại xưởng" : "Đình chỉ xưởng", "/suspension", { isSuspended: !item.isSuspended }, item.isSuspended ? "Đã mở lại xưởng." : "Đã đình chỉ xưởng."]]
-          : [];
-        for (const [label, endpoint, body, actionMessage] of actionOptions) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = body.isSuspended ? "button button-danger-outline" : "button button-outline";
-          button.textContent = label;
-          button.disabled = !item.user.isActive;
-          button.addEventListener("click", () => save(button, async () => {
-            const payload = {
-              ...body,
-              ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
-            };
-            await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, {
-              method: "PATCH",
-              auth: true,
-              body: payload,
-            });
-            await load(false, actionMessage, true);
-          }, error => {
-            if (error.status !== 409) return false;
-            load(false, error.message, true);
-            return true;
-          }, { lockControls: actions.querySelectorAll("button") }));
-          actions.append(button);
-        }
-        card.append(header, body, reviewPanel(item, review ? async decision => {
-          await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
-          await load(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.", true);
-        } : null, status, mutations));
-        if (item.rejectionReason) {
-          const reason = document.createElement("p");
-          reason.className = "field-hint";
-          reason.textContent = `Lý do từ chối gần nhất: ${item.rejectionReason}`;
-          card.append(reason);
-        }
-        if (actionOptions.length) card.append(actions);
-        return card;
-      });
+      const cards = response.data.map(item => buildWorkshopCard(item, {
+        previousCard: previousCards.get(item.id),
+        cardSnapshots,
+        status,
+        mutations,
+        onReload: load,
+        onSave: save,
+      }));
       preserveScroll(() => {
         if (append) list.append(...cards);
         else {

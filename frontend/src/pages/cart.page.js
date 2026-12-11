@@ -1,17 +1,15 @@
 import { confirmAction, formatPrice, icon } from "../components/ui.js";
-import { formatDateTimeVN } from "../data/formatters.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { request, signedIn } from "../api/http.js";
-import { paymentLabel, paymentMethodLabel } from "../data/payment-labels.js";
-import { saleUnitLabel } from "../data/display-labels.js";
-import { decimalFromCents, moneyCents } from "../data/quote-pricing.js";
-import { reviewForm } from "./reviews.page.js";
+import { paymentMethodLabel } from "../data/payment-labels.js";
+import { decimalFromCents } from "../data/quote-pricing.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
-import { retailStatusLabel } from "../data/retail-status.js";
-import { productPagePath, signInPath, sitePaths } from "../site-paths.js";
+import { signInPath, sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
+import { available, renderCartGroups } from "./cart/items.js";
+import { renderOrderHistory } from "./cart/orders.js";
 import {
   addGuestCartItem,
   clearGuestCart,
@@ -23,103 +21,10 @@ import {
 } from "../data/guest-cart.js";
 
 const browseProducts = { label: "Khám phá sản phẩm đang bán", href: sitePaths.catalog + "?mua=1", primary: true };
-
-const unavailableMessages = {
-  HIDDEN: "Sản phẩm này đã bị xưởng ẩn khỏi danh mục. Hãy xóa khỏi giỏ để tiếp tục.",
-  WORKSHOP_SUSPENDED: "Xưởng hiện đang tạm đình chỉ hoạt động. Hãy xóa món này khỏi giỏ để tiếp tục.",
-  CONTACT_ONLY: "Sản phẩm đã chuyển sang giá liên hệ, không hỗ trợ đặt mua lẻ.",
-  OUT_OF_STOCK: "Sản phẩm hiện đã hết hàng. Hãy xóa khỏi giỏ để tiếp tục.",
-};
-
-function available(product) {
-  return !product.unavailableReason && product.isAvailable !== false && product.isPublished !== false &&
-    product.price != null && product.stockQuantity > 0;
-}
-
 function syncPayment(form) {
   const transfer = form.elements.namedItem("paymentMethod").value === "BANK_TRANSFER";
   form.querySelector(".checkout-payment-note").hidden = !transfer;
   form.querySelector(".cart-checkout").textContent = "Đặt hàng · " + paymentMethodLabel(transfer ? "BANK_TRANSFER" : "COD");
-}
-
-function renderCartItem({ product, quantity }, subtotal) {
-  const line = document.createElement("li");
-  line.dataset.product = product.id;
-  const name = document.createElement(product.slug ? "a" : "strong");
-  if (product.slug) {
-    name.className = "text-link";
-    name.href = productPagePath(product.slug);
-  }
-  name.textContent = product.name;
-  const price = document.createElement("p");
-  const unit = saleUnitLabel(product.saleUnit);
-  price.textContent = formatPrice(product.price ?? null, unit);
-  if (subtotal !== null && unit && unit !== "mét") price.textContent += " / " + unit;
-  const sum = document.createElement("p");
-  sum.className = "cart-line-subtotal";
-  sum.textContent = subtotal === null ? "" : "Thành tiền · " + formatPrice(decimalFromCents(subtotal));
-  const actions = document.createElement("div");
-  actions.className = "quantity";
-  actions.innerHTML = `<button type="button" data-action="decrease" aria-label="Giảm số lượng">${icon("minus")}</button>
-    <span></span><button type="button" data-action="increase" aria-label="Tăng số lượng">${icon("plus")}</button>
-    <button class="remove" type="button" data-action="remove">Xóa</button>`;
-  actions.querySelector("span").textContent = quantity;
-  const purchasable = available(product);
-  actions.querySelector('[data-action="increase"]').disabled = !purchasable || quantity >= product.stockQuantity;
-  line.append(name, price);
-  if (subtotal !== null) line.append(sum);
-  if (!purchasable || quantity > product.stockQuantity) {
-    const warning = document.createElement("p");
-    warning.className = "cart-item-warning";
-    warning.textContent = purchasable
-      ? `Tồn kho hiện chỉ còn ${product.stockQuantity}. Hãy giảm số lượng hoặc xóa sản phẩm.`
-      : unavailableMessages[product.unavailableReason] || "Sản phẩm hiện không thể đặt. Hãy xóa khỏi giỏ để tiếp tục.";
-    line.append(warning);
-  }
-  line.append(actions);
-  return line;
-}
-
-function renderCartGroups(list, items) {
-  const groups = new Map();
-  let grandTotal = 0n;
-  let hasPriced = false;
-  const blocked = [];
-  let removable = false;
-  for (const item of items) {
-    const { product, quantity } = item;
-    const key = product.artisan?.id || "default";
-    let group = groups.get(key);
-    if (!group) {
-      const section = document.createElement("section");
-      section.className = "cart-workshop-group";
-      const header = document.createElement("div");
-      header.className = "cart-workshop-header";
-      const name = document.createElement("h3");
-      name.textContent = product.artisan?.workshopName || "Xưởng lụa Nha Xá";
-      const subtotalLabel = document.createElement("strong");
-      header.append(name, subtotalLabel);
-      const lines = document.createElement("ul");
-      lines.className = "cart-items";
-      section.append(header, lines);
-      list.append(section);
-      group = { lines, subtotalLabel, cents: 0n, hasPriced: false };
-      groups.set(key, group);
-    }
-    const subtotal = product.price == null ? null : moneyCents(product.price) * BigInt(quantity);
-    if (subtotal !== null) {
-      group.cents += subtotal;
-      group.hasPriced = true;
-      grandTotal += subtotal;
-      hasPriced = true;
-    }
-    const unavailable = !available(product);
-    removable ||= unavailable;
-    if (unavailable || quantity > product.stockQuantity) blocked.push(product.name);
-    group.lines.append(renderCartItem(item, subtotal));
-  }
-  for (const group of groups.values()) group.subtotalLabel.textContent = "Tạm tính xưởng · " + (group.hasPriced ? formatPrice(decimalFromCents(group.cents)) : "Liên hệ");
-  return { grandTotal, hasPriced, workshopCount: groups.size, blocked, removable };
 }
 
 export function mountCart(dialog, updateBadge, notify, account, trigger) {
@@ -411,104 +316,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     status.textContent = "";
     const { data, pagination } = result;
     const rows = id ? [data] : data;
-    const heading = document.createElement("h3");
-    heading.textContent = id ? "Chi tiết đơn hàng" : "Lịch sử đơn hàng";
-    const orders = document.createElement("ul");
-    orders.className = "cart-order-list";
-    for (const order of rows) {
-      const item = document.createElement("li");
-      item.className = "cart-order-card";
-      const header = document.createElement("div");
-      header.className = "cart-order-header";
-      const code = document.createElement("strong");
-      code.textContent = order.orderCode;
-      const badge = document.createElement("span");
-      badge.className = "cart-order-badge";
-      badge.dataset.state = order.status;
-      badge.textContent = retailStatusLabel(order.status);
-      header.append(code, badge);
-      const date = document.createElement("time");
-      date.dateTime = order.createdAt;
-      date.textContent = "Ngày đặt · " + formatDateTimeVN(order.createdAt);
-      const payment = document.createElement("p");
-      payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
-      item.append(header, date, payment);
-      if (order.fulfillments.length > 1 || id) {
-        const progress = document.createElement("ul");
-        progress.className = "cart-order-progress";
-        for (const part of order.fulfillments) {
-          const row = document.createElement("li");
-          row.textContent = `${part.artisan.workshopName} · ${retailStatusLabel(part.status)} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
-          progress.append(row);
-        }
-        item.append(progress);
-      }
-      const details = document.createElement("details");
-      details.className = "cart-order-detail";
-      details.open = Boolean(id);
-      const summary = document.createElement("summary");
-      summary.textContent = "Xem chi tiết món hàng & giao nhận";
-      const lines = document.createElement("ul");
-      for (const line of order.items) {
-        const row = document.createElement("li");
-        row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
-        lines.append(row);
-      }
-      const shipping = document.createElement("dl");
-      for (const [label, value] of [
-        ["Người nhận", order.recipientName], ["Số điện thoại", order.recipientPhone],
-        ["Địa chỉ giao hàng", order.shippingAddress], ["Ghi chú", order.shippingNote],
-      ]) {
-        if (!value) continue;
-        const term = document.createElement("dt");
-        const description = document.createElement("dd");
-        term.textContent = label;
-        description.textContent = value;
-        shipping.append(term, description);
-      }
-      details.append(summary, lines, shipping);
-      item.append(details);
-      if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && order.fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
-        const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.className = "button button-danger-outline";
-        cancel.dataset.action = "cancel-order";
-        cancel.dataset.order = order.id;
-        cancel.dataset.page = page;
-        if (id) cancel.dataset.detail = id;
-        cancel.textContent = "Hủy đơn";
-        item.append(cancel);
-      }
-      if (order.status === "DELIVERED" && order.paymentStatus === "PAID") {
-        const delivered = new Set(order.fulfillments.filter(part => part.status === "DELIVERED").map(part => part.artisanId));
-        const review = reviewForm(order, "retailOrderId", order.items.filter(line => delivered.has(line.artisanId)).map(line => ({
-          productId: line.productId, productName: line.product.name,
-          artisanId: line.artisanId, workshopName: line.artisan.workshopName,
-        })));
-        if (review) item.append(review);
-      }
-      orders.append(item);
-    }
-    target.replaceChildren(heading, rows.length ? orders : createEmptyState({
-      compact: true,
-      title: "Bạn chưa có đơn hàng nào",
-      description: "Các đơn mua lẻ bạn đặt sẽ được theo dõi tiến độ giao nhận tại đây.",
-      actions: [browseProducts],
-    }));
-    if (!pagination || (page <= 1 && !pagination.hasNext)) return;
-    const pager = document.createElement("div");
-    pager.className = "cart-orders-pagination";
-    for (const [available, next, label] of [[page > 1, page - 1, "Trang trước"], [pagination.hasNext, page + 1, "Trang sau"]]) {
-      if (!available) continue;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "button button-outline";
-      button.dataset.action = "orders";
-      button.dataset.page = next;
-      button.textContent = label;
-      pager.append(button);
-    }
-    target.append(pager);
+    renderOrderHistory(target, { rows, page, id, pagination, browseProducts });
   }
 
   dialog.addEventListener("click", async event => {

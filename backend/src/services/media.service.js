@@ -1,21 +1,12 @@
-import { access, mkdir, writeFile, unlink } from "node:fs/promises";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { resolve, join } from "node:path";
+import { join } from "node:path";
 import sharp from "sharp";
 import { ApiError } from "../middlewares/api-error.js";
 import { batchImagePath } from "../../../frontend/src/data/batch-media.js";
+import { privateBatchDirectory, privateImageExists, uploadDirectory } from "../config/media-storage.js";
 
-export const uploadDirectory = resolve(process.env.UPLOAD_DIR || "storage/uploads");
-export const privateBatchDirectory = batchId => join(uploadDirectory, "private-batches", batchId);
-export async function privateImageExists(batchId, filename) {
-    try {
-        await access(join(privateBatchDirectory(batchId), filename));
-        return true;
-    } catch (error) {
-        if (error.code === "ENOENT") return false;
-        throw error;
-    }
-}
+export { privateBatchDirectory, privateImageExists, uploadDirectory };
 
 export async function saveImages(files, batchId) {
     if (!files?.length) {

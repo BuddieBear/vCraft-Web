@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { ApiError } from "../middlewares/api-error.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
-import { publishNotificationsCreated } from "../services/notification-stream.js";
+import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 import { countAdminArtisansByStatus, findMatchingAdminArtisanIds } from "../database/postgresql/artisan-search.js";
 
 export function createBuyer({ email, username = null, fullName, passwordHash }) {

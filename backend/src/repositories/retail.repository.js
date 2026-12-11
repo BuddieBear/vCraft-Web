@@ -9,7 +9,7 @@ import { retailStatusLabel, retailOrderLink } from "../../../frontend/src/data/r
 import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
-import { publishNotificationsCreated } from "../services/notification-stream.js";
+import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 
 export function findCheckoutBuyer(tx, userId) {
         return tx.user.findFirst({ where: { id: userId, isActive: true, role: "BUYER" }, select: { id: true } });

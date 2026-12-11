@@ -4,7 +4,7 @@ import { defaultStageCodes, productionStepTitles, usesDefaultProductionSteps } f
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { batchImageParts, batchImagePath, publicImageFilename } from "../../../frontend/src/data/batch-media.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { privateImageExists } from "../services/media.service.js";
+import { privateImageExists } from "../config/media-storage.js";
 
 const publicBatch = {
     orderAssignmentId: null,

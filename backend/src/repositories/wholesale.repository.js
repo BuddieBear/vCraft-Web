@@ -11,7 +11,7 @@ import { ApiError } from "../middlewares/api-error.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
-import { publishNotificationsCreated } from "../services/notification-stream.js";
+import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 
 const biddingStates = ["SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
 const repeatableRead = { isolationLevel: "RepeatableRead" };
