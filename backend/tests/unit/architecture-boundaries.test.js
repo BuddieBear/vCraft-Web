@@ -32,8 +32,8 @@ function assertCleanDirectory(subDir, rules) {
 
 test("backend routes and controllers do not import repositories or invoke Prisma/raw SQL directly", () => {
     const rules = [
-        { name: "no-repository-import", pattern: /from\s+["'][^"']*repositories\// },
-        { name: "no-prisma-import", pattern: /from\s+["'][^"']*database\/prisma\.js["']/ },
+        { name: "no-repository-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*repositories\// },
+        { name: "no-prisma-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*database\/prisma\.js["']/ },
         { name: "no-direct-prisma-or-raw-sql", pattern: /\bprisma\.|\$queryRaw|\$executeRaw/ },
     ];
     assertCleanDirectory("backend/src/routes", rules);
@@ -42,13 +42,20 @@ test("backend routes and controllers do not import repositories or invoke Prisma
 
 test("backend repositories do not depend on routes, controllers, or services", () => {
     assertCleanDirectory("backend/src/repositories", [
-        { name: "no-upper-layer-import", pattern: /from\s+["'][^"']*(routes|controllers|services)\// },
+        { name: "no-upper-layer-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*(routes|controllers|services)\// },
     ]);
 });
 
 test("backend services do not depend on routes or controllers", () => {
     assertCleanDirectory("backend/src/services", [
-        { name: "no-presentation-layer-import", pattern: /from\s+["'][^"']*(routes|controllers)\// },
+        { name: "no-presentation-layer-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*(routes|controllers)\// },
+    ]);
+});
+
+test("backend presenters remain pure and decoupled from persistence, services, and transport layers", () => {
+    assertCleanDirectory("backend/src/presenters", [
+        { name: "no-backend-layer-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*(repositories|services|routes|controllers|database\/prisma\.js)\b/ },
+        { name: "no-direct-prisma-or-raw-sql", pattern: /\bprisma\.|\$queryRaw|\$executeRaw/ },
     ]);
 });
 
@@ -58,16 +65,26 @@ test("frontend data modules remain framework/DOM/network-free", () => {
     ]);
 });
 
-test("frontend shared components do not import page orchestrators", () => {
-    assertCleanDirectory("frontend/src/components", [
-        { name: "no-page-import", pattern: /from\s+["'][^"']*pages\// },
+test("frontend api modules remain decoupled from components and pages", () => {
+    assertCleanDirectory("frontend/src/api", [
+        { name: "no-ui-layer-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*(components|pages)\// },
     ]);
 });
 
-test("createHealthRouter delegates DB probe via injected service and preserves HTTP/cache contracts", async () => {
+test("frontend shared components do not import page orchestrators", () => {
+    assertCleanDirectory("frontend/src/components", [
+        { name: "no-page-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*pages\// },
+    ]);
+});
+
+test("createHealthRouter delegates DB probe via injected service and coalesces concurrent checks", async () => {
     let shouldFail = false;
+    let calls = 0;
+    let releaseGate;
     const app = express();
     app.use("/api/health", createHealthRouter(async () => {
+        calls++;
+        if (releaseGate) await releaseGate;
         if (shouldFail) throw new Error("DB down");
     }));
 
@@ -81,6 +98,22 @@ test("createHealthRouter delegates DB probe via injected service and preserves H
         assert.equal(okRes.status, 200);
         assert.equal(okRes.headers.get("cache-control"), "no-store");
         assert.deepEqual(await okRes.json(), { data: { status: "ok", database: "ok" } });
+        assert.equal(calls, 1);
+
+        // Concurrent in-flight probes should coalesce into one check invocation.
+        const gate = Promise.withResolvers();
+        releaseGate = gate.promise;
+        const concurrent = Promise.all([
+            fetch(`http://127.0.0.1:${port}/api/health`),
+            fetch(`http://127.0.0.1:${port}/api/health`),
+        ]);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        gate.resolve();
+        releaseGate = undefined;
+        const [first, second] = await concurrent;
+        assert.equal(first.status, 200);
+        assert.equal(second.status, 200);
+        assert.equal(calls, 2);
 
         shouldFail = true;
         const failRes = await fetch(`http://127.0.0.1:${port}/api/health`);

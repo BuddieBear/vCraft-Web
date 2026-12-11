@@ -25,10 +25,13 @@ export function renderOrderCard(order, { page, id }) {
   payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
   item.append(header, date, payment);
 
-  if (order.fulfillments.length > 1 || id) {
+  const fulfillments = order.fulfillments ?? [];
+  const orderItems = order.items ?? [];
+
+  if (fulfillments.length > 1 || id) {
     const progress = document.createElement("ul");
     progress.className = "cart-order-progress";
-    for (const part of order.fulfillments) {
+    for (const part of fulfillments) {
       const row = document.createElement("li");
       row.textContent = `${part.artisan.workshopName} · ${retailStatusLabel(part.status)} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
       progress.append(row);
@@ -42,7 +45,7 @@ export function renderOrderCard(order, { page, id }) {
   const summary = document.createElement("summary");
   summary.textContent = "Xem chi tiết món hàng & giao nhận";
   const lines = document.createElement("ul");
-  for (const line of order.items) {
+  for (const line of orderItems) {
     const row = document.createElement("li");
     row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
     lines.append(row);
@@ -64,7 +67,7 @@ export function renderOrderCard(order, { page, id }) {
   details.append(summary, lines, shipping);
   item.append(details);
 
-  if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && order.fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
+  if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "button button-danger-outline";
@@ -76,8 +79,8 @@ export function renderOrderCard(order, { page, id }) {
     item.append(cancel);
   }
   if (order.status === "DELIVERED" && order.paymentStatus === "PAID") {
-    const delivered = new Set(order.fulfillments.filter(part => part.status === "DELIVERED").map(part => part.artisanId));
-    const review = reviewForm(order, "retailOrderId", order.items.filter(line => delivered.has(line.artisanId)).map(line => ({
+    const delivered = new Set(fulfillments.filter(part => part.status === "DELIVERED").map(part => part.artisanId));
+    const review = reviewForm(order, "retailOrderId", orderItems.filter(line => delivered.has(line.artisanId)).map(line => ({
       productId: line.productId,
       productName: line.product.name,
       artisanId: line.artisanId,

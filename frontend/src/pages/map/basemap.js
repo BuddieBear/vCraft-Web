@@ -56,12 +56,16 @@ function loadMaplibre(L) {
   return maplibreReady;
 }
 
-async function loadDetailedStyle(L) {
+async function loadDetailedStyle(L, signal) {
   if (!document.createElement("canvas").getContext("webgl2")) {
     throw new Error("Thiết bị chưa hỗ trợ đồ họa bản đồ vector.");
   }
+  const timeoutSignal = AbortSignal.timeout(10000);
+  const fetchSignal = signal && typeof AbortSignal.any === "function"
+    ? AbortSignal.any([timeoutSignal, signal])
+    : signal || timeoutSignal;
   const [response] = await Promise.all([
-    fetch(detailedStyleUrl, { signal: AbortSignal.timeout(10000) }),
+    fetch(detailedStyleUrl, { signal: fetchSignal }),
     loadMaplibre(L),
   ]);
   if (!response.ok) throw new Error("Không tải được cấu hình bản đồ.");
@@ -100,14 +104,19 @@ function rasterBasemap(L, message, retry) {
   return layer;
 }
 
-function waitForVector(gl) {
+function waitForVector(gl, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error("Đã hủy tải nền bản đồ."));
+      return;
+    }
     const timeout = setTimeout(onError, 14000);
     function cleanup() {
       clearTimeout(timeout);
       gl.off("load", onLoad);
       gl.off("error", onError);
       gl.off("webglcontextlost", onError);
+      signal?.removeEventListener("abort", onError);
     }
     function onLoad() {
       cleanup();
@@ -120,6 +129,7 @@ function waitForVector(gl) {
     gl.once("load", onLoad);
     gl.once("error", onError);
     gl.once("webglcontextlost", onError);
+    signal?.addEventListener("abort", onError, { once: true });
   });
 }
 
@@ -152,24 +162,24 @@ export function addBasemap(L, map, feedback) {
     feedback.hidden = false;
     let vector;
     try {
-      const style = await loadDetailedStyle(L);
-      if (!map._container) return;
+      const style = await loadDetailedStyle(L, listenerController.signal);
+      if (!map._container || listenerController.signal.aborted) return;
       vector = L.maplibreGL({ style, interactive: false, attributionControl: { customAttribution: detailedAttribution } });
       vector.addTo(map);
       const gl = vector.getMaplibreMap();
-      await waitForVector(gl);
-      if (!map._container) return;
+      await waitForVector(gl, listenerController.signal);
+      if (!map._container || listenerController.signal.aborted) return;
       function onFailure() {
         gl.off("error", onFailure);
         gl.off("webglcontextlost", onFailure);
-        queueMicrotask(() => { if (map.hasLayer(vector)) useRaster(vector); });
+        queueMicrotask(() => { if (!listenerController.signal.aborted && map.hasLayer(vector)) useRaster(vector); });
       }
       gl.once("error", onFailure);
       gl.once("webglcontextlost", onFailure);
       raster.removeFrom(map);
       feedback.hidden = true;
     } catch {
-      useRaster(vector);
+      if (!listenerController.signal.aborted && map._container) useRaster(vector);
     } finally {
       pending = false;
       retry.disabled = false;

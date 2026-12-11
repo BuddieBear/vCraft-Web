@@ -42,6 +42,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
   let revision = 0;
   let confirmedItems = [];
   let mergePromise = null;
+  let ordersController = null;
 
   function isBuyer() {
     return signedIn() && account.profile?.role === "BUYER";
@@ -299,20 +300,26 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     const target = dialog.querySelector(".cart-orders");
     const status = dialog.querySelector("[data-orders-status]");
     const profile = account.profile;
+    ordersController?.abort();
+    const controller = ordersController = new AbortController();
     const skeleton = createSkeleton("card-list", { count: id ? 1 : 2, compact: true });
     status.textContent = id ? "Đang tải chi tiết đơn hàng…" : "Đang tải lịch sử đơn hàng…";
     target.replaceChildren(skeleton);
     let result;
     try {
-      result = await request(id ? `/retail/orders/${encodeURIComponent(id)}` : `/retail/orders?limit=24&page=${page}`, { auth: true });
+      result = await request(id ? `/retail/orders/${encodeURIComponent(id)}` : `/retail/orders?limit=24&page=${page}`, {
+        auth: true,
+        signal: controller.signal,
+      });
     } catch (error) {
-      if (!target.isConnected || !dialog.open || account.profile !== profile) return;
+      if (controller.signal.aborted || ordersController !== controller || !target.isConnected || !dialog.open || account.profile !== profile) return;
       status.textContent = error.message;
       return;
     } finally {
+      if (ordersController === controller) ordersController = null;
       skeleton.remove();
     }
-    if (!target.isConnected || !dialog.open || account.profile !== profile) return;
+    if (controller.signal.aborted || !target.isConnected || !dialog.open || account.profile !== profile) return;
     status.textContent = "";
     const { data, pagination } = result;
     const rows = id ? [data] : data;
@@ -448,9 +455,18 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     } finally { busy = false; }
   });
 
+  dialog.addEventListener("close", () => {
+    ordersController?.abort();
+    ordersController = null;
+  });
+
   let wasBuyerSession = isBuyer();
   account.onChange(() => {
     const nowBuyer = isBuyer();
+    if (!nowBuyer) {
+      ordersController?.abort();
+      ordersController = null;
+    }
     if (wasBuyerSession && !nowBuyer && dialog.open) dialog.close();
     wasBuyerSession = nowBuyer;
     refresh().then(() => {
