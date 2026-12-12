@@ -89,6 +89,8 @@ test("UTF-8 password policy counts bytes and reports exact boundaries", () => {
   assert.equal(utf8ByteLength("😀".repeat(19)), 76);
   assert.equal(validatePasswordBytes("a".repeat(11)), "Mật khẩu phải có ít nhất 12 byte UTF-8.");
   assert.equal(validatePasswordBytes("a".repeat(12)), "");
+  assert.equal(validatePasswordBytes("ế".repeat(4)), "");
+  assert.equal(validatePasswordBytes("😀".repeat(18)), "");
   assert.equal(validatePasswordBytes("a".repeat(73)), "Mật khẩu không được vượt quá 72 byte UTF-8.");
 });
 
@@ -100,6 +102,8 @@ test("password strength covers empty, boundary and quality levels", () => {
   assert.equal(evaluatePasswordStrength("abcdefghijk1").level, "fair");
   assert.equal(evaluatePasswordStrength("Abcdefghijk1").level, "good");
   assert.equal(evaluatePasswordStrength("Abcdefghijk1!xyz").level, "strong");
+  assert.equal(evaluatePasswordStrength("lụa".repeat(3)).level, "weak");
+  assert.equal(evaluatePasswordStrength(" ".repeat(12)).level, "weak");
 });
 
 test("password meter updates byte count, criteria and described-by without replacing existing IDs", t => {
@@ -126,4 +130,30 @@ test("password meter updates byte count, criteria and described-by without repla
   meter.destroy();
   assert.equal(input.getAttribute("aria-describedby"), existing);
   assert.equal(meter.element.parentNode, null);
+});
+
+test("a hidden meter is detached from the input description and follows form reset", async t => {
+  installDocument(t);
+  const input = new FakeElement("input");
+  input.value = "ế".repeat(4);
+  input.form = new EventTarget();
+  input.setAttribute("aria-describedby", "hint");
+  const host = new FakeElement();
+  host.append(input);
+
+  const meter = mountPasswordMeter(input, { hidden: true });
+  assert.equal(meter.element.hidden, true);
+  assert.equal(input.getAttribute("aria-describedby"), "hint");
+  meter.setHidden(false);
+  assert.equal(meter.element.hidden, false);
+  assert.match(input.getAttribute("aria-describedby"), new RegExp(meter.element.id));
+  assert.match(meter.element.textContent, /12 \/ 72 byte UTF-8/);
+
+  input.form.dispatchEvent(new Event("reset"));
+  input.value = "";
+  await Promise.resolve();
+  assert.match(meter.element.textContent, /0 \/ 72 byte UTF-8/);
+  meter.setHidden(true);
+  assert.equal(input.getAttribute("aria-describedby"), "hint");
+  meter.destroy();
 });

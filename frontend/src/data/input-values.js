@@ -5,7 +5,7 @@ const vietnamDate = new Intl.DateTimeFormat("en", {
 
 export function vietnamToday(now = new Date()) {
   const parts = Object.fromEntries(vietnamDate.formatToParts(now).map(({ type, value }) => [type, value]));
-  return `${parts.year}-${parts.month}-${parts.day}`;
+  return `${parts.year.padStart(4, "0")}-${parts.month}-${parts.day}`;
 }
 
 export const recipientPhoneError = "Số điện thoại người nhận phải có từ 8 đến 15 chữ số.";
@@ -21,11 +21,14 @@ export function validRecipientPhone(value) {
 
 export const quoteBudgetMax = "999999999999.99";
 export const quoteBudgetError = "Nhập ngân sách lớn hơn 0, tối đa 999.999.999.999,99 đồng, với tối đa 2 chữ số thập phân. Để trống nếu chưa xác định.";
+export const bidPriceMax = "9999999999.99";
+export const bidPriceError = "Nhập giá chào lớn hơn 0, tối đa 9.999.999.999,99 đồng, với tối đa 2 chữ số thập phân.";
 
 export function validPositiveAmount(value, max) {
+  if (typeof value !== "string" && typeof value !== "number") return false;
   const text = String(value ?? "").trim();
   const amount = Number(text);
-  return /^\d+(?:\.\d{1,2})?$/.test(text) && amount > 0 && amount <= Number(max);
+  return text.length <= 20 && /^\d+(?:\.\d{1,2})?$/.test(text) && amount > 0 && amount <= Number(max);
 }
 
 export const VIETNAM_LAT_MIN = 6.5;
@@ -47,11 +50,9 @@ export function validVietnamLongitude(value) {
 }
 
 export function validFutureOrTodayDate(value, now = new Date()) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ""))) return false;
-  const [year, month, day] = String(value).split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
-  return value >= vietnamToday(now);
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000-")) return false;
+  const date = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value && value >= vietnamToday(now);
 }
 export const usernamePattern = /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/;
 export const usernameError = "Tên đăng nhập gồm 3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.";

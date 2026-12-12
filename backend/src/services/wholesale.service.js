@@ -6,7 +6,7 @@ import {
     closeExpiredDispatch as closeExpiredDispatchRecord, submitBid as submitBidRecord, acceptBids as acceptBidsRecord,
     assignBids as assignBidsRecord, advanceAssignment as advanceAssignmentRecord,
 } from "../repositories/wholesale.repository.js";
-import { quoteBudgetMax, validPositiveAmount, vietnamToday } from "../../../frontend/src/data/input-values.js";
+import { bidPriceMax, quoteBudgetMax, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath } from "../../../frontend/src/site-paths.js";
 
 function id(value) {
@@ -31,10 +31,8 @@ function money(value, max) {
 }
 
 function deadlineDate(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Invalid deadline");
-    const date = new Date(`${value}T00:00:00.000Z`);
-    if (!Number.isFinite(date.valueOf()) || date.toISOString().slice(0, 10) !== value || value < vietnamToday()) throw new Error("Invalid deadline");
-    return date;
+    if (!validFutureOrTodayDate(value)) throw new Error("Invalid deadline");
+    return new Date(`${value}T00:00:00.000Z`);
 }
 
 function deadlinePassed(date) {
@@ -142,7 +140,7 @@ export function closeExpiredDispatch({ userId, quoteId }) {
 export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDays, note = null, sampleImages, expectedRevision }, action = "create") {
     if (action === "withdraw") return submitBidRecord({ userId: id(userId), quoteId: id(quoteId), expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
     id(userId); id(quoteId); positive(proposedCompletionDays);
-    const price = money(proposedPrice, "9999999999.99");
+    const price = money(proposedPrice, bidPriceMax);
     if (sampleImages !== undefined && (!Array.isArray(sampleImages) || sampleImages.some((sample) => typeof sample !== "string" || sample.length > 500))) throw new Error("Invalid images");
     if (note != null && (typeof note !== "string" || note.length > 10000)) throw new Error("Invalid note");
     return submitBidRecord({ userId, quoteId, price, proposedCompletionDays, note, sampleImages, expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);

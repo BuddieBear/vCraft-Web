@@ -2,7 +2,7 @@ import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
-import { vietnamToday } from "../../data/input-values.js";
+import { bidPriceError, bidPriceMax, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { validateImageFiles } from "../../data/upload-validation.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
 import { card, get, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
@@ -15,12 +15,15 @@ const openWorkshop = { label: "Mở Xưởng của tôi", href: sitePaths.worksh
 async function uploadBidImages(files) {
   const selected = files.filter(file => file?.name);
   if (!selected.length) return [];
-  try { await validateImageFiles(selected); }
-  catch (error) { throw Object.assign(error, { fields: [{ name: "sampleImages", message: error.message }] }); }
-  const body = new FormData();
-  selected.forEach(file => body.append("images", file));
-  const { data } = await write("/media/images", body);
-  return data.urls;
+  try {
+    await validateImageFiles(selected);
+    const body = new FormData();
+    selected.forEach(file => body.append("images", file));
+    const { data } = await write("/media/images", body);
+    return data.urls;
+  } catch (error) {
+    throw Object.assign(error, { fields: [{ name: "sampleImages", message: error.message }] });
+  }
 }
 
 function bidImageGallery(urls) {
@@ -155,14 +158,18 @@ export async function artisanBidView(root, tools) {
   const path = `/wholesale/quotes/${quote.id}/bids`;
   const bidForm = form(`
     <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
-    <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
+    <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="${bidPriceMax}" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
     <label>Ghi chú<textarea name="note" maxlength="10000"></textarea></label>`, editing ? "Lưu báo giá đã sửa" : "Gửi báo giá", async values => {
+    const proposedPrice = values.get("proposedPrice");
+    if (!validPositiveAmount(proposedPrice, bidPriceMax)) {
+      throw Object.assign(new Error(bidPriceError), { fields: [{ name: "proposedPrice", message: bidPriceError }] });
+    }
     const uploadedImages = await uploadBidImages(values.getAll("sampleImages"));
     const sampleImages = uploadedImages.length ? uploadedImages : (bid?.sampleImages || []);
     await write(path, {
-      proposedPrice: values.get("proposedPrice"), proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
+      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
       ...(sampleImages.length && { sampleImages }),
       ...(editing && { expectedRevision: bid.revision }),
     }, editing ? "PATCH" : "POST");
@@ -223,9 +230,15 @@ export function createBatchForm(form, { productId, assignmentId, maximum = 21474
     ${productId ? "" : "<div data-product-options></div>"}
     <label>Mã lô<input name="batchCode" pattern="[a-zA-Z0-9_\\-]+" title="Dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." maxlength="50" required></label>
      <label>Số lượng lô<input name="totalQuantity" type="number" min="1" max="2147483647" step="1" required></label>`, "Tạo lô", async values => {
-    if (values.get("batchCode").toLowerCase() === "mine") throw new Error("Hãy dùng mã lô khác.");
+    if (values.get("batchCode").toLowerCase() === "mine") {
+      const message = "Hãy dùng mã lô khác.";
+      throw Object.assign(new Error(message), { fields: [{ name: "batchCode", message }] });
+    }
     const selectedProduct = productId || values.get("productId");
-    if (!selectedProduct) throw new Error("Chọn sản phẩm để tạo lô.");
+    if (!selectedProduct) {
+      const message = "Chọn sản phẩm để tạo lô.";
+      throw Object.assign(new Error(message), { fields: [{ name: "productId", message }] });
+    }
     await write("/traceability/batches", {
       productId: selectedProduct, batchCode: values.get("batchCode"), totalQuantity: Number(values.get("totalQuantity")), orderAssignmentId: assignmentId,
     });
@@ -349,19 +362,36 @@ function logForm(form, uploadPath, title, submit, entry) {
   entry ? "Lưu công đoạn" : "Ghi công đoạn " + title, async values => {
     const description = values.get("description").trim();
     const stageTitle = values.get("stageTitle").trim();
-    if (!description || !stageTitle) throw new Error("Nhập tên và ghi chú công đoạn trước khi lưu.");
+    const fieldErrors = [];
+    if (!stageTitle) fieldErrors.push({ name: "stageTitle", message: "Nhập tên công đoạn trước khi lưu." });
+    if (!description) fieldErrors.push({ name: "description", message: "Nhập ghi chú công đoạn trước khi lưu." });
+    if (fieldErrors.length) throw Object.assign(new Error(fieldErrors[0].message), { fields: fieldErrors });
     const retained = values.getAll("keepEvidence").map(index => images[Number(index)]);
     const files = [...editor.elements.namedItem("evidence").files];
-    if (files.length > 4 || retained.length + files.length > 20) throw new Error("Chọn tối đa 4 ảnh mới và 20 ảnh tổng cộng.");
-    if (files.length && (files.length !== uploadedFiles.length || files.some((file, index) => file !== uploadedFiles[index]))) {
-      await validateImageFiles(files);
-      const body = new FormData();
-      for (const file of files) body.append("images", file);
-      const { data } = await write(uploadPath, body);
-      imageUrls = data.urls;
-      uploadedFiles = files;
+    if (files.length > 4 || retained.length + files.length > 20) {
+      const message = "Chọn tối đa 4 ảnh mới và 20 ảnh tổng cộng.";
+      throw Object.assign(new Error(message), { fields: [{ name: "evidence", message }] });
     }
-    await submit({ stageTitle, description, loggedOn: values.get("loggedOn"), evidenceImageUrls: [...retained, ...(files.length ? imageUrls : [])] });
+    if (files.length && (files.length !== uploadedFiles.length || files.some((file, index) => file !== uploadedFiles[index]))) {
+      try {
+        await validateImageFiles(files);
+        const body = new FormData();
+        for (const file of files) body.append("images", file);
+        const { data } = await write(uploadPath, body);
+        imageUrls = data.urls;
+        uploadedFiles = files;
+      } catch (error) {
+        throw Object.assign(error, { fields: [{ name: "evidence", message: error.message }] });
+      }
+    }
+    try {
+      await submit({ stageTitle, description, loggedOn: values.get("loggedOn"), evidenceImageUrls: [...retained, ...(files.length ? imageUrls : [])] });
+    } catch (error) {
+      if (Array.isArray(error.fields)) {
+        error.fields = error.fields.map(field => field.name === "evidenceImageUrls" || field.name.startsWith("evidenceImageUrls.") ? { ...field, name: "evidence" } : field);
+      }
+      throw error;
+    }
   });
   editor.elements.namedItem("stageTitle").value = title;
   editor.elements.namedItem("description").value = entry?.description ?? "";

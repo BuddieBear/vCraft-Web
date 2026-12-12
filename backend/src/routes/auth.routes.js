@@ -4,8 +4,9 @@ import { registerBuyer, login, logout, changePassword, requestPasswordReset, res
 import { authenticate } from "../middlewares/authenticate.js";
 import { validate } from "../middlewares/validate-request.js";
 import { rateLimit } from "express-rate-limit";
-import { mediaUrl } from "./schemas.js";
+import { mediaUrl, newPassword } from "./schemas.js";
 import { validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { PASSWORD_MAX_BYTES, passwordMaxError, utf8ByteLength } from "../../../frontend/src/data/password-policy.js";
 const router = Router();
 const email = z.string().trim().email().max(255);
 const username = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/);
@@ -19,12 +20,7 @@ const avatarUrl = mediaUrl.refine(value => {
 });
 const optionalAvatarUrl = z.string().trim().pipe(z.union([avatarUrl, z.literal("")])).nullable().optional();
 const identifier = z.string().trim().min(1).max(255);
-const password = z.string().superRefine((value, context) => {
-    const bytes = Buffer.byteLength(value, "utf8");
-    if (bytes < 12) context.addIssue({ code: "custom", message: "Mật khẩu phải có ít nhất 12 byte UTF-8." });
-    else if (bytes > 72) context.addIssue({ code: "custom", message: "Mật khẩu không được vượt quá 72 byte UTF-8." });
-});
-const enteredPassword = z.string().min(1).refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Mật khẩu không được vượt quá 72 byte UTF-8.");
+const enteredPassword = z.string().min(1).refine(value => utf8ByteLength(value) <= PASSWORD_MAX_BYTES, passwordMaxError);
 const loginBody = z.object({
     email: identifier.optional(),
     username: identifier.optional(),
@@ -41,7 +37,7 @@ function privateResponse(_req, res, next) {
     res.set("Cache-Control", "private, no-store");
     next();
 }
-router.post("/register", privateResponse, authLimit, validate({ body: z.object({ email, username: optionalUsername, password, fullName: z.string().trim().min(1).max(120) }).strict() }), async (req, res) => res.status(201).json({ data: await registerBuyer(req.validatedBody) }));
+router.post("/register", privateResponse, authLimit, validate({ body: z.object({ email, username: optionalUsername, password: newPassword, fullName: z.string().trim().min(1).max(120) }).strict() }), async (req, res) => res.status(201).json({ data: await registerBuyer(req.validatedBody) }));
 router.post("/login", authLimit, validate({ body: loginBody }), async (req, res) => res.set("Cache-Control", "no-store").json({ data: await login(req.validatedBody) }));
 router.post("/logout", authenticate, privateResponse, async (req, res) => res.json({ data: await logout(req.user.id, req.user.jti) }));
 router.post("/logout-all", authenticate, privateResponse, async (req, res) => res.json({ data: await revokeAllSessions(req.user.id) }));

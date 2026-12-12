@@ -4,7 +4,7 @@ import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
-import { quoteDeadlineError, validFutureOrTodayDate, vietnamToday } from "../../data/input-values.js";
+import { quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { validateImageFiles } from "../../data/upload-validation.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
@@ -79,12 +79,15 @@ function selectedWorkshopIds(selected) {
 async function uploadWholesaleImages(files) {
   const selected = files.filter(file => file?.name);
   if (!selected.length) return [];
-  try { await validateImageFiles(selected); }
-  catch (error) { throw Object.assign(error, { fields: [{ name: "attachments", message: error.message }] }); }
-  const body = new FormData();
-  selected.forEach(file => body.append("images", file));
-  const { data } = await write("/media/images", body);
-  return data.urls;
+  try {
+    await validateImageFiles(selected);
+    const body = new FormData();
+    selected.forEach(file => body.append("images", file));
+    const { data } = await write("/media/images", body);
+    return data.urls;
+  } catch (error) {
+    throw Object.assign(error, { fields: [{ name: "attachments", message: error.message }] });
+  }
 }
 
 function imageGallery(urls, altPrefix) {
@@ -170,18 +173,29 @@ export async function buyerView(root, { form, query, list, signal }) {
     </fieldset>
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
+    const title = values.get("title").trim();
+    if (!title) {
+      const message = "Nhập tên sản phẩm cần đặt.";
+      throw Object.assign(new Error(message), { fields: [{ name: "title", message }] });
+    }
     const notes = values.get("specifications").trim();
-    if (!notes) throw new Error("Nhập ghi chú hoặc quy cách của sản phẩm cần đặt.");
+    if (!notes || priceNote.length + notes.length > 10000) {
+      const message = notes ? "Ghi chú và thông tin mẫu không được vượt quá 10.000 ký tự." : "Nhập ghi chú hoặc quy cách của sản phẩm cần đặt.";
+      throw Object.assign(new Error(message), { fields: [{ name: "specifications", message }] });
+    }
     if (!validFutureOrTodayDate(values.get("deadline"))) throw Object.assign(new Error(quoteDeadlineError), { fields: [{ name: "deadline", message: quoteDeadlineError }] });
     const isDraft = actionMode === "DRAFT";
     const budgetRaw = values.get("maxBudget")?.trim();
-    const attachmentUrls = await uploadWholesaleImages(values.getAll("attachments"));
+    if (budgetRaw && !validPositiveAmount(budgetRaw, quoteBudgetMax)) {
+      throw Object.assign(new Error(quoteBudgetError), { fields: [{ name: "maxBudget", message: quoteBudgetError }] });
+    }
     const submitMode = isDraft ? "DRAFT" : routing === "dispatch" ? "DISPATCH" : "SEND";
     const artisanIds = routing === "direct"
       ? (!isDraft || selectedWorkshops.size ? selectedWorkshopIds(selectedWorkshops) : undefined)
       : undefined;
+    const attachmentUrls = await uploadWholesaleImages(values.getAll("attachments"));
     const { data } = await write("/wholesale/quotes", {
-      title: values.get("title").trim(),
+      title,
       specifications: priceNote + notes,
       deadline: values.get("deadline"),
       targetQuantity: Number(values.get("targetQuantity")),
@@ -195,7 +209,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   }, { primary: true, secondary: { label: "Lưu nháp", mode: "DRAFT" } });
   const deadline = fields.elements.namedItem("deadline");
   deadline.min = vietnamToday();
-  deadline.dataset.minMessage = "Chọn ngày cần hàng từ hôm nay trở đi.";
+  deadline.dataset.minMessage = quoteDeadlineError;
   const workshopSection = fields.querySelectorAll("fieldset.quote-workshops")[1];
   const weaveType = fields.elements.namedItem("preferredWeaveType");
   const matchingNote = fields.querySelector("[data-matching-note]");
@@ -302,14 +316,15 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     const today = new Date(vietnamToday() + "T00:00:00Z").getTime();
     const bids = form("", "Chốt báo giá", async values => {
       const bidIds = values.getAll("bid");
-      if (!bidIds.length) throw new Error("Chọn ít nhất một báo giá.");
+      if (!bidIds.length) throw Object.assign(new Error("Chọn ít nhất một báo giá."), { fields: [{ name: "bid", message: "Chọn ít nhất một báo giá." }] });
       const limit = Math.min(quote.targetQuantity, 100);
       if (bidIds.length > limit) throw new Error(`Chỉ được chọn tối đa ${limit} báo giá.`);
       const allocations = bidIds.map(bidId => ({
         bidId, quantity: bidIds.length === 1 ? quote.targetQuantity : Number(values.get("quantity-" + bidId)),
       }));
       if (allocations.reduce((total, item) => total + item.quantity, 0) !== quote.targetQuantity) {
-        throw new Error(`Tổng số lượng chia cho các xưởng phải bằng ${quote.targetQuantity}.`);
+        const message = `Tổng số lượng chia cho các xưởng phải bằng ${quote.targetQuantity}.`;
+        throw Object.assign(new Error(message), { fields: [{ name: "quantity-" + bidIds[0], message }] });
       }
       const bidVersions = Object.fromEntries(options.filter(bid => bidIds.includes(bid.id)).map(bid => [bid.id, bid.revision]));
       await write(path + "/accept", { bidIds, allocations, bidVersions });

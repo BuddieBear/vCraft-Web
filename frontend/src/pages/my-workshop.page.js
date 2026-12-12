@@ -8,8 +8,10 @@ import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
+import { clearFormFieldError } from "../components/form-errors.js";
 import { slugifyVietnamese } from "../data/formatters.js";
-import { validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError } from "../data/input-values.js";
+import { productPricingError, slugError, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
+  VIETNAM_LAT_MIN, VIETNAM_LAT_MAX, VIETNAM_LNG_MIN, VIETNAM_LNG_MAX } from "../data/input-values.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp";
 const maxProductImages = 20;
@@ -33,7 +35,7 @@ async function upload(files) {
   return (await write("/media/images", body)).data.urls;
 }
 
-function createImageUploader() {
+function createImageUploader(fieldName) {
   let lastFiles = [];
   let lastUrls = [];
   return async files => {
@@ -43,7 +45,11 @@ function createImageUploader() {
       return [];
     }
     if (files.length !== lastFiles.length || files.some((file, index) => file !== lastFiles[index])) {
-      lastUrls = await upload(files);
+      try {
+        lastUrls = await upload(files);
+      } catch (error) {
+        throw error.fields?.length ? error : fieldError(fieldName, error.message);
+      }
       lastFiles = files;
     }
     return lastUrls;
@@ -157,8 +163,12 @@ export async function workshopView(root, tools) {
 }
 
 function profileForm(form, workshop) {
-  const uploadCover = createImageUploader();
-  const uploadGallery = createImageUploader();
+  const uploadCover = createImageUploader("cover");
+  const uploadGallery = createImageUploader("gallery");
+  const rawOriginalLat = workshop.pendingIdentity?.latitude ?? workshop.latitude;
+  const rawOriginalLng = workshop.pendingIdentity?.longitude ?? workshop.longitude;
+  const originalLatitude = rawOriginalLat == null ? NaN : Number(rawOriginalLat);
+  const originalLongitude = rawOriginalLng == null ? NaN : Number(rawOriginalLng);
   const profile = form(`
     <label>Tên xưởng<input name="workshopName" maxlength="200" required></label>
     <label>Danh xưng nghệ nhân<input name="artisanTitle" maxlength="150"></label>
@@ -166,8 +176,8 @@ function profileForm(form, workshop) {
     <label>Lịch sử gia đình và tiểu sử<textarea name="familyHistory" maxlength="20000"></textarea></label>
     <label>Địa chỉ<input name="address" maxlength="255" required></label>
     <div class="workshop-coordinates">
-       <label>Vĩ độ<input name="latitude" type="number" step="any" min="6.5" max="23.5" required></label>
-       <label>Kinh độ<input name="longitude" type="number" step="any" min="102" max="117.5" required></label>
+      <label>Vĩ độ<input name="latitude" type="number" step="any" min="${VIETNAM_LAT_MIN}" max="${VIETNAM_LAT_MAX}" data-min-message="${vietnamLatitudeError}" data-max-message="${vietnamLatitudeError}" required></label>
+      <label>Kinh độ<input name="longitude" type="number" step="any" min="${VIETNAM_LNG_MIN}" max="${VIETNAM_LNG_MAX}" data-min-message="${vietnamLongitudeError}" data-max-message="${vietnamLongitudeError}" required></label>
     </div>
     <label>Giờ tham quan<input name="openingHours" maxlength="100" placeholder="Ví dụ 08:00–17:00"></label>
     <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Đón khách tham quan</label>
@@ -180,10 +190,12 @@ function profileForm(form, workshop) {
     const years = values.get("experienceYears") === "" ? null : Number(values.get("experienceYears"));
     const latitude = Number(values.get("latitude"));
     const longitude = Number(values.get("longitude"));
-    if (!values.get("latitude") || !validVietnamLatitude(latitude)) {
+    const changedLatitude = latitude !== originalLatitude;
+    const changedLongitude = longitude !== originalLongitude;
+    if (!values.get("latitude") || (changedLatitude && !validVietnamLatitude(latitude))) {
       throw fieldError("latitude", vietnamLatitudeError);
     }
-    if (!values.get("longitude") || !validVietnamLongitude(longitude)) {
+    if (!values.get("longitude") || (changedLongitude && !validVietnamLongitude(longitude))) {
       throw fieldError("longitude", vietnamLongitudeError);
     }
     if (years !== null && (!Number.isInteger(years) || years < 0 || years > 32767)) {
@@ -198,7 +210,9 @@ function profileForm(form, workshop) {
     const changedGallery = retainedGallery.length !== workshop.galleryImages.length || gallery.length > 0;
     return write("/artisans/me", {
       workshopName, address, artisanTitle: values.get("artisanTitle").trim() || null,
-      experienceYears: years, latitude, longitude,
+      experienceYears: years,
+      ...(changedLatitude && { latitude }),
+      ...(changedLongitude && { longitude }),
       familyHistory: values.get("familyHistory").trim() || null, openingHours: values.get("openingHours").trim(),
       isOpenForVisitors: values.has("isOpenForVisitors"),
       ...(coverImageUrl || removedCover ? { coverImageUrl: coverImageUrl ?? null } : {}),
@@ -207,6 +221,13 @@ function profileForm(form, workshop) {
   });
   for (const name of ["workshopName", "artisanTitle", "experienceYears", "familyHistory", "address", "latitude", "longitude", "openingHours"]) {
     profile.elements.namedItem(name).value = workshop.pendingIdentity?.[name] ?? workshop[name] ?? "";
+  }
+  // Existing coordinates may predate the current range rules.
+  for (const [name, valid] of [["latitude", validVietnamLatitude(originalLatitude)], ["longitude", validVietnamLongitude(originalLongitude)]]) {
+    if (valid) continue;
+    const field = profile.elements.namedItem(name);
+    field.removeAttribute("min");
+    field.removeAttribute("max");
   }
   profile.elements.namedItem("isOpenForVisitors").checked = workshop.isOpenForVisitors;
   if (workshop.verificationStatus === "APPROVED") {
@@ -228,7 +249,7 @@ function mountCertificates(target, workshop, { form, button, expand }) {
   expand(target, {
     key: "new-certificate", label: "Thêm chứng nhận",
     mount: details => {
-      const uploadCertificate = createImageUploader();
+      const uploadCertificate = createImageUploader("images");
       details.append(form(`
       <label>Tên chứng nhận<input name="title" maxlength="200" required></label>
       <label>Đơn vị cấp<input name="issuingAuthority" maxlength="200" required></label>
@@ -281,10 +302,10 @@ async function republishProduct(product) {
 }
 
 function productForm(form, categories, product) {
-  const uploadProductImages = createImageUploader();
+  const uploadProductImages = createImageUploader("images");
   const editor = form(`
     <label>Tên sản phẩm<input name="name" maxlength="255" required></label>
-    <label>Mã đường dẫn<input name="slug" maxlength="280" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Tự tạo từ tên nếu để trống"></label>
+    <label>Mã đường dẫn<input name="slug" maxlength="280" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" title="${slugError}" placeholder="Tự tạo từ tên nếu để trống"></label>
     <p class="field-hint" data-slug-preview></p>
     <label>Phân loại<select name="categoryId"></select></label>
     <label>Loại lụa<select name="weaveType"></select></label>
@@ -321,18 +342,26 @@ function productForm(form, categories, product) {
       throw fieldError("productionSteps", `Nhập từ 1 đến ${maxProductionSteps} công đoạn, mỗi tên tối đa 150 ký tự.`);
     }
     if (new Set(productionSteps.map(productionStepKey)).size !== productionSteps.length) throw fieldError("productionSteps", "Tên các công đoạn phải khác nhau.");
+    const pricingMode = values.get("pricingMode");
+    const priceValue = pricingMode === "CONTACT" ? null : values.get("price");
+    const stockQuantity = Number(values.get("stockQuantity"));
+    if (pricingMode === "FIXED" && (!priceValue || !editor.elements.namedItem("price").validity.valid)) {
+      throw fieldError("price", productPricingError);
+    }
+    if (!values.get("stockQuantity") || !Number.isInteger(stockQuantity) || stockQuantity < 0 || stockQuantity > 2147483647) {
+      throw fieldError("stockQuantity", "Nhập số lượng nguyên từ 0 đến 2.147.483.647.");
+    }
     const retained = retainedImages(values, "keepMedia", product?.mediaUrls ?? []);
     const files = await selectedImages(values, "images", 4);
     if (retained.length + files.length > maxProductImages) {
       throw fieldError("images", `Sản phẩm có tối đa ${maxProductImages} ảnh. Bỏ chọn ảnh cũ trước khi thêm ảnh mới.`);
     }
     const mediaUrls = [...retained, ...await uploadProductImages(files)];
-    const pricingMode = values.get("pricingMode");
     const data = {
       name, slug, mediaUrls, productionSteps, categoryId: values.get("categoryId") || null, weaveType: values.get("weaveType"),
       rawMaterial, description: values.get("description").trim() || null,
-      culturalStory: values.get("culturalStory").trim() || null, pricingMode, price: pricingMode === "CONTACT" ? null : values.get("price"),
-      saleUnit: values.get("saleUnit"), stockQuantity: Number(values.get("stockQuantity")), isUniquePiece: values.has("isUniquePiece"), isPublished: values.has("isPublished"),
+      culturalStory: values.get("culturalStory").trim() || null, pricingMode, price: priceValue,
+      saleUnit: values.get("saleUnit"), stockQuantity, isUniquePiece: values.has("isUniquePiece"), isPublished: values.has("isPublished"),
     };
     await saveProduct(product, data);
     if (!product) {
@@ -368,6 +397,7 @@ function productForm(form, categories, product) {
   function syncPrice() {
     price.required = pricing.value === "FIXED";
     price.disabled = !price.required;
+    if (price.disabled) clearFormFieldError(price);
     price.closest("label").hidden = price.disabled;
     pricePreview.textContent = price.disabled ? "Khách có thể gửi yêu cầu báo giá."
       : price.value && price.validity.valid ? "Giá hiển thị · " + productPrice(price.value, saleUnit.value) : "Nhập giá để xem trước.";

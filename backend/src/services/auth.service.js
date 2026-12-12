@@ -5,6 +5,7 @@ import { jwtSecret } from "../config/security.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
 import { recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { validatePasswordBytes } from "../../../frontend/src/data/password-policy.js";
 import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
 import { revokeSessionStreams } from "./notification-stream.js";
 
@@ -12,9 +13,8 @@ const dummyHash = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6Ttx1g0skAUsV/2jU3BZid7jKkDmO"
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 
 export function validatePassword(password, field) {
-    const length = typeof password === "string" ? Buffer.byteLength(password, "utf8") : 0;
-    if (length < 12 || length > 72) {
-        const message = "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
+    const message = validatePasswordBytes(typeof password === "string" ? password : "");
+    if (message) {
         throw new ApiError(400, "INVALID_PASSWORD", message, field ? [{ name: field, message }] : undefined);
     }
 }

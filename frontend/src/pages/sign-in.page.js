@@ -27,7 +27,7 @@ const tokenInput = document.querySelector("#manual-reset-token");
 const tokenSubmit = tokenForm.querySelector('button[type="submit"]');
 const resetAgain = document.querySelector("#reset-again");
 const resetPassword = resetConfirm.elements.namedItem("newPassword");
-const passwordMeter = mountPasswordMeter(password, { idPrefix: "sign-in-password" });
+const passwordMeter = mountPasswordMeter(password, { idPrefix: "sign-in-password", hidden: true });
 const resetPasswordMeter = mountPasswordMeter(resetPassword, { idPrefix: "reset-password" });
 const updatePasswordMeter = () => passwordMeter.update();
 const updateResetMeter = () => resetPasswordMeter.update();
@@ -88,8 +88,7 @@ function updateMode() {
   password.autocomplete = registration ? "new-password" : "current-password";
   password.value = "";
   updatePasswordMeter();
-  passwordMeter.element.hidden = !registration;
-  resetPasswordMeter.element.hidden = resetConfirm.hidden;
+  passwordMeter.setHidden(!registration);
   title.textContent = registration ? "Tạo tài khoản" : "Đăng nhập";
   document.title = title.textContent + " · vCraft";
   submit.textContent = title.textContent;
@@ -211,10 +210,16 @@ resetRequest.addEventListener("submit", async event => {
   const button = resetRequest.querySelector('button[type="submit"]');
   if (authWrite.pending || resetRequest.hidden || button.disabled) return;
   clearFormErrors(resetRequest);
+  const identifierValue = resetRequest.elements.namedItem("identifier").value.trim();
+  if (!identifierValue) {
+    status.textContent = "";
+    showFormErrors(resetRequest, [{ name: "identifier", message: "Nhập email hoặc tên đăng nhập." }]);
+    return;
+  }
   try {
     await authWrite.run(button, () => request("/auth/password/reset/request", {
       method: "POST",
-      body: { identifier: resetRequest.elements.namedItem("identifier").value.trim() },
+      body: { identifier: identifierValue },
     }), { lockControls: [forgot, tokenSubmit], statusEl: status, pendingLabel: "Đang gửi yêu cầu…" });
     if (!resetRequest.hidden) status.textContent = "Nếu tài khoản tồn tại, bạn sẽ nhận được email hướng dẫn đặt lại mật khẩu.";
   } catch (error) {
@@ -267,19 +272,17 @@ form.addEventListener("submit", async event => {
   const rawIdentifier = (values.identifier || "").trim();
   const trimmedFullName = (values.fullName || "").trim();
   const username = values.username?.trim();
-  if (registration && !trimmedFullName) {
-    showFormErrors(form, [{ name: "fullName", message: "Họ tên không được để trống." }]);
-    return;
+  const fieldErrors = [];
+  if (registration) {
+    if (!trimmedFullName) fieldErrors.push({ name: "fullName", message: "Họ tên không được để trống." });
+    if (username && !usernamePattern.test(username)) fieldErrors.push({ name: "username", message: usernameError });
+    const passwordError = newPasswordError(values.password);
+    if (passwordError) fieldErrors.push({ name: "password", message: passwordError });
+  } else {
+    if (!rawIdentifier) fieldErrors.push({ name: "identifier", message: "Nhập email hoặc tên đăng nhập." });
+    if (passwordBytes(values.password) > maxPasswordBytes) fieldErrors.push({ name: "password", message: "Mật khẩu không được vượt quá 72 byte UTF-8." });
   }
-  if (registration && username && !usernamePattern.test(username)) {
-    showFormErrors(form, [{ name: "username", message: usernameError }]);
-    return;
-  }
-  if (registration && !validNewPassword(form, "password", values.password)) return;
-  if (!registration && passwordBytes(values.password) > maxPasswordBytes) {
-    showFormErrors(form, [{ name: "password", message: "Mật khẩu không được vượt quá 72 byte UTF-8." }]);
-    return;
-  }
+  if (showFormErrors(form, fieldErrors)) return;
   const creatingAccount = registration;
   let registered = false;
   try {

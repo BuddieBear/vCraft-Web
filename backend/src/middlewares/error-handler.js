@@ -2,7 +2,9 @@ import { isPersistenceConflict } from "../database/prisma.js";
 import { ZodError } from "zod";
 import { ApiError } from "./api-error.js";
 import multer from "multer";
-import { productPricingError, quoteBudgetError, recipientPhoneError, slugError, usernameError } from "../../../frontend/src/data/input-values.js";
+import { bidPriceError, productPricingError, quoteBudgetError, quoteDeadlineError, recipientPhoneError, slugError,
+    usernameError, vietnamLatitudeError, vietnamLongitudeError } from "../../../frontend/src/data/input-values.js";
+import { passwordMaxError, passwordMinError } from "../../../frontend/src/data/password-policy.js";
 
 const invalid = new Set(["Invalid identifier", "Invalid text", "Invalid quantity", "Invalid amount", "Invalid deadline", "Invalid attachments", "Invalid images", "Invalid note", "Invalid bids", "Invalid allocations", "Invalid transition", "Invalid userId", "Invalid cart item", "Invalid review target", "Provide one order", "Invalid review", "Invalid media", "Invalid recipientName", "Invalid recipientPhone", "Invalid shippingAddress", "Invalid shippingNote", "Invalid paymentMethod"]);
 const conflict = new Set(["Quote not found or invalid state", "Quote deadline passed", "No eligible artisan", "Artisan cannot bid on quote", "Invalid or unavailable bids", "Too many bids for the requested quantity", "Allocations must cover accepted bids and requested quantity", "Assignment not found", "Assignment not found or invalid state", "Product is unavailable, changed price, or has insufficient stock", "Cart is empty", "Cart changed during checkout", "Artisan is unavailable", "Review target is not in a delivered order", "Invalid production step", "Incomplete production timeline", "Invalid order transition", "Batch exceeds allocated quantity"]);
@@ -29,11 +31,14 @@ function validationFields(issues) {
             : "Nhập nhận xét trước khi gửi.";
         if (name === "mediaUrls" && issue.code === "too_big") message = "Mỗi đánh giá chỉ được đính kèm tối đa 4 ảnh.";
         if (name === "phone" || name === "recipientPhone") message = recipientPhoneError;
-        if (["deadline", "latitude", "longitude", "proposedPrice"].includes(name) && issue.code === "custom") message = issue.message;
+        if (name === "deadline") message = quoteDeadlineError;
+        if (name === "latitude") message = vietnamLatitudeError;
+        if (name === "longitude") message = vietnamLongitudeError;
+        if (name === "proposedPrice") message = bidPriceError;
         if ((name === "password" || name === "newPassword") && issue.code === "custom") {
-            message = issue.message || "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
+            message = [passwordMinError, passwordMaxError].includes(issue.message) ? issue.message : "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
         }
-        if (name === "currentPassword" && issue.code === "custom") message = "Mật khẩu không được vượt quá 72 byte UTF-8.";
+        if (name === "currentPassword" && issue.code === "custom") message = passwordMaxError;
         if (name === "username" && issue.code !== "too_small" && issue.code !== "too_big") message = usernameError;
         if (name === "identifier" && (issue.code === "too_small" || issue.code === "custom")) message = "Nhập email hoặc tên đăng nhập.";
         fields.set(name, { name, message });
@@ -68,8 +73,9 @@ export function errorHandler(error, _request, response, next) {
     if (error.message === "Assignment batch quantity does not match allocation") return response.status(409).json({ error: { code: "BATCH_QUANTITY_MISMATCH", message: "Số lượng trong các lô hoàn thành chưa khớp với phân công." } });
     if (error.message === "Invalid recipientPhone") return response.status(400).json({ error: { code: "INVALID_PHONE", message: recipientPhoneError, fields: [{ name: "recipientPhone", message: recipientPhoneError }] } });
     if (error.message === "Invalid deadline") {
-        const message = "Chọn ngày cần hàng hợp lệ, từ hôm nay trở đi.";
-        return response.status(400).json({ error: { code: "INVALID_REQUEST", message, fields: [{ name: "deadline", message }] } });
+        return response.status(400).json({ error: {
+            code: "VALIDATION_ERROR", message: "Dữ liệu gửi lên không hợp lệ.", fields: [{ name: "deadline", message: quoteDeadlineError }],
+        } });
     }
     if (error.message === "Product is unavailable or has insufficient stock") return response.status(409).json({ error: { code: "INSUFFICIENT_STOCK", message: "Số lượng vượt quá tồn kho hoặc sản phẩm không còn được bán." } });
     if (error.message === "Stale product stock") return response.status(409).json({ error: { code: "STALE_STOCK", message: "Tồn kho đã thay đổi. Hãy tải lại sản phẩm trước khi lưu." } });

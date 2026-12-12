@@ -1,6 +1,9 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
+import { validatePasswordBytes } from "../data/password-policy.js";
+import { validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
+  VIETNAM_LAT_MIN, VIETNAM_LAT_MAX, VIETNAM_LNG_MIN, VIETNAM_LNG_MAX } from "../data/input-values.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
@@ -127,13 +130,15 @@ function reviewPanel(item, decide, listStatus, mutations) {
             <button class="button button-primary" type="submit" value="APPROVED" formnovalidate>${data.pendingIdentity ? "Duyệt thay đổi" : "Duyệt hồ sơ"}</button>
             <button class="button button-danger-outline" type="submit" value="REJECTED">Từ chối</button>
           </div>`;
+        bindFormErrors(form);
         form.addEventListener("submit", async event => {
           event.preventDefault();
           if (mutations.pending) return;
+          clearFormErrors(form);
           const decision = event.submitter?.value ?? "REJECTED";
           const reason = form.elements.namedItem("reason").value.trim();
           if (decision === "REJECTED" && !reason) {
-            status.textContent = "Nhập lý do từ chối để xưởng có thể bổ sung hồ sơ.";
+            showFormErrors(form, [{ name: "reason", message: "Nhập lý do từ chối để xưởng có thể bổ sung hồ sơ." }]);
             return;
           }
           const restoreFocus = keepFocus(status, listStatus);
@@ -175,7 +180,7 @@ function reviewPanel(item, decide, listStatus, mutations) {
               warning.focus({ preventScroll: true });
               warning.scrollIntoView({ block: "center", inline: "nearest" });
             } else {
-              status.textContent = error.message;
+              if (!showFormErrors(form, error.fields)) status.textContent = error.message;
             }
           } finally {
             if (shouldRestoreFocus) restoreFocus();
@@ -295,14 +300,14 @@ export function mountArtisanAdministration(section, account) {
             <span class="field-hint" id="admin-artisan-username-hint">3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.</span>
           </div>
           <div class="account-field">
-            <label>Mật khẩu ban đầu<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
+            <label>Mật khẩu ban đầu<input name="password" type="password" autocomplete="new-password" required></label>
           </div>
           <label>Họ tên<input name="fullName" required maxlength="120"></label>
           <label>Tên xưởng<input name="workshopName" required maxlength="200"></label>
           <label>Địa chỉ<input name="address" required maxlength="255"></label>
           <div class="workshop-coordinates">
-             <div class="account-field"><label>Vĩ độ<input name="latitude" type="number" step="any" min="6.5" max="23.5" required></label></div>
-             <div class="account-field"><label>Kinh độ<input name="longitude" type="number" step="any" min="102" max="117.5" required></label></div>
+            <div class="account-field"><label>Vĩ độ<input name="latitude" type="number" step="any" min="${VIETNAM_LAT_MIN}" max="${VIETNAM_LAT_MAX}" data-min-message="${vietnamLatitudeError}" data-max-message="${vietnamLatitudeError}" required></label></div>
+            <div class="account-field"><label>Kinh độ<input name="longitude" type="number" step="any" min="${VIETNAM_LNG_MIN}" max="${VIETNAM_LNG_MAX}" data-min-message="${vietnamLongitudeError}" data-max-message="${vietnamLongitudeError}" required></label></div>
           </div>
           <button class="button button-primary" type="submit">Cấp tài khoản</button>
         </form>
@@ -318,7 +323,7 @@ export function mountArtisanAdministration(section, account) {
   const content = section.querySelector(".admin-content");
   const list = content.querySelector(".trade-content");
   const form = content.querySelector("form");
-  const passwordMeter = mountPasswordMeter(form.elements.namedItem("password"), { idPrefix: "admin-artisan-password" });
+  mountPasswordMeter(form.elements.namedItem("password"), { idPrefix: "admin-artisan-password" });
   const access = section.querySelector("[data-admin-access]");
   const dashboardLink = section.querySelector("[data-admin-dashboard-link]");
   const more = section.querySelector("[data-more]");
@@ -531,19 +536,16 @@ export function mountArtisanAdministration(section, account) {
       latitude: Number(raw.latitude),
       longitude: Number(raw.longitude),
     };
-    const passwordBytes = new TextEncoder().encode(body.password).length;
-    if (passwordBytes < 12 || passwordBytes > 72) {
-      showFormErrors(form, [{ name: "password", message: passwordBytes > 72 ? "Mật khẩu không được vượt quá 72 byte UTF-8." : "Mật khẩu phải có ít nhất 12 byte UTF-8." }]);
-      return;
-    }
-    if (body.latitude < 6.5 || body.latitude > 23.5) {
-      showFormErrors(form, [{ name: "latitude", message: "Vĩ độ phải nằm trong phạm vi Việt Nam (6,5–23,5)." }]);
-      return;
-    }
-    if (body.longitude < 102 || body.longitude > 117.5) {
-      showFormErrors(form, [{ name: "longitude", message: "Kinh độ phải nằm trong phạm vi Việt Nam (102–117,5)." }]);
-      return;
-    }
+    const passwordError = validatePasswordBytes(body.password);
+    const fields = [
+      { name: "password", message: passwordError },
+      { name: "fullName", message: body.fullName ? "" : "Vui lòng điền mục này." },
+      { name: "workshopName", message: body.workshopName ? "" : "Vui lòng điền mục này." },
+      { name: "address", message: body.address ? "" : "Vui lòng điền mục này." },
+      { name: "latitude", message: validVietnamLatitude(body.latitude) ? "" : vietnamLatitudeError },
+      { name: "longitude", message: validVietnamLongitude(body.longitude) ? "" : vietnamLongitudeError },
+    ];
+    if (showFormErrors(form, fields)) return;
     const trigger = event.submitter ?? form.querySelector('button[type="submit"]');
     save(trigger, async () => {
       await request("/admin/artisans", { method: "POST", auth: true, body });

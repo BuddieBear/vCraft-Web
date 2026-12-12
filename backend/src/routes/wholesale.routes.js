@@ -4,14 +4,14 @@ import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
 import { validate } from "../middlewares/validate-request.js";
 import { byId, uuid, money, urls, pageQuery } from "./schemas.js";
-import { quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount } from "../../../frontend/src/data/input-values.js";
+import { bidPriceError, bidPriceMax, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount } from "../../../frontend/src/data/input-values.js";
 import * as actions from "../controllers/wholesale.controller.js";
 
 const router = Router();
 const maxBudget = money.refine(value => validPositiveAmount(value, quoteBudgetMax)).nullish();
 const workshopIds = z.array(uuid).max(100);
 const revision = z.number().int().nonnegative().max(2147483647);
-const bid = z.object({ proposedPrice: money.refine(value => validPositiveAmount(value, "9999999999.99"), "Giá chào phải lớn hơn 0 và không vượt quá 9.999.999.999,99 đồng."), proposedCompletionDays: z.number().int().positive().max(2147483647), note: z.string().max(10000).nullable().optional(), sampleImages: urls.optional() }).strict();
+const bid = z.object({ proposedPrice: money.refine(value => validPositiveAmount(value, bidPriceMax), bidPriceError), proposedCompletionDays: z.number().int().positive().max(2147483647), note: z.string().max(10000).nullable().optional(), sampleImages: urls.optional() }).strict();
 const allocations = z.array(z.object({ bidId: uuid, quantity: z.number().int().positive().max(2147483647) }).strict()).min(1).max(100);
 const searchQ = z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional();
 const weaveType = z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]);

@@ -4,11 +4,7 @@ import {
   evaluatePasswordStrength,
 } from "../data/password-policy.js";
 
-function toggleClass(element, name, enabled) {
-  element.classList.toggle(name, enabled);
-}
-
-export function mountPasswordMeter(input, { idPrefix = "password-meter" } = {}) {
+export function mountPasswordMeter(input, { idPrefix = "password-meter", hidden = false } = {}) {
   const meter = document.createElement("div");
   meter.className = "password-meter";
   meter.id = idPrefix + "-meter";
@@ -31,8 +27,8 @@ export function mountPasswordMeter(input, { idPrefix = "password-meter" } = {}) 
   const criteria = document.createElement("ul");
   criteria.className = "password-meter-criteria";
   const criteriaItems = [
-    ["min", "Tối thiểu 12 byte UTF-8"],
-    ["max", "Không quá 72 byte UTF-8"],
+    ["min", `Tối thiểu ${PASSWORD_MIN_BYTES} byte UTF-8`],
+    ["max", `Không quá ${PASSWORD_MAX_BYTES} byte UTF-8`],
     ["letters-digits", "Có chữ và số"],
     ["mixed", "Có chữ hoa hoặc ký tự đặc biệt"],
   ].map(([key, label]) => {
@@ -43,16 +39,23 @@ export function mountPasswordMeter(input, { idPrefix = "password-meter" } = {}) 
     return item;
   });
   meter.append(count, level, bar, criteria);
-  const describedBy = input.getAttribute("aria-describedby");
-  input.setAttribute("aria-describedby", [describedBy, meter.id].filter(Boolean).join(" "));
-  input.after(meter);
+  (input.closest?.("label") || input).after(meter);
+
+  function setHidden(hidden) {
+    meter.hidden = hidden;
+    const ids = new Set((input.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
+    if (hidden) ids.delete(meter.id);
+    else ids.add(meter.id);
+    if (ids.size) input.setAttribute("aria-describedby", [...ids].join(" "));
+    else input.removeAttribute("aria-describedby");
+  }
 
   function update() {
     const state = evaluatePasswordStrength(input.value);
     count.textContent = `${state.bytes} / ${PASSWORD_MAX_BYTES} byte UTF-8`;
     level.textContent = state.label;
     level.dataset.level = state.level;
-    segments.forEach((segment, index) => toggleClass(segment, "is-active", index < state.score));
+    segments.forEach((segment, index) => segment.classList.toggle("is-active", index < state.score));
     criteriaItems[0].classList.toggle("is-valid", state.minOk);
     criteriaItems[1].classList.toggle("is-valid", state.maxOk);
     criteriaItems[2].classList.toggle("is-valid", state.hasLetter && state.hasDigit);
@@ -63,14 +66,21 @@ export function mountPasswordMeter(input, { idPrefix = "password-meter" } = {}) 
   }
 
   function destroy() {
-    const ids = (input.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean).filter(id => id !== meter.id);
-    if (ids.length) input.setAttribute("aria-describedby", ids.join(" "));
-    else input.removeAttribute("aria-describedby");
+    setHidden(true);
     input.removeEventListener("input", update);
+    input.removeEventListener("change", update);
+    input.form?.removeEventListener("reset", onReset);
     meter.remove();
   }
 
+  function onReset() {
+    queueMicrotask(update);
+  }
+
   input.addEventListener("input", update);
+  input.addEventListener("change", update);
+  input.form?.addEventListener("reset", onReset);
+  setHidden(hidden);
   update();
-  return { element: meter, count, level, segments, update, destroy };
+  return { element: meter, count, level, segments, update, setHidden, destroy };
 }

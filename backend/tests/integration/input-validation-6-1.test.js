@@ -4,6 +4,7 @@ import test from "node:test";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { bidPriceError, vietnamToday } from "../../../frontend/src/data/input-values.js";
 
 test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale and products", async () => {
     assertIsolatedTestDatabase();
@@ -45,6 +46,20 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
         assertValidation(await request("/auth/register", {
             method: "POST", body: { email: `long-${email}`, fullName: "Kiểm thử", password: "😀".repeat(19) },
         }), "password", "Mật khẩu không được vượt quá 72 byte UTF-8.");
+        const registration = await request("/auth/register", {
+            method: "POST", body: { email, fullName: "Kiểm thử", password: "😀".repeat(18) },
+        });
+        assert.equal(registration.status, 201);
+
+        const artisanBody = {
+            email: `boundary-${email}`, password: "ế".repeat(4), fullName: "Nghệ nhân thử",
+            workshopName: "Xưởng thử", address: "Nha Xá", latitude: 6.5, longitude: 117.5,
+        };
+        assertValidation(await request("/admin/artisans", {
+            method: "POST", token: admin, body: { ...artisanBody, password: "😀".repeat(19) },
+        }), "password", "Mật khẩu không được vượt quá 72 byte UTF-8.");
+        const issuance = await request("/admin/artisans", { method: "POST", token: admin, body: artisanBody });
+        assert.equal(issuance.status, 201);
 
         assertValidation(await request("/admin/artisans", {
             method: "POST", token: admin,
@@ -74,12 +89,22 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
         assertValidation(await request("/wholesale/quotes", {
             method: "POST", token: buyer, body: { ...quoteBody, deadline: "2000-01-01" },
         }), "deadline", "Chọn ngày cần hàng hợp lệ, từ hôm nay trở đi.");
+        assertValidation(await request("/wholesale/quotes", {
+            method: "POST", token: buyer, body: { ...quoteBody, deadline: null },
+        }), "deadline", "Chọn ngày cần hàng hợp lệ, từ hôm nay trở đi.");
+        assertValidation(await request("/wholesale/quotes", {
+            method: "POST", token: buyer, body: { ...quoteBody, title: "Khăn\0lụa" },
+        }), "title", "Nội dung chứa ký tự không hợp lệ.");
+        const draft = await request("/wholesale/quotes", {
+            method: "POST", token: buyer, body: { ...quoteBody, deadline: vietnamToday(), submitMode: "DRAFT" },
+        });
+        assert.equal(draft.status, 201, JSON.stringify(draft.json));
         const quote = await request("/wholesale/quotes", { method: "POST", token: buyer, body: quoteBody });
         assert.equal(quote.status, 201, JSON.stringify(quote.json));
-        for (const proposedPrice of [0, -1, "abc", "10000000000.00"]) {
+        for (const proposedPrice of [0, -1, "abc", "1e2", "10000000000.00"]) {
             assertValidation(await request(`/wholesale/quotes/${quote.json.data.id}/bids`, {
                 method: "POST", token: artisan, body: { proposedPrice, proposedCompletionDays: 3 },
-            }), "proposedPrice");
+            }), "proposedPrice", bidPriceError);
         }
         assertValidation(await request(`/wholesale/quotes/${quote.json.data.id}/bids`, {
             method: "POST", token: artisan, body: { proposedPrice: "100.00", proposedCompletionDays: 1.5 },

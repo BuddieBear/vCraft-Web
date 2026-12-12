@@ -460,7 +460,11 @@ export function mountNews(section, account) {
     formStatus.textContent = "";
     const { id } = editing || {};
     const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
-    const body = { ...values, slug: values.slug.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
+    const body = { ...values, title: values.title.trim(), slug: values.slug.trim(), content: values.content.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
+    const fieldErrors = [];
+    if (!body.title) fieldErrors.push({ name: "title", message: "Vui lòng điền mục này." });
+    if (!body.content) fieldErrors.push({ name: "content", message: "Vui lòng điền mục này." });
+    if (showFormErrors(form, fieldErrors)) return;
     const file = form.elements.namedItem("thumbnailFile").files?.[0];
     const restoreFocus = keepFocus(formStatus, editor.querySelector("summary"));
     const profile = account.profile;
@@ -468,13 +472,16 @@ export function mountNews(section, account) {
       const saved = await writing.run(trigger, async ({ setLabel }) => {
         if (file) {
           if (!uploads.has(file)) {
-            try { await validateImageFiles([file], { maxCount: 1 }); }
-            catch (error) { throw Object.assign(error, { fields: [{ name: "thumbnailFile", message: error.message }] }); }
-            if (profile !== account.profile) return false;
-            const fd = new FormData();
-            fd.append("images", file);
-            const { data } = await request("/media/images", { method: "POST", auth: true, body: fd });
-            uploads.set(file, data.urls[0]);
+            try {
+              await validateImageFiles([file], { maxCount: 1 });
+              if (profile !== account.profile) return false;
+              const fd = new FormData();
+              fd.append("images", file);
+              const { data } = await request("/media/images", { method: "POST", auth: true, body: fd });
+              uploads.set(file, data.urls[0]);
+            } catch (error) {
+              throw Object.assign(error, { fields: [{ name: "thumbnailFile", message: error.message }] });
+            }
           }
           body.thumbnailUrl = uploads.get(file);
         }

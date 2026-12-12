@@ -101,16 +101,17 @@ function mountAvatarEditor(form, getProfile) {
       const [file] = input.files;
       if (!file) return removed ? { avatarUrl: null } : {};
       if (uploaded?.file !== file) {
-        try { await validateImageFiles([file], { maxCount: 1 }); }
-        catch (error) {
+        try {
+          await validateImageFiles([file], { maxCount: 1 });
+          if (!canSave()) return {};
+          const body = new FormData();
+          body.append("images", file);
+          const { data } = await request("/media/images", { method: "POST", auth: true, body });
+          uploaded = { file, url: data.urls[0] };
+        } catch (error) {
           error.fields = [{ name: "avatarFile", message: error.message }];
           throw error;
         }
-        if (!canSave()) return {};
-        const body = new FormData();
-        body.append("images", file);
-        const { data } = await request("/media/images", { method: "POST", auth: true, body });
-        uploaded = { file, url: data.urls[0] };
       }
       return { avatarUrl: uploaded.url };
     },
@@ -291,7 +292,7 @@ export function mountAccount(dialog, trigger) {
               <p class="field-hint">Sau khi đổi mật khẩu, tất cả phiên đăng nhập trên mọi thiết bị sẽ tự động đăng xuất để bảo vệ tài khoản.</p>
               <label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" required></label>
               <div class="account-field">
-                <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" aria-describedby="account-password-hint" required></label>
+                <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" required></label>
               </div>
               <label>Nhập lại mật khẩu mới<input name="confirmPassword" type="password" autocomplete="new-password" required></label>
               <button class="button button-primary" type="submit">Cập nhật mật khẩu</button>
