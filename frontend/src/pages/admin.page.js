@@ -1,5 +1,6 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
+import { mountPasswordMeter } from "../components/password-meter.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
@@ -294,15 +295,14 @@ export function mountArtisanAdministration(section, account) {
             <span class="field-hint" id="admin-artisan-username-hint">3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.</span>
           </div>
           <div class="account-field">
-            <label>Mật khẩu ban đầu<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72" aria-describedby="admin-artisan-password-hint"></label>
-            <span class="field-hint" id="admin-artisan-password-hint">Tối thiểu 12 ký tự (tối đa 72 byte UTF-8).</span>
+            <label>Mật khẩu ban đầu<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
           </div>
           <label>Họ tên<input name="fullName" required maxlength="120"></label>
           <label>Tên xưởng<input name="workshopName" required maxlength="200"></label>
           <label>Địa chỉ<input name="address" required maxlength="255"></label>
           <div class="workshop-coordinates">
-            <div class="account-field"><label>Vĩ độ<input name="latitude" type="number" step="any" min="-90" max="90" required></label></div>
-            <div class="account-field"><label>Kinh độ<input name="longitude" type="number" step="any" min="-180" max="180" required></label></div>
+             <div class="account-field"><label>Vĩ độ<input name="latitude" type="number" step="any" min="6.5" max="23.5" required></label></div>
+             <div class="account-field"><label>Kinh độ<input name="longitude" type="number" step="any" min="102" max="117.5" required></label></div>
           </div>
           <button class="button button-primary" type="submit">Cấp tài khoản</button>
         </form>
@@ -318,6 +318,7 @@ export function mountArtisanAdministration(section, account) {
   const content = section.querySelector(".admin-content");
   const list = content.querySelector(".trade-content");
   const form = content.querySelector("form");
+  const passwordMeter = mountPasswordMeter(form.elements.namedItem("password"), { idPrefix: "admin-artisan-password" });
   const access = section.querySelector("[data-admin-access]");
   const dashboardLink = section.querySelector("[data-admin-dashboard-link]");
   const more = section.querySelector("[data-more]");
@@ -530,6 +531,19 @@ export function mountArtisanAdministration(section, account) {
       latitude: Number(raw.latitude),
       longitude: Number(raw.longitude),
     };
+    const passwordBytes = new TextEncoder().encode(body.password).length;
+    if (passwordBytes < 12 || passwordBytes > 72) {
+      showFormErrors(form, [{ name: "password", message: passwordBytes > 72 ? "Mật khẩu không được vượt quá 72 byte UTF-8." : "Mật khẩu phải có ít nhất 12 byte UTF-8." }]);
+      return;
+    }
+    if (body.latitude < 6.5 || body.latitude > 23.5) {
+      showFormErrors(form, [{ name: "latitude", message: "Vĩ độ phải nằm trong phạm vi Việt Nam (6,5–23,5)." }]);
+      return;
+    }
+    if (body.longitude < 102 || body.longitude > 117.5) {
+      showFormErrors(form, [{ name: "longitude", message: "Kinh độ phải nằm trong phạm vi Việt Nam (102–117,5)." }]);
+      return;
+    }
     const trigger = event.submitter ?? form.querySelector('button[type="submit"]');
     save(trigger, async () => {
       await request("/admin/artisans", { method: "POST", auth: true, body });

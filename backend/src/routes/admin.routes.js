@@ -5,6 +5,7 @@ import { authorize } from "../middlewares/authorize.js";
 import { validate } from "../middlewares/validate-request.js";
 import { byId, pageArgs, pageQuery } from "./schemas.js";
 import { issueArtisan, pendingArtisans, managedArtisansWithCounts, artisanReviewDetails, reviewArtisan, changeArtisanSuspension, getAnalyticsDashboard, exportAnalyticsReport } from "../services/admin.service.js";
+import { validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError } from "../../../frontend/src/data/input-values.js";
 const router = Router();
 router.use(authenticate, authorize("ADMIN"));
 const analyticsDays = z.coerce.number().int().refine(v => [7, 30, 90, 365].includes(v), "Khoảng thời gian chỉ nhận 7, 30, 90 hoặc 365 ngày.").default(30);
@@ -33,7 +34,7 @@ router.get("/artisans/:id", validate({ params: byId }), async (req, res) => {
     res.set("Cache-Control", "private, no-store").json({ data });
 });
 const optionalUsername = z.string().trim().pipe(z.union([z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/), z.literal("")])).nullable().optional();
-router.post("/artisans", validate({ body: z.object({ email: z.string().trim().email().max(255), username: optionalUsername, password: z.string().refine((v) => Buffer.byteLength(v, "utf8") >= 12 && Buffer.byteLength(v, "utf8") <= 72), fullName: z.string().trim().min(1).max(120), workshopName: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(255), latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }).strict() }), async (req, res) => res.status(201).json({ data: await issueArtisan(req.user.id, req.validatedBody) }));
+router.post("/artisans", validate({ body: z.object({ email: z.string().trim().email().max(255), username: optionalUsername, password: z.string().superRefine((value, context) => { const bytes = Buffer.byteLength(value, "utf8"); if (bytes < 12) context.addIssue({ code: "custom", message: "Mật khẩu phải có ít nhất 12 byte UTF-8." }); else if (bytes > 72) context.addIssue({ code: "custom", message: "Mật khẩu không được vượt quá 72 byte UTF-8." }); }), fullName: z.string().trim().min(1).max(120), workshopName: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(255), latitude: z.number().refine(validVietnamLatitude, vietnamLatitudeError), longitude: z.number().refine(validVietnamLongitude, vietnamLongitudeError) }).strict() }), async (req, res) => res.status(201).json({ data: await issueArtisan(req.user.id, req.validatedBody) }));
 const reviewVersion = z.number().int().nonnegative().max(2147483647);
 const decision = z.discriminatedUnion("status", [
     z.object({ status: z.literal("APPROVED"), expectedVersion: reviewVersion }).strict(),

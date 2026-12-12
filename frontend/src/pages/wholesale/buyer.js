@@ -4,7 +4,7 @@ import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
-import { vietnamToday } from "../../data/input-values.js";
+import { quoteDeadlineError, validFutureOrTodayDate, vietnamToday } from "../../data/input-values.js";
 import { validateImageFiles } from "../../data/upload-validation.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
@@ -79,7 +79,8 @@ function selectedWorkshopIds(selected) {
 async function uploadWholesaleImages(files) {
   const selected = files.filter(file => file?.name);
   if (!selected.length) return [];
-  await validateImageFiles(selected);
+  try { await validateImageFiles(selected); }
+  catch (error) { throw Object.assign(error, { fields: [{ name: "attachments", message: error.message }] }); }
   const body = new FormData();
   selected.forEach(file => body.append("images", file));
   const { data } = await write("/media/images", body);
@@ -155,7 +156,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   const fields = form(`
     <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
-    <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" required></label>
+    <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
     <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>
     <label>Ảnh mẫu / logo đính kèm (tối đa 4 ảnh)<input name="attachments" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -171,6 +172,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     const routing = values.get("routing") || "direct";
     const notes = values.get("specifications").trim();
     if (!notes) throw new Error("Nhập ghi chú hoặc quy cách của sản phẩm cần đặt.");
+    if (!validFutureOrTodayDate(values.get("deadline"))) throw Object.assign(new Error(quoteDeadlineError), { fields: [{ name: "deadline", message: quoteDeadlineError }] });
     const isDraft = actionMode === "DRAFT";
     const budgetRaw = values.get("maxBudget")?.trim();
     const attachmentUrls = await uploadWholesaleImages(values.getAll("attachments"));

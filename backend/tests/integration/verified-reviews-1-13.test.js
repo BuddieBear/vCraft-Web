@@ -115,14 +115,14 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
             for (const value of values) {
                 const response = await create(first.token, { ...productBody, [field]: value });
                 assertPrivate(response);
-                result(response, 400, "INVALID_REQUEST");
+                result(response, 400, "VALIDATION_ERROR");
                 assert.equal(response.json.error.fields[0].name, field);
             }
         }
         for (const overrides of [
             { quotationRequestId: randomUUID() }, { retailOrderId: null }, { productId: null },
             { targetType: "ARTISAN" }, { mediaUrls: Array(5).fill("https://example.test/image.webp") },
-        ]) result(await create(first.token, { ...productBody, ...overrides }), 400, "INVALID_REQUEST");
+        ]) result(await create(first.token, { ...productBody, ...overrides }), 400, "VALIDATION_ERROR");
         for (const status of ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED"]) {
             await prisma.retailOrder.update({ where: { id: order.id }, data: { status } });
             await prisma.retailFulfillment.updateMany({ where: { orderId: order.id }, data: { status } });
@@ -201,8 +201,8 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
         assert.equal((await call(productPage + "?limit=1")).json.pagination.hasNext, true);
         for (const value of ["0", "6", "abc", "4.5", "05", "+5", " 5 "]) {
             const encoded = encodeURIComponent(value);
-            result(await call(productPage + "?rating=" + encoded), 400, "INVALID_REQUEST");
-            result(await call(workshopPage + "?rating=" + encoded), 400, "INVALID_REQUEST");
+            result(await call(productPage + "?rating=" + encoded), 400, "VALIDATION_ERROR");
+            result(await call(workshopPage + "?rating=" + encoded), 400, "VALIDATION_ERROR");
         }
         const workshopReviews = await call(workshopPage + "?rating=4&limit=1");
         result(workshopReviews, 200);

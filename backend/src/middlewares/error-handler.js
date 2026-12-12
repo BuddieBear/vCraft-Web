@@ -29,9 +29,9 @@ function validationFields(issues) {
             : "Nhập nhận xét trước khi gửi.";
         if (name === "mediaUrls" && issue.code === "too_big") message = "Mỗi đánh giá chỉ được đính kèm tối đa 4 ảnh.";
         if (name === "phone" || name === "recipientPhone") message = recipientPhoneError;
+        if (["deadline", "latitude", "longitude", "proposedPrice"].includes(name) && issue.code === "custom") message = issue.message;
         if ((name === "password" || name === "newPassword") && issue.code === "custom") {
-            message = issue.message === "Mật khẩu không được vượt quá 72 byte UTF-8."
-                ? issue.message : "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
+            message = issue.message || "Mật khẩu phải từ 12 đến 72 byte UTF-8.";
         }
         if (name === "currentPassword" && issue.code === "custom") message = "Mật khẩu không được vượt quá 72 byte UTF-8.";
         if (name === "username" && issue.code !== "too_small" && issue.code !== "too_big") message = usernameError;
@@ -87,7 +87,7 @@ export function errorHandler(error, _request, response, next) {
     }
     if (error instanceof ZodError || error.type === "entity.parse.failed" || invalid.has(error.message)) {
         const fields = error instanceof ZodError ? validationFields(error.issues) : [];
-        return response.status(400).json({ error: { code: "INVALID_REQUEST", message: "Dữ liệu gửi lên không hợp lệ.", ...(fields.length && { fields }) } });
+        return response.status(400).json({ error: { code: "VALIDATION_ERROR", message: "Dữ liệu gửi lên không hợp lệ.", ...(fields.length && { fields }) } });
     }
     if (error.type === "entity.too.large") return response.status(413).json({ error: { code: "BODY_TOO_LARGE", message: "Dữ liệu gửi lên quá lớn." } });
     if (["charset.unsupported", "encoding.unsupported"].includes(error.type)) return response.status(415).json({ error: { code: "UNSUPPORTED_ENCODING", message: "Định dạng mã hóa không được hỗ trợ." } });

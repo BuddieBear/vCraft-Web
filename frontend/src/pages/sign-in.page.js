@@ -1,7 +1,8 @@
 import { request, setToken } from "../api/http.js";
 import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInPath, sitePaths } from "../site-paths.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
-import { bindPasswordMeter, maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
+import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
+import { mountPasswordMeter } from "../components/password-meter.js";
 import { usernameError, usernamePattern } from "../data/input-values.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 
@@ -17,7 +18,6 @@ const usernameInput = form.elements.namedItem("username");
 const identifierLabel = document.querySelector("[data-identifier-label]");
 const identifierInput = form.elements.namedItem("identifier");
 const password = form.elements.namedItem("password");
-const passwordHint = document.querySelector("#password-hint");
 const forgot = document.querySelector(".sign-in-forgot");
 const resetRequest = document.querySelector("#reset-request-form");
 const resetConfirm = document.querySelector("#reset-confirm-form");
@@ -27,8 +27,10 @@ const tokenInput = document.querySelector("#manual-reset-token");
 const tokenSubmit = tokenForm.querySelector('button[type="submit"]');
 const resetAgain = document.querySelector("#reset-again");
 const resetPassword = resetConfirm.elements.namedItem("newPassword");
-const updatePasswordMeter = bindPasswordMeter(password, passwordHint);
-const updateResetMeter = bindPasswordMeter(resetPassword, document.querySelector("#reset-password-hint"));
+const passwordMeter = mountPasswordMeter(password, { idPrefix: "sign-in-password" });
+const resetPasswordMeter = mountPasswordMeter(resetPassword, { idPrefix: "reset-password" });
+const updatePasswordMeter = () => passwordMeter.update();
+const updateResetMeter = () => resetPasswordMeter.update();
 const resetPattern = /^[A-Za-z0-9_-]{20,200}$/;
 for (const fields of [form, resetRequest, resetConfirm, tokenForm]) bindFormErrors(fields);
 const params = new URLSearchParams(location.search);
@@ -86,12 +88,8 @@ function updateMode() {
   password.autocomplete = registration ? "new-password" : "current-password";
   password.value = "";
   updatePasswordMeter();
-  if (registration) {
-    password.setAttribute("aria-describedby", "password-hint");
-  } else {
-    password.removeAttribute("aria-describedby");
-  }
-  passwordHint.hidden = !registration;
+  passwordMeter.element.hidden = !registration;
+  resetPasswordMeter.element.hidden = resetConfirm.hidden;
   title.textContent = registration ? "Tạo tài khoản" : "Đăng nhập";
   document.title = title.textContent + " · vCraft";
   submit.textContent = title.textContent;

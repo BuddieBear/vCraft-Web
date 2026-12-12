@@ -1467,6 +1467,15 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 .password-byte-meter { color: var(--soft-ink); font-size: .82rem; overflow-wrap: anywhere; }
 .password-byte-meter.is-valid { color: var(--indigo-deep); }
 .password-byte-meter.is-invalid { color: var(--rust); font-weight: 650; }
+.password-meter { margin-top: .35rem; color: var(--soft-ink); font-size: .82rem; }
+.password-meter-count, .password-meter-level { margin: .15rem 0; }
+.password-meter-level[data-level="too-long"] { color: var(--rust); font-weight: 700; }
+.password-meter-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: .25rem; margin: .4rem 0; }
+.password-meter-segment { min-height: .35rem; border-radius: 999px; background: var(--line); }
+.password-meter-segment.is-active { background: var(--indigo); }
+.password-meter[data-level="too-long"] .password-meter-segment.is-active { background: var(--rust); }
+.password-meter-criteria { display: grid; gap: .15rem; margin: .35rem 0 0; padding-left: 1rem; }
+.password-meter-criteria li.is-valid { color: var(--indigo-deep); }
 .account-form label { display: grid; gap: 5px; font-size: .9rem; }
 .account-form input, .account-form textarea, .account-form select {
   padding: 8px; width: 100%; min-width: 0; max-width: 100%;

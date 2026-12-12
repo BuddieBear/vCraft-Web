@@ -135,11 +135,11 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
             assert.ok(!html.includes("<script>alert(1)</script>"), "SSR 404 must never reflect XSS payload");
         }
 
-        // 3. API rejects invalid/XSS codes with 400 INVALID_REQUEST and unknown valid code with 404
+        // 3. API rejects invalid/XSS codes with 400 VALIDATION_ERROR and unknown valid code with 404
         for (const invalidCode of ["<script>alert(1)</script>", "abc$123", "has space"]) {
             const res = await api(`/traceability/by-code/${encodeURIComponent(invalidCode)}`);
             assert.equal(res.status, 400, `Expected 400 for ${invalidCode}`);
-            assert.equal(res.json.error?.code, "INVALID_REQUEST");
+            assert.equal(res.json.error?.code, "VALIDATION_ERROR");
         }
         const missing = await api(`/traceability/by-code/${encodeURIComponent(`NX-Missing-${runId}`)}`);
         assert.equal(missing.status, 404);

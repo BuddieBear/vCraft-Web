@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { app } from "../../src/app.js";
+import { prisma } from "../../src/database/prisma.js";
+import { assertIsolatedTestDatabase } from "../test-env.js";
+
+test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale and products", async () => {
+    assertIsolatedTestDatabase();
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    async function request(path, { method = "GET", body, token } = {}) {
+        const form = body instanceof FormData;
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        if (body !== undefined && !form) headers["Content-Type"] = "application/json";
+        const response = await fetch(base + path, {
+            method, headers, body: form ? body : body === undefined ? undefined : JSON.stringify(body),
+        });
+        return { status: response.status, json: response.status === 204 ? null : await response.json() };
+    }
+    async function login(identifier) {
+        const result = await request("/auth/login", { method: "POST", body: { identifier, password: process.env.SEED_DEMO_PASSWORD } });
+        assert.equal(result.status, 200, JSON.stringify(result.json));
+        return result.json.data.accessToken;
+    }
+    function assertValidation(result, field, message) {
+        assert.equal(result.status, 400, JSON.stringify(result.json));
+        assert.equal(result.json.error.code, "VALIDATION_ERROR");
+        const found = result.json.error.fields.find(item => item.name === field);
+        assert.ok(found, JSON.stringify(result.json));
+        if (message) assert.equal(found.message, message);
+    }
+
+    try {
+        const buyer = await login("buyer@nhaxa.example");
+        const admin = await login("admin@nhaxa.example");
+        const artisanRecord = await prisma.artisanProfile.findFirstOrThrow({ where: { verificationStatus: "APPROVED" }, include: { user: true } });
+        const artisan = await login(artisanRecord.user.email);
+        const email = `validation-${randomUUID()}@example.test`;
+
+        assertValidation(await request("/auth/register", {
+            method: "POST", body: { email, fullName: "Kiểm thử", password: "a".repeat(11) },
+        }), "password", "Mật khẩu phải có ít nhất 12 byte UTF-8.");
+        assertValidation(await request("/auth/register", {
+            method: "POST", body: { email: `long-${email}`, fullName: "Kiểm thử", password: "😀".repeat(19) },
+        }), "password", "Mật khẩu không được vượt quá 72 byte UTF-8.");
+
+        assertValidation(await request("/admin/artisans", {
+            method: "POST", token: admin,
+            body: {
+                email: `artisan-${email}`, password: "matkhau-du-dai", fullName: "Nghệ nhân thử",
+                workshopName: "Xưởng thử", address: "Nha Xa", latitude: 0, longitude: 0,
+            },
+        }), "latitude", "Vĩ độ phải nằm trong phạm vi Việt Nam (6,5–23,5).");
+        assertValidation(await request("/admin/artisans", {
+            method: "POST", token: admin,
+            body: {
+                email: `artisan-long-${email}`, password: "matkhau-du-dai", fullName: "Nghệ nhân thử",
+                workshopName: "Xưởng thử", address: "Nha Xa", latitude: 20, longitude: 2.35,
+            },
+        }), "longitude", "Kinh độ phải nằm trong phạm vi Việt Nam (102–117,5).");
+        assertValidation(await request("/artisans/me", {
+            method: "PATCH", token: artisan, body: { latitude: 48.85, longitude: 2.35 },
+        }), "latitude");
+
+        const quoteBody = {
+            title: "Yêu cầu kiểm thử", specifications: "Lụa thử nghiệm", targetQuantity: 5,
+            deadline: "2099-01-01", artisanIds: [artisanRecord.id], submitMode: "SEND",
+        };
+        assertValidation(await request("/wholesale/quotes", {
+            method: "POST", token: buyer, body: { ...quoteBody, deadline: "2026-02-31" },
+        }), "deadline", "Chọn ngày cần hàng hợp lệ, từ hôm nay trở đi.");
+        assertValidation(await request("/wholesale/quotes", {
+            method: "POST", token: buyer, body: { ...quoteBody, deadline: "2000-01-01" },
+        }), "deadline", "Chọn ngày cần hàng hợp lệ, từ hôm nay trở đi.");
+        const quote = await request("/wholesale/quotes", { method: "POST", token: buyer, body: quoteBody });
+        assert.equal(quote.status, 201, JSON.stringify(quote.json));
+        for (const proposedPrice of [0, -1, "abc", "10000000000.00"]) {
+            assertValidation(await request(`/wholesale/quotes/${quote.json.data.id}/bids`, {
+                method: "POST", token: artisan, body: { proposedPrice, proposedCompletionDays: 3 },
+            }), "proposedPrice");
+        }
+        assertValidation(await request(`/wholesale/quotes/${quote.json.data.id}/bids`, {
+            method: "POST", token: artisan, body: { proposedPrice: "100.00", proposedCompletionDays: 1.5 },
+        }), "proposedCompletionDays");
+
+        const product = await prisma.product.findFirstOrThrow({ where: { artisanId: artisanRecord.id }, include: { category: true } });
+        const productBody = {
+            name: "Sản phẩm kiểm thử", slug: `kiem-thu-${randomUUID()}`, categoryId: product.categoryId,
+            weaveType: product.weaveType, rawMaterial: "Tơ tằm", description: null, culturalStory: null,
+            pricingMode: "FIXED", price: "100.00", saleUnit: product.saleUnit, stockQuantity: 1,
+            mediaUrls: [], productionSteps: ["Dệt"], isPublished: false,
+        };
+        assertValidation(await request("/products", { method: "POST", token: artisan, body: { ...productBody, stockQuantity: -1 } }), "stockQuantity");
+        assertValidation(await request("/products", { method: "POST", token: artisan, body: { ...productBody, stockQuantity: 1.5 } }), "stockQuantity");
+        assertValidation(await request("/products", { method: "POST", token: artisan, body: { ...productBody, price: -100 } }), "price");
+
+        const fake = new FormData();
+        fake.append("images", new Blob(["<html>not an image</html>"], { type: "image/jpeg" }), "fake.jpg");
+        assert.equal((await request("/media/images", { method: "POST", token: artisan, body: fake })).status, 400);
+    } finally {
+        server.closeAllConnections?.();
+        server.closeIdleConnections?.();
+        await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        await prisma.$disconnect();
+    }
+});

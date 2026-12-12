@@ -26,7 +26,7 @@ test("validation responses localize Zod messages while preserving the API error 
   });
   assert.equal(status, 400);
   assert.deepEqual(body.error, {
-    code: "INVALID_REQUEST",
+    code: "VALIDATION_ERROR",
     message: "Dữ liệu gửi lên không hợp lệ.",
     fields: [
       { name: "price", message: "Giá sản phẩm không hợp lệ với chế độ niêm yết đã chọn." },

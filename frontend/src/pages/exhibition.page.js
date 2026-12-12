@@ -149,7 +149,7 @@ export function mountExhibition(container, account) {
           <button type="submit" class="button button-outline">Tra cứu mã lô</button>
         </form>
         <div class="batch-samples" aria-label="Mã lô mẫu tra cứu nhanh" hidden></div>
-        <p class="exhibition-status" role="status" aria-live="polite"></p>
+         <p id="batch-lookup-error" class="exhibition-status" role="status" aria-live="polite"></p>
         <button type="button" class="text-button" data-retry hidden>Thử lại</button>
       </div>
       <div class="journal-qr"></div>
@@ -179,6 +179,8 @@ export function mountExhibition(container, account) {
     status.textContent = message || "";
     status.classList.toggle("is-error", isError);
     input.setAttribute("aria-invalid", isError ? "true" : "false");
+    if (isError) input.setAttribute("aria-describedby", "batch-lookup-error");
+    else input.removeAttribute("aria-describedby");
   }
 
   function setCodeQuery(code) {

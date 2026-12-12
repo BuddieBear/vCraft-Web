@@ -1,12 +1,11 @@
-const encoder = new TextEncoder();
-export const maxPasswordBytes = 72;
-const minPasswordBytes = 12;
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_BYTES, utf8ByteLength, validatePasswordBytes } from "../data/password-policy.js";
+export const maxPasswordBytes = PASSWORD_MAX_BYTES;
+const minPasswordBytes = PASSWORD_MIN_BYTES;
 
-export const passwordBytes = value => encoder.encode(value).length;
+export const passwordBytes = utf8ByteLength;
 
 export function newPasswordError(value) {
-  const bytes = passwordBytes(value);
-  return bytes < minPasswordBytes || bytes > maxPasswordBytes ? "Mật khẩu phải từ 12 đến 72 byte UTF-8." : "";
+  return validatePasswordBytes(value);
 }
 
 export function bindPasswordMeter(input, meter) {

@@ -9,6 +9,7 @@ import { maxProductionSteps, productionStepKey, productionStepTitles } from "../
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
 import { slugifyVietnamese } from "../data/formatters.js";
+import { validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError } from "../data/input-values.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp";
 const maxProductImages = 20;
@@ -165,8 +166,8 @@ function profileForm(form, workshop) {
     <label>Lịch sử gia đình và tiểu sử<textarea name="familyHistory" maxlength="20000"></textarea></label>
     <label>Địa chỉ<input name="address" maxlength="255" required></label>
     <div class="workshop-coordinates">
-      <label>Vĩ độ<input name="latitude" type="number" step="any" min="-90" max="90" required></label>
-      <label>Kinh độ<input name="longitude" type="number" step="any" min="-180" max="180" required></label>
+       <label>Vĩ độ<input name="latitude" type="number" step="any" min="6.5" max="23.5" required></label>
+       <label>Kinh độ<input name="longitude" type="number" step="any" min="102" max="117.5" required></label>
     </div>
     <label>Giờ tham quan<input name="openingHours" maxlength="100" placeholder="Ví dụ 08:00–17:00"></label>
     <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Đón khách tham quan</label>
@@ -179,11 +180,11 @@ function profileForm(form, workshop) {
     const years = values.get("experienceYears") === "" ? null : Number(values.get("experienceYears"));
     const latitude = Number(values.get("latitude"));
     const longitude = Number(values.get("longitude"));
-    if (!values.get("latitude") || !Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
-      throw fieldError("latitude", "Nhập vĩ độ từ −90 đến 90.");
+    if (!values.get("latitude") || !validVietnamLatitude(latitude)) {
+      throw fieldError("latitude", vietnamLatitudeError);
     }
-    if (!values.get("longitude") || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
-      throw fieldError("longitude", "Nhập kinh độ từ −180 đến 180.");
+    if (!values.get("longitude") || !validVietnamLongitude(longitude)) {
+      throw fieldError("longitude", vietnamLongitudeError);
     }
     if (years !== null && (!Number.isInteger(years) || years < 0 || years > 32767)) {
       throw fieldError("experienceYears", "Nhập số năm kinh nghiệm nguyên từ 0 đến 32767.");
@@ -231,7 +232,7 @@ function mountCertificates(target, workshop, { form, button, expand }) {
       details.append(form(`
       <label>Tên chứng nhận<input name="title" maxlength="200" required></label>
       <label>Đơn vị cấp<input name="issuingAuthority" maxlength="200" required></label>
-      <label>Năm cấp<input name="issuedYear" type="number" min="1800" max="${new Date().getFullYear()}" required></label>
+       <label>Năm cấp<input name="issuedYear" type="number" min="1800" max="${new Date().getFullYear()}" step="1" required></label>
       <label>Ảnh chứng nhận<input name="images" type="file" accept="${imageTypes}" required></label>`, "Lưu chứng nhận", async values => {
         const title = values.get("title").trim();
         const issuingAuthority = values.get("issuingAuthority").trim();
@@ -305,7 +306,7 @@ function productForm(form, categories, product) {
     <label>Giá bán (đồng)<input name="price" type="number" min="0" max="9999999999.99" step="0.01"></label>
     <label>Đơn vị bán<select name="saleUnit"></select></label>
     <p class="product-price-preview" aria-live="polite"></p>
-    <label>Số lượng còn hàng<input name="stockQuantity" type="number" min="0" max="2147483647" required></label>
+     <label>Số lượng còn hàng<input name="stockQuantity" type="number" min="0" max="2147483647" step="1" required></label>
     <label>Thêm ảnh sản phẩm, tối đa 4 ảnh mới<input name="images" type="file" accept="${imageTypes}" multiple></label>
     <label class="trade-choice"><input name="isUniquePiece" type="checkbox"> Sản phẩm độc bản</label>
     <label class="trade-choice"><input name="isPublished" type="checkbox"> Hiển thị trong danh mục</label>`, product ? "Lưu sản phẩm" : "Đăng sản phẩm", async values => {

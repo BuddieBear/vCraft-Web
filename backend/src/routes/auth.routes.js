@@ -19,7 +19,11 @@ const avatarUrl = mediaUrl.refine(value => {
 });
 const optionalAvatarUrl = z.string().trim().pipe(z.union([avatarUrl, z.literal("")])).nullable().optional();
 const identifier = z.string().trim().min(1).max(255);
-const password = z.string().refine((v) => Buffer.byteLength(v, "utf8") >= 12 && Buffer.byteLength(v, "utf8") <= 72, "Mật khẩu phải từ 12 đến 72 byte UTF-8.");
+const password = z.string().superRefine((value, context) => {
+    const bytes = Buffer.byteLength(value, "utf8");
+    if (bytes < 12) context.addIssue({ code: "custom", message: "Mật khẩu phải có ít nhất 12 byte UTF-8." });
+    else if (bytes > 72) context.addIssue({ code: "custom", message: "Mật khẩu không được vượt quá 72 byte UTF-8." });
+});
 const enteredPassword = z.string().min(1).refine((v) => Buffer.byteLength(v, "utf8") <= 72, "Mật khẩu không được vượt quá 72 byte UTF-8.");
 const loginBody = z.object({
     email: identifier.optional(),

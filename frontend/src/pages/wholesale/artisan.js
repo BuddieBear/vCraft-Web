@@ -15,7 +15,8 @@ const openWorkshop = { label: "Mở Xưởng của tôi", href: sitePaths.worksh
 async function uploadBidImages(files) {
   const selected = files.filter(file => file?.name);
   if (!selected.length) return [];
-  await validateImageFiles(selected);
+  try { await validateImageFiles(selected); }
+  catch (error) { throw Object.assign(error, { fields: [{ name: "sampleImages", message: error.message }] }); }
   const body = new FormData();
   selected.forEach(file => body.append("images", file));
   const { data } = await write("/media/images", body);
@@ -155,7 +156,7 @@ export async function artisanBidView(root, tools) {
   const bidForm = form(`
     <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
-    <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" required></label>
+    <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
     <label>Ghi chú<textarea name="note" maxlength="10000"></textarea></label>`, editing ? "Lưu báo giá đã sửa" : "Gửi báo giá", async values => {
     const uploadedImages = await uploadBidImages(values.getAll("sampleImages"));
@@ -221,7 +222,7 @@ export function createBatchForm(form, { productId, assignmentId, maximum = 21474
   const node = form(`
     ${productId ? "" : "<div data-product-options></div>"}
     <label>Mã lô<input name="batchCode" pattern="[a-zA-Z0-9_\\-]+" title="Dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." maxlength="50" required></label>
-    <label>Số lượng lô<input name="totalQuantity" type="number" min="1" required></label>`, "Tạo lô", async values => {
+     <label>Số lượng lô<input name="totalQuantity" type="number" min="1" max="2147483647" step="1" required></label>`, "Tạo lô", async values => {
     if (values.get("batchCode").toLowerCase() === "mine") throw new Error("Hãy dùng mã lô khác.");
     const selectedProduct = productId || values.get("productId");
     if (!selectedProduct) throw new Error("Chọn sản phẩm để tạo lô.");

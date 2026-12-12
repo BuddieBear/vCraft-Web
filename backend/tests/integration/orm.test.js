@@ -38,6 +38,7 @@ const artisanWorkshop110Test = fileURLToPath(new URL("./artisan-workshop-1-10.te
 const adminDashboardNews111Test = fileURLToPath(new URL("./admin-dashboard-news-1-11.test.js", import.meta.url));
 const artisanMap112Test = fileURLToPath(new URL("./artisan-map-1-12.test.js", import.meta.url));
 const verifiedReviews113Test = fileURLToPath(new URL("./verified-reviews-1-13.test.js", import.meta.url));
+const inputValidation61Test = fileURLToPath(new URL("./input-validation-6-1.test.js", import.meta.url));
 
 test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 480_000 }, async () => {
     const { url, name } = testDatabase();
@@ -174,6 +175,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("admin-dashboard-news-1-11", adminDashboardNews111Test);
         runTestSuite("artisan-map-1-12", artisanMap112Test);
         runTestSuite("verified-reviews-1-13", verifiedReviews113Test);
+        runTestSuite("input-validation-6-1", inputValidation61Test);
     } finally {
         await prisma.$disconnect();
     }

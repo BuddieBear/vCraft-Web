@@ -4,7 +4,8 @@ import { signInPath, sitePaths } from "../site-paths.js";
 import { mediaUrl, onSessionChange, request, setToken, signedIn } from "../api/http.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
 import { bindFormErrors, clearFormErrors, clearFormFieldError, showFormErrors } from "../components/form-errors.js";
-import { bindPasswordMeter, maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
+import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
+import { mountPasswordMeter } from "../components/password-meter.js";
 import { recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 
@@ -291,7 +292,6 @@ export function mountAccount(dialog, trigger) {
               <label>Mật khẩu hiện tại<input name="currentPassword" type="password" autocomplete="current-password" required></label>
               <div class="account-field">
                 <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" aria-describedby="account-password-hint" required></label>
-                <span class="password-byte-meter" id="account-password-hint">0 / 12–72 byte UTF-8</span>
               </div>
               <label>Nhập lại mật khẩu mới<input name="confirmPassword" type="password" autocomplete="new-password" required></label>
               <button class="button button-primary" type="submit">Cập nhật mật khẩu</button>
@@ -388,7 +388,7 @@ export function mountAccount(dialog, trigger) {
 
     const passwordForm = dialog.querySelector("[data-password-form]");
     bindFormErrors(passwordForm);
-    bindPasswordMeter(passwordForm.elements.namedItem("newPassword"), passwordForm.querySelector(".password-byte-meter"));
+    mountPasswordMeter(passwordForm.elements.namedItem("newPassword"), { idPrefix: "account-password" });
     passwordForm.addEventListener("submit", async event => {
       event.preventDefault();
       const saveBtn = passwordForm.querySelector('button[type="submit"]');

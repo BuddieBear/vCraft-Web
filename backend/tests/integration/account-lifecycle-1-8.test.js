@@ -122,7 +122,7 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
             [initialPassword, initialPassword, 400, "PASSWORD_UNCHANGED", "newPassword"],
             [initialPassword, "a".repeat(11), 400, "INVALID_PASSWORD", "newPassword"],
             [initialPassword, "ệ".repeat(25), 400, "INVALID_PASSWORD", "newPassword"],
-            ["ệ".repeat(25), resetPassword, 400, "INVALID_REQUEST", "currentPassword"],
+            ["ệ".repeat(25), resetPassword, 400, "VALIDATION_ERROR", "currentPassword"],
         ]) {
             const result = await change(tab1, current, next);
             assert.equal(result.status, status);

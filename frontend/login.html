@@ -25,7 +25,6 @@
         <label id="identifier-field"><span data-identifier-label>Email hoặc tên đăng nhập</span><input name="identifier" type="text" autocomplete="username" maxlength="255" placeholder="Nhập email hoặc tên đăng nhập" required></label>
         <div class="account-field">
           <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>
-          <span class="password-byte-meter" id="password-hint" hidden>0 / 12–72 byte UTF-8</span>
         </div>
         <button class="button button-primary" type="submit">Đăng nhập</button>
       </form>
@@ -42,8 +41,7 @@
       </details>
       <form class="account-form" id="reset-confirm-form" method="post" hidden>
         <div class="account-field">
-          <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" aria-describedby="reset-password-hint" required></label>
-          <span class="password-byte-meter" id="reset-password-hint">0 / 12–72 byte UTF-8</span>
+          <label>Mật khẩu mới<input name="newPassword" type="password" autocomplete="new-password" required></label>
         </div>
         <label>Nhập lại mật khẩu mới<input name="confirmPassword" type="password" autocomplete="new-password" required></label>
         <button class="button button-primary" type="submit">Đặt lại mật khẩu</button>
