@@ -6,7 +6,7 @@ import { enhanceDialog } from "../components/dialog-ux.js";
 import { bindFormErrors, clearFormErrors, clearFormFieldError, showFormErrors } from "../components/form-errors.js";
 import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
-import { recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
+import { normalizeIdentifier, normalizeVietnamesePhone, recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 
 import { roleLabel } from "../data/display-labels.js";
@@ -280,7 +280,7 @@ export function mountAccount(dialog, trigger) {
                 <label>Tên đăng nhập<input name="username" autocomplete="username" autocapitalize="none" placeholder="Ví dụ: minh.nhaxa" aria-describedby="account-username-hint"></label>
                 <span class="field-hint" id="account-username-hint">3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.</span>
               </div>
-              <label>Số điện thoại<input name="phone" type="tel" autocomplete="tel" maxlength="20" placeholder="Ví dụ: 0912345678"></label>
+              <label>Số điện thoại<input name="phone" type="tel" autocomplete="tel" placeholder="Ví dụ: 0912345678"></label>
               <button class="button button-primary" type="submit">Lưu thông tin</button>
               <p class="trade-feedback" role="status" aria-live="polite"></p>
             </form>
@@ -330,6 +330,8 @@ export function mountAccount(dialog, trigger) {
 
     const profileForm = dialog.querySelector("[data-profile-form]");
     bindFormErrors(profileForm);
+    const phoneInput = profileForm.elements.namedItem("phone");
+    phoneInput.addEventListener("blur", () => { phoneInput.value = normalizeVietnamesePhone(phoneInput.value); });
     const editor = avatarEditor = mountAvatarEditor(profileForm, () => profile);
     const profileSaveBtn = profileForm.querySelector('button[type="submit"]');
     const getPasswordSaveBtn = () => dialog.querySelector('[data-password-form] button[type="submit"]');
@@ -342,8 +344,8 @@ export function mountAccount(dialog, trigger) {
       clearFormErrors(profileForm);
       const values = Object.fromEntries(new FormData(profileForm));
       const fullName = values.fullName.trim();
-      const username = values.username.trim();
-      const phone = values.phone.trim();
+      const username = normalizeIdentifier(values.username);
+      const phone = normalizeVietnamesePhone(values.phone);
       const fieldErrors = [];
       if (!fullName) fieldErrors.push({ name: "fullName", message: "Họ tên không được để trống." });
       if (username && !usernamePattern.test(username)) {

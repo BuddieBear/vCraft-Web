@@ -1,5 +1,5 @@
 import { foldVietnamese } from "./formatters.js";
-import { shippingAddressMin, validRecipientPhone } from "./input-values.js";
+import { normalizeVietnamesePhone, shippingAddressMin, validRecipientPhone } from "./input-values.js";
 
 const text = value => typeof value === "string" ? value.trim() : "";
 const key = value => value.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
@@ -16,7 +16,7 @@ export function recentRecipients(orders) {
     if (!recipientName || recipientName.length > 120 || recipientPhone.length > 20 ||
         !validRecipientPhone(recipientPhone) || shippingAddress.length < shippingAddressMin ||
         shippingAddress.length > 2000) continue;
-    const id = JSON.stringify([key(recipientName), recipientPhone.replace(/[().\s-]/g, ""), key(shippingAddress)]);
+    const id = JSON.stringify([key(recipientName), normalizeVietnamesePhone(recipientPhone), key(shippingAddress)]);
     if (seen.has(id)) continue;
     seen.add(id);
     recipients.push({ recipientName, recipientPhone, shippingAddress });

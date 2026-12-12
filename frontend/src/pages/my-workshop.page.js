@@ -1,3 +1,4 @@
+import { mountMoneyPreview, validMoneyInput } from "../components/money-preview.js";
 import { mediaUrl, request } from "../api/http.js";
 import { materialPicks, mountQuickPicks } from "../components/quick-picks.js";
 import { formatPrice } from "../components/ui.js";
@@ -10,8 +11,8 @@ import { maxProductionSteps, productionStepKey, productionStepTitles } from "../
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
 import { clearFormFieldError } from "../components/form-errors.js";
-import { slugifyVietnamese } from "../data/formatters.js";
-import { productPricingError, slugError, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
+import { resolveSlug } from "../data/formatters.js";
+import { slugError, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
   VIETNAM_LAT_MIN, VIETNAM_LAT_MAX, VIETNAM_LNG_MIN, VIETNAM_LNG_MAX } from "../data/input-values.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp";
@@ -327,13 +328,12 @@ function productForm(form, categories, product) {
     <label>Cách niêm yết<select name="pricingMode">${Object.entries(pricingModeLabels).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
     <label>Giá bán (đồng)<input name="price" type="number" min="0" max="9999999999.99" step="0.01"></label>
     <label>Đơn vị bán<select name="saleUnit"></select></label>
-    <p class="product-price-preview" aria-live="polite"></p>
      <label>Số lượng còn hàng<input name="stockQuantity" type="number" min="0" max="2147483647" step="1" required></label>
     <label>Thêm ảnh sản phẩm, tối đa 4 ảnh mới<input name="images" type="file" accept="${imageTypes}" multiple></label>
     <label class="trade-choice"><input name="isUniquePiece" type="checkbox"> Sản phẩm độc bản</label>
     <label class="trade-choice"><input name="isPublished" type="checkbox"> Hiển thị trong danh mục</label>`, product ? "Lưu sản phẩm" : "Đăng sản phẩm", async values => {
     const name = values.get("name").trim();
-    const slug = values.get("slug").trim() || slugifyVietnamese(name);
+    const slug = resolveSlug(name, values.get("slug"), product?.slug);
     const rawMaterial = values.get("rawMaterial").trim();
     if (!name) throw fieldError("name", "Nhập tên sản phẩm.");
     if (!rawMaterial) throw fieldError("rawMaterial", "Nhập chất liệu sản phẩm.");
@@ -346,8 +346,8 @@ function productForm(form, categories, product) {
     const pricingMode = values.get("pricingMode");
     const priceValue = pricingMode === "CONTACT" ? null : values.get("price");
     const stockQuantity = Number(values.get("stockQuantity"));
-    if (pricingMode === "FIXED" && (!priceValue || !editor.elements.namedItem("price").validity.valid)) {
-      throw fieldError("price", productPricingError);
+    if (pricingMode === "FIXED" && !validMoneyInput(price)) {
+      throw fieldError("price", "Nhập giá từ 0 đến 9.999.999.999,99 đồng, tối đa 2 chữ số thập phân, không dùng số mũ.");
     }
     if (!values.get("stockQuantity") || !Number.isInteger(stockQuantity) || stockQuantity < 0 || stockQuantity > 2147483647) {
       throw fieldError("stockQuantity", "Nhập số lượng nguyên từ 0 đến 2.147.483.647.");
@@ -367,9 +367,6 @@ function productForm(form, categories, product) {
     await saveProduct(product, data);
     if (!product) {
       editor.reset();
-      syncPrice();
-      syncSlug();
-      syncSteps();
     }
     return productListUpdate;
   });
@@ -383,48 +380,60 @@ function productForm(form, categories, product) {
   for (const [value, label] of Object.entries(weaveTypes)) fields.namedItem("weaveType").add(new Option(label, value));
   for (const [value, label] of Object.entries(saleUnits)) fields.namedItem("saleUnit").add(new Option(label, value));
   for (const name of ["name", "slug", "categoryId", "weaveType", "rawMaterial", "description", "culturalStory", "pricingMode", "price", "saleUnit", "stockQuantity"]) {
-    if (product?.[name] != null) fields.namedItem(name).value = product[name];
+    if (product?.[name] == null) continue;
+    const field = fields.namedItem(name);
+    field.value = product[name];
+    if (field.options) {
+      for (const option of field.options) option.defaultSelected = option.selected;
+    } else field.defaultValue = field.value;
   }
   if (!product) {
     fields.namedItem("stockQuantity").defaultValue = "0";
     fields.namedItem("rawMaterial").defaultValue = "Tơ tằm";
   }
-  fields.namedItem("isUniquePiece").checked = Boolean(product?.isUniquePiece);
+  fields.namedItem("isUniquePiece").defaultChecked = Boolean(product?.isUniquePiece);
   fields.namedItem("isPublished").defaultChecked = product?.isPublished ?? true;
   mountMediaPicker(editor, "images", product?.mediaUrls ?? [], "keepMedia", "Ảnh hiện có · ảnh đầu là ảnh bìa", index => "Giữ ảnh " + (index + 1));
   const price = fields.namedItem("price");
   const pricing = fields.namedItem("pricingMode");
   const saleUnit = fields.namedItem("saleUnit");
-  const pricePreview = editor.querySelector(".product-price-preview");
+  const updatePreview = mountMoneyPreview(price, {
+    label: "Giá hiển thị", format: value => productPrice(value, saleUnit.value),
+    disabledText: "Khách có thể gửi yêu cầu báo giá.",
+  });
   function syncPrice() {
     price.required = pricing.value === "FIXED";
     price.disabled = !price.required;
     if (price.disabled) clearFormFieldError(price);
     price.closest("label").hidden = price.disabled;
-    pricePreview.textContent = price.disabled ? "Khách có thể gửi yêu cầu báo giá."
-      : price.value && price.validity.valid ? "Giá hiển thị · " + productPrice(price.value, saleUnit.value) : "Nhập giá để xem trước.";
+    updatePreview();
   }
   pricing.addEventListener("change", syncPrice);
-  price.addEventListener("input", syncPrice);
-  saleUnit.addEventListener("change", syncPrice);
+  saleUnit.addEventListener("change", updatePreview);
+  editor.addEventListener("reset", () => queueMicrotask(() => { syncPrice(); syncSlug(); syncSteps(); }));
   syncPrice();
   const name = fields.namedItem("name");
   const slug = fields.namedItem("slug");
+  if (product) slug.placeholder = "Để trống để giữ mã hiện tại";
   const slugPreview = editor.querySelector("[data-slug-preview]");
   function syncSlug() {
-    const candidate = slug.value || slugifyVietnamese(name.value);
+    const candidate = resolveSlug(name.value, slug.value, product?.slug);
     const valid = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(candidate) && candidate !== "mine" && candidate.length <= 280;
     slugPreview.textContent = valid ? "Đường dẫn dự kiến: " + productPagePath(candidate)
       : (slug.value || name.value.trim()) ? "Tên hoặc mã hiện tại không tạo được đường dẫn hợp lệ. Hãy sửa ô mã đường dẫn." : "";
   }
   name.addEventListener("input", syncSlug);
   slug.addEventListener("input", syncSlug);
-  slug.addEventListener("blur", () => {
+  function trimSlug() {
     const trimmed = slug.value.trim();
     if (trimmed !== slug.value) {
       slug.value = trimmed;
       syncSlug();
     }
+  }
+  slug.addEventListener("blur", trimSlug);
+  slug.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) trimSlug();
   });
   syncSlug();
   const steps = fields.namedItem("productionSteps");

@@ -1,3 +1,7 @@
+import sharp from "sharp";
+import { readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { uploadDirectory } from "../../src/config/media-storage.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
@@ -121,6 +125,48 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
         assertValidation(await request("/products", { method: "POST", token: artisan, body: { ...productBody, stockQuantity: 1.5 } }), "stockQuantity");
         assertValidation(await request("/products", { method: "POST", token: artisan, body: { ...productBody, price: -100 } }), "price");
 
+        const normalized = await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+84 912-345-678" } });
+        assert.equal(normalized.status, 200);
+        assert.equal(normalized.json.data.phone, "0912345678");
+        assertValidation(await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+840912345678" } }), "phone");
+
+        const make = (width, height) => sharp({ create: { width, height, channels: 4, background: "#22885580" } });
+        const png = await make(80, 80).png().toBuffer();
+        const jpg = await make(3200, 1600).jpeg().withMetadata({ orientation: 6 }).toBuffer();
+        const webp = await make(90, 45).webp().toBuffer();
+        const maxFile = Buffer.alloc(5 * 1024 * 1024);
+        png.copy(maxFile);
+        function upload(buffers) {
+            const form = new FormData();
+            for (const buffer of buffers) form.append("images", new Blob([buffer]), "test");
+            return request("/media/images", { method: "POST", token: artisan, body: form });
+        }
+        const images = await upload([png, jpg, webp, maxFile]);
+        assert.equal(images.status, 201);
+        const urls = images.json.data.urls;
+        try {
+            assert.equal(urls.length, 4);
+            const expected = [[80, 80], [800, 1600], [90, 45], [80, 80]];
+            for (const [index, url] of urls.entries()) {
+                assert.match(url, /^\/uploads\/[\da-f-]+\.webp$/);
+                const res = await fetch(new URL(url, base));
+                assert.equal(res.status, 200);
+                assert.equal(res.headers.get("content-type"), "image/webp");
+                const meta = await sharp(Buffer.from(await res.arrayBuffer())).metadata();
+                assert.equal(meta.format, "webp");
+                assert.deepEqual([meta.width, meta.height], expected[index]);
+                if (index === 0) assert.ok(meta.hasAlpha);
+            }
+            const before = (await readdir(uploadDirectory)).sort();
+            assert.equal((await upload([png, Buffer.from("broken")])).status, 400);
+            assert.equal((await upload([Buffer.concat([maxFile, Buffer.alloc(1)])])).status, 413);
+            assert.equal((await upload(Array(5).fill(png))).status, 400);
+            assert.deepEqual((await readdir(uploadDirectory)).sort(), before);
+        } finally {
+            for (const url of urls) {
+                if (/^\/uploads\/[\da-f-]+\.webp$/.test(url)) await rm(join(uploadDirectory, url.slice(9)), { force: true });
+            }
+        }
         const fake = new FormData();
         fake.append("images", new Blob(["<html>not an image</html>"], { type: "image/jpeg" }), "fake.jpg");
         assert.equal((await request("/media/images", { method: "POST", token: artisan, body: fake })).status, 400);

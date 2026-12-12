@@ -97,6 +97,10 @@ export function slugifyVietnamese(value) {
     .replace(/^-|-$/g, "");
 }
 
+export function resolveSlug(title, manual, saved) {
+  return manual?.trim() || saved || slugifyVietnamese(title);
+}
+
 const htmlEscapes = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 
 /** @param {unknown} value @returns {string} Chuỗi HTML đã escape các ký tự nguy hiểm. */

@@ -10,7 +10,7 @@ import { validateImageFiles } from "../data/upload-validation.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { newsCategories as categories, newsCategoryLabel, newsStates, newsStateLabel } from "../data/display-labels.js";
-import { formatDateTimeVN, slugifyVietnamese } from "../data/formatters.js";
+import { formatDateTimeVN, resolveSlug } from "../data/formatters.js";
 const pageSize = 24;
 
 function publicationState(item) {
@@ -438,11 +438,17 @@ export function mountNews(section, account) {
 
   titleInput.addEventListener("input", () => {
     if (!editing && !manualSlug) {
-      slugInput.value = slugifyVietnamese(titleInput.value);
+      slugInput.value = resolveSlug(titleInput.value);
     }
   });
-  slugInput.addEventListener("input", () => { manualSlug = true; });
-  slugInput.addEventListener("blur", () => { slugInput.value = slugInput.value.trim(); });
+  slugInput.addEventListener("input", () => { manualSlug = Boolean(slugInput.value.trim()); });
+  function syncSlug() {
+    slugInput.value = resolveSlug(titleInput.value, slugInput.value, editing?.slug);
+  }
+  slugInput.addEventListener("blur", syncSlug);
+  slugInput.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing) syncSlug();
+  });
 
   form.addEventListener("reset", () => {
     editing = undefined;

@@ -1,3 +1,4 @@
+import { mountMoneyPreview } from "../../components/money-preview.js";
 import { saleUnitLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js";
@@ -208,6 +209,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     });
     return quotePagePath(data.id);
   }, { primary: true, secondary: { label: "Lưu nháp", mode: "DRAFT" } });
+  mountMoneyPreview(fields.elements.namedItem("maxBudget"), { label: "Ngân sách tối đa" });
   const deadline = fields.elements.namedItem("deadline");
   deadline.min = vietnamToday();
   deadline.dataset.minMessage = quoteDeadlineError;

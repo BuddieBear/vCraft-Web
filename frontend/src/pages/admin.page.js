@@ -2,7 +2,7 @@ import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
 import { validatePasswordBytes } from "../data/password-policy.js";
-import { validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
+import { normalizeIdentifier, usernameError, usernamePattern, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
   VIETNAM_LAT_MIN, VIETNAM_LAT_MAX, VIETNAM_LNG_MIN, VIETNAM_LNG_MAX } from "../data/input-values.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
@@ -296,7 +296,7 @@ export function mountArtisanAdministration(section, account) {
         <form class="account-form">
           <label>Email<input name="email" type="email" required maxlength="255"></label>
           <div class="account-field">
-            <label>Tên đăng nhập (tùy chọn)<input name="username" autocapitalize="none" maxlength="32" pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}" placeholder="Ví dụ: xuong-lua-a" aria-describedby="admin-artisan-username-hint"></label>
+            <label>Tên đăng nhập (tùy chọn)<input name="username" autocapitalize="none" placeholder="Ví dụ: xuong-lua-a" aria-describedby="admin-artisan-username-hint"></label>
             <span class="field-hint" id="admin-artisan-username-hint">3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.</span>
           </div>
           <div class="account-field">
@@ -527,8 +527,8 @@ export function mountArtisanAdministration(section, account) {
     status.textContent = "";
     const raw = Object.fromEntries(new FormData(form));
     const body = {
-      email: raw.email.trim(),
-      ...(raw.username?.trim() ? { username: raw.username.trim() } : {}),
+      email: normalizeIdentifier(raw.email),
+      ...(raw.username?.trim() ? { username: normalizeIdentifier(raw.username) } : {}),
       password: raw.password,
       fullName: raw.fullName.trim(),
       workshopName: raw.workshopName.trim(),
@@ -539,6 +539,7 @@ export function mountArtisanAdministration(section, account) {
     const passwordError = validatePasswordBytes(body.password);
     const fields = [
       { name: "password", message: passwordError },
+      { name: "username", message: body.username && !usernamePattern.test(body.username) ? usernameError : "" },
       { name: "fullName", message: body.fullName ? "" : "Vui lòng điền mục này." },
       { name: "workshopName", message: body.workshopName ? "" : "Vui lòng điền mục này." },
       { name: "address", message: body.address ? "" : "Vui lòng điền mục này." },

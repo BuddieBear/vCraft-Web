@@ -3,7 +3,7 @@ import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInPath, sitePath
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
-import { usernameError, usernamePattern } from "../data/input-values.js";
+import { normalizeIdentifier, usernameError, usernamePattern } from "../data/input-values.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 
 const form = document.querySelector("#sign-in-form");
@@ -210,7 +210,7 @@ resetRequest.addEventListener("submit", async event => {
   const button = resetRequest.querySelector('button[type="submit"]');
   if (authWrite.pending || resetRequest.hidden || button.disabled) return;
   clearFormErrors(resetRequest);
-  const identifierValue = resetRequest.elements.namedItem("identifier").value.trim();
+  const identifierValue = normalizeIdentifier(resetRequest.elements.namedItem("identifier").value);
   if (!identifierValue) {
     status.textContent = "";
     showFormErrors(resetRequest, [{ name: "identifier", message: "Nhập email hoặc tên đăng nhập." }]);
@@ -269,9 +269,9 @@ form.addEventListener("submit", async event => {
   clearFormErrors(form);
   status.textContent = "";
   const values = Object.fromEntries(new FormData(form));
-  const rawIdentifier = (values.identifier || "").trim();
+  const identifier = normalizeIdentifier(values.identifier);
   const trimmedFullName = (values.fullName || "").trim();
-  const username = values.username?.trim();
+  const username = normalizeIdentifier(values.username);
   const fieldErrors = [];
   if (registration) {
     if (!trimmedFullName) fieldErrors.push({ name: "fullName", message: "Họ tên không được để trống." });
@@ -279,7 +279,7 @@ form.addEventListener("submit", async event => {
     const passwordError = newPasswordError(values.password);
     if (passwordError) fieldErrors.push({ name: "password", message: passwordError });
   } else {
-    if (!rawIdentifier) fieldErrors.push({ name: "identifier", message: "Nhập email hoặc tên đăng nhập." });
+    if (!identifier) fieldErrors.push({ name: "identifier", message: "Nhập email hoặc tên đăng nhập." });
     if (passwordBytes(values.password) > maxPasswordBytes) fieldErrors.push({ name: "password", message: "Mật khẩu không được vượt quá 72 byte UTF-8." });
   }
   if (showFormErrors(form, fieldErrors)) return;
@@ -289,7 +289,7 @@ form.addEventListener("submit", async event => {
     await authWrite.run(submit, async ({ setLabel, keepLocked }) => {
       if (creatingAccount) {
         const registerBody = {
-          email: rawIdentifier, fullName: trimmedFullName, password: values.password,
+          email: identifier, fullName: trimmedFullName, password: values.password,
           ...(username ? { username } : {}),
         };
         await request("/auth/register", { method: "POST", body: registerBody });
@@ -298,7 +298,7 @@ form.addEventListener("submit", async event => {
       }
       const { data } = await request("/auth/login", {
         method: "POST",
-        body: { identifier: rawIdentifier, password: values.password },
+        body: { identifier, password: values.password },
       });
       setToken(data.accessToken);
       keepLocked();

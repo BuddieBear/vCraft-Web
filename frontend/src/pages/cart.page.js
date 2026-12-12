@@ -4,7 +4,7 @@ import { request, signedIn } from "../api/http.js";
 import { paymentMethodLabel } from "../data/payment-labels.js";
 import { decimalFromCents } from "../data/quote-pricing.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
-import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
+import { normalizeVietnamesePhone, recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
 import { signInPath, sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
@@ -175,7 +175,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       <div class="cart-total" hidden><span>Tổng cộng</span><strong></strong></div>
       <form class="account-form checkout-form" hidden>
         <label>Tên người nhận<input name="recipientName" autocomplete="name" maxlength="120" required></label>
-        <label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" required></label>
+        <label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" required></label>
         <label>Địa chỉ giao hàng<textarea name="shippingAddress" autocomplete="street-address" minlength="${shippingAddressMin}" maxlength="2000" required></textarea></label>
         <label>Ghi chú giao hàng<textarea name="shippingNote" maxlength="2000"></textarea></label>
         <fieldset class="checkout-payment">
@@ -424,6 +424,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     const values = Object.fromEntries([...draft].map(([name, value]) => [name, value.trim()]));
     const fields = [];
     if (!values.recipientName) fields.push({ name: "recipientName", message: "Nhập tên người nhận." });
+    values.recipientPhone = normalizeVietnamesePhone(values.recipientPhone);
     if (!validRecipientPhone(values.recipientPhone)) fields.push({ name: "recipientPhone", message: recipientPhoneError });
     if (values.shippingAddress.length < shippingAddressMin) {
       fields.push({ name: "shippingAddress", message: `Nhập địa chỉ giao hàng có ít nhất ${shippingAddressMin} ký tự.` });

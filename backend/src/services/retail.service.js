@@ -1,6 +1,6 @@
 import { checkoutOrder, findBuyerOrder, listArtisanOrdersWithCounts, listAdminOrdersWithCounts, transitionOrder, transitionWorkshopOrder, listBuyerCart, listBuyerOrders, setCartItem as setCartItemRecord } from "../repositories/retail.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { shippingAddressMin, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { normalizeVietnamesePhone, shippingAddressMin, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
 
 async function listSalesPage({ page, limit, ...filters }, list) {
@@ -55,7 +55,7 @@ export async function checkout({ userId, recipientName, recipientPhone, shipping
     if (requireConfirmation && !confirmedItems) throw new ApiError(409, "CART_CHANGED", "Hãy tải giỏ và xác nhận giá trước khi đặt hàng.");
 
     try {
-        return await checkoutOrder(userId, { recipientName: recipientName.trim(), recipientPhone: recipientPhone.trim(), shippingAddress: shippingAddress.trim(), shippingNote, paymentMethod }, confirmedItems);
+        return await checkoutOrder(userId, { recipientName: recipientName.trim(), recipientPhone: normalizeVietnamesePhone(recipientPhone), shippingAddress: shippingAddress.trim(), shippingNote, paymentMethod }, confirmedItems);
     } catch (error) {
         if (error.message === "ORDER_TOTAL_TOO_LARGE") throw new ApiError(422, "ORDER_TOTAL_TOO_LARGE", "Tổng đơn hàng vượt giới hạn. Hãy giảm số lượng trong giỏ.");
         if (error.code === "P2034" || error.message.startsWith("Product is unavailable,") ||

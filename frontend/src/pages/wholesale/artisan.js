@@ -1,3 +1,4 @@
+import { mountMoneyPreview } from "../../components/money-preview.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
@@ -180,6 +181,7 @@ export async function artisanBidView(root, tools) {
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
     bidForm.elements.namedItem("note").value = bid.note || "";
   }
+  mountMoneyPreview(bidForm.elements.namedItem("proposedPrice"), { label: "Tổng giá chào" });
   panel.append(bidForm);
   if (editing) panel.append(button("Rút báo giá", async () => {
     await write(path + "/withdraw", { expectedRevision: bid.revision });

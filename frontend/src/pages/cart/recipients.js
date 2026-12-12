@@ -1,7 +1,7 @@
 import { request } from "../../api/http.js";
 import { confirmAction } from "../../components/confirm-modal.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
-import { validRecipientPhone } from "../../data/input-values.js";
+import { normalizeVietnamesePhone, validRecipientPhone } from "../../data/input-values.js";
 import { findRecipients, recentRecipients } from "../../data/recent-recipients.js";
 
 function element(tag, text) {
@@ -23,7 +23,8 @@ export function mountRecipients(dialog, form, profile, currentBuyerId, { load = 
   const fields = ["recipientName", "recipientPhone", "shippingAddress"].map(name => form.elements.namedItem(name));
   const [name, phone, address] = fields;
   name.value = profile.fullName?.trim() || "";
-  phone.value = profile.phone && validRecipientPhone(profile.phone) ? profile.phone : "";
+  phone.value = profile.phone && validRecipientPhone(profile.phone) ? normalizeVietnamesePhone(profile.phone) : "";
+  phone.addEventListener("blur", () => { phone.value = normalizeVietnamesePhone(phone.value); }, options);
   const defaults = new Map(fields.map(field => [field, field.value]));
   const edited = new Set();
   for (const field of fields) {

@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { jwtSecret } from "../config/security.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
-import { recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { normalizeVietnamesePhone, recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { validatePasswordBytes } from "../../../frontend/src/data/password-policy.js";
 import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
 import { revokeSessionStreams } from "./notification-stream.js";
@@ -124,7 +124,7 @@ export async function updateProfile(userId, data) {
     if (data.username !== undefined) allowed.username = normalizeUsername(data.username);
     if (data.phone !== undefined) {
         if (data.phone !== null && typeof data.phone !== "string") throw new ApiError(400, "INVALID_PHONE", recipientPhoneError);
-        const phone = data.phone?.trim() || null;
+        const phone = normalizeVietnamesePhone(data.phone) || null;
         if (phone && !validRecipientPhone(phone)) throw new ApiError(400, "INVALID_PHONE", recipientPhoneError);
         allowed.phone = phone;
     }

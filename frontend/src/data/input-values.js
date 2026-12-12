@@ -15,8 +15,22 @@ export const productPricingError = "Giá sản phẩm không hợp lệ với ch
 
 export const shippingAddressMin = 8;
 
+export function normalizeIdentifier(value) {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+export function normalizeVietnamesePhone(value) {
+  if (typeof value !== "string") return "";
+  const raw = value.trim();
+  const digits = raw.replace(/[().\s-]/g, "");
+  if (!/^\+?\d{8,15}$/.test(digits) || digits.startsWith("+840")) return raw;
+  // Only replace the country code for Vietnamese mobile and landline formats.
+  return digits.replace(/^\+84(?=[35789]\d{8}$|2\d{9}$)/, "0");
+}
+
 export function validRecipientPhone(value) {
-  return /^\+?\d{8,15}$/.test(value.trim().replace(/[().\s-]/g, ""));
+  const phone = normalizeVietnamesePhone(value);
+  return /^\+?\d{8,15}$/.test(phone) && !phone.startsWith("+840");
 }
 
 export const quoteBudgetMax = "999999999999.99";
