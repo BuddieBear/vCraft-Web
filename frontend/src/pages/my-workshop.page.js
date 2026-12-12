@@ -1,4 +1,5 @@
 import { mediaUrl, request } from "../api/http.js";
+import { materialPicks, mountQuickPicks } from "../components/quick-picks.js";
 import { formatPrice } from "../components/ui.js";
 import { pricingModeLabels, saleUnitLabel, saleUnits } from "../data/display-labels.js";
 import { weaveTypeLabel, weaveTypes } from "../data/weave-types.js";
@@ -373,6 +374,7 @@ function productForm(form, categories, product) {
     return productListUpdate;
   });
   const fields = editor.elements;
+  mountQuickPicks(fields.namedItem("rawMaterial"), "Chọn nhanh chất liệu", materialPicks);
   const productionSteps = fields.namedItem("productionSteps");
   productionSteps.defaultValue = productionStepTitles(product?.productionSteps).join("\n");
   const category = fields.namedItem("categoryId");

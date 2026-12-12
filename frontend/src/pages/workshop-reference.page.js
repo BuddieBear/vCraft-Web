@@ -2,6 +2,7 @@ import { request } from "../api/http.js";
 import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
+import { suggestionValue } from "../data/search-highlight.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
@@ -181,7 +182,7 @@ export function mountReferenceCatalog(section, slug) {
   const grid = section.querySelector(".reference-grid");
   const search = section.querySelector('input[type="search"]');
   const url = new URL(location.href);
-  search.value = (url.searchParams.get("q") || "").slice(0, search.maxLength);
+  search.value = suggestionValue(url.searchParams.get("q") || "", search.maxLength);
   const showMatches = mountSearchSuggestions(search, applySearch);
   const type = section.querySelector("[data-type]");
   const sort = section.querySelector("[data-sort]");

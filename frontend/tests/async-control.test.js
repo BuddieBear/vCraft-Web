@@ -151,6 +151,8 @@ test("pagehide cleans up pending work and only a persisted page resumes", t => {
 
 test("suggestions ignore a response for a different search term", t => {
   class Element extends EventTarget {
+    get textContent() { return this.children.map(child => child.textContent ?? child).join(""); }
+    set textContent(value) { this.children = [value]; }
     attributes = new Map();
     children = [];
     value = "";

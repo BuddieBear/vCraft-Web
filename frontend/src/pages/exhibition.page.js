@@ -349,6 +349,8 @@ export function mountExhibition(container, account) {
     batchRequests.abort();
     const current = lookupRequests.next();
     const parsed = parseBatchLookupInput(rawInput);
+    select.value = "";
+    target.replaceChildren();
     if (parsed.error) {
       lastLookupInput = null;
       find.disabled = false;
@@ -362,8 +364,6 @@ export function mountExhibition(container, account) {
 
     find.disabled = true;
     setStatus("Đang tra cứu mã lô…");
-    select.value = "";
-    target.replaceChildren();
 
     try {
       if (scope === "private") {
@@ -387,6 +387,10 @@ export function mountExhibition(container, account) {
     lookupRequests.abort();
     find.disabled = false;
     const { signal, isCurrent } = batchRequests.next();
+    select.options.length = 1;
+    select.disabled = true;
+    renderSampleChips([]);
+    target.replaceChildren();
     let errorMessage;
     retry.hidden = true;
     setStatus("Đang tải danh sách lô…");

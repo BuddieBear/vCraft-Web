@@ -112,7 +112,7 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
         assert.deepEqual(names(await list("&sort=desc")), [slugs.high, slugs.middle, slugs.low, slugs.contact]);
         assert.deepEqual(names(await list("&sort=newest")), [slugs.high, slugs.contact, slugs.middle, slugs.low]);
 
-        for (const query of ["lua to tam", "LỤA TƠ TẰM", "Lụa tơ tằm".normalize("NFD")]) {
+        for (const query of ["lua to tam", "LỤA TƠ TẰM", "Lụa tơ tằm".normalize("NFD"), "lua   to  tam", "lua\u00a0to\u202ftam"]) {
             const encoded = encodeURIComponent(query);
             assert.deepEqual(sorted(names(await list(`&q=${encoded}`))), expected("low", "middle", "high", "contact"));
             assert.deepEqual(sorted(names(await list(`&q=${encoded}&minPrice=450000&maxPrice=1200000&inStock=true`))), expected("low", "middle"));

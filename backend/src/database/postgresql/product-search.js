@@ -1,9 +1,12 @@
 import { Prisma } from "@prisma/client";
 import { demoWorkshopDomain } from "../../data/demo-workshop.js";
 
+// Match JavaScript whitespace even with PostgreSQL's C locale.
+const spaces = "[[:space:]\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+
 function foldVietnamese(value) {
     const accented = "Đđ\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323";
-    return Prisma.sql`lower(translate(normalize(${value}, NFD), ${accented}, 'Dd'))`;
+    return Prisma.sql`regexp_replace(lower(translate(normalize(${value}, NFD), ${accented}, 'Dd')), ${spaces}, ' ', 'g')`;
 }
 
 export function findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront }) {

@@ -2,6 +2,7 @@ import { formatPrice, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
+import { suggestionValue } from "../data/search-highlight.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { saleUnitLabel } from "../data/display-labels.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
@@ -86,7 +87,7 @@ export function mountCatalog(container) {
   const chips = container.querySelector(".category-list");
   const url = new URL(location.href);
   let category = (url.searchParams.get("category") || "").trim().slice(0, 120);
-  search.value = (url.searchParams.get("q") || "").slice(0, search.maxLength);
+  search.value = suggestionValue(url.searchParams.get("q") || "", search.maxLength);
   sort.value = SORTS.has(url.searchParams.get("sort") || "") ? url.searchParams.get("sort") || "" : "";
   let workshopId = UUID_PATTERN.test(url.searchParams.get("xuong") || "") ? url.searchParams.get("xuong") : null;
   let min = cleanPrice(url.searchParams.get("minPrice") || "");

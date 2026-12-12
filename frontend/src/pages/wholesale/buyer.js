@@ -1,5 +1,6 @@
 import { saleUnitLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
+import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
@@ -212,6 +213,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   deadline.dataset.minMessage = quoteDeadlineError;
   const workshopSection = fields.querySelectorAll("fieldset.quote-workshops")[1];
   const weaveType = fields.elements.namedItem("preferredWeaveType");
+  mountQuickPicks(fields.elements.namedItem("targetQuantity"), "Chọn nhanh số lượng", quantityPicks);
   const matchingNote = fields.querySelector("[data-matching-note]");
   const syncRouting = () => {
     const routing = fields.querySelector('input[name="routing"]:checked')?.value;

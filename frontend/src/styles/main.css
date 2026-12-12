@@ -1096,7 +1096,16 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   border-radius: 5px;
   box-shadow: 0 10px 22px rgb(20 36 27 / .12);
 }
-.search-matches li { padding: 8px 10px; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.search-matches li { min-height: 44px; padding: 10px; border-radius: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.search-matches mark { background: var(--gold); color: var(--indigo-deep); font-weight: 700; }
+.quick-picks { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.quick-picks button {
+  min-height: 44px; max-width: 100%; padding: 6px 14px;
+  background: var(--white); color: var(--indigo); border: 1px solid var(--control-line);
+  border-radius: 999px; font-size: .88rem; font-weight: 600; cursor: pointer;
+}
+.quick-picks button:is(:hover, :focus-visible) { background: var(--indigo); color: var(--white); }
+.quick-picks button:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 .search-matches li:is(:hover, [aria-selected="true"]) { background: var(--mist); color: var(--indigo); }
 .field-error { margin-top: -5px; color: var(--rust); font-size: .8rem; line-height: 1.4; }
 .field-hint { color: var(--soft-ink); font-size: .78rem; line-height: 1.4; font-weight: 400; }
