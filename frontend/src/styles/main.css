@@ -1241,6 +1241,21 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .checkout-payment label { min-height: 44px; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; cursor: pointer; }
 .checkout-payment input[type="radio"] { width: 18px; height: 18px; accent-color: var(--indigo); }
 .checkout-payment-note { margin-top: 4px; color: var(--soft-ink); font-size: .85rem; }
+.recent-recipients { min-width: 0; margin-top: 8px; color: var(--indigo); }
+.recent-recipients .text-button { min-height: 44px; text-align: left; }
+.recent-recipients > button::after { content: "+"; font-size: 1.2rem; }
+.recent-recipients > button[aria-expanded="true"]::after { content: "−"; }
+.recent-recipients label { display: grid; gap: 5px; font-size: .9rem; }
+.recent-recipients input { width: 100%; min-width: 0; padding: 10px; background: var(--white); color: var(--ink); border: 1px solid var(--control-line); font: inherit; }
+.recent-recipients > p { font-size: .85rem; color: var(--soft-ink); }
+.recent-recipients > p:empty { margin: 0; }
+.recipient-options button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px;
+  width: 100%; padding: 12px 8px; text-align: left; overflow-wrap: anywhere;
+  border: 0; border-bottom: 1px solid var(--line); background: var(--white); color: var(--indigo);
+}
+.recipient-options button:is(:hover, :focus-visible) { background: var(--cream); }
+.recipient-options button span:last-child { grid-column: 1 / -1; white-space: pre-line; color: var(--soft-ink); }
 .checkout-form [data-checkout-status] { color: var(--rust); }
 .cart-footnote { color: var(--soft-ink); margin-top: 8px; font-size: .84rem; }
 .cart-footnote:empty { margin-top: 0; }

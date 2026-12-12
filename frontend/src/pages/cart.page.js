@@ -9,6 +9,7 @@ import { signInPath, sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
 import { available, renderCartGroups } from "./cart/items.js";
+import { mountRecipients } from "./cart/recipients.js";
 import { renderOrderHistory } from "./cart/orders.js";
 import {
   addGuestCartItem,
@@ -46,6 +47,14 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
 
   function isBuyer() {
     return signedIn() && account.profile?.role === "BUYER";
+  }
+
+  let checkout;
+  const currentBuyerId = () => isBuyer() ? account.profile.id : null;
+
+  function clearCheckout() {
+    checkout?.destroy();
+    checkout = undefined;
   }
 
   function currentPathWithOpenCart() {
@@ -152,7 +161,9 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     return items.reduce((count, item) => count + item.quantity, 0);
   }
 
-  function render(draft) {
+  function render() {
+    // Preserve even intentionally cleared fields and edits made during a cart request.
+    if (!items.length || checkout?.buyerId !== currentBuyerId()) clearCheckout();
     confirmedItems = items.filter(({ product }) => product.price != null)
       .map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
     dialog.innerHTML = `
@@ -229,20 +240,18 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       total.after(guestCheckout);
       return;
     }
-    bindFormErrors(form);
-    form.hidden = false;
-    form.querySelector('[type="submit"]').disabled = blocked.length > 0;
-    form.elements.namedItem("recipientName").value = account.profile?.fullName || "";
-    const phone = account.profile?.phone;
-    form.elements.namedItem("recipientPhone").value = phone && validRecipientPhone(phone) ? phone : "";
-    for (const [key, value] of draft ?? []) {
-      const field = form.elements.namedItem(key);
-      if (field) field.value = value;
+    if (checkout) {
+      checkout.restore(form);
+    } else {
+      form.hidden = false;
+      bindFormErrors(form);
+      checkout = mountRecipients(dialog, form, account.profile, currentBuyerId);
+      form.addEventListener("change", event => {
+        if (event.target.name === "paymentMethod") syncPayment(form);
+      });
+      syncPayment(form);
     }
-    form.addEventListener("change", event => {
-      if (event.target.name === "paymentMethod") syncPayment(form);
-    });
-    syncPayment(form);
+    checkout.form.querySelector('[type="submit"]').disabled = blocked.length > 0;
   }
 
   async function updateQuantity(id, quantity, product) {
@@ -360,7 +369,6 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     }
     busy = true;
     const cartMutation = action !== "orders" && action !== "cancel-order";
-    let draft = null;
     try {
       const pendingLabel = action === "cancel-order" ? "Đang hủy đơn…"
         : action === "remove-unavailable" ? "Đang dọn giỏ…" : action === "remove" ? "Đang xóa…" : null;
@@ -369,13 +377,12 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
           if (action === "cancel-order") {
             await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
             if (buyer !== account.profile || !dialog.open) return;
+            checkout?.reset();
             notify("Đã hủy đơn hàng.", "success");
           }
           await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
           return;
         }
-        const form = dialog.querySelector(".checkout-form");
-        draft = form && !form.hidden ? new FormData(form) : null;
         let partialFailure;
         if (action === "remove-unavailable") {
           if (!isBuyer()) return;
@@ -387,7 +394,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
           await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
         }
         if (!dialog.open || buyer !== account.profile) return;
-        render(draft);
+        render();
         if (partialFailure) report(partialFailure);
       }, { pendingLabel });
     } catch (error) {
@@ -395,7 +402,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         try {
           await refresh();
           if (!dialog.open || buyer !== account.profile) return;
-          render(draft);
+          render();
         } catch {
           // Keep the current cart view and still show the conflict message.
         }
@@ -434,16 +441,17 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       if (buyer !== account.profile) return;
       items = [];
       updateBadge(0);
+      clearCheckout();
       dialog.close();
       const transfer = data.paymentMethod === "BANK_TRANSFER";
       notify("Đã tạo đơn " + data.orderCode + "." + (transfer ? " Ghi mã đơn trong nội dung chuyển khoản." : ""), "success");
     } catch (error) {
       if (!dialog.open || buyer !== account.profile) return;
-      if (error.code === "CART_CHANGED" && dialog.open) {
+      if ((error.status === 409 || error.code === "CART_CHANGED") && dialog.open) {
         try {
           await refresh();
           if (!dialog.open || buyer !== account.profile) return;
-          render(draft);
+          render();
         } catch (refreshError) {
           if (dialog.open && buyer === account.profile) report(refreshError, true);
           return;
@@ -456,19 +464,24 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
   });
 
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    clearCheckout();
+    dialog.replaceChildren();
     ordersController?.abort();
     ordersController = null;
   });
 
-  let wasBuyerSession = isBuyer();
+  let buyerId = currentBuyerId();
   account.onChange(() => {
-    const nowBuyer = isBuyer();
-    if (!nowBuyer) {
+    const nextId = currentBuyerId();
+    if (buyerId !== nextId) {
+      clearCheckout();
       ordersController?.abort();
       ordersController = null;
+      if (dialog.open) dialog.close();
+      dialog.replaceChildren();
+      buyerId = nextId;
     }
-    if (wasBuyerSession && !nowBuyer && dialog.open) dialog.close();
-    wasBuyerSession = nowBuyer;
     refresh().then(() => {
       const url = new URL(location.href);
       if (isBuyer() && url.searchParams.get("openCart") === "1") {
