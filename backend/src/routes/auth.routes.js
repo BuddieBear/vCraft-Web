@@ -5,13 +5,13 @@ import { authenticate } from "../middlewares/authenticate.js";
 import { validate } from "../middlewares/validate-request.js";
 import { rateLimit } from "express-rate-limit";
 import { mediaUrl, newPassword } from "./schemas.js";
-import { validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { normalizeVietnamesePhone, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { PASSWORD_MAX_BYTES, passwordMaxError, utf8ByteLength } from "../../../frontend/src/data/password-policy.js";
 const router = Router();
 const email = z.string().trim().email().max(255);
 const username = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/);
 const optionalUsername = z.string().trim().pipe(z.union([username, z.literal("")])).nullable().optional();
-const optionalPhone = z.string().trim().max(20).refine((v) => !v || validRecipientPhone(v)).nullable().optional();
+const optionalPhone = z.string().trim().max(32).refine((v) => !v || (validRecipientPhone(v) && normalizeVietnamesePhone(v).length <= 20)).nullable().optional();
 const avatarUrl = mediaUrl.refine(value => {
     if (value.startsWith("/uploads/")) return true;
     if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false;

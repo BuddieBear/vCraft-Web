@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { jwtSecret } from "../config/security.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
-import { normalizeVietnamesePhone, recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { normalizeIdentifier, normalizeVietnamesePhone, recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { validatePasswordBytes } from "../../../frontend/src/data/password-policy.js";
 import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
 import { revokeSessionStreams } from "./notification-stream.js";
@@ -82,7 +82,9 @@ export async function changePassword(userId, currentPassword, newPassword) {
 
 export async function requestPasswordReset(identifier) {
     const deliver = passwordResetDelivery();
-    const user = await findActiveCredentialsByIdentifier(identifier);
+    const lookup = normalizeIdentifier(identifier);
+    if (!lookup) return { accepted: true };
+    const user = await findActiveCredentialsByIdentifier(lookup);
     if (!user) return { accepted: true };
     const token = randomBytes(32).toString("base64url");
     if (!await createPasswordResetToken(user.id, user.passwordHash, token, new Date(Date.now() + 15 * 60_000))) return { accepted: true };

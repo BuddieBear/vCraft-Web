@@ -18,7 +18,7 @@ export function mountMoneyPreview(input, { format = formatPrice, label = "Số t
   preview.setAttribute("aria-live", "polite");
   const hint = input.getAttribute("aria-describedby");
   input.setAttribute("aria-describedby", [hint, preview.id].filter(Boolean).join(" "));
-  input.closest("label").after(preview);
+  (input.closest("label") || input).after(preview);
 
   function update() {
     const text = input.disabled ? disabledText
@@ -28,7 +28,7 @@ export function mountMoneyPreview(input, { format = formatPrice, label = "Số t
   }
   input.addEventListener("input", update);
   input.addEventListener("change", update);
-  input.form.addEventListener("reset", () => queueMicrotask(update));
+  input.form?.addEventListener("reset", () => queueMicrotask(update));
   mounted.set(input, update);
   update();
   return update;

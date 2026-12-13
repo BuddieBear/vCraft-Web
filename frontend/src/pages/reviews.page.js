@@ -1,7 +1,7 @@
 import { request } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { keepFocus } from "../components/ui.js";
-import { validateImageFiles } from "../data/upload-validation.js";
+import { createAttachmentUploader } from "../api/media.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { formatNumberVN } from "../data/formatters.js";
 
@@ -50,31 +50,20 @@ export function reviewForm(order, orderKey, items) {
   const count = form.querySelector("#" + countId);
   const status = form.querySelector("[role=status]");
   const submit = form.querySelector("button");
-  let upload;
+  let uploadImages = createAttachmentUploader("images");
   const submitting = createSubmitGuard();
   bindFormErrors(form);
   const updateCount = () => { count.textContent = `${formatNumberVN(commentField.value.length)} / 10.000 ký tự`; };
   commentField.addEventListener("input", updateCount);
-  imageField.addEventListener("change", () => { upload = undefined; });
+  imageField.addEventListener("change", () => { uploadImages = createAttachmentUploader("images"); });
   updateCount();
   for (const [id, { name }] of targets) choice.add(new Option(name, id));
-
-  async function uploadImages(files) {
-    if (!files.length) return [];
-    if (upload && files.length === upload.files.length && files.every((file, index) => file === upload.files[index])) return upload.urls;
-    await validateImageFiles(files, { maxCount: 4 });
-    const formData = new FormData();
-    for (const file of files) formData.append("images", file);
-    const { data } = await request("/media/images", { method: "POST", auth: true, body: formData });
-    upload = { files, urls: data.urls };
-    return upload.urls;
-  }
 
   function completeTarget(option, message) {
     targets.delete(option.value);
     option.remove();
     commentField.value = imageField.value = "";
-    upload = undefined;
+    uploadImages = createAttachmentUploader("images");
     updateCount();
     status.textContent = message;
     if (!targets.size) {
@@ -102,9 +91,7 @@ export function reviewForm(order, orderKey, items) {
     const files = Array.from(imageField.files);
     try {
       await submitting.run(submit, async ({ setLabel }) => {
-        let mediaUrls;
-        try { mediaUrls = await uploadImages(files); }
-        catch (error) { throw Object.assign(error, { fields: [{ name: "images", message: error.message }] }); }
+        const mediaUrls = await uploadImages(files);
         setLabel("Đang gửi đánh giá…");
         await request("/reviews", {
           method: "POST", auth: true,

@@ -128,7 +128,28 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
         const normalized = await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+84 912-345-678" } });
         assert.equal(normalized.status, 200);
         assert.equal(normalized.json.data.phone, "0912345678");
+        const formatted21 = await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+84  (912)  345 - 678" } });
+        assert.equal(formatted21.status, 200);
+        assert.equal(formatted21.json.data.phone, "0912345678");
         assertValidation(await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+840912345678" } }), "phone");
+
+        const resetReq = await request("/auth/password/reset/request", { method: "POST", body: { identifier: "  BUYER@NHAXA.EXAMPLE  " } });
+        assert.equal(resetReq.status, 200);
+        assert.ok(typeof resetReq.json.data.resetToken === "string" && resetReq.json.data.resetToken.length >= 20);
+
+        const suffix64 = randomUUID().slice(0, 8);
+        const spacedPassword = "  Mật khẩu giữ trắng  ";
+        const spacedReg = await request("/auth/register", {
+            method: "POST",
+            body: { email: `  Spaced-${suffix64}@EXAMPLE.TEST  `, username: `  Buyer_${suffix64}  `, fullName: "  Khách Thử 64  ", password: spacedPassword },
+        });
+        assert.equal(spacedReg.status, 201, JSON.stringify(spacedReg.json));
+        assert.equal(spacedReg.json.data.email, `spaced-${suffix64}@example.test`);
+        assert.equal(spacedReg.json.data.username, `buyer_${suffix64}`);
+        assert.equal(spacedReg.json.data.fullName, "Khách Thử 64");
+        assert.equal((await request("/auth/login", { method: "POST", body: { identifier: `buyer_${suffix64}`, password: spacedPassword.trim() } })).status, 401);
+        const exactLogin = await request("/auth/login", { method: "POST", body: { identifier: `  BUYER_${suffix64.toUpperCase()}  `, password: spacedPassword } });
+        assert.equal(exactLogin.status, 200, JSON.stringify(exactLogin.json));
 
         const make = (width, height) => sharp({ create: { width, height, channels: 4, background: "#22885580" } });
         const png = await make(80, 80).png().toBuffer();

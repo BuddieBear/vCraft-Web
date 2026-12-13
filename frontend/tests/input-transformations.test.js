@@ -15,6 +15,7 @@ test("identifiers are trimmed and folded without removing internal spaces", () =
 test("Vietnamese phones normalize once, with international and local boundaries preserved", () => {
   for (const [input, expected] of [
     ["+84-912-345-678", "0912345678"], ["+84 912 345 678", "0912345678"],
+    ["+84  (912)  345 - 678", "0912345678"],
     [" 0912\u00a0345\u202f678 ", "0912345678"], ["+842412345678", "02412345678"],
     ["+1 (555) 123-4567", "+15551234567"], ["01234567", "01234567"],
     ["+123456789012345", "+123456789012345"],
@@ -107,4 +108,32 @@ test("reset refreshes after native defaults, disabled amounts disappear, product
   input.value = "0";
   await Promise.resolve();
   assert.match(preview.textContent, /0\s₫/);
+});
+
+test("standalone money preview works without form/label and handles FIXED -> CONTACT -> FIXED", () => {
+  const preview = { setAttribute(key, text) { this[key] = text; } };
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => preview };
+  const input = Object.assign(new EventTarget(), {
+    value: "250000", min: "0", max: "9999999999.99", disabled: false, form: null, validity: { valid: true },
+    closest: () => null,
+    after(node) { this.afterNode = node; },
+    getAttribute: () => null,
+    setAttribute(key, text) { this[key] = text; },
+  });
+  let refresh;
+  try {
+    refresh = mountMoneyPreview(input, { label: "Giá hiển thị", disabledText: "Khách có thể gửi yêu cầu báo giá." });
+  } finally {
+    globalThis.document = previous;
+  }
+  assert.equal(input.afterNode, preview);
+  assert.match(preview.textContent, /Giá hiển thị · 250\.000\s₫/);
+  input.disabled = true;
+  refresh();
+  assert.equal(preview.textContent, "Khách có thể gửi yêu cầu báo giá.");
+  assert.equal(preview.hidden, false);
+  input.disabled = false;
+  refresh();
+  assert.match(preview.textContent, /Giá hiển thị · 250\.000\s₫/);
 });

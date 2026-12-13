@@ -7,7 +7,7 @@ import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
 import { quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
-import { validateImageFiles } from "../../data/upload-validation.js";
+import { createAttachmentUploader } from "../../api/media.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
@@ -78,20 +78,6 @@ function selectedWorkshopIds(selected) {
   return [...selected.keys()];
 }
 
-async function uploadWholesaleImages(files) {
-  const selected = files.filter(file => file?.name);
-  if (!selected.length) return [];
-  try {
-    await validateImageFiles(selected);
-    const body = new FormData();
-    selected.forEach(file => body.append("images", file));
-    const { data } = await write("/media/images", body);
-    return data.urls;
-  } catch (error) {
-    throw Object.assign(error, { fields: [{ name: "attachments", message: error.message }] });
-  }
-}
-
 function imageGallery(urls, altPrefix) {
   const gallery = document.createElement("div");
   gallery.className = "bid-sample-gallery";
@@ -158,6 +144,7 @@ export async function buyerView(root, { form, query, list, signal }) {
   const priceNote = listedPrice ? `${listedPrice} (mẫu ${sample.name})\n\n` : "";
   const selectedWorkshops = new Map();
   if (sample?.artisan?.id) selectedWorkshops.set(sample.artisan.id, sample.artisan.workshopName);
+  const uploadWholesaleImages = createAttachmentUploader("attachments");
   const fields = form(`
     <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>

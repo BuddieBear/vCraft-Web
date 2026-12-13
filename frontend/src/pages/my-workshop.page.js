@@ -1,3 +1,4 @@
+import { uploadImages } from "../api/media.js";
 import { mountMoneyPreview, validMoneyInput } from "../components/money-preview.js";
 import { mediaUrl, request } from "../api/http.js";
 import { materialPicks, mountQuickPicks } from "../components/quick-picks.js";
@@ -30,13 +31,6 @@ function fieldError(name, message) {
   return Object.assign(new Error(message), { fields: [{ name, message }] });
 }
 
-async function upload(files) {
-  if (!files.length) return [];
-  const body = new FormData();
-  for (const file of files) body.append("images", file);
-  return (await write("/media/images", body)).data.urls;
-}
-
 function createImageUploader(fieldName) {
   let lastFiles = [];
   let lastUrls = [];
@@ -48,7 +42,7 @@ function createImageUploader(fieldName) {
     }
     if (files.length !== lastFiles.length || files.some((file, index) => file !== lastFiles[index])) {
       try {
-        lastUrls = await upload(files);
+        lastUrls = await uploadImages(files);
       } catch (error) {
         throw error.fields?.length ? error : fieldError(fieldName, error.message);
       }

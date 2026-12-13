@@ -1,3 +1,4 @@
+import { uploadImages } from "../api/media.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { signInPath, sitePaths } from "../site-paths.js";
@@ -104,10 +105,8 @@ function mountAvatarEditor(form, getProfile) {
         try {
           await validateImageFiles([file], { maxCount: 1 });
           if (!canSave()) return {};
-          const body = new FormData();
-          body.append("images", file);
-          const { data } = await request("/media/images", { method: "POST", auth: true, body });
-          uploaded = { file, url: data.urls[0] };
+          const [url] = await uploadImages([file]);
+          uploaded = { file, url };
         } catch (error) {
           error.fields = [{ name: "avatarFile", message: error.message }];
           throw error;

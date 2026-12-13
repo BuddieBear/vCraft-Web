@@ -25,32 +25,45 @@ export function signedIn() {
   return Boolean(token);
 }
 
-function networkError(cause) {
-  return Object.assign(new Error("Không kết nối được với máy chủ. Hãy thử lại.", { cause }), { code: "NETWORK_ERROR" });
+async function fetchApi(path, options) {
+  try {
+    if (options.body !== undefined && !(options.body instanceof FormData)) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(options.body);
+    }
+    return await fetch("/api" + path, options);
+  } catch (cause) {
+    if (!(cause instanceof TypeError)) throw cause;
+    throw Object.assign(new Error("Không kết nối được với máy chủ. Hãy thử lại.", { cause }), { code: "NETWORK_ERROR" });
+  }
+}
+
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    return null;
+  }
+}
+
+function apiError(status, result, session, fallback) {
+  const detail = result?.error;
+  if (status === 401 && session && token === session && (!result || detail?.code === "UNAUTHENTICATED")) {
+    setToken(null);
+  }
+  return Object.assign(new Error(detail?.message || fallback), { status, code: detail?.code });
 }
 
 export async function request(path, { method = "GET", body, signal, auth = false, keepalive = false } = {}) {
   const headers = { Accept: "application/json" };
   const session = auth ? token : null;
   if (session) headers.Authorization = "Bearer " + session;
-  const multipart = body instanceof FormData;
-  if (body !== undefined && !multipart) headers["Content-Type"] = "application/json";
-  let response;
-  try {
-    response = await fetch("/api" + path, {
-      method, headers, signal, keepalive, body: multipart ? body : JSON.stringify(body),
-    });
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw networkError(error);
-  }
+  const response = await fetchApi(path, { method, headers, signal, keepalive, body });
   if (response.status === 204 || (method === "HEAD" && response.ok)) return {};
-  const result = await response.json().catch(() => null);
+  const result = await readJson(response);
   if (!response.ok || !result) {
-    if (response.status === 401 && session && token === session && (!result || result.error?.code === "UNAUTHENTICATED")) setToken(null);
-    const error = new Error(result?.error?.message || "Không nhận được phản hồi hợp lệ từ máy chủ.");
-    error.status = response.status;
-    error.code = result?.error?.code;
+    const error = apiError(response.status, result, session, "Không nhận được phản hồi hợp lệ từ máy chủ.");
     error.fields = Array.isArray(result?.error?.fields) ? result.error.fields : [];
     throw error;
   }
@@ -61,20 +74,10 @@ export async function requestBlob(path, { auth = false, accept = "*/*", signal }
   const session = auth ? token : null;
   const headers = { Accept: accept };
   if (session) headers.Authorization = "Bearer " + session;
-  let response;
-  try {
-    response = await fetch("/api" + path, { headers, cache: "no-store", redirect: "error", signal });
-  } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    throw networkError(error);
-  }
+  const response = await fetchApi(path, { headers, cache: "no-store", redirect: "error", signal });
   if (!response.ok) {
-    const result = await response.json().catch(() => null);
-    if (response.status === 401 && session && token === session && (!result || result.error?.code === "UNAUTHENTICATED")) setToken(null);
-    const error = new Error(result?.error?.message || "Không tải được tệp từ máy chủ.");
-    error.status = response.status;
-    error.code = result?.error?.code;
-    throw error;
+    const result = await readJson(response);
+    throw apiError(response.status, result, session, "Không tải được tệp từ máy chủ.");
   }
   const disposition = response.headers.get("Content-Disposition") || "";
   const match = /filename\*?=(?:UTF-8''|"?)([^";\r\n"]+)/i.exec(disposition);
@@ -100,12 +103,8 @@ export async function openEventStream(path, { signal, onEvent } = {}) {
     signal,
   });
   if (!response.ok || !response.headers.get("Content-Type")?.includes("text/event-stream") || !response.body) {
-    const result = await response.json().catch(() => null);
-    if (response.status === 401 && session && token === session && (!result || result.error?.code === "UNAUTHENTICATED")) setToken(null);
-    const error = new Error(result?.error?.message || "Không mở được kênh thông báo trực tiếp.");
-    error.status = response.status;
-    error.code = result?.error?.code;
-    throw error;
+    const result = await readJson(response);
+    throw apiError(response.status, result, session, "Không mở được kênh thông báo trực tiếp.");
   }
 
   const reader = response.body.getReader();
