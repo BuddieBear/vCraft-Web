@@ -47,9 +47,12 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
     const confirm = (token, newPassword) => call("/auth/password/reset/confirm", { body: { token, newPassword } });
 
     async function revoked(token) {
-        const result = await me(token);
-        assert.equal(result.status, 401);
-        assert.equal(result.json.error.code, "UNAUTHENTICATED");
+        for (const path of ["/auth/me", "/retail/cart", "/notifications/unread-count"]) {
+            const result = await call(path, { token });
+            assert.equal(result.status, 401, path);
+            assert.equal(result.json.error.code, "UNAUTHENTICATED", path);
+            assert.match(result.headers.get("cache-control") ?? "", /no-store/, path);
+        }
     }
 
     async function revokeThrough(token, action) {
@@ -91,6 +94,22 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
         assert.equal(initial.status, 200);
         assertPrivate(initial);
         assert.equal(initial.json.data.username, username);
+
+        const snapshot = () => prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, fullName: true, role: true, isActive: true } });
+        const before = await snapshot();
+        for (const forbidden of [{ role: "ADMIN" }, { isActive: false }]) {
+            const attempt = await profile(tab1, forbidden);
+            assert.equal(attempt.status, 400, JSON.stringify(forbidden));
+            assert.equal(attempt.json.error.code, "VALIDATION_ERROR");
+            assertPrivate(attempt);
+        }
+        const mixed = await profile(tab1, { fullName: "Tên bị chặn", role: "ADMIN" });
+        assert.equal(mixed.status, 400);
+        assert.equal(mixed.json.error.code, "VALIDATION_ERROR");
+        assertPrivate(mixed);
+        assert.deepEqual(await snapshot(), before);
+        assert.equal((await me(tab1)).status, 200);
+        assert.equal((await me(tab2)).status, 200);
 
         const webp = await sharp({ create: { width: 16, height: 16, channels: 3, background: "#385c70" } }).webp().toBuffer();
         const images = new FormData();

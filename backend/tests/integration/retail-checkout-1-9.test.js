@@ -120,8 +120,18 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         assertPrivate(detail);
         assert.equal(expectStatus(detail, 200).items.length, 2);
         assert.deepEqual(new Set(detail.json.data.fulfillments.map(part => part.artisanId)), new Set([workshopA.id, workshopB.id]));
+        const retailSnapshot = () => Promise.all([
+            prisma.retailOrder.findUniqueOrThrow({ where: { id: transfer.id }, select: {
+                status: true, paymentStatus: true,
+                fulfillments: { orderBy: { artisanId: "asc" }, select: { artisanId: true, status: true, paymentStatus: true } },
+            } }),
+            stock(a), stock(b), prisma.cartItem.count(), prisma.notification.count(),
+        ]);
+        const before = await retailSnapshot();
         expectStatus(await getOrder(buyer2), 404, "NOT_FOUND");
         expectStatus(await status(artisanA, transfer, "CONFIRMED", workshopB), 404, "NOT_FOUND");
+        const after = await retailSnapshot();
+        assert.deepEqual(after, before);
         const review = targetType => call("/reviews", { token: buyer1, body: {
             targetType, ...(targetType === "PRODUCT" && { productId: a.id }), artisanId: workshopA.id,
             retailOrderId: transfer.id, rating: 5, comment: "Đánh giá đã xác minh",
