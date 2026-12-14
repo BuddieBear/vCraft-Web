@@ -9,6 +9,62 @@ import { quoteBudgetError, slugError, vietnamToday } from "../../../frontend/src
 import { biddingPagePath, newsArticlePath, quoteJournalPath, quotePagePath, referenceWorkshopPath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
+function assertSecurityHeaders(headers) {
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("cross-origin-opener-policy"), "same-origin");
+    assert.equal(headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    assert.equal(headers.get("strict-transport-security"), null);
+    assert.equal(headers.get("x-powered-by"), null);
+}
+
+function assertSensitive(headers) {
+    const directives = (headers.get("cache-control") || "").toLowerCase().split(",").map(value => value.trim());
+    assert.ok(directives.includes("no-store"));
+    assert.ok(!directives.includes("public") && !directives.includes("immutable"));
+}
+
+test("security headers cover early exits and preserve public caching", async t => {
+    assertIsolatedTestDatabase();
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await new Promise(resolve => server.once("listening", resolve));
+    async function check(path, status, options) {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, options);
+        await response.arrayBuffer();
+        assert.equal(response.status, status, path);
+        assertSecurityHeaders(response.headers);
+        return response.headers;
+    }
+    const post = body => ({ method: "POST", headers: { "Content-Type": "application/json" }, body });
+    for (const group of ["auth", "admin", "notifications", "traceability/private"]) {
+        const path = "/api/" + group + "/?test=1";
+        assertSensitive(await check(path, 400, post("{")));
+        assertSensitive(await check(path, 413, post(JSON.stringify("a".repeat(65536)))));
+        const preflight = await check(path, 204, {
+            method: "OPTIONS",
+            headers: { Origin: "http://127.0.0.1:5189", "Access-Control-Request-Method": "GET" },
+        });
+        assertSensitive(preflight);
+        assert.equal(preflight.get("access-control-allow-origin"), "http://127.0.0.1:5189");
+    }
+    assertSensitive(await check("/api/auth/login", 400, post("{}")));
+    assertSensitive(await check("/api/auth/missing", 404));
+    for (const path of ["/api/admin/analytics", "/api/notifications/stream", "/api/traceability/private/qa/qr"]) {
+        assertSensitive(await check(path, 401));
+        assertSensitive(await check(path, 401, { method: "HEAD" }));
+    }
+    assert.equal((await check("/api/authors", 404)).has("cache-control"), false);
+    assert.equal((await check("/api/categories", 200)).get("cache-control"), "public, max-age=60");
+    const script = await check("/src/main.js", 200);
+    assert.match(script.get("cache-control"), /must-revalidate/);
+    assert.ok(script.get("etag"));
+    await check("/src/main.js", 304, { headers: { "If-None-Match": script.get("etag"), "Cache-Control": "max-age=0" } });
+    await check("/vendor/leaflet/leaflet.js", 200);
+    await check("/dang-nhap", 200);
+    await check("/missing-page-71", 404);
+});
+
 test("artisan, production, administration, media and retail APIs", async () => {
     assertIsolatedTestDatabase();
     const server = app.listen(0, "127.0.0.1");
@@ -19,6 +75,8 @@ test("artisan, production, administration, media and retail APIs", async () => {
         if (token) headers.Authorization = `Bearer ${token}`;
         if (body !== undefined) headers["Content-Type"] = "application/json";
         const response = await fetch(base + "/api" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+        assertSecurityHeaders(response.headers);
+        if (/^\/(auth|admin|notifications|traceability\/private)(?:[/?]|$)/.test(path)) assertSensitive(response.headers);
         return { status: response.status, headers: response.headers, json: response.status === 204 ? null : await response.json() };
     }
     const login = async (email, password = process.env.SEED_DEMO_PASSWORD) => {

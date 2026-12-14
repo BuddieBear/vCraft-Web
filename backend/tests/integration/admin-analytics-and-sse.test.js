@@ -16,6 +16,9 @@ async function openSseClient(base, token) {
     assert.equal(response.status, 200);
     assert.match(response.headers.get("content-type") || "", /^text\/event-stream/);
     assert.match(response.headers.get("cache-control") || "", /no-store/);
+    assert.match(response.headers.get("cache-control"), /\bno-transform\b/);
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.equal(response.headers.get("content-encoding"), null);
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";

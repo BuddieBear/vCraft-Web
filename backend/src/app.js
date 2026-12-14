@@ -12,6 +12,7 @@ import { imageFilename } from "../../frontend/src/data/batch-media.js";
 import siteRoutes, { siteNotFound } from "./routes/site.routes.js";
 import { frontendDirectory } from "./config/site-pages.js";
 import { browserDocumentPolicy } from "./config/browser-policy.js";
+import { securityHeaders } from "./middlewares/security-headers.js";
 
 export const app = express();
 
@@ -30,12 +31,10 @@ app.use(compression({
         return compression.filter(request, response);
     },
 }));
-app.use((_request, response, next) => {
-    response.set({
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
-    });
+app.use(securityHeaders(env.nodeEnv));
+// Set the fallback before preflight, JSON parsing and authentication can end the request.
+app.use(["/api/auth", "/api/notifications", "/api/traceability/private", "/api/admin"], (_request, response, next) => {
+    response.set("Cache-Control", "private, no-store");
     next();
 });
 const origins = process.env.CORS_ALLOWED_ORIGINS === undefined
