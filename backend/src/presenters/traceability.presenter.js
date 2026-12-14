@@ -1,3 +1,4 @@
+import { catalogImageUrl as imageUrl, normalizeGallery } from "../../../frontend/src/data/media-url.js";
 import { batches as demoBatches } from "../../../frontend/src/data/demo-data.js";
 import { productPagePath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { icon } from "../../../frontend/src/components/ui.js";
@@ -7,18 +8,9 @@ import { batchStatusLabel } from "../../../frontend/src/data/display-labels.js";
 const demoCodes = new Set(demoBatches.map(({ code }) => code));
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 
-function imageUrl(value) {
-    if (/^\/(?:uploads\/[a-f0-9-]+\.webp|public\/images\/[a-z0-9_-]+\.(?:webp|png|jpe?g|avif))$/i.test(value)) return value;
-    try {
-        const url = new URL(value);
-        if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url.href;
-    } catch { /* Skip malformed media URLs. */ }
-    return null;
-}
-
 function renderLog(log, index) {
     const { loggedAt, stageTitle, description, evidenceImageUrls } = log;
-    const images = evidenceImageUrls.map(imageUrl).filter(Boolean).map(url =>
+    const images = normalizeGallery(evidenceImageUrls, imageUrl).map(url =>
         '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + html(url) + '" alt="Ảnh minh chứng · ' + html(stageTitle) + '">').join("");
     return `<li><details class="trace-stage"${index === 0 ? " open" : ""}>
       <summary>
@@ -76,7 +68,7 @@ function renderPage(product, { title, eyebrow, caption, attribution, cover, back
 
 export function renderTraceabilityPage({ batchCode, product, productionSteps, logs, status }) {
     const isComplete = status === "COMPLETED";
-    const cover = product.mediaUrls?.map(imageUrl).find(Boolean);
+    const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     const steps = logs.length;
     return renderPage(product, {
         title: "Truy xuất lô " + batchCode,
@@ -101,7 +93,7 @@ export function renderTraceabilityPage({ batchCode, product, productionSteps, lo
 }
 
 export function renderProductProductionPage(product, reference, batches) {
-    const cover = product.mediaUrls.map(imageUrl).find(Boolean);
+    const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     return renderPage(product, {
         title: "Quy trình " + product.name,
         eyebrow: "Quy trình sản xuất",

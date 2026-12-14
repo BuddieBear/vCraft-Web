@@ -1,5 +1,6 @@
 import { formatPrice, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
+import { normalizeGallery } from "../data/media-url.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { suggestionValue } from "../data/search-highlight.js";
@@ -153,9 +154,13 @@ export function mountCatalog(container) {
     const link = card.querySelector("a");
     link.href = productPagePath(product.slug);
     link.setAttribute("aria-label", "Xem " + product.name);
-    const src = mediaUrl(product.mediaUrls[0]);
-    if (src) card.querySelector("img").src = src;
-    card.querySelector("img").alt = product.name;
+    const gallery = normalizeGallery(product.mediaUrls, mediaUrl);
+    const src = gallery[0];
+    const image = card.querySelector("img");
+    if (src) {
+      image.src = src;
+      image.alt = product.name;
+    } else image.remove();
     card.querySelector(".product-tag").textContent = product.category?.name || "Lụa Nha Xá";
     card.querySelector(".product-name").textContent = product.name;
     card.querySelector(".product-workshop").textContent = product.artisan.workshopName;

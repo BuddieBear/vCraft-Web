@@ -12,13 +12,7 @@ const email = z.string().trim().email().max(255);
 const username = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/);
 const optionalUsername = z.string().trim().pipe(z.union([username, z.literal("")])).nullable().optional();
 const optionalPhone = z.string().trim().max(32).refine((v) => !v || (validRecipientPhone(v) && normalizeVietnamesePhone(v).length <= 20)).nullable().optional();
-const avatarUrl = mediaUrl.refine(value => {
-    if (value.startsWith("/uploads/")) return true;
-    if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false;
-    const url = new URL(value);
-    return !url.username && !url.password;
-});
-const optionalAvatarUrl = z.string().trim().pipe(z.union([avatarUrl, z.literal("")])).nullable().optional();
+const optionalAvatarUrl = z.string().trim().pipe(z.union([mediaUrl, z.literal("")])).nullable().optional();
 const identifier = z.string().trim().min(1).max(255);
 const enteredPassword = z.string().min(1).refine(value => utf8ByteLength(value) <= PASSWORD_MAX_BYTES, passwordMaxError);
 const loginBody = z.object({

@@ -1,3 +1,4 @@
+import { catalogImageUrl as mediaUrl } from "../data/media-url.js";
 import { batchImageParts } from "../data/batch-media.js";
 
 let token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("vcraft-access-token") : null;
@@ -163,14 +164,7 @@ export async function requestPng(path, { auth = false } = {}) {
   return response.blob();
 }
 
-export function mediaUrl(path) {
-  if (!path) return null;
-  try {
-    const url = new URL(path, location.origin);
-    if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password) return url.href;
-  } catch { /* Invalid media URL. */ }
-  return null;
-}
+export { mediaUrl };
 
 export function setEvidenceImage(image, path) {
   if (!batchImageParts(path)) {

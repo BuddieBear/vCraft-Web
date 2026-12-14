@@ -26,8 +26,10 @@ export function referenceProductCard(product) {
   image.decoding = "async";
   image.alt = product.name;
   image.referrerPolicy = "no-referrer";
-  if (src) image.src = src;
-  control.querySelector(".reference-product-image").append(image);
+  if (src) {
+    image.src = src;
+    control.querySelector(".reference-product-image").append(image);
+  }
   control.querySelector(".product-tag").textContent = product.type;
   control.querySelector(".reference-product-title").textContent = product.name;
   control.querySelector(".reference-product-owner").textContent = product.workshopName;

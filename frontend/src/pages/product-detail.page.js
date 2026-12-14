@@ -1,6 +1,7 @@
 import { formatPrice, icon } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { mediaUrl, request } from "../api/http.js";
+import { normalizeGallery } from "../data/media-url.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, sitePaths } from "../site-paths.js";
 import { renderProductionGuide } from "../components/production-guide.js";
@@ -56,7 +57,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     } else {
       breadcrumb.setCurrent(product.name);
     }
-    const images = (reference ? [product.image] : product.mediaUrls).map(mediaUrl).filter(Boolean);
+    const images = normalizeGallery(reference ? [product.image] : product.mediaUrls, mediaUrl);
     const src = images[0];
     if (src) image.src = src;
     image.parentElement.hidden = !src;

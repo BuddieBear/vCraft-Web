@@ -146,7 +146,7 @@ test("backend/src and frontend/src do not leave console.log or console.debug sta
     }
 });
 
-test("createHealthRouter delegates DB probe via injected service and coalesces concurrent checks", async () => {
+test("createHealthRouter delegates DB probe via injected service and coalesces concurrent checks", { timeout: 15000 }, async () => {
     let shouldFail = false;
     let calls = 0;
     let releaseGate;
@@ -172,11 +172,19 @@ test("createHealthRouter delegates DB probe via injected service and coalesces c
         // Concurrent in-flight probes should coalesce into one check invocation.
         const gate = Promise.withResolvers();
         releaseGate = gate.promise;
+        // Release the probe only once both requests have reached the router.
+        const arrived = Promise.withResolvers();
+        let received = 0;
+        function countRequests() {
+            if (++received === 2) arrived.resolve();
+        }
+        server.on("request", countRequests);
         const concurrent = Promise.all([
             fetch(`http://127.0.0.1:${port}/api/health`),
             fetch(`http://127.0.0.1:${port}/api/health`),
         ]);
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        await arrived.promise;
+        server.off("request", countRequests);
         gate.resolve();
         releaseGate = undefined;
         const [first, second] = await concurrent;
