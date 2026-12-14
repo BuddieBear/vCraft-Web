@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { reviewLimit } from "../middlewares/rate-limit.js";
 import { z } from "zod";
 import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
@@ -18,5 +19,5 @@ router.get("/artisans/:id", validate({ params: byId, query: reviewQuery }), asyn
 router.post("/", authenticate, (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     next();
-}, authorize("BUYER"), validate({ body: reviewBody }), async (req, res) => res.status(201).json({ data: await createReview({ ...req.validatedBody, userId: req.user.id }) }));
+}, authorize("BUYER"), reviewLimit, validate({ body: reviewBody }), async (req, res) => res.status(201).json({ data: await createReview({ ...req.validatedBody, userId: req.user.id }) }));
 export default router;

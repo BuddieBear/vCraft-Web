@@ -252,6 +252,9 @@ test("startup fails fast on invalid TRUST_PROXY/PORT and enforces rate limiting 
                     } else {
                         assert.equal(response.status, 429, "21st request should return 429");
                         assert.equal(payload.error?.code, "RATE_LIMITED");
+                        assert.ok(Number(response.headers.get("retry-after")) > 0);
+                        assert.match(response.headers.get("cache-control"), /no-store/);
+                        assert.equal(response.headers.get("x-frame-options"), "DENY");
                     }
                 }
 

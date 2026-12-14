@@ -13,6 +13,7 @@ import siteRoutes, { siteNotFound } from "./routes/site.routes.js";
 import { frontendDirectory } from "./config/site-pages.js";
 import { browserDocumentPolicy } from "./config/browser-policy.js";
 import { securityHeaders } from "./middlewares/security-headers.js";
+import { apiLimit } from "./middlewares/rate-limit.js";
 
 export const app = express();
 
@@ -41,6 +42,7 @@ const origins = process.env.CORS_ALLOWED_ORIGINS === undefined
     ? (env.nodeEnv === "production" ? [] : ["http://127.0.0.1:5189", "http://localhost:5189"])
     : process.env.CORS_ALLOWED_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({ origin: (origin, done) => done(null, Boolean(origin && origins.includes(origin))), methods: ["GET", "POST", "PUT", "PATCH", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"] }));
+app.use("/api", apiLimit);
 app.use("/api/news", express.json({ limit: "256kb" }));
 app.use(express.json({ limit: "64kb" }));
 app.use("/uploads", async (request, response, next) => {

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { checkoutLimit } from "../middlewares/rate-limit.js";
 import { z } from "zod";
 import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
@@ -26,7 +27,7 @@ router.patch("/orders/:id/status", authorize("BUYER", "ARTISAN", "ADMIN"), valid
 router.use(authorize("BUYER"));
 router.get("/cart", actions.cart);
 router.put("/cart/:id", validate({ params: z.object({ id: uuid }), body: z.object({ quantity: z.number().int().min(0).max(2147483647) }).strict() }), actions.putCartItem);
-router.post("/checkout", validate({ body: z.object({ recipientName: z.string().trim().min(1).max(120), recipientPhone: z.string().trim().min(1).max(32), shippingAddress: z.string().trim().min(shippingAddressMin).max(2000), shippingNote: z.string().trim().max(2000).nullable().optional(), paymentMethod: z.enum(["COD", "BANK_TRANSFER", "VNPAY", "MOMO"]).optional(), confirmedItems: z.array(confirmedItem).min(1).optional() }).strict() }), actions.placeOrder);
+router.post("/checkout", checkoutLimit, validate({ body: z.object({ recipientName: z.string().trim().min(1).max(120), recipientPhone: z.string().trim().min(1).max(32), shippingAddress: z.string().trim().min(shippingAddressMin).max(2000), shippingNote: z.string().trim().max(2000).nullable().optional(), paymentMethod: z.enum(["COD", "BANK_TRANSFER", "VNPAY", "MOMO"]).optional(), confirmedItems: z.array(confirmedItem).min(1).optional() }).strict() }), actions.placeOrder);
 router.get("/orders", validate({ query: pageQuery }), actions.orders);
 router.get("/orders/:id", validate({ params: byId }), actions.order);
 export default router;

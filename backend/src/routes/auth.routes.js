@@ -3,7 +3,7 @@ import { z } from "zod";
 import { registerBuyer, login, logout, changePassword, requestPasswordReset, resetPassword, getProfile, updateProfile, revokeAllSessions } from "../services/auth.service.js";
 import { authenticate } from "../middlewares/authenticate.js";
 import { validate } from "../middlewares/validate-request.js";
-import { rateLimit } from "express-rate-limit";
+import { authLimit, passwordLimit } from "../middlewares/rate-limit.js";
 import { mediaUrl, newPassword } from "./schemas.js";
 import { normalizeVietnamesePhone, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { PASSWORD_MAX_BYTES, passwordMaxError, utf8ByteLength } from "../../../frontend/src/data/password-policy.js";
@@ -32,7 +32,6 @@ const resetRequestBody = z.object({
     username: identifier.optional(),
     identifier: identifier.optional(),
 }).strict().refine((v) => Boolean(v.identifier || v.username || v.email), { path: ["identifier"], message: "Nhập email hoặc tên đăng nhập." });
-const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { error: { code: "RATE_LIMITED", message: "Thử lại sau." } } });
 function privateResponse(_req, res, next) {
     res.set("Cache-Control", "private, no-store");
     next();
@@ -43,7 +42,7 @@ router.post("/logout", authenticate, privateResponse, async (req, res) => res.js
 router.post("/logout-all", authenticate, privateResponse, async (req, res) => res.json({ data: await revokeAllSessions(req.user.id) }));
 router.get("/me", authenticate, privateResponse, async (req, res) => res.json({ data: await getProfile(req.user.id) }));
 router.patch("/me", authenticate, privateResponse, validate({ body: z.object({ fullName: z.string().trim().min(1).max(120).optional(), username: optionalUsername, phone: optionalPhone, avatarUrl: optionalAvatarUrl }).strict() }), async (req, res) => res.json({ data: await updateProfile(req.user.id, req.validatedBody) }));
-router.post("/password/change", authenticate, privateResponse, validate({ body: z.object({ currentPassword: enteredPassword, newPassword: z.string() }).strict() }), async (req, res) => res.json({ data: await changePassword(req.user.id, req.validatedBody.currentPassword, req.validatedBody.newPassword) }));
+router.post("/password/change", authenticate, privateResponse, passwordLimit, validate({ body: z.object({ currentPassword: enteredPassword, newPassword: z.string() }).strict() }), async (req, res) => res.json({ data: await changePassword(req.user.id, req.validatedBody.currentPassword, req.validatedBody.newPassword) }));
 router.post("/password/reset/request", authLimit, validate({ body: resetRequestBody }), async (req, res) => res.set("Cache-Control", "no-store").json({ data: await requestPasswordReset(req.validatedBody.identifier ?? req.validatedBody.username ?? req.validatedBody.email) }));
 router.post("/password/reset/confirm", privateResponse, authLimit, validate({ body: z.object({ token: z.string(), newPassword: z.string() }).strict() }), async (req, res) => res.json({ data: await resetPassword(req.validatedBody.token, req.validatedBody.newPassword) }));
 export default router;

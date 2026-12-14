@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { uploadLimit } from "../middlewares/rate-limit.js";
 import multer from "multer";
 import { z } from "zod";
 import { authenticate } from "../middlewares/authenticate.js";
@@ -14,7 +15,7 @@ const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { files: 4, fileSize: 5 * 1024 * 1024, fields: 0, parts: 4 } });
 const receiveImages = upload.array("images", 4);
 const missing = () => new ApiError(404, "NOT_FOUND", "Không tìm thấy ảnh.");
-router.post("/images", authenticate, authorize("BUYER", "ARTISAN", "ADMIN"), validate({ query: z.object({ batchId: uuid.optional() }).strict() }), async (req, _res, next) => {
+router.post("/images", authenticate, authorize("BUYER", "ARTISAN", "ADMIN"), uploadLimit, validate({ query: z.object({ batchId: uuid.optional() }).strict() }), async (req, _res, next) => {
     const { batchId } = req.validatedQuery;
     if (batchId && (req.user.role !== "ARTISAN" || !await canAccessPrivateBatchImage(req.user, batchId))) throw missing();
     next();

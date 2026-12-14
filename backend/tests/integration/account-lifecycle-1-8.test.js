@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import sharp from "sharp";
 import { app } from "../../src/app.js";
+import { passwordLimit } from "../../src/middlewares/rate-limit.js";
 import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
@@ -131,6 +132,18 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
             assert.equal(result.json.error.fields[0].name, field);
         }
         assert.equal((await me(tab1)).status, 200);
+
+        // A malformed fifth attempt also counts. Other sessions share the same window.
+        for (const current of ["", initialPassword]) {
+            const limited = await change(tab2, current, nextPassword);
+            assert.equal(limited.status, 429);
+            assert.equal(limited.json.error.code, "RATE_LIMITED");
+            assertPrivate(limited);
+            assert.ok(Number(limited.headers.get("retry-after")) > 0);
+        }
+        assert.equal((await me(tab1)).status, 200);
+        assert.equal((await me(tab2)).status, 200);
+        await passwordLimit.resetKey(userId); // Start a fresh window for the revocation checks.
 
         const logout = await call("/auth/logout", { token: tab1, method: "POST" });
         assert.equal(logout.status, 200);

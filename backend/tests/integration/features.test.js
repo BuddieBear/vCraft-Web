@@ -3,6 +3,7 @@ import test from "node:test";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { MemoryStore } from "express-rate-limit";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { quoteBudgetError, slugError, vietnamToday } from "../../../frontend/src/data/input-values.js";
@@ -63,6 +64,76 @@ test("security headers cover early exits and preserve public caching", async t =
     await check("/vendor/leaflet/leaflet.js", 200);
     await check("/dang-nhap", 200);
     await check("/missing-page-71", 404);
+});
+
+test("exhausted account quotas stop writes before validation, persistence and image processing", async t => {
+    assertIsolatedTestDatabase();
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    async function session(email) {
+        const response = await fetch(base + "/auth/login", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password: process.env.SEED_DEMO_PASSWORD }),
+        });
+        assert.equal(response.status, 200);
+        const { data } = await response.json();
+        return { Authorization: "Bearer " + data.accessToken };
+    }
+    const buyer = await session("buyer@nhaxa.example");
+    const admin = await session("admin@nhaxa.example");
+    const { artisan } = await prisma.product.findUniqueOrThrow({
+        where: { slug: "hong-dat" }, select: { artisan: { select: { user: { select: { email: true } } } } },
+    });
+    const workshop = await session(artisan.user.email);
+    const accounts = new Set();
+    for (const headers of [buyer, admin, workshop]) {
+        const profile = await fetch(base + "/auth/me", { headers });
+        accounts.add((await profile.json()).data.id);
+    }
+    // Simulate a full window for the three fixture users only. IP counters stay real.
+    const increment = MemoryStore.prototype.increment;
+    t.mock.method(MemoryStore.prototype, "increment", async function (key) {
+        if (!accounts.has(key)) return increment.call(this, key);
+        return { totalHits: 100, resetTime: new Date(Date.now() + 30_000) };
+    });
+    const counts = () => Promise.all([prisma.retailOrder, prisma.quotationRequest, prisma.bid,
+        prisma.orderAssignment, prisma.review, prisma.notification].map(model => model.count()));
+    const before = await counts();
+    const image = new FormData();
+    image.append("images", new Blob(["fixture"], { type: "image/png" }), "fixture.png");
+    const password = { currentPassword: process.env.SEED_DEMO_PASSWORD, newPassword: process.env.SEED_DEMO_PASSWORD };
+    for (const [path, policy, identity, body, method = "POST"] of [
+        ["/auth/password/change", "password", buyer, password],
+        ["/media/images", "upload", buyer, image],
+        ["/retail/checkout", "checkout", buyer],
+        ["/wholesale/quotes", "quote", buyer],
+        ["/wholesale/quotes/fixture/send", "wholesale", buyer],
+        ["/wholesale/quotes/fixture/bids", "wholesale", workshop],
+        ["/wholesale/quotes/fixture/assignments", "wholesale", admin],
+        ["/wholesale/assignments/fixture", "wholesale", workshop, {}, "PATCH"],
+        ["/reviews", "review", buyer],
+    ]) {
+        const response = await fetch(base + path, {
+            method, headers: body === image ? identity : { ...identity, "Content-Type": "application/json" },
+            body: body === image ? image : JSON.stringify(body ?? {}),
+        });
+        assert.equal(response.status, 429, path);
+        assertSecurityHeaders(response.headers);
+        assertSensitive(response.headers);
+        const policies = response.headers.get("ratelimit-policy");
+        assert.ok(policies.includes('"api"') && policies.includes('"' + policy + '"'));
+        assert.ok(Number(response.headers.get("retry-after")) > 0);
+        assert.equal((await response.json()).error.code, "RATE_LIMITED");
+    }
+    assert.deepEqual(await counts(), before);
+    for (const path of ["/auth/me", "/retail/orders?page=1&limit=20", "/wholesale/quotes", "/reviews/products/hong-dat"]) {
+        const response = await fetch(base + path, { headers: buyer });
+        await response.arrayBuffer();
+        assert.equal(response.status, 200, path);
+        assert.equal(response.headers.get("ratelimit-policy").split(",").length, 1);
+    }
 });
 
 test("artisan, production, administration, media and retail APIs", async () => {

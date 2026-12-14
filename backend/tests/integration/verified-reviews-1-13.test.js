@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import test from "node:test";
 import sharp from "sharp";
 import { app } from "../../src/app.js";
+import { reviewLimit } from "../../src/middlewares/rate-limit.js";
 import { prisma } from "../../src/database/prisma.js";
 import { uploadDirectory } from "../../src/services/media.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
@@ -119,10 +120,24 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
                 assert.equal(response.json.error.fields[0].name, field);
             }
         }
-        for (const overrides of [
+        // Exercise the real per-buyer boundary before starting a separate validation window.
+        const invalidTargets = [
             { quotationRequestId: randomUUID() }, { retailOrderId: null }, { productId: null },
             { targetType: "ARTISAN" }, { mediaUrls: Array(5).fill("https://example.test/image.webp") },
-        ]) result(await create(first.token, { ...productBody, ...overrides }), 400, "VALIDATION_ERROR");
+        ];
+        for (const overrides of invalidTargets.slice(0, 3)) {
+            result(await create(first.token, { ...productBody, ...overrides }), 400, "VALIDATION_ERROR");
+        }
+        const limited = await create(first.token, productBody);
+        result(limited, 429, "RATE_LIMITED");
+        assertPrivate(limited);
+        assert.ok(Number(limited.headers.get("retry-after")) > 0);
+        assert.equal(await prisma.review.count({ where: { buyerId: first.id } }), 0);
+        result(await create(second.token, productBody), 409, "CONFLICT");
+        await reviewLimit.resetKey(first.id);
+        for (const overrides of invalidTargets.slice(3)) {
+            result(await create(first.token, { ...productBody, ...overrides }), 400, "VALIDATION_ERROR");
+        }
         for (const status of ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED"]) {
             await prisma.retailOrder.update({ where: { id: order.id }, data: { status } });
             await prisma.retailFulfillment.updateMany({ where: { orderId: order.id }, data: { status } });
@@ -136,6 +151,7 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
         result(await create(first.token, { ...artisanBody, artisanId: otherWorkshop.id }), 409, "CONFLICT");
         result(await create(first.token, { ...productBody, productId: batchItem.id }), 409, "CONFLICT");
 
+        await reviewLimit.resetKey(first.id);
         const photo = await sharp({ create: { width: 32, height: 24, channels: 3, background: "#973d2f" } }).webp().toBuffer();
         const files = new FormData();
         files.append("images", new Blob([photo], { type: "image/webp" }), "review.webp");
@@ -154,6 +170,7 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
         const otherOrder = await retail(second.id, [item], "DELIVERED", "PAID");
         saved(await create(second.token, { ...productBody, retailOrderId: otherOrder.id, rating: 3, comment: "Lụa mềm, đúng mẫu." }));
 
+        await reviewLimit.resetKey(first.id);
         const quote = await prisma.quotationRequest.create({ data: {
             buyerId: first.id, title: tag, specifications: "Lụa đặt sỉ", targetQuantity: 1, status: "IN_PRODUCTION",
             deadline: new Date(Date.now() + 86400000),
