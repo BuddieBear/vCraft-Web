@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getAdminAnalyticsSnapshot } from "../../src/repositories/admin-analytics.repository.js";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
@@ -77,6 +78,60 @@ async function openSseClient(base, token) {
         },
     };
 }
+
+test("retail analytics respects Vietnam midnight, decimal totals and per-workshop cancellations", async t => {
+    assertIsolatedTestDatabase();
+    // Use a separate reporting week so orders from other suites cannot affect the totals.
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2050-01-07T12:00:00+07:00") });
+    const buyer = await prisma.user.findFirstOrThrow({ where: { role: "BUYER" }, select: { id: true } });
+    const products = await prisma.product.findMany({
+        where: { artisan: { verificationStatus: "APPROVED", isSuspended: false } },
+        distinct: ["artisanId"], select: { id: true, artisanId: true }, take: 2,
+    });
+    assert.equal(products.length, 2);
+    const [active, cancelled] = products;
+    const order = (code, createdAt, status, totalAmount) => ({
+        orderCode: code, buyerId: buyer.id, createdAt: new Date(createdAt), status, totalAmount,
+        recipientName: "QA", recipientPhone: "0900000000", shippingAddress: "QA Nha Xá",
+    });
+    const orders = [
+        order("QA91-BEFORE", "2049-12-31T16:59:59.999Z", "DELIVERED", "99.99"),
+        order("QA91-START", "2049-12-31T17:00:00.000Z", "DELIVERED", "20.50"),
+        order("QA91-CANCEL", "2050-01-01T05:00:00.000Z", "CANCELLED", "200.75"),
+        order("QA91-PENDING", "2050-01-02T17:00:00.000Z", "PENDING", "10.25"),
+    ];
+    try {
+        await prisma.retailOrder.create({ data: {
+            ...orders[0],
+            fulfillments: { create: { artisanId: active.artisanId, status: "DELIVERED" } },
+            items: { create: { productId: active.id, artisanId: active.artisanId, quantity: 1, unitPrice: "99.99", subtotal: "99.99" } },
+        } });
+        await prisma.retailOrder.create({ data: {
+            ...orders[1],
+            fulfillments: { create: [
+                { artisanId: active.artisanId, status: "DELIVERED" },
+                { artisanId: cancelled.artisanId, status: "CANCELLED" },
+            ] },
+            items: { create: [
+                { productId: active.id, artisanId: active.artisanId, quantity: 2, unitPrice: "10.25", subtotal: "20.50" },
+                { productId: cancelled.id, artisanId: cancelled.artisanId, quantity: 1, unitPrice: "12.75", subtotal: "12.75" },
+            ] },
+        } });
+        await prisma.retailOrder.createMany({ data: orders.slice(2) });
+        const { retail, topWorkshops } = await getAdminAnalyticsSnapshot({ days: 7 });
+        assert.deepEqual(retail.dailySeries.slice(0, 3), [
+            { date: "2050-01-01", orderCount: 1, deliveredCount: 1, revenue: "20.50" },
+            { date: "2050-01-02", orderCount: 0, deliveredCount: 0, revenue: "0.00" },
+            { date: "2050-01-03", orderCount: 1, deliveredCount: 0, revenue: "10.25" },
+        ]);
+        assert.equal(retail.totalOrders, 3);
+        assert.equal(retail.grossRevenue, "30.75");
+        assert.equal(retail.deliveredRevenue, "20.50");
+        assert.deepEqual(topWorkshops.map(w => [w.id, w.retailRevenue, w.retailItemCount]), [[active.artisanId, "20.50", 1]]);
+    } finally {
+        await prisma.retailOrder.deleteMany({ where: { orderCode: { in: orders.map(o => o.orderCode) } } });
+    }
+});
 
 test("admin analytics dashboard, CSV/JSON export, and real-time SSE notifications", async () => {
     assertIsolatedTestDatabase();
@@ -345,10 +400,30 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         const parsedJson = jsonExport.body;
         assert.equal(parsedJson.rangeDays, 7);
         assert.equal(parsedJson.retail.dailySeries.length, 7);
+        for (const days of [7, 30, 90, 365]) {
+            const auth = { token: adminToken };
+            const dashboard = await request("/admin/analytics?days=" + days, auth);
+            const json = days === 7 ? jsonExport : await request("/admin/analytics/export?format=json&days=" + days, auth);
+            const csv = days === 7 ? csvResponse : await request("/admin/analytics/export?format=csv&days=" + days, auth);
+            for (const response of [dashboard, json, csv]) {
+                assert.equal(response.status, 200);
+                assert.equal(response.headers.get("cache-control"), "private, no-store");
+            }
+            const { retail, topWorkshops } = dashboard.body.data;
+            assert.equal(retail.dailySeries.length, days);
+            assert.deepEqual(json.body.retail, retail);
+            assert.deepEqual(json.body.topWorkshops, topWorkshops);
+            const csvLines = new Set((days === 7 ? csvText : csv.body).split("\r\n"));
+            assert.ok(csvLines.has("Khoang_thoi_gian_ngay," + days));
+            for (const row of retail.dailySeries) {
+                assert.ok(csvLines.has([row.date, row.orderCount, row.deliveredCount, row.revenue].join(",")));
+            }
+        }
     } finally {
         for (const client of sseClients) client.close();
         closeAllNotificationStreams();
         server.closeAllConnections?.();
         await new Promise((resolve) => server.close(resolve));
+        await prisma.$disconnect();
     }
 });

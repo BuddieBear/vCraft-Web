@@ -40,6 +40,13 @@ test("backend routes and controllers do not import repositories or invoke Prisma
     assertCleanDirectory("backend/src/controllers", rules);
 });
 
+test("repositories delegate raw SQL to database modules", () => {
+    assertCleanDirectory("backend/src/repositories", [
+        { name: "no-raw-query", pattern: /\$(?:queryRaw|executeRaw)(?:Unsafe|Typed)?\b/ },
+        { name: "no-sql-fragment", pattern: /\bPrisma\s*\.\s*(?:sql|raw)\b/ },
+    ]);
+});
+
 test("backend repositories do not depend on routes, controllers, or services", () => {
     assertCleanDirectory("backend/src/repositories", [
         { name: "no-upper-layer-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*(routes|controllers|services)\// },
