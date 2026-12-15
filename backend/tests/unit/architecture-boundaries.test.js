@@ -47,6 +47,20 @@ test("repositories delegate raw SQL to database modules", () => {
     ]);
 });
 
+test("repositories use the adapter and database providers stay independent", () => {
+    assertCleanDirectory("backend/src/repositories", [
+        { name: "no-provider-import", pattern: /["'][^"']*database\/(?!adapter\.js["']|prisma\.js["'])/ },
+    ]);
+    assertCleanDirectory("backend/src/database", [
+        { name: "no-upper-layer-import", pattern: /["'][^"']*\/(repositories|services|controllers|routes)\// },
+    ]);
+    const portable = readFileSync(join(rootDir, "backend/src/database/portable.js"), "utf8");
+    assert.doesNotMatch(portable, /["'][^"']*(?:\/adapter\.js|postgresql\/|\/prisma\.js)/);
+    assertCleanDirectory("backend/src/database/postgresql", [
+        { name: "no-adapter-import", pattern: /["'][^"']*\/adapter\.js["']/ },
+    ]);
+});
+
 test("backend repositories do not depend on routes, controllers, or services", () => {
     assertCleanDirectory("backend/src/repositories", [
         { name: "no-upper-layer-import", pattern: /(?:from\s+|import\(\s*)["'][^"']*(routes|controllers|services)\// },

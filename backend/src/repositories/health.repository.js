@@ -1,6 +1,6 @@
 import { prisma } from "../database/prisma.js";
-import { probeDatabase } from "../database/postgresql/health.js";
+import { db } from "../database/adapter.js";
 
-export async function pingDatabase() {
-    await probeDatabase(prisma);
+export async function pingDatabase(adapter = db) {
+    await adapter.health.probeDatabase(prisma);
 }

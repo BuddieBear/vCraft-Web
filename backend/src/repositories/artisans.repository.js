@@ -1,7 +1,7 @@
 import { prisma } from "../database/prisma.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
 import { Prisma } from "@prisma/client";
-import { lockWorkshopForUser } from "../database/postgresql/row-locks.js";
+import { db } from "../database/adapter.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
 import { publishNotificationsCreated } from "../realtime/notification-stream.js";
@@ -58,7 +58,7 @@ export async function updateOwnWorkshop(userId, { workshopName, address, latitud
     let createdNotifications = [];
     const updated = await prisma.$transaction(async tx => {
         createdNotifications = [];
-        const [row] = await lockWorkshopForUser(tx, userId);
+        const [row] = await db.locks.lockWorkshopForUser(tx, userId);
         if (!row) return null;
         const workshop = await tx.artisanProfile.findUniqueOrThrow({ where: { id: row.id } });
         const changes = { workshopName, address, latitude, longitude };
@@ -109,7 +109,7 @@ export async function resubmitWorkshop(userId) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async tx => {
         createdNotifications = [];
-        const [row] = await lockWorkshopForUser(tx, userId);
+        const [row] = await db.locks.lockWorkshopForUser(tx, userId);
         if (!row) return { count: 0 };
         const workshop = await tx.artisanProfile.findUnique({ where: { id: row.id }, select: { workshopName: true } });
         const updated = await tx.artisanProfile.updateMany({
@@ -138,7 +138,7 @@ export async function resubmitWorkshop(userId) {
 }
 export function addOwnCertificate(userId, data) {
     return prisma.$transaction(async (tx) => {
-        const [workshop] = await lockWorkshopForUser(tx, userId);
+        const [workshop] = await db.locks.lockWorkshopForUser(tx, userId);
         if (!workshop) return null;
         const certificate = await tx.artisanCertificate.create({ data: { ...data, artisanId: workshop.id } });
         await tx.artisanProfile.update({ where: { id: workshop.id }, data: { reviewVersion: { increment: 1 } } });
@@ -147,7 +147,7 @@ export function addOwnCertificate(userId, data) {
 }
 export function deleteOwnCertificate(userId, id) {
     return prisma.$transaction(async tx => {
-        const [workshop] = await lockWorkshopForUser(tx, userId);
+        const [workshop] = await db.locks.lockWorkshopForUser(tx, userId);
         if (!workshop) return { count: 0 };
         const result = await tx.artisanCertificate.deleteMany({ where: { id, artisanId: workshop.id } });
         if (result.count) await tx.artisanProfile.update({ where: { id: workshop.id }, data: { reviewVersion: { increment: 1 } } });

@@ -23,6 +23,7 @@ export function readDatabaseUrl(name) {
 }
 
 export const env = Object.freeze({
+    databaseDialect: process.env.DATABASE_DIALECT,
     databaseUrl: readDatabaseUrl("DATABASE_URL"),
     nodeEnv: process.env.NODE_ENV ?? "development",
 });

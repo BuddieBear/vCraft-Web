@@ -1,14 +1,50 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { createDatabaseAdapter, db } from "../../src/database/adapter.js";
 import { prisma } from "../../src/database/prisma.js";
 import { toProductDetailJson } from "../../src/presenters/product.presenter.js";
+import { pingDatabase } from "../../src/repositories/health.repository.js";
 import { recordProductHidden } from "../../src/repositories/audit-log.repository.js";
 import { hideProductOwnedByUser } from "../../src/repositories/products.repository.js";
 import { findPublicTimelineByBatchCode } from "../../src/repositories/traceability.repository.js";
 import { findActiveCredentialsByEmail, findActiveUserProfile } from "../../src/repositories/users.repository.js";
 import { getCatalogProduct, hideCatalogProduct } from "../../src/services/products.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+
+test("portable reads match PostgreSQL and workshop locks are scoped to their transaction", async () => {
+    assertIsolatedTestDatabase();
+    const portable = createDatabaseAdapter({ dialect: "portable" });
+    try {
+        await pingDatabase(portable);
+        const workshop = await prisma.artisanProfile.findFirstOrThrow({
+            where: { verificationStatus: "APPROVED", isSuspended: false, user: { isActive: true, role: "ARTISAN" } },
+            select: { id: true, userId: true },
+        });
+        await prisma.$transaction(async tx => {
+            for (const options of [
+                { q: "lụa", sort: "asc" },
+                { q: "LUA", sort: "desc", minPrice: 0, inStock: true },
+                { q: "lụa".normalize("NFD"), sort: "newest", storefront: true },
+                { q: "tơ    tằm", skip: 1, take: 2 },
+            ]) {
+                const filters = { skip: 0, take: 20, ...options };
+                const expected = await db.productSearch.findMatchingProductIds(tx, filters);
+                if (options.q === "lụa") assert.ok(expected.length > 0);
+                assert.deepEqual(await portable.productSearch.findMatchingProductIds(tx, filters), expected);
+            }
+        }, { isolationLevel: "RepeatableRead" });
+
+        const tryLock = client => client.$queryRaw`SELECT id FROM artisan_profiles WHERE id = ${workshop.id}::uuid FOR UPDATE NOWAIT`;
+        await prisma.$transaction(async tx => {
+            assert.deepEqual(await db.locks.lockWorkshopForUser(tx, workshop.userId), [{ id: workshop.id }]);
+            await assert.rejects(tryLock(prisma), error => error.code === "P2010" && error.meta?.code === "55P03");
+        });
+        assert.deepEqual(await tryLock(prisma), [{ id: workshop.id }]);
+    } finally {
+        await prisma.$disconnect();
+    }
+});
 
 test("repositories, public DTO and product audit transaction", async () => {
     assertIsolatedTestDatabase();

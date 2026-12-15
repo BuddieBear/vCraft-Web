@@ -1,5 +1,5 @@
 import { prisma } from "../database/prisma.js";
-import { lockAssignment, lockProductBatch, lockTradingArtisan } from "../database/postgresql/row-locks.js";
+import { db } from "../database/adapter.js";
 import { defaultStageCodes, productionStepTitles, usesDefaultProductionSteps } from "../../../frontend/src/data/production-steps.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { batchImageParts, batchImagePath, publicImageFilename } from "../../../frontend/src/data/batch-media.js";
@@ -123,7 +123,7 @@ export function listPublicProductBatches(slug) {
 }
 export function createOwnedBatch(userId, data, privateBatchUrl) {
     return prisma.$transaction(async (tx) => {
-        if (!data.orderAssignmentId && !(await lockTradingArtisan(tx, userId)).length) return null;
+        if (!data.orderAssignmentId && !(await db.locks.lockTradingArtisan(tx, userId)).length) return null;
         const product = await tx.product.findFirst({ where: { id: data.productId, artisan: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } } }, select: { artisanId: true, productionSteps: true } });
         if (!product) return null;
         const duplicate = await tx.productBatch.findFirst({
@@ -133,7 +133,7 @@ export function createOwnedBatch(userId, data, privateBatchUrl) {
         if (duplicate) throw new ApiError(409, "BATCH_CODE_TAKEN", "Mã lô này đã tồn tại (không phân biệt chữ hoa/thường).");
         const batch = { ...data, productionSteps: productionStepTitles(product.productionSteps) };
         if (data.orderAssignmentId) {
-            await lockAssignment(tx, data.orderAssignmentId);
+            await db.locks.lockAssignment(tx, data.orderAssignmentId);
             const assignment = await tx.orderAssignment.findFirst({
                 where: { id: data.orderAssignmentId, artisanId: product.artisanId, status: "IN_PRODUCTION" },
                 select: { id: true, allocatedQuantity: true },
@@ -192,7 +192,7 @@ function checkLogOrder(date, previous, next) {
 
 export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
     return prisma.$transaction(async (tx) => {
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockProductBatch(tx, batchId);
         const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { id: true, orderAssignmentId: true, productionSteps: true } });
         if (!batch) return null;
         const count = await tx.batchLog.count({ where: { batchId } });
@@ -211,7 +211,7 @@ export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
 }
 export function completeOwnedBatch(userId, batchId) {
     return prisma.$transaction(async (tx) => {
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockProductBatch(tx, batchId);
         const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { productionSteps: true } });
         if (!batch) return null;
         const logs = await tx.batchLog.findMany({ where: { batchId }, orderBy: { stepOrder: "asc" }, select: { loggedAt: true } });
@@ -222,7 +222,7 @@ export function completeOwnedBatch(userId, batchId) {
 }
 export function editOwnedLog(userId, batchId, logId, data) {
     return prisma.$transaction(async (tx) => {
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockProductBatch(tx, batchId);
         const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true } } } });
         if (!record) return null;
         const neighbors = await tx.batchLog.findMany({ where: { batchId, stepOrder: { in: [record.stepOrder - 1, record.stepOrder + 1] } }, select: { loggedAt: true, stepOrder: true } });
@@ -237,8 +237,8 @@ export function cancelOwnedAssignmentBatch(userId, batchId) {
     return prisma.$transaction(async tx => {
         const reference = await tx.productBatch.findFirst({ where: { id: batchId, ...editableOwner(userId) }, select: { orderAssignmentId: true } });
         if (!reference?.orderAssignmentId) return null;
-        await lockAssignment(tx, reference.orderAssignmentId);
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockAssignment(tx, reference.orderAssignmentId);
+        await db.locks.lockProductBatch(tx, batchId);
         const updated = await tx.productBatch.updateMany({
             where: { id: batchId, ...editableOwner(userId), status: { in: ["IN_PROGRESS", "COMPLETED"] }, orderAssignment: { status: "IN_PRODUCTION" } },
             data: { status: "CANCELLED", completedAt: null },

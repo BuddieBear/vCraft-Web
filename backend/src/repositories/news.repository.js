@@ -1,5 +1,5 @@
 import { prisma } from "../database/prisma.js";
-import { findMatchingAdminNewsIds, findMatchingPublicNewsIds } from "../database/postgresql/news-search.js";
+import { db } from "../database/adapter.js";
 
 const summaryFields = { id: true, slug: true, title: true, category: true, thumbnailUrl: true, isPinned: true, publishedAt: true };
 
@@ -15,7 +15,7 @@ function searchPage(findIds, options, select) {
 
 export function listNews({ skip = 0, take = 24, category, q } = {}) {
     const now = new Date();
-    if (q) return searchPage(findMatchingPublicNewsIds, { skip, take, category, q, now }, summaryFields);
+    if (q) return searchPage(db.newsSearch.findMatchingPublicNewsIds, { skip, take, category, q, now }, summaryFields);
     return prisma.communityNews.findMany({
         where: { publishedAt: { lte: now }, category },
         select: summaryFields,
@@ -36,7 +36,7 @@ export function findNewsBySlug(slug) {
 
 export function listAdminNews({ skip = 0, take = 24, category, status = "ALL", q } = {}) {
     const now = new Date();
-    if (q) return searchPage(findMatchingAdminNewsIds, { skip, take, category, status, q, now });
+    if (q) return searchPage(db.newsSearch.findMatchingAdminNewsIds, { skip, take, category, status, q, now });
     const publishedAt = { PUBLISHED: { lte: now }, DRAFT: null, SCHEDULED: { gt: now } };
     return prisma.communityNews.findMany({
         where: { category, publishedAt: publishedAt[status] },

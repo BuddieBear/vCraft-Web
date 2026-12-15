@@ -1,12 +1,11 @@
 import { prisma } from "../database/prisma.js";
-import { lockActiveUserPassword, lockWorkshopForUser } from "../database/postgresql/row-locks.js";
+import { db } from "../database/adapter.js";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../middlewares/api-error.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
 import { publishNotificationsCreated } from "../realtime/notification-stream.js";
-import { countAdminArtisansByStatus, findMatchingAdminArtisanIds } from "../database/postgresql/artisan-search.js";
 
 export function createBuyer({ email, username = null, fullName, passwordHash }) {
     return prisma.user.create({ data: { email, username, fullName, passwordHash, role: "BUYER" }, select: { id: true, email: true, username: true, fullName: true, role: true } });
@@ -55,10 +54,10 @@ export function listAdminArtisans({ skip, take, status = "PENDING", q }) {
 
 export async function listAdminArtisansWithCounts({ skip, take, status = "PENDING", q }) {
     return prisma.$transaction(async (tx) => {
-        const counts = await countAdminArtisansByStatus(tx, { q });
+        const counts = await db.artisanSearch.countAdminArtisansByStatus(tx, { q });
         let rows;
         if (q) {
-            const matches = await findMatchingAdminArtisanIds(tx, { skip, take, status, q });
+            const matches = await db.artisanSearch.findMatchingAdminArtisanIds(tx, { skip, take, status, q });
             const byId = new Map((matches.length ? await tx.artisanProfile.findMany({
                 where: { id: { in: matches.map(({ id }) => id) } },
                 select: adminArtisanSelect,
@@ -155,7 +154,7 @@ const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 export function findUserById(id) { return prisma.user.findUnique({ where: { id, isActive: true }, select: profileFields }); }
 export function updateUserProfile(id, data) {
     return prisma.$transaction(async tx => {
-        const [workshop] = data.fullName !== undefined || data.phone !== undefined ? await lockWorkshopForUser(tx, id) : [];
+        const [workshop] = data.fullName !== undefined || data.phone !== undefined ? await db.locks.lockWorkshopForUser(tx, id) : [];
         const profile = await tx.user.update({ where: { id, isActive: true }, data, select: profileFields });
         if (workshop) await tx.artisanProfile.update({ where: { id: workshop.id }, data: { reviewVersion: { increment: 1 } } });
         return profile;
@@ -163,7 +162,7 @@ export function updateUserProfile(id, data) {
 }
 export function findPasswordHashById(id) { return prisma.user.findUnique({ where: { id, isActive: true }, select: { passwordHash: true } }); }
 async function lockActiveUser(tx, id) {
-    const [user] = await lockActiveUserPassword(tx, id);
+    const [user] = await db.locks.lockActiveUserPassword(tx, id);
     return user;
 }
 

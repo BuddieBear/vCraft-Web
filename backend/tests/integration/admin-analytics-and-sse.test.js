@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getAdminAnalyticsSnapshot } from "../../src/repositories/admin-analytics.repository.js";
 import { app } from "../../src/app.js";
+import { createDatabaseAdapter, db } from "../../src/database/adapter.js";
 import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
@@ -118,6 +119,13 @@ test("retail analytics respects Vietnam midnight, decimal totals and per-worksho
             ] },
         } });
         await prisma.retailOrder.createMany({ data: orders.slice(2) });
+        const portable = createDatabaseAdapter({ dialect: "portable" });
+        const start = new Date(orders[1].createdAt);
+        for (const operation of ["listDailyRetailTotals", "listRetailTotalsByWorkshop"]) {
+            const expected = await db.analytics[operation](prisma, start);
+            const actual = await portable.analytics[operation](prisma, start);
+            assert.deepEqual(actual, expected);
+        }
         const { retail, topWorkshops } = await getAdminAnalyticsSnapshot({ days: 7 });
         assert.deepEqual(retail.dailySeries.slice(0, 3), [
             { date: "2050-01-01", orderCount: 1, deliveredCount: 1, revenue: "20.50" },

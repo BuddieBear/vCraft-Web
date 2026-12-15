@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
-import { lockRetailOrder } from "../database/postgresql/row-locks.js";
-import { countAdminOrdersByStatus, countArtisanOrdersByStatus, findMatchingAdminOrderIds, findMatchingArtisanOrderIds } from "../database/postgresql/retail-order-search.js";
+import { db } from "../database/adapter.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { retailStatusLabel, retailOrderLink } from "../../../frontend/src/data/retail-status.js";
@@ -161,7 +160,7 @@ function preserveOrder(ids, rows) {
 
 async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest" }) {
     const own = { artisan: assignedArtisan(userId) };
-    const ids = q || sort !== "newest" ? await findMatchingArtisanOrderIds(tx, { userId, skip, take, status, q, sort }) : null;
+    const ids = q || sort !== "newest" ? await db.retailOrderSearch.findMatchingArtisanOrderIds(tx, { userId, skip, take, status, q, sort }) : null;
     if (ids && !ids.length) return [];
     const rows = await tx.retailOrder.findMany({
         where: { ...(ids && { id: { in: ids.map(({ id }) => id) } }), fulfillments: { some: { ...own, ...(status && { status }) } } },
@@ -183,7 +182,7 @@ async function adminOrders(tx, { skip, take, status, q, sort = "newest" }) {
     if (!q && sort === "newest") {
         return tx.retailOrder.findMany({ where: status ? { status } : {}, include: orderRelations, orderBy: recentOrders, skip, take });
     }
-    const ids = await findMatchingAdminOrderIds(tx, { skip, take, status, q, sort });
+    const ids = await db.retailOrderSearch.findMatchingAdminOrderIds(tx, { skip, take, status, q, sort });
     if (!ids.length) return [];
     const rows = await tx.retailOrder.findMany({ where: { id: { in: ids.map(({ id }) => id) } }, include: orderRelations });
     return preserveOrder(ids, rows);
@@ -192,14 +191,14 @@ async function adminOrders(tx, { skip, take, status, q, sort = "newest" }) {
 export function listArtisanOrdersWithCounts(userId, options) {
     return prisma.$transaction(async tx => ({
         rows: await artisanOrders(tx, userId, options),
-        counts: await countArtisanOrdersByStatus(tx, { userId, q: options.q }),
+        counts: await db.retailOrderSearch.countArtisanOrdersByStatus(tx, { userId, q: options.q }),
     }), repeatableRead);
 }
 
 export function listAdminOrdersWithCounts(options) {
     return prisma.$transaction(async tx => ({
         rows: await adminOrders(tx, options),
-        counts: await countAdminOrdersByStatus(tx, { q: options.q }),
+        counts: await db.retailOrderSearch.countAdminOrdersByStatus(tx, { q: options.q }),
     }), repeatableRead);
 }
 const progress = ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED"];
@@ -241,7 +240,7 @@ export async function transitionWorkshopOrder(actor, orderId, artisanId, status,
     let createdNotifications = [];
     const result = await prisma.$transaction(async tx => {
         createdNotifications = [];
-        await lockRetailOrder(tx, orderId);
+        await db.locks.lockRetailOrder(tx, orderId);
         if (actor.role !== "ARTISAN" && actor.role !== "ADMIN") return null;
         const part = await tx.retailFulfillment.findFirst({
             where: { orderId, artisanId, ...(actor.role === "ARTISAN" && { artisan: assignedArtisan(actor.id) }) },
@@ -278,7 +277,7 @@ export async function transitionOrder(actor, orderId, status, paymentCollected) 
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
-        await lockRetailOrder(tx, orderId);
+        await db.locks.lockRetailOrder(tx, orderId);
         const order = await tx.retailOrder.findUnique({ where: { id: orderId }, include: {
             fulfillments: true,
             items: { orderBy: { productId: "asc" }, select: { productId: true, quantity: true, artisanId: true } },

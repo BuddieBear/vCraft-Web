@@ -1,11 +1,5 @@
 import { prisma } from "../database/prisma.js";
-import { lockQuotation, lockArtisanAssignment, lockTradingArtisan } from "../database/postgresql/row-locks.js";
-import {
-    findMatchingBuyerQuoteIds, countBuyerQuotesByStatus,
-    findMatchingAdminQuoteIds, countAdminQuotesByStatus,
-    findMatchingArtisanQuoteIds, countArtisanQuotesByStatus,
-    findMatchingArtisanAssignmentIds, countArtisanAssignmentsByStatus,
-} from "../database/postgresql/wholesale-search.js";
+import { db } from "../database/adapter.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
@@ -55,7 +49,7 @@ export function findBuyerJournal(quoteId, buyerId) {
 }
 
 async function lockQuote(tx, id) {
-        const rows = await lockQuotation(tx, id);
+        const rows = await db.locks.lockQuotation(tx, id);
         return rows.length ? tx.quotationRequest.findUnique({ where: { id } }) : null;
 }
 
@@ -125,24 +119,24 @@ function pageWithCounts(options, findIds, count, load) {
 }
 
 export function listBuyerQuotesWithCounts(buyerId, options) {
-    return pageWithCounts({ ...options, buyerId }, findMatchingBuyerQuoteIds, countBuyerQuotesByStatus,
+    return pageWithCounts({ ...options, buyerId }, db.wholesaleSearch.findMatchingBuyerQuoteIds, db.wholesaleSearch.countBuyerQuotesByStatus,
         (tx, id) => tx.quotationRequest.findMany({ where: { id, buyerId } }));
 }
 
 export function listAdminQuotesWithCounts(options) {
-    return pageWithCounts(options, findMatchingAdminQuoteIds, countAdminQuotesByStatus,
+    return pageWithCounts(options, db.wholesaleSearch.findMatchingAdminQuoteIds, db.wholesaleSearch.countAdminQuotesByStatus,
         (tx, id) => tx.quotationRequest.findMany({
             where: { id, status: { not: "DRAFT" } }, include: adminQuoteRelations,
         }));
 }
 
 export function listOpenQuotesWithCounts(artisanId, options) {
-    return pageWithCounts({ ...options, artisanId }, findMatchingArtisanQuoteIds, countArtisanQuotesByStatus,
+    return pageWithCounts({ ...options, artisanId }, db.wholesaleSearch.findMatchingArtisanQuoteIds, db.wholesaleSearch.countArtisanQuotesByStatus,
         (tx, id) => tx.quotationRequest.findMany({ where: { id }, select: artisanQuoteFields(artisanId) }));
 }
 
 export function listArtisanAssignmentsWithCounts(artisanId, options) {
-    return pageWithCounts({ ...options, artisanId }, findMatchingArtisanAssignmentIds, countArtisanAssignmentsByStatus,
+    return pageWithCounts({ ...options, artisanId }, db.wholesaleSearch.findMatchingArtisanAssignmentIds, db.wholesaleSearch.countArtisanAssignmentsByStatus,
         async (tx, id) => withBatchProgress(tx, await tx.orderAssignment.findMany({
             where: { id, artisanId },
             include: { quotationRequest: { select: { title: true, deadline: true, preferredWeaveType: true } } },
@@ -344,7 +338,7 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
         if (!quote || !biddingStates.includes(quote.status)) throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (!await activeUser(tx, quote.buyerId, "BUYER")) throw new Error("Quote buyer is unavailable");
-        const [artisan] = await lockTradingArtisan(tx, data.userId);
+        const [artisan] = await db.locks.lockTradingArtisan(tx, data.userId);
         if (!artisan || (quote.targetArtisanId && quote.targetArtisanId !== artisan.id)) throw new Error("Artisan cannot bid on quote");
         const recipients = await tx.quoteRecipient.count({ where: { quotationRequestId: data.quoteId } });
         if (recipients && !await tx.quoteRecipient.findUnique({ where: { quotationRequestId_artisanId: { quotationRequestId: data.quoteId, artisanId: artisan.id } } })) throw new Error("Artisan cannot bid on quote");
@@ -450,7 +444,7 @@ export async function advanceAssignment(userId, assignmentId, status, linkForQuo
         if (!artisan) throw new Error("Artisan is not active");
         const previous = { IN_PRODUCTION: "ASSIGNED", READY_FOR_DELIVERY: "IN_PRODUCTION", COMPLETED: "READY_FOR_DELIVERY" }[status];
         if (status === "READY_FOR_DELIVERY") {
-            const [assignment] = await lockArtisanAssignment(tx, assignmentId, artisan.id);
+            const [assignment] = await db.locks.lockArtisanAssignment(tx, assignmentId, artisan.id);
             if (!assignment) throw new Error("Assignment not found or invalid state");
             const unfinished = await tx.productBatch.findFirst({ where: { orderAssignmentId: assignmentId, orderAssignment: { artisanId: artisan.id }, status: { in: ["PLANNING", "IN_PROGRESS"] } }, select: { id: true } });
             if (unfinished) throw new Error("Assignment has unfinished batches");

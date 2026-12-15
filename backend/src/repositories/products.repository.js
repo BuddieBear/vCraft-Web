@@ -1,9 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
-import { findMatchingProductIds } from "../database/postgresql/product-search.js";
+import { db } from "../database/adapter.js";
 import { recordProductHidden } from "./audit-log.repository.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
-import { lockTradingArtisan } from "../database/postgresql/row-locks.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 
 const publicProducts = {
@@ -47,7 +46,7 @@ const summaryFields = {
 
 async function searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront }) {
     return prisma.$transaction(async tx => {
-        const matches = await findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
+        const matches = await db.productSearch.findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
         if (!matches.length) return [];
         const products = await tx.product.findMany({
             where: { id: { in: matches.map(({ id }) => id) } },
@@ -103,7 +102,7 @@ export function findPublicProductBySlug(slug, { storefront = false, historical =
 }
 
 export async function hideProductOwnedByUser(transaction, { productId, userId }) {
-    const [workshop] = await lockTradingArtisan(transaction, userId);
+    const [workshop] = await db.locks.lockTradingArtisan(transaction, userId);
     if (!workshop) return { count: 0 };
     return transaction.product.updateMany({
         where: {
@@ -126,7 +125,7 @@ export function hideProductWithAudit({ productId, userId }) {
 
 export async function createOwnedProduct(userId, data) {
     return prisma.$transaction(async (tx) => {
-        const [workshop] = await lockTradingArtisan(tx, userId);
+        const [workshop] = await db.locks.lockTradingArtisan(tx, userId);
         if (!workshop) return null;
         return tx.product.create({ data: { ...data, artisanId: workshop.id } });
     });
@@ -136,7 +135,7 @@ export function listOwnedProducts(userId, { skip, take }) {
 }
 export async function replaceOwnedProduct(userId, id, { expectedStockQuantity, expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {
-        const [workshop] = await lockTradingArtisan(tx, userId);
+        const [workshop] = await db.locks.lockTradingArtisan(tx, userId);
         if (!workshop) return null;
         const own = { id, artisanId: workshop.id };
         const result = await tx.product.updateMany({ where: { ...own, stockQuantity: expectedStockQuantity, revision: expectedRevision }, data: { ...data, revision: { increment: 1 } } });

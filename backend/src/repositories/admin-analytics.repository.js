@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
-import { listDailyRetailTotals, listRetailTotalsByWorkshop } from "../database/postgresql/analytics.js";
+import { db } from "../database/adapter.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 
@@ -76,7 +76,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
             where: { paymentStatus: "PAID", status: { not: "CANCELLED" }, createdAt: { gte: startUtc } },
             _sum: { totalAmount: true },
         }),
-        listDailyRetailTotals(prisma, startUtc),
+        db.analytics.listDailyRetailTotals(prisma, startUtc),
         prisma.quotationRequest.groupBy({
             by: ["status"],
             where: { createdAt: { gte: startUtc } },
@@ -92,7 +92,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
             where: { status: "COMPLETED", createdAt: { gte: startUtc } },
             _sum: { agreedPrice: true },
         }),
-        listRetailTotalsByWorkshop(prisma, startUtc),
+        db.analytics.listRetailTotalsByWorkshop(prisma, startUtc),
         prisma.orderAssignment.groupBy({
             by: ["artisanId"],
             where: { status: { not: "CANCELLED" }, createdAt: { gte: startUtc } },
