@@ -7,10 +7,39 @@ import { toProductDetailJson } from "../../src/presenters/product.presenter.js";
 import { pingDatabase } from "../../src/repositories/health.repository.js";
 import { recordProductHidden } from "../../src/repositories/audit-log.repository.js";
 import { hideProductOwnedByUser } from "../../src/repositories/products.repository.js";
-import { findPublicTimelineByBatchCode } from "../../src/repositories/traceability.repository.js";
+import { addOwnedLog, completeOwnedBatch, createOwnedBatch, findPublicTimelineByBatchCode } from "../../src/repositories/traceability.repository.js";
 import { findActiveCredentialsByEmail, findActiveUserProfile } from "../../src/repositories/users.repository.js";
 import { getCatalogProduct, hideCatalogProduct } from "../../src/services/products.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+
+test("batch start and completion use Vietnam dates just after local midnight", async t => {
+    assertIsolatedTestDatabase();
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2032-01-01T17:05:00Z") });
+    let batch;
+    try {
+        const product = await prisma.product.findFirstOrThrow({
+            where: { pricingMode: "FIXED", isPublished: true, artisan: { verificationStatus: "APPROVED", isSuspended: false } },
+            select: { id: true, artisan: { select: { userId: true } } },
+        });
+        const { userId } = product.artisan;
+        batch = await createOwnedBatch(userId, {
+            productId: product.id, batchCode: randomUUID(), qrCodeUrl: "/qa", totalQuantity: 1,
+        });
+        assert.equal(batch.startedAt.toISOString().slice(0, 10), "2032-01-02");
+        for (const title of batch.productionSteps) {
+            await addOwnedLog(userId, batch.id, { stageTitle: title, description: "QA", evidenceImageUrls: [] });
+        }
+        t.mock.timers.setTime(Date.parse("2032-01-02T17:05:00Z"));
+        const completed = await completeOwnedBatch(userId, batch.id);
+        assert.equal(completed.completedAt.toISOString().slice(0, 10), "2032-01-03");
+    } finally {
+        if (batch) {
+            await prisma.batchLog.deleteMany({ where: { batchId: batch.id } });
+            await prisma.productBatch.delete({ where: { id: batch.id } });
+        }
+        await prisma.$disconnect();
+    }
+});
 
 test("portable reads match PostgreSQL and workshop locks are scoped to their transaction", async () => {
     assertIsolatedTestDatabase();

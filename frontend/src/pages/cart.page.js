@@ -1,6 +1,6 @@
 import { confirmAction, formatPrice, icon } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
-import { request, signedIn } from "../api/http.js";
+import { getSessionToken, request, signedIn } from "../api/http.js";
 import { paymentMethodLabel } from "../data/payment-labels.js";
 import { decimalFromCents } from "../data/quote-pricing.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
@@ -42,7 +42,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
   const cartWrite = createSubmitGuard();
   let revision = 0;
   let confirmedItems = [];
-  let mergePromise = null;
+  let merge = null;
   let ordersController = null;
 
   function isBuyer() {
@@ -72,11 +72,16 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
 
   async function mergeGuestCart() {
     if (!isBuyer()) return;
-    if (mergePromise) return mergePromise;
+    const session = getSessionToken();
+    const buyer = currentBuyerId();
+    const current = () => buyer === currentBuyerId() && session === getSessionToken();
+    if (merge?.session === session && merge.buyer === buyer) return merge.promise;
     const pending = readGuestCart();
     if (!pending.length) return;
 
-    mergePromise = (async () => {
+    const task = { session, buyer };
+    merge = task;
+    task.promise = (async () => {
       let serverItems = [];
       try {
         const res = await request("/retail/cart", { auth: true });
@@ -90,6 +95,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       let adjustedOrSkipped = 0;
 
       for (const guestItem of pending) {
+        if (!current()) return;
         const existingServer = serverItems.find(entry => entry.product.id === guestItem.product.id);
         const existingQty = existingServer?.quantity || 0;
         const maxStock = existingServer?.product?.stockQuantity ?? Number(guestItem.product.stockQuantity) ?? 0;
@@ -120,6 +126,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         }
       }
 
+      if (!current()) return;
       if (transientFailures.length) {
         writeGuestCart(transientFailures);
       } else {
@@ -132,10 +139,10 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         notify("Đã đồng bộ giỏ hàng; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
       }
     })().finally(() => {
-      mergePromise = null;
+      if (merge === task) merge = null;
     });
 
-    return mergePromise;
+    return task.promise;
   }
 
   async function refresh() {
@@ -151,6 +158,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       return;
     }
     await mergeGuestCart();
+    if (version !== revision || !isBuyer()) return;
     const { data } = await request("/retail/cart", { auth: true });
     if (version !== revision) return;
     items = data;
@@ -262,6 +270,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     }
     const buyer = account.profile;
     await request("/retail/cart/" + encodeURIComponent(id), { method: "PUT", body: { quantity }, auth: true });
+    if (buyer !== account.profile) return;
     try {
       await refresh();
     } catch {
@@ -477,13 +486,18 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     const nextId = currentBuyerId();
     if (buyerId !== nextId) {
       clearCheckout();
+      items = [];
+      confirmedItems = [];
+      updateBadge(0);
       ordersController?.abort();
       ordersController = null;
       if (dialog.open) dialog.close();
       dialog.replaceChildren();
       buyerId = nextId;
     }
+    const owner = account.profile;
     refresh().then(() => {
+      if (owner !== account.profile) return;
       const url = new URL(location.href);
       if (isBuyer() && url.searchParams.get("openCart") === "1") {
         url.searchParams.delete("openCart");

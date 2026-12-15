@@ -60,6 +60,21 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
         const product = await prisma.product.findFirstOrThrow({ where: { artisanId: workshop.id, isPublished: true }, select: { id: true } });
 
         // 1. Create mixed-case public batch and verify case-insensitive + whitespace lookup
+        const sameCode = "NX-Simultaneous-" + runId;
+        const secondProduct = await prisma.product.findFirstOrThrow({
+            where: { artisan: { user: { email: "soi-moc@nhaxa.example" } }, isPublished: true },
+            select: { id: true },
+        });
+        const create = (token, productId, batchCode) => api("/traceability/batches", {
+            method: "POST", token, body: { productId, batchCode, totalQuantity: 1 },
+        });
+        const contenders = await Promise.all([
+            create(artisan, product.id, sameCode),
+            create(otherArtisan, secondProduct.id, sameCode.toUpperCase()),
+        ]);
+        assert.deepEqual(contenders.map(response => response.status).sort(), [201, 409]);
+        assert.equal(contenders.find(response => response.status === 409).json.error.code, "BATCH_CODE_TAKEN");
+
         const publicCode = `NX-Pub-${runId}`;
         const createdPublic = await api("/traceability/batches", {
             method: "POST",

@@ -1,15 +1,23 @@
 import { catalogImageUrl as mediaUrl } from "../data/media-url.js";
 import { batchImageParts } from "../data/batch-media.js";
 
-let token = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("vcraft-access-token") : null;
+const tokenKey = "vcraft-access-token";
+let token = null;
+try {
+  token = globalThis.sessionStorage?.getItem(tokenKey) ?? null;
+} catch {
+  // A blocked storage getter must still allow public pages to load.
+}
 const listeners = new Set();
 
 export function setToken(value) {
-  token = value;
-  if (typeof sessionStorage !== "undefined") {
-    if (value) sessionStorage.setItem("vcraft-access-token", value);
-    else sessionStorage.removeItem("vcraft-access-token");
+  try {
+    if (value) globalThis.sessionStorage?.setItem(tokenKey, value);
+    else globalThis.sessionStorage?.removeItem(tokenKey);
+  } catch {
+    if (value) throw new Error("Trình duyệt đang chặn lưu phiên. Hãy cho phép lưu dữ liệu trang rồi đăng nhập lại.");
   }
+  token = value;
   listeners.forEach(listener => listener());
 }
 
@@ -82,7 +90,12 @@ export async function requestBlob(path, { auth = false, accept = "*/*", signal }
   }
   const disposition = response.headers.get("Content-Disposition") || "";
   const match = /filename\*?=(?:UTF-8''|"?)([^";\r\n"]+)/i.exec(disposition);
-  const filename = match ? decodeURIComponent(match[1].trim()) : "";
+  let filename = match?.[1].trim() ?? "";
+  try {
+    filename = decodeURIComponent(filename);
+  } catch {
+    // A literal percent sign is legal in a quoted filename.
+  }
   return {
     blob: await response.blob(),
     filename,
@@ -111,6 +124,7 @@ export async function openEventStream(path, { signal, onEvent } = {}) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let previousCR = false;
   let completed = false;
 
   try {
@@ -120,7 +134,12 @@ export async function openEventStream(path, { signal, onEvent } = {}) {
         completed = true;
         break;
       }
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let chunk = decoder.decode(value, { stream: true });
+      if (!chunk) continue;
+      // Normalize CRLF even when the network splits the pair between reads.
+      if (previousCR && chunk.startsWith("\n")) chunk = chunk.slice(1);
+      previousCR = chunk.endsWith("\r");
+      buffer += chunk.replace(/\r\n?/g, "\n");
       let boundary = buffer.indexOf("\n\n");
       while (boundary !== -1) {
         const frame = buffer.slice(0, boundary);

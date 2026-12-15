@@ -6,7 +6,7 @@ export const newPassword = z.string().superRefine((value, context) => {
     const message = validatePasswordBytes(value);
     if (message) context.addIssue({ code: "custom", message });
 });
-export const uuid = z.string().uuid();
+export const uuid = z.string().uuid().toLowerCase();
 export const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), limit: z.coerce.number().int().min(1).max(100).default(24) }).strict();
 export const pageArgs = ({ page, limit }) => ({ skip: (page - 1) * limit, take: limit });
 export async function listPage(query, list) {

@@ -885,7 +885,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal(partial.fulfillments.find(part => part.artisanId === workshopId).status, "DELIVERED");
         assert.equal(partial.fulfillments.find(part => part.artisanId === workshopId).paymentStatus, "PAID");
         assert.equal((await request(splitPath + "/status", { method: "PATCH", token: admin, body: { status: "CANCELLED" } })).status, 409);
-        assert.equal((await advancePart(artisan, product.artisanId, "CANCELLED")).status, 200);
+        assert.equal((await advancePart(artisan, product.artisanId.toUpperCase(), "CANCELLED")).status, 200);
         assert.equal((await advancePart(artisan, product.artisanId, "CANCELLED")).status, 409);
         assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, firstStock);
         assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: created.json.data.id } })).stockQuantity, createdStock - 2);

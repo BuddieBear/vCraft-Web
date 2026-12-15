@@ -4,6 +4,8 @@ export function isTransientGuestCartMergeError(error) {
   return !error?.status || error.status >= 500 || error.code !== "INSUFFICIENT_STOCK";
 }
 
+let temporaryCart;
+
 function getStorage(storage) {
   return storage ?? globalThis.localStorage;
 }
@@ -62,8 +64,9 @@ function normalizeItems(items) {
   return [...merged.values()];
 }
 
-export function readGuestCart(storage = globalThis.localStorage) {
+export function readGuestCart(storage) {
   try {
+    if (storage === undefined && temporaryCart) return normalizeItems(temporaryCart);
     const store = getStorage(storage);
     if (!store) return [];
     const raw = store.getItem(GUEST_CART_STORAGE_KEY);
@@ -74,7 +77,7 @@ export function readGuestCart(storage = globalThis.localStorage) {
   }
 }
 
-export function writeGuestCart(items, storage = globalThis.localStorage) {
+export function writeGuestCart(items, storage) {
   const normalized = normalizeItems(items);
   try {
     const store = getStorage(storage);
@@ -82,18 +85,15 @@ export function writeGuestCart(items, storage = globalThis.localStorage) {
       if (normalized.length) store.setItem(GUEST_CART_STORAGE_KEY, JSON.stringify(normalized));
       else store.removeItem(GUEST_CART_STORAGE_KEY);
     }
+    if (storage === undefined) temporaryCart = store ? undefined : normalized;
   } catch {
-    // Guest-cart persistence is best effort when storage is blocked.
+    if (storage === undefined) temporaryCart = normalized;
   }
   return normalized;
 }
 
-export function clearGuestCart(storage = globalThis.localStorage) {
-  try {
-    getStorage(storage)?.removeItem(GUEST_CART_STORAGE_KEY);
-  } catch {
-    // Guest-cart persistence is best effort when storage is blocked.
-  }
+export function clearGuestCart(storage) {
+  writeGuestCart([], storage);
 }
 
 function assertRetailAddable(product) {
@@ -109,7 +109,7 @@ function assertRetailAddable(product) {
   }
 }
 
-export function addGuestCartItem(product, storage = globalThis.localStorage) {
+export function addGuestCartItem(product, storage) {
   assertRetailAddable(product);
   const items = readGuestCart(storage);
   const stock = Number(product.stockQuantity);
@@ -127,7 +127,7 @@ export function addGuestCartItem(product, storage = globalThis.localStorage) {
   return writeGuestCart(items, storage);
 }
 
-export function setGuestCartItemQuantity(productId, quantity, storage = globalThis.localStorage) {
+export function setGuestCartItemQuantity(productId, quantity, storage) {
   const items = readGuestCart(storage);
   const index = items.findIndex(entry => entry.product.id === productId);
   if (index < 0) return items;

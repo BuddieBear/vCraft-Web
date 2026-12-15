@@ -121,17 +121,23 @@ export function findPrivateImageBatch(actor, id, { filename, legacy = false } = 
 export function listPublicProductBatches(slug) {
     return prisma.productBatch.findMany({ where: { ...publicBatch, product: { ...publicBatch.product, slugAliases: { some: { slug } } } }, select: { batchCode: true, status: true, startedAt: true, completedAt: true }, orderBy: [{ startedAt: "desc" }, { batchCode: "asc" }], take: 100 });
 }
+// Prisma ghi cột DATE bằng phần ngày UTC của Date.
+function productionDate() {
+    return new Date(vietnamToday() + "T00:00:00.000Z");
+}
+
 export function createOwnedBatch(userId, data, privateBatchUrl) {
     return prisma.$transaction(async (tx) => {
         if (!data.orderAssignmentId && !(await db.locks.lockTradingArtisan(tx, userId)).length) return null;
         const product = await tx.product.findFirst({ where: { id: data.productId, artisan: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } } }, select: { artisanId: true, productionSteps: true } });
         if (!product) return null;
+        await db.locks.lockBatchCode(tx, data.batchCode);
         const duplicate = await tx.productBatch.findFirst({
             where: { batchCode: { equals: data.batchCode, mode: "insensitive" } },
             select: { id: true },
         });
         if (duplicate) throw new ApiError(409, "BATCH_CODE_TAKEN", "Mã lô này đã tồn tại (không phân biệt chữ hoa/thường).");
-        const batch = { ...data, productionSteps: productionStepTitles(product.productionSteps) };
+        const batch = { ...data, startedAt: productionDate(), productionSteps: productionStepTitles(product.productionSteps) };
         if (data.orderAssignmentId) {
             await db.locks.lockAssignment(tx, data.orderAssignmentId);
             const assignment = await tx.orderAssignment.findFirst({
@@ -217,7 +223,7 @@ export function completeOwnedBatch(userId, batchId) {
         const logs = await tx.batchLog.findMany({ where: { batchId }, orderBy: { stepOrder: "asc" }, select: { loggedAt: true } });
         if (logs.length !== productionStepTitles(batch.productionSteps).length) throw new Error("Incomplete production timeline");
         logs.forEach((log, index) => checkLogOrder(log.loggedAt, logs[index - 1]));
-        return tx.productBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", completedAt: new Date() } });
+        return tx.productBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", completedAt: productionDate() } });
     });
 }
 export function editOwnedLog(userId, batchId, logId, data) {

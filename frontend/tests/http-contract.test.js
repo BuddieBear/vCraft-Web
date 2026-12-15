@@ -102,3 +102,41 @@ test("file, PNG and SSE success never parse the body as JSON", async t => {
   await openEventStream("/stream", { onEvent: (...args) => events.push(args) });
   assert.deepEqual(events, [["notice", { id: 1 }]]);
 });
+
+test("SSE keeps a single event across split CRLF pairs and UTF-8 characters", async t => {
+  const events = [];
+  const bytes = new TextEncoder().encode('event: notice\r\ndata: {"title":"Lụa"}\r\n\r\n');
+  setToken("fixture");
+  mock(t, async () => new Response(new ReadableStream({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    },
+  }), { headers: { "Content-Type": "text/event-stream" } }));
+  await openEventStream("/stream", { onEvent: (...args) => events.push(args) });
+  assert.deepEqual(events, [["notice", { title: "Lụa" }]]);
+});
+
+test("a literal percent in a download filename does not discard the file", async t => {
+  mock(t, async () => new Response("bytes", { headers: { "Content-Disposition": 'attachment; filename="100%.csv"' } }));
+  const file = await requestBlob("/file");
+  assert.equal(file.filename, "100%.csv");
+  assert.equal(await file.blob.text(), "bytes");
+});
+
+test("public requests can initialize when the browser blocks session storage", async t => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get() { throw new DOMException("blocked", "SecurityError"); },
+  });
+  t.after(() => {
+    if (before) Object.defineProperty(globalThis, "sessionStorage", before);
+    else delete globalThis.sessionStorage;
+  });
+  const http = await import("../src/api/http.js?blocked");
+  assert.equal(http.getSessionToken(), null);
+  assert.throws(() => http.setToken("fixture"), /chặn lưu phiên/);
+  assert.equal(http.getSessionToken(), null);
+  http.setToken(null);
+});

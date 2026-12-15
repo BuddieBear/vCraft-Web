@@ -250,7 +250,7 @@ export async function transitionWorkshopOrder(actor, orderId, artisanId, status,
         const { order } = part;
         if (status === "CANCELLED") {
             if (paymentCollected || !cancellable(part)) throw new Error("Invalid order transition");
-            await restoreStock(tx, order.items.filter(item => item.artisanId === artisanId));
+            await restoreStock(tx, order.items.filter(item => item.artisanId === part.artisanId));
         }
         const paymentStatus = status === "CANCELLED" ? part.paymentStatus : nextPayment(order, part, status, paymentCollected);
         const updated = await tx.retailFulfillment.update({
@@ -258,7 +258,7 @@ export async function transitionWorkshopOrder(actor, orderId, artisanId, status,
             data: { status, paymentStatus },
             include: { artisan: { select: { workshopName: true } } },
         });
-        const parts = order.fulfillments.map(part => part.artisanId === artisanId ? updated : part).filter(part => part.status !== "CANCELLED");
+        const parts = order.fulfillments.map(entry => entry.artisanId === updated.artisanId ? updated : entry).filter(part => part.status !== "CANCELLED");
         const activeArtisans = new Set(parts.map(part => part.artisanId));
         const orderStatus = progress.find(status => parts.some(part => part.status === status)) || "CANCELLED";
         await tx.retailOrder.update({ where: { id: orderId }, data: {
