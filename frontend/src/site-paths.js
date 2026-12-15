@@ -36,6 +36,10 @@ export function internalHref(value) {
   } catch { /* Invalid URLs are omitted. */ }
 }
 
+export function signInDestination(params) {
+  return params.get("returnTo") ?? params.get("next");
+}
+
 export function signInReturnUrl(target) {
   const location = globalThis.location;
   const currentPath = location && location.pathname + location.search + location.hash;

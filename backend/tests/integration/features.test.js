@@ -136,6 +136,55 @@ test("exhausted account quotas stop writes before validation, persistence and im
     }
 });
 
+async function checkPageRoutes(base) {
+    const query = "?mua=1&xuong=ab%2fCd&xuong=xyz+123&empty=";
+    const id = "4A156D5A-0556-4E52-9CB9-B3C1D7C96C12";
+    for (const method of ["GET", "HEAD"]) {
+        async function check(path, status, type = "text/html") {
+            assert.equal(new URL(base + path).pathname, path.split("?")[0]);
+            const response = await fetch(base + path, { method, redirect: "manual", headers: { Accept: "text/html" } });
+            assert.equal(response.status, status, path);
+            assert.equal(response.headers.get("content-type").split(";")[0], type, path);
+            const body = await response.text();
+            if (method === "HEAD") assert.equal(body, "", path);
+            if (type === "text/html" && status === 404) {
+                assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/, path);
+                if (method === "GET") assert.match(body, /Không tìm thấy trang/, path);
+            }
+            if (method === "GET" && type === "application/json") {
+                assert.equal(JSON.parse(body).error.code, status === 400 ? "INVALID_PATH" : "NOT_FOUND");
+            }
+            return response.headers;
+        }
+        for (const [variant, target, status = 308] of [
+            ["/Danh-Muc", "/danh-muc"], ["/danh-muc/", "/danh-muc"], ["/Danh-Muc///", "/danh-muc"],
+            ["/Mau-Lua/lua-hoa-sen-shd21/", "/mau-lua/lua-hoa-sen-shd21"],
+            ["/TRACE/Product/Reference/lua-hoa-sen-shd21/", "/trace/product/reference/lua-hoa-sen-shd21"],
+            ["/Trace/PRIVATE/Ab%43-1/", "/trace/private/Ab%43-1"],
+            ["/DAT-SI/Yeu-Cau/" + id, "/dat-si/yeu-cau/" + id],
+            ["/login.html", "/dang-nhap", 302],
+        ]) {
+            const suffix = status === 302 ? "?next=%2Fdanh-muc&x=1&x=2" : query;
+            const headers = await check(variant + suffix, status);
+            assert.equal(headers.get("location"), target + suffix);
+            const final = await check(target + suffix, 200);
+            if (target.startsWith("/trace/private/")) assert.match(final.get("cache-control"), /private, no-store/);
+        }
+        for (const path of ["/san-pham/khong-ton-tai", "/dat-si/yeu-cau/not-a-uuid", "/trace/private/!!!",
+            "/danh-muc/thua", "/trace/product/reference/thua/phan", "/mau-lua/LUA-hoa-sen-shd21"]) {
+            await check(path, 404);
+        }
+        for (const path of ["/san-pham/%E0%A4%A", "/tin-tuc/%ZZ", "/tin-tuc/%"]) {
+            await check(path, 400, "application/json");
+        }
+        for (const path of ["/api/missing-81", "/src/missing.js", "/src/missing.css", "/public/missing.webp", "/public/missing.woff2"]) {
+            await check(path, 404, "application/json");
+        }
+    }
+    const post = await fetch(base + "/Danh-Muc/", { method: "POST", redirect: "manual" });
+    assert.equal(post.status, 404);
+}
+
 test("artisan, production, administration, media and retail APIs", async () => {
     assertIsolatedTestDatabase();
     const server = app.listen(0, "127.0.0.1");
@@ -159,6 +208,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
     const imageUrls = [];
     try {
         assert.equal(vietnamToday(new Date("2026-11-18T17:00:00Z")), "2026-11-19");
+        await checkPageRoutes(base);
         const oldLogin = await fetch(base + "/login.html?returnTo=%2Fdanh-muc", { redirect: "manual" });
         assert.equal(oldLogin.status, 302);
         assert.equal(oldLogin.headers.get("location"), "/dang-nhap?returnTo=%2Fdanh-muc");

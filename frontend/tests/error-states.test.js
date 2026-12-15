@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { classifyError, createErrorState } from "../src/components/ui-states.js";
-import { signInReturnUrl } from "../src/site-paths.js";
+import { signInDestination, signInReturnUrl } from "../src/site-paths.js";
+
+test("legacy next uses the same login flow and never overrides returnTo", () => {
+  const target = query => signInDestination(new URLSearchParams(query));
+  assert.equal(target("next=%2Fdanh-muc%3Fmua%3D1"), "/danh-muc?mua=1");
+  assert.equal(target("next=/tin-tuc&returnTo=/dat-si"), "/dat-si");
+  assert.equal(target("returnTo=&next=/tin-tuc"), "");
+  assert.equal(target(""), null);
+});
 
 test("error classification recognizes HTTP and transport failures", () => {
   for (const [error, kind] of [

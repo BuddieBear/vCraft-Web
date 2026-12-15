@@ -28,22 +28,29 @@ const pages = new Map([
   [sitePaths.administration, { id: "quan-ly-xuong", titleId: "admin-title", className: "section-shell wholesale", title: "Quản lý xưởng" }],
   [sitePaths.dashboard, { id: "quan-tri", titleId: "dashboard-title", className: "section-shell wholesale", title: "Tổng quan quản trị" }],
 ]);
-const requestedPath = location.pathname.toLowerCase().replace(/\/+$/, "");
+const requestedPath = location.pathname.replace(/\/+$/, "");
 const productPage = matchProductPage(requestedPath);
 const quoteId = pageSegment(requestedPath, quotePageRoot);
 const journalQuoteId = pageSegment(requestedPath, quoteJournalRoot);
-const rawPrivateBatchCode = pageSegment(location.pathname.replace(/\/+$/, ""), privateBatchTraceRoot);
+const rawPrivateBatchCode = pageSegment(requestedPath, privateBatchTraceRoot);
 const privateBatchCode = /^[a-zA-Z0-9_-]{1,50}$/.test(rawPrivateBatchCode || "") ? rawPrivateBatchCode : null;
 const bidQuoteId = pageSegment(requestedPath, sitePaths.bidding);
 const articleSlug = pageSegment(requestedPath, sitePaths.news);
 const referenceWorkshopSlug = pageSegment(requestedPath, referenceWorkshopRoot);
 const path = productPage ? sitePaths.catalog : quoteId ? sitePaths.wholesale : journalQuoteId || privateBatchCode ? sitePaths.journal : bidQuoteId ? sitePaths.bidding : articleSlug ? sitePaths.news
   : referenceWorkshopSlug ? sitePaths.artisans : pages.has(requestedPath) ? requestedPath : sitePaths.home;
-const legacyPage = path === sitePaths.home
-  ? [...pages].find(([, page]) => location.hash === "#" + page.id)
-  : null;
-if (legacyPage) location.replace(legacyPage[0] + location.search);
-else renderPage();
+function redirectLegacyHash() {
+  if (path !== sitePaths.home) return false;
+  const legacyPage = [...pages].find(([, page]) => location.hash === "#" + page.id);
+  if (!legacyPage) return false;
+  location.replace(legacyPage[0] + location.search);
+  return true;
+}
+
+if (!redirectLegacyHash()) {
+  if (path === sitePaths.home) window.addEventListener("hashchange", redirectLegacyHash);
+  renderPage();
+}
 
 function renderPage() {
   const header = document.querySelector("#header");

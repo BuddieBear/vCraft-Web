@@ -1,5 +1,5 @@
 import { request, setToken } from "../api/http.js";
-import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInPath, sitePaths } from "../site-paths.js";
+import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInDestination, signInPath, sitePaths } from "../site-paths.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
@@ -35,7 +35,7 @@ const resetPattern = /^[A-Za-z0-9_-]{20,200}$/;
 for (const fields of [form, resetRequest, resetConfirm, tokenForm]) bindFormErrors(fields);
 const params = new URLSearchParams(location.search);
 const reason = params.get("reason");
-const requestedReturn = params.get("returnTo");
+const requestedReturn = signInDestination(params);
 let returnTo = "/";
 let quoteSignIn = false;
 let privateBatchSignIn = false;
