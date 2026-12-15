@@ -183,8 +183,15 @@ test("admin analytics, report exports and scoped community news", async t => {
             assert.deepEqual((await publicPage({ q: changed.title })).ids, [third]);
             await json(assertPrivate(await call(news + "/" + third, { token: admin, method: "DELETE" })), 204);
             await json(await call(news + "/" + draft.slug), 404);
+            const adminUserId = (await json(await call("/auth/me", { token: admin }), 200)).data.id;
             const logs = await prisma.auditLog.findMany({ where: { targetTable: "community_news", targetRecordId: third } });
             assert.deepEqual(logs.map(log => log.action).sort(), ["NEWS_CREATED", "NEWS_DELETED", "NEWS_UPDATED"]);
+            for (const log of logs) {
+                assert.equal(log.userId, adminUserId);
+                assert.ok(log.createdAt instanceof Date);
+                assert.strictEqual(log.metadata, null);
+            }
+            assert.equal(logs.length, 3);
         });
     } finally {
         await Promise.allSettled(sessions.map(token => call("/auth/logout", { token, method: "POST" })));

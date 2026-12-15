@@ -250,6 +250,36 @@ test("workshop review, editing, certificates and product publishing respect arti
         result(await publishedProduct(renamed.slug), 404);
         result(await publicWorkshop(), 404);
         await suspend(false);
+        const expectedAuditEvents = [
+            "ARTISAN_REJECTED",
+            "ARTISAN_APPROVED",
+            "ARTISAN_IDENTITY_APPROVED",
+            "ARTISAN_SUSPENDED",
+            "ARTISAN_REOPENED",
+        ];
+
+        const auditLogs = await prisma.auditLog.findMany({
+            where: {
+                targetTable: "artisan_profiles",
+                targetRecordId: workshopId,
+                userId: adminId,
+            },
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        });
+
+        const matchingAuditLogs = expectedAuditEvents.map((eventType) => {
+            const matches = auditLogs.filter((auditLog) => auditLog.action === eventType);
+
+            assert.equal(matches.length, 1, eventType);
+            assert.ok(matches[0].createdAt instanceof Date);
+            assert.ok(Number.isFinite(matches[0].createdAt.getTime()));
+
+            return matches[0];
+        });
+
+        for (let index = 1; index < matchingAuditLogs.length; index += 1) {
+            assert.ok(matchingAuditLogs[index].createdAt >= matchingAuditLogs[index - 1].createdAt);
+        }
         assert.equal((await authWorkshop(artisan)).isSuspended, false);
         result(await publishedProduct(renamed.slug), 200);
         result(await publicWorkshop(), 200);

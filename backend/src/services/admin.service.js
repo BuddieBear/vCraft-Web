@@ -1,4 +1,5 @@
 import { hash } from "bcryptjs";
+import { csvRow } from "./csv.js";
 import { createArtisanAccount, listAdminArtisans, listAdminArtisansWithCounts, decideArtisan, setArtisanSuspension } from "../repositories/users.repository.js";
 import { getAdminAnalyticsSnapshot } from "../repositories/admin-analytics.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
@@ -55,17 +56,6 @@ const WORKSHOP_STATUS_LABELS = {
     rejected: "Đã từ chối",
     openForVisitors: "Đang mở cửa đón khách",
 };
-
-function csvCell(value) {
-    let text = value == null ? "" : String(value);
-    if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
-    if (/[",\r\n]/.test(text)) return `"${text.replaceAll('"', '""')}"`;
-    return text;
-}
-
-function csvRow(cells) {
-    return cells.map(csvCell).join(",");
-}
 
 export async function getAnalyticsDashboard({ days = 30 } = {}) {
     const snapshot = await getAdminAnalyticsSnapshot({ days });

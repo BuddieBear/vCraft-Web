@@ -299,6 +299,36 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             body: { artisanIds: [artisan1.id, artisan2.id] },
         });
         assert.equal(dispatched.body.data.status, "SENT_TO_ARTISANS");
+        const dispatchAuditCount = await prisma.auditLog.count({
+            where: {
+                action: "QUOTE_DISPATCHED",
+                targetTable: "quotation_requests",
+                targetRecordId: quoteBId
+            }
+        });
+        assert.equal(dispatchAuditCount, 1);
+        const duplicateDispatch = await assertStatus(`/wholesale/quotes/${quoteBId}/dispatch`, 409, {
+            method: "POST",
+            token: adminToken,
+            body: { artisanIds: [artisan1.id, artisan2.id] },
+        });
+
+        assert.equal(duplicateDispatch.body.error.code, "CONFLICT");
+
+        const finalAuditCount = await prisma.auditLog.count({
+            where: {
+                action: "QUOTE_DISPATCHED",
+                targetTable: "quotation_requests",
+                targetRecordId: quoteBId
+            }
+        });
+        assert.equal(finalAuditCount, 1);
+
+        const currentQuote = await assertStatus(`/wholesale/quotes/${quoteBId}`, 200, {
+            method: "GET",
+            token: buyerToken,
+        });
+        assert.equal(currentQuote.body.data.status, "SENT_TO_ARTISANS");
 
         // 1.4.2 Bidding, buyer SSE, revision checks, and 60/40 acceptance.
         const buyerSse = await openSseStream(base, buyerToken);

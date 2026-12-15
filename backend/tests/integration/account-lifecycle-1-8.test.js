@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import bcrypt from "bcryptjs";
 import test from "node:test";
 import sharp from "sharp";
 import { app } from "../../src/app.js";
@@ -83,10 +84,20 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
         }
     }
 
+    async function assertPasswordHashRounds() {
+        const user = await prisma.user.findUniqueOrThrow({
+            where: { id: userId },
+            select: { passwordHash: true }
+        });
+        const rounds = bcrypt.getRounds(user.passwordHash);
+        assert.ok(rounds >= 10);
+    }
+
     try {
         const registered = await call("/auth/register", { body: { email, username, fullName: "Khách kiểm thử", password: initialPassword } });
         assert.equal(registered.status, 201, JSON.stringify(registered.json.error));
         userId = registered.json.data.id;
+        await assertPasswordHashRounds();
         let tab1 = await session(username.toUpperCase());
         const tab2 = await session(email.toUpperCase());
         assert.notEqual(tab1, tab2);
@@ -176,6 +187,7 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
         const first = await session();
         const second = await session();
         await revokeThrough(second, () => change(first, initialPassword, nextPassword));
+        await assertPasswordHashRounds();
         for (const token of [first, second]) await revoked(token);
         assert.equal((await login(email, initialPassword)).status, 401);
         const afterChange = await session(email, nextPassword);
@@ -211,6 +223,7 @@ test("account profile, UTF-8 passwords, recovery and per-session revocation", as
         await revokeThrough(afterChange, () => confirm(token, resetPassword));
         await revoked(afterChange);
         assert.equal(await prisma.authSession.count({ where: { userId, revokedAt: null } }), 0);
+        await assertPasswordHashRounds();
         const reused = await confirm(token, resetPassword);
         assert.equal(reused.status, 400);
         assertPrivate(reused);

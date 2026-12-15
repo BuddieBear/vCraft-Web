@@ -45,12 +45,24 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
         });
         assert.equal(issued.status, 201, issued.body?.error?.message);
         const workshopId = issued.body.data.artisanProfile.id;
+        const adminRes = await request("/auth/me", { token: adminToken });
+        const adminUserId = adminRes.body.data.id;
+        const auditLogs = await prisma.auditLog.findMany({
+            where: { userId: adminUserId, action: "ARTISAN_CREATED", targetTable: "users", targetRecordId: issued.body.data.id }
+        });
+        assert.equal(auditLogs.length, 1);
+        assert.ok(auditLogs[0].createdAt instanceof Date);
         const approved = await request(`/admin/artisans/${workshopId}/verification`, {
             method: "PATCH",
             token: adminToken,
             body: { status: "APPROVED", expectedVersion: issued.body.data.artisanProfile.reviewVersion },
         });
         assert.equal(approved.status, 204);
+        const approvalAuditLogs = await prisma.auditLog.findMany({
+            where: { userId: adminUserId, action: "ARTISAN_APPROVED", targetTable: "artisan_profiles", targetRecordId: workshopId }
+        });
+        assert.equal(approvalAuditLogs.length, 1);
+        assert.equal(approvalAuditLogs[0].metadata.expectedVersion, issued.body.data.artisanProfile.reviewVersion);
         const artisanToken = await login(workshopEmail, workshopPassword);
 
         const categories = await request("/categories");
