@@ -88,19 +88,19 @@ Xưởng Nếp Vân được tạo với trạng thái `APPROVED`. Trước khi 
 
 ### Bằng chứng kiểm thử
 
-Kết quả tại mã nguồn `a0197d1`. Các dòng chuyên đề nằm trong bộ unit hoặc tích hợp tương ứng. Khi chạy lại `db:test`, dùng [PostgreSQL trống dành riêng cho kiểm thử](#kiểm-thử-orm).
+Kết quả cú pháp và unit test được xác nhận tại `f12798e`; lượt tích hợp PostgreSQL 18 và Chrome đa kích thước được xác nhận trước đó trên `6ae20f3` cùng 7 tệp UX đặt sỉ (`f12798e` chỉ bổ sung thêm hiển thị xung đột giỏ hàng phía frontend và tài liệu). Các dòng chuyên đề nằm trong bộ unit hoặc tích hợp tương ứng. Khi chạy lại `db:test`, dùng [PostgreSQL trống dành riêng cho kiểm thử](#kiểm-thử-orm).
 
 | Bộ kiểm thử | Lệnh hoặc URL | Kết quả | Bằng chứng |
 | --- | --- | --- | --- |
-| Cú pháp | `npm run check:syntax` | PASS | 244/244 tệp JavaScript |
-| Unit | `npm run test:unit` | PASS | 184/184 bài, 0 bỏ qua |
+| Cú pháp | `npm run check:syntax` | PASS | 245/245 tệp JavaScript (`f12798e`) |
+| Unit | `npm run test:unit` | PASS | 190/190 bài, 0 bỏ qua (`f12798e`) |
 | PostgreSQL 18 | `npm run db:test` | PASS | [26/26 nhóm, 35 bài con](backend/tests/integration/orm.test.js), ORM kết thúc với mã 0 trên PostgreSQL 18.6 |
 | Ranh giới kiến trúc | `node --test backend/tests/unit/architecture-boundaries.test.js` | PASS | [14/14 bài](backend/tests/unit/architecture-boundaries.test.js) |
 | Header bảo mật | `node --test backend/tests/unit/security-headers.test.js` | PASS | [2/2 bài](backend/tests/unit/security-headers.test.js) |
 | SEO và định tuyến | `node --test backend/tests/unit/seo.test.js frontend/tests/error-states.test.js` | PASS | [4 bài SEO](backend/tests/unit/seo.test.js) và [4 bài về URL cũ, trang lỗi](frontend/tests/error-states.test.js). Kiểm tra HTTP trong [features](backend/tests/integration/features.test.js) và [SEO](backend/tests/integration/seo.test.js) thuộc lượt PostgreSQL. |
-| Chrome | `/`, `/#san-pham`, `/nhat-ky-lo`, `/tin-tuc`, `/san-pham/khong-ton-tai` | PASS | 20/20 lượt (5 URL × 4 kích thước) trên Chrome ở 360 × 800, 430 × 932, 768 × 1024, 1440 × 900 |
+| Chrome | `/`, `/#san-pham`, `/danh-muc?mua=1`, `/nhat-ky-lo`, `/tin-tuc`, `/ban-do`, `/gio-hang`, `/dat-si`, `/dau-thau`, `/xuong-cua-toi`, `/quan-tri`, `/quan-ly-xuong`, `/san-pham/khong-ton-tai` | PASS | 97/97 kiểm tra (trang công khai, 4 vai trò Guest/BUYER/ARTISAN/ADMIN, URL cũ, 404, reduced-motion) trên 4 kích thước 360 × 800, 430 × 932, 768 × 1024, 1440 × 900; 0 tràn ngang, 0 lỗi console ngoài dự kiến |
 
-Lượt Chrome kiểm tra trang công khai, chuyển hướng từ hash cũ, tra `nx-001`, trang lỗi 404 và chiều rộng tài liệu. Kịch bản 10 bước ở trên dành cho giảng viên thao tác theo từng vai trò.
+Lượt Chrome tổng duyệt P.3 kiểm tra đồng thời các trang công khai, chuyển hướng từ URL/hash cũ, tra cứu lô công khai và riêng tư, toàn bộ luồng 4 vai trò (Guest, BUYER, ARTISAN, ADMIN), trang lỗi 404, chế độ giảm chuyển động và chiều rộng tài liệu trên 4 kích thước màn hình. Kịch bản 10 bước ở trên dành cho giảng viên thao tác theo từng vai trò.
 
 ---
 
