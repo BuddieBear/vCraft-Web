@@ -21,6 +21,10 @@ function publicProductFilter(storefront) {
         },
     };
 }
+export function listStorefrontSlugs() {
+    return prisma.product.findMany({ where: publicProductFilter(true), select: { slug: true } });
+}
+
 export function listCategories() {
     return prisma.category.findMany({ select: { id: true, name: true, slug: true, description: true, thumbnailUrl: true }, orderBy: { name: "asc" } });
 }

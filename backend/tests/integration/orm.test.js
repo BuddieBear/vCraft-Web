@@ -176,6 +176,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("artisan-map-1-12", artisanMap112Test);
         runTestSuite("verified-reviews-1-13", verifiedReviews113Test);
         runTestSuite("input-validation-6-1", inputValidation61Test);
+        runTestSuite("seo-8-2", fileURLToPath(new URL("./seo.test.js", import.meta.url)));
     } finally {
         await prisma.$disconnect();
     }

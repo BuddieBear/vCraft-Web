@@ -8,7 +8,7 @@ import { formatUtcDateVN } from "../../data/formatters.js";
 export async function buyerJournalView(root, { expand, quoteId, signal, setBreadcrumbLabel }) {
   const journal = await get("/wholesale/quotes/" + encodeURIComponent(quoteId) + "/journal", signal);
   if (signal.aborted) return;
-  setBreadcrumbLabel?.("Nhật ký · " + journal.title);
+  setBreadcrumbLabel?.("Nhật ký · " + journal.title, journal.id);
 
   const panel = card(root, journal.title, wholesaleStatusLabel(journal.status) + " · " + journal.targetQuantity + " sản phẩm");
   panel.classList.add("quote-detail");
@@ -39,7 +39,7 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
 export async function privateBatchView(root, { batchCode, signal, setBreadcrumbLabel }) {
   const batch = await get("/traceability/private/" + encodeURIComponent(batchCode) + "/timeline", signal);
   if (signal.aborted) return;
-  setBreadcrumbLabel?.("Lô " + batch.batchCode);
+  setBreadcrumbLabel?.("Lô " + batch.batchCode, batch.batchCode);
   const panel = document.createElement("div");
   panel.className = "trade-card";
   const heading = document.createElement("h2");

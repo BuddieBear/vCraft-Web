@@ -1,6 +1,7 @@
 import { catalogImageUrl as imageUrl, normalizeGallery } from "../../../frontend/src/data/media-url.js";
 import { batches as demoBatches } from "../../../frontend/src/data/demo-data.js";
-import { productPagePath, sitePaths } from "../../../frontend/src/site-paths.js";
+import { metadata } from "./seo.js";
+import { productPagePath, productTraceSegment, sitePaths } from "../../../frontend/src/site-paths.js";
 import { icon } from "../../../frontend/src/components/ui.js";
 import { escapeHtml as html, renderProductionGuide } from "../../../frontend/src/components/production-guide.js";
 import { batchStatusLabel } from "../../../frontend/src/data/display-labels.js";
@@ -26,14 +27,14 @@ function renderLog(log, index) {
     </details></li>`;
 }
 
-function renderPage(product, { title, eyebrow, caption, attribution, cover, back, backLabel, body }) {
+function renderPage(product, { origin, path, title, eyebrow, caption, attribution, cover, back, backLabel, body }) {
     const story = product.culturalStory || product.description;
     return `<!doctype html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${html(title)} · vCraft</title>
+  ${metadata(origin, { path, title, description: title + " · " + product.name + " · " + attribution })}
   <link rel="icon" href="/public/favicon.svg">
   <link rel="stylesheet" href="/src/styles/main.css">
   <link rel="stylesheet" href="/src/styles/trace.css">
@@ -66,11 +67,12 @@ function renderPage(product, { title, eyebrow, caption, attribution, cover, back
 </html>`;
 }
 
-export function renderTraceabilityPage({ batchCode, product, productionSteps, logs, status }) {
+export function renderTraceabilityPage({ batchCode, product, productionSteps, logs, status }, origin) {
     const isComplete = status === "COMPLETED";
     const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     const steps = logs.length;
     return renderPage(product, {
+        origin, path: "/trace/" + encodeURIComponent(batchCode),
         title: "Truy xuất lô " + batchCode,
         eyebrow: "Truy xuất nguồn gốc",
         caption: batchCode,
@@ -92,9 +94,10 @@ export function renderTraceabilityPage({ batchCode, product, productionSteps, lo
     });
 }
 
-export function renderProductProductionPage(product, reference, batches) {
+export function renderProductProductionPage(product, reference, batches, origin) {
     const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     return renderPage(product, {
+        origin, path: "/trace/product/" + productTraceSegment(product.slug, reference),
         title: "Quy trình " + product.name,
         eyebrow: "Quy trình sản xuất",
         attribution: product.artisan.workshopName,

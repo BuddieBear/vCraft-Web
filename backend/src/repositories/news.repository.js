@@ -23,6 +23,10 @@ export function listNews({ skip = 0, take = 24, category, q } = {}) {
     });
 }
 
+export function listPublishedSlugs() {
+    return prisma.communityNews.findMany({ where: { publishedAt: { lte: new Date() } }, select: { slug: true } });
+}
+
 export function findNewsBySlug(slug) {
     return prisma.communityNews.findUnique({
         where: { slug, publishedAt: { lte: new Date() } },

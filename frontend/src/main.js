@@ -126,7 +126,7 @@ function renderPage() {
   main.append(section);
   mountBackofficeNav(main, account, path);
   mountScrollToTop();
-  if (page.title) document.title = page.title + " · vCraft";
+  if (page.title && document.querySelector('meta[name="robots"][content="noindex"]')) document.title = page.title + " · vCraft";
 
   function loadContent() {
     return mountContent(section, account, cart, notify).catch(error => {

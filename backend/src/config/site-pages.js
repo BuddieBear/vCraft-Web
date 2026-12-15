@@ -1,5 +1,19 @@
 import { fileURLToPath } from "node:url";
 
+// Never derive public URLs from Host or forwarded headers.
+export function publicOrigin(localPort, configured = process.env.PUBLIC_APP_URL, mode = process.env.NODE_ENV ?? "development") {
+    const local = mode === "development" || mode === "test";
+    if (!configured?.trim()) return local && localPort ? "http://127.0.0.1:" + localPort : null;
+    try {
+        const url = new URL(configured);
+        if (url.protocol !== "https:" && !(local && url.protocol === "http:")) return null;
+        if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) return null;
+        return url.origin;
+    } catch {
+        return null;
+    }
+}
+
 export const frontendDirectory = fileURLToPath(new URL("../../../frontend/", import.meta.url));
 
 // /trace/* skips the site CSP (see browser-policy.js), so trace pages and their 404 set this one.

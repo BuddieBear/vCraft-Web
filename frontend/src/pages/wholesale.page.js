@@ -11,7 +11,16 @@ import { createErrorState, createSkeleton } from "../components/ui-states.js";
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode }) {
   const title = privateBatchCode ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
     : bidding ? "Đấu thầu đặt sỉ" : journal ? "Nhật ký đơn đặt sỉ" : quoteId ? "Chi tiết yêu cầu đặt sỉ" : "Đặt hàng sỉ";
-  const breadcrumbLabel = privateBatchCode ? "Lô " + privateBatchCode : journal ? "Nhật ký lô" : title;
+  const breadcrumbLabel = journal ? "Nhật ký lô" : title;
+  const description = document.querySelector('meta[name="description"]');
+  const originalTitle = document.title;
+  const originalDescription = description?.content;
+
+  function updateMetadata(code) {
+    if (!quoteId && !bidQuoteId && !privateBatchCode) return;
+    document.title = code ? title + " · " + code + " · vCraft" : originalTitle;
+    if (description) description.content = code ? title + " · " + code : originalDescription;
+  }
   container.innerHTML = `
     <div class="section-heading"><h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
       ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
@@ -180,6 +189,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     }
   }
   function discardView() {
+    updateMetadata();
     visibleView?.controller.abort();
     visibleView = undefined;
     content.replaceChildren();
@@ -236,9 +246,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       const reloadLists = new Map();
       const initialLists = visibleView ? [] : null;
       let currentLabel;
+      let detailCode;
       const tools = {
         button, form, query, quoteId, bidQuoteId, signal,
-        setBreadcrumbLabel(label) { currentLabel = label; },
+        setBreadcrumbLabel(label, code) { currentLabel = label; detailCode = code; },
         isSuspended: profile.artisanProfile?.isSuspended,
         verificationStatus: profile.artisanProfile?.verificationStatus,
         rejectionReason: profile.artisanProfile?.rejectionReason,
@@ -298,7 +309,8 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       }
       // Keep the current layout until its replacement has real list rows.
       if (initialLists?.length) await Promise.all(initialLists);
-      if (signal.aborted) return;
+      if (signal.aborted || profile !== account.profile || !container.isConnected) return;
+      updateMetadata(detailCode);
       visibleView?.controller.abort();
       visibleView = { controller, reloadLists };
       preserveScroll(() => {
@@ -332,6 +344,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
 
   bindPageLifecycle(() => {
     paused = true;
+    updateMetadata();
     activeLoad?.abort();
     visibleView?.controller.abort();
   }, () => { paused = false; load(); });

@@ -107,7 +107,7 @@ export async function artisanBidView(root, tools) {
   const { bidQuoteId, button, form, signal, isSuspended, setBreadcrumbLabel } = tools;
   const quote = await get("/wholesale/open-quotes/" + encodeURIComponent(bidQuoteId), signal);
   if (signal.aborted) return;
-  setBreadcrumbLabel?.(quote.title);
+  setBreadcrumbLabel?.(quote.title, quote.id);
   const panel = card(root, quote.title, `${quoteLabel(quote)} · ${formatNumberVN(quote.targetQuantity)} sản phẩm`);
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
