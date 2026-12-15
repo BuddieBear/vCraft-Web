@@ -1,6 +1,6 @@
 import { mountMoneyPreview } from "../../components/money-preview.js";
 import { saleUnitLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
-import { formatPrice } from "../../components/ui.js";
+import { confirmAction, formatPrice } from "../../components/ui.js";
 import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
@@ -11,12 +11,16 @@ import { createAttachmentUploader } from "../../api/media.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, get, hasQuoteJournal, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, get, hasQuoteJournal, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
+
+const broadcastConfirmation = {
+  title: "Gửi rộng yêu cầu?", message: "Tất cả xưởng đủ điều kiện có thể xem yêu cầu và ảnh đính kèm.",
+  confirmLabel: "Gửi rộng", cancelLabel: "Xem lại", tone: "warning",
+};
 
 const workshopFields = `<fieldset class="quote-workshops">
   <legend>Chọn xưởng nhận yêu cầu</legend>
-  <p>Có thể để trống; yêu cầu có loại lụa sẽ khớp danh mục, còn yêu cầu không có loại lụa được gửi rộng.</p>
   <p role="status" data-workshop-selection></p>
   <ul class="quote-selected-workshops"></ul>
   <div data-workshop-options></div>
@@ -38,6 +42,7 @@ function mountWorkshopPicker(form, list, key, selected, onChange) {
       remove.textContent = "Bỏ chọn";
       remove.setAttribute("aria-label", "Bỏ chọn " + name);
       remove.addEventListener("click", () => {
+        remove.dispatchEvent(new Event("change", { bubbles: true }));
         selected.delete(id);
         updateSelection();
         const next = [...options.querySelectorAll('input[type="checkbox"]')].find(choice => choice.value === id)
@@ -78,6 +83,28 @@ function selectedWorkshopIds(selected) {
   return [...selected.keys()];
 }
 
+export function quoteRouting(routing, isDraft, selected, weaveType) {
+  function invalid(name, message) {
+    throw Object.assign(new Error(message), { fields: [{ name, message }] });
+  }
+  if (!["direct", "matching", "dispatch", "broadcast"].includes(routing)) {
+    invalid("routing", "Chọn hình thức gửi yêu cầu.");
+  }
+  if (!isDraft && routing === "direct" && !selected.size) {
+    invalid("routing", "Hãy chọn ít nhất một xưởng bên dưới hoặc đổi hình thức gửi.");
+  }
+  if (!isDraft && routing === "matching" && !weaveType) {
+    invalid("preferredWeaveType", "Chọn loại lụa để tìm xưởng có sản phẩm cùng loại.");
+  }
+  if (!isDraft && routing === "broadcast" && weaveType) {
+    invalid("preferredWeaveType", "Bỏ chọn loại lụa để gửi rộng hoặc chọn gửi xưởng có sản phẩm cùng loại lụa.");
+  }
+  return {
+    submitMode: isDraft ? "DRAFT" : routing === "dispatch" ? "DISPATCH" : "SEND",
+    ...(routing === "direct" && selected.size && { artisanIds: selectedWorkshopIds(selected) }),
+  };
+}
+
 function imageGallery(urls, altPrefix) {
   const gallery = document.createElement("div");
   gallery.className = "bid-sample-gallery";
@@ -113,8 +140,15 @@ async function draftSource(query, signal) {
 }
 
 export async function buyerView(root, { form, query, list, signal }) {
-  const create = card(root, "Tạo yêu cầu", "Mô tả sản phẩm, số lượng và ngày cần hàng.");
+  const create = card(root, "Tạo yêu cầu", "Gửi yêu cầu để nhận báo giá. Bạn sẽ chọn xưởng và chốt giá trước khi sản xuất.");
   const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.");
+  const shortcut = document.createElement("a");
+  shortcut.className = "text-link";
+  shortcut.href = "#yeu-cau-cua-ban";
+  shortcut.textContent = "Xem yêu cầu đã tạo và báo giá";
+  history.id = "yeu-cau-cua-ban";
+  history.tabIndex = -1;
+  create.append(shortcut);
   list(history, {
     key: "buyer-quotes", path: "/wholesale/quotes", label: "yêu cầu của bạn", empty: "Bạn chưa có yêu cầu đặt sỉ.",
     emptyAction: { label: "Khám phá mẫu lụa tham khảo", href: sitePaths.catalog, description: "Bạn có thể chọn một mẫu lụa để bắt đầu yêu cầu báo giá." },
@@ -157,8 +191,10 @@ export async function buyerView(root, { form, query, list, signal }) {
       <legend>Hình thức gửi yêu cầu</legend>
       <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng nhận trực tiếp</label>
       <label class="trade-choice"><input type="radio" name="routing" value="matching"> Gửi xưởng có sản phẩm cùng loại lụa</label>
-      <p data-matching-note hidden>Khớp danh mục sản phẩm đã công bố, không xác nhận năng lực sản xuất.</p>
+      <p data-matching-note hidden>Chọn loại lụa ở trên để gửi. Khi lưu nháp, bạn có thể để trống.</p>
       <label class="trade-choice"><input type="radio" name="routing" value="dispatch"> Nhờ Ban quản lý điều phối xưởng phù hợp</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="broadcast"> Gửi rộng tới tất cả xưởng đủ điều kiện (không chọn loại lụa)</label>
+      <p>Lưu nháp để giữ yêu cầu riêng. Khi mở lại, bạn chọn cách gửi trước khi mời chào giá.</p>
     </fieldset>
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
@@ -178,11 +214,11 @@ export async function buyerView(root, { form, query, list, signal }) {
     if (budgetRaw && !validPositiveAmount(budgetRaw, quoteBudgetMax)) {
       throw Object.assign(new Error(quoteBudgetError), { fields: [{ name: "maxBudget", message: quoteBudgetError }] });
     }
-    const submitMode = isDraft ? "DRAFT" : routing === "dispatch" ? "DISPATCH" : "SEND";
-    const artisanIds = routing === "direct"
-      ? (!isDraft || selectedWorkshops.size ? selectedWorkshopIds(selectedWorkshops) : undefined)
-      : undefined;
+    const delivery = quoteRouting(routing, isDraft, selectedWorkshops, values.get("preferredWeaveType"));
+    if (!isDraft && routing === "broadcast" && !await confirmAction({ ...broadcastConfirmation, signal })) return false;
+    if (signal.aborted) return false;
     const attachmentUrls = await uploadWholesaleImages(values.getAll("attachments"));
+    if (signal.aborted) return false;
     const { data } = await write("/wholesale/quotes", {
       title,
       specifications: priceNote + notes,
@@ -191,8 +227,7 @@ export async function buyerView(root, { form, query, list, signal }) {
       ...(budgetRaw && { maxBudget: budgetRaw }),
       ...(attachmentUrls.length && { attachmentUrls }),
       ...(values.get("preferredWeaveType") && { preferredWeaveType: values.get("preferredWeaveType") }),
-      ...(artisanIds && { artisanIds }),
-      submitMode,
+      ...delivery,
     });
     return quotePagePath(data.id);
   }, { primary: true, secondary: { label: "Lưu nháp", mode: "DRAFT" } });
@@ -207,14 +242,16 @@ export async function buyerView(root, { form, query, list, signal }) {
   const syncRouting = () => {
     const routing = fields.querySelector('input[name="routing"]:checked')?.value;
     const matching = routing === "matching";
-    if (!matching && weaveType.required) clearFormFieldError(weaveType);
-    workshopSection.hidden = matching || routing === "dispatch";
-    weaveType.required = matching;
+    clearFormFieldError(weaveType);
+    workshopSection.hidden = routing !== "direct";
+    weaveType.setAttribute("aria-required", String(matching));
     matchingNote.hidden = !matching;
   };
   for (const radio of fields.querySelectorAll('input[name="routing"]')) radio.addEventListener("change", syncRouting);
   syncRouting();
-  mountWorkshopPicker(fields, list, "buyer-workshops", selectedWorkshops);
+  mountWorkshopPicker(fields, list, "buyer-workshops", selectedWorkshops, () => {
+    if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
+  });
   if (source?.error) create.append(paragraph("Chưa tải được mẫu lụa. Bạn có thể nhập thông tin để đặt sỉ."));
   const link = document.createElement("a");
   link.className = "text-link";
@@ -254,7 +291,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
-  panel.append(quoteMeta(quote), quoteProgress(quote.status), notes);
+  panel.append(quoteMeta(quote), quoteProgress(progressStatus(quote)), notes);
   panel.append(paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   if (quote.attachmentUrls?.length) {
@@ -271,7 +308,9 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     actions.className = "trade-toolbar";
     const sendLabel = workshops.length ? "Gửi xưởng đã chọn"
       : quote.preferredWeaveType ? "Gửi xưởng có sản phẩm cùng loại lụa" : "Gửi rộng tới các xưởng";
-    const send = button(sendLabel, () => write(path + "/send"));
+    const send = button(sendLabel, () => write(path + "/send"), "button", {
+      confirm: !workshops.length && !quote.preferredWeaveType && broadcastConfirmation,
+    });
     const dispatch = !workshops.length && button("Gửi Ban quản lý điều phối", () => write(path + "/request-dispatch"));
     const pendingSelection = paragraph("Lưu danh sách xưởng trước khi gửi.");
     pendingSelection.hidden = true;
@@ -301,10 +340,14 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     });
   }
   if (quote.status === "PENDING_DISPATCH" && !quoteExpired(quote)) panel.append(paragraph("Ban quản lý đã nhận yêu cầu và sẽ mời các xưởng phù hợp chào giá."));
+  if (quote.status === "SENT_TO_ARTISANS" && !quoteExpired(quote)) {
+    panel.append(paragraph("Đang chờ xưởng chào giá. Mở lại yêu cầu này để so sánh và chọn báo giá."));
+  }
   const options = quote.bids.filter(bid => bid.status === "SUBMITTED");
   if (options.length && quote.status === "ARTISANS_BIDDING" && !quoteExpired(quote)) {
     const due = new Date(quote.deadline).getTime();
     const today = new Date(vietnamToday() + "T00:00:00Z").getTime();
+    let sumErrorField;
     const bids = form("", "Chốt báo giá", async values => {
       const bidIds = values.getAll("bid");
       if (!bidIds.length) throw Object.assign(new Error("Chọn ít nhất một báo giá."), { fields: [{ name: "bid", message: "Chọn ít nhất một báo giá." }] });
@@ -314,10 +357,20 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         bidId, quantity: bidIds.length === 1 ? quote.targetQuantity : Number(values.get("quantity-" + bidId)),
       }));
       if (allocations.reduce((total, item) => total + item.quantity, 0) !== quote.targetQuantity) {
+        sumErrorField = bids.elements.namedItem("quantity-" + bidIds[0]);
         const message = `Tổng số lượng chia cho các xưởng phải bằng ${quote.targetQuantity}.`;
         throw Object.assign(new Error(message), { fields: [{ name: "quantity-" + bidIds[0], message }] });
       }
       const bidVersions = Object.fromEntries(options.filter(bid => bidIds.includes(bid.id)).map(bid => [bid.id, bid.revision]));
+      if (!allocationPreview(preview, quote, options, allocations)) {
+        throw new Error(preview.textContent);
+      }
+      const summary = allocations.map(({ bidId, quantity }) =>
+        workshopName(options.find(bid => bid.id === bidId)) + " × " + quantity);
+      if (!await confirmAction({
+        title: "Chốt báo giá đã chọn?", message: summary.join(", ") + ". " + preview.textContent,
+        confirmLabel: "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal,
+      }) || signal.aborted || !bids.isConnected) return false;
       await write(path + "/accept", { bidIds, allocations, bidVersions });
       return quoteJournalPath(quote.id);
     });
@@ -342,15 +395,21 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       quantity.min = "1";
       quantity.max = String(quote.targetQuantity);
       quantity.required = true;
-      allocation.append("Số lượng giao xưởng", quantity);
+      allocation.append("Số lượng giao cho " + workshopName(bid), quantity);
       bids.querySelector('button[type="submit"]').before(label, allocation);
       choices.push({ choice, allocation, quantity });
     }
     function syncQuantities() {
       const checked = choices.filter(({ choice }) => choice.checked);
       const multiple = checked.length > 1;
+      if (checked.length) clearFormFieldError(choices[0].choice);
+      if (sumErrorField) {
+        clearFormFieldError(sumErrorField);
+        sumErrorField = undefined;
+      }
       for (const { choice, allocation, quantity } of choices) {
         allocation.hidden = quantity.disabled = !(multiple && choice.checked);
+        if (quantity.disabled) clearFormFieldError(quantity);
       }
       allocationPreview(preview, quote, options, checked.map(({ choice, quantity }) => ({ bidId: choice.value, quantity: multiple ? Number(quantity.value) : quote.targetQuantity })));
     }

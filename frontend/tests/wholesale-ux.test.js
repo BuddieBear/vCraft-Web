@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { allocationPreview, progressStatus, quoteProgress } from "../src/pages/wholesale/view.js";
+
+test("buyer progress distinguishes dispatch, private drafts and expired requests", t => {
+  t.after(() => { delete globalThis.document; });
+  globalThis.document = { createElement: () => ({
+    children: [], dataset: {}, append(child) { this.children.push(child); },
+    setAttribute(key, value) { this[key] = value; },
+  }) };
+  const current = status => quoteProgress(status).children.filter(item => item["aria-current"] === "step").map(item => item.textContent);
+  assert.deepEqual(current("PENDING_DISPATCH"), ["Chờ Ban quản lý điều phối"]);
+  assert.deepEqual(current("DRAFT"), ["Bản nháp riêng"]);
+  assert.deepEqual(current("EXPIRED"), []);
+});
+
+test("allocation preview distinguishes missing choices, incomplete, excess and valid quantities", () => {
+  const bids = [{ id: "a", proposedPrice: "1000" }, { id: "b", proposedPrice: "2000" }];
+  const output = {};
+  function preview(...quantities) {
+    allocationPreview(output, { targetQuantity: 50, maxBudget: "1499" }, bids,
+      quantities.map((quantity, i) => ({ bidId: bids[i].id, quantity })));
+    return output.textContent;
+  }
+  assert.match(preview(), /Chọn/);
+  assert.match(preview(0, 50), /nguyên dương/);
+  assert.match(preview(20, 25), /thiếu 5/);
+  assert.match(preview(25, 30), /thừa 5/);
+  assert.match(preview(25, 25), /1.500.*Vượt ngân sách/);
+  assert.doesNotMatch(preview(50), /Vượt ngân sách/);
+});
+
+test("only unfinished quote steps expire after the deadline", () => {
+  const deadline = "2001-01-01";
+  for (const status of ["DRAFT", "PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"]) {
+    assert.equal(progressStatus({ status, deadline }), "EXPIRED");
+  }
+  for (const status of ["BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED", "CANCELLED"]) {
+    assert.equal(progressStatus({ status, deadline }), status);
+  }
+});
+
+test("allocation preview blocks invalid rounded prices and totals above the limit", () => {
+  const output = {};
+  const quote = { targetQuantity: 3, maxBudget: "2.00" };
+  const bids = [{ id: "a", proposedPrice: "0.01" }, { id: "b", proposedPrice: "3.00" }];
+  const parts = [{ bidId: "a", quantity: 1 }, { bidId: "b", quantity: 2 }];
+  assert.equal(allocationPreview(output, quote, bids, parts), false);
+  assert.match(output.textContent, /0,01/);
+  bids[0].proposedPrice = "0.03";
+  assert.equal(allocationPreview(output, quote, bids, parts), false);
+  assert.match(output.textContent, /Vượt ngân sách/);
+  quote.maxBudget = "2.01";
+  assert.equal(allocationPreview(output, quote, bids, parts), true);
+});
+
+test("routing never falls back to a broader audience by accident", async () => {
+  const { quoteRouting } = await import("../src/pages/wholesale/buyer.js");
+  const selected = new Map([["x", "Xưởng X"]]);
+  assert.throws(() => quoteRouting("direct", false, new Map(), ""), /chọn ít nhất/);
+  assert.throws(() => quoteRouting("matching", false, selected, ""), /loại lụa/);
+  assert.throws(() => quoteRouting("broadcast", false, selected, "SILK"), /loại lụa/);
+  assert.deepEqual(quoteRouting("direct", false, selected, "SILK"), { submitMode: "SEND", artisanIds: ["x"] });
+  assert.deepEqual(quoteRouting("matching", false, selected, "SILK"), { submitMode: "SEND" });
+  assert.deepEqual(quoteRouting("dispatch", false, selected, ""), { submitMode: "DISPATCH" });
+  assert.deepEqual(quoteRouting("broadcast", false, selected, ""), { submitMode: "SEND" });
+  for (const mode of ["direct", "matching", "broadcast", "dispatch"]) {
+    assert.deepEqual(quoteRouting(mode, true, new Map(), ""), { submitMode: "DRAFT" });
+  }
+});

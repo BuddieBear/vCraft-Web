@@ -1,8 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { cartChangeMessage } from "../src/pages/cart/items.js";
 import { mountCart } from "../src/pages/cart.page.js";
 import { setToken } from "../src/api/http.js";
 import { addGuestCartItem, clearGuestCart, isTransientGuestCartMergeError, readGuestCart, setGuestCartItemQuantity, writeGuestCart } from "../src/data/guest-cart.js";
+
+test("checkout conflicts identify changed items by product even after reordering", () => {
+  const row = (id, price, quantity = 1, stockQuantity = 10) => ({
+    product: { id, name: "Lụa " + id, price, stockQuantity }, quantity,
+  });
+  const before = [row("A", "120000.00"), row("B", "150"), row("C", "200"), row("D", "12.50")];
+  const after = [row("D", "12.5"), row("B", null), row("A", "125000", 3, 2), row("E", "10")];
+  const message = cartChangeMessage(before, after, "Kiểm tra lại");
+  assert.match(message, /Lụa A .*120.000.*125.000.*từ 1 thành 3.*chỉ còn 2/);
+  assert.match(message, /Lụa B · không thể đặt/);
+  assert.match(message, /Lụa C · đã xóa/);
+  assert.doesNotMatch(message, /Lụa D/);
+  assert.match(message, /Lụa E · mới thêm/);
+  assert.equal(cartChangeMessage(before, before, "Kiểm tra lại"), "Kiểm tra lại");
+  assert.match(cartChangeMessage(before, [], ""), /trống.*kiểm tra đơn/);
+});
 
 test("guest cart is retained when merge fails for session, permission, transport, or unknown client errors", () => {
   for (const error of [

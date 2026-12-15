@@ -8,7 +8,7 @@ import { normalizeVietnamesePhone, recipientPhoneError, shippingAddressMin, vali
 import { signInPath, sitePaths } from "../site-paths.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
-import { available, renderCartGroups } from "./cart/items.js";
+import { available, cartChangeMessage, renderCartGroups } from "./cart/items.js";
 import { mountRecipients } from "./cart/recipients.js";
 import { renderOrderHistory } from "./cart/orders.js";
 import {
@@ -178,7 +178,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       <div class="cart-header"><h2 id="cart-title">Giỏ hàng <small>(${itemCount()})</small></h2>
         <button type="button" class="icon-button" data-action="close" aria-label="Đóng giỏ hàng">${icon("close")}</button>
       </div>
-      <p class="cart-footnote" role="status"></p>
+      <p class="cart-footnote" role="status" tabindex="-1"></p>
       <div class="cart-workshops"></div>
       <div class="cart-total" hidden><span>Tổng cộng</span><strong></strong></div>
       <form class="account-form checkout-form" hidden>
@@ -302,7 +302,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     const status = message || dialog.querySelector(".cart-footnote[role=status]");
     if (status) {
       status.textContent = error.message;
-      if (message) status.focus();
+      if (checkout) status.focus();
     }
   }
 
@@ -457,11 +457,16 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       notify("Đã tạo đơn " + data.orderCode + "." + (transfer ? " Ghi mã đơn trong nội dung chuyển khoản." : ""), "success");
     } catch (error) {
       if (!dialog.open || buyer !== account.profile) return;
-      if ((error.status === 409 || error.code === "CART_CHANGED") && dialog.open) {
+      if (error.status === 409 || error.code === "CART_CHANGED") {
+        const before = items;
         try {
           await refresh();
           if (!dialog.open || buyer !== account.profile) return;
           render();
+          if (error.code === "CART_CHANGED") {
+            report({ message: cartChangeMessage(before, items, error.message) }, true);
+            return;
+          }
         } catch (refreshError) {
           if (dialog.open && buyer === account.profile) report(refreshError, true);
           return;

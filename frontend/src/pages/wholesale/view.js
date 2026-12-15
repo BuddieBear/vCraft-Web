@@ -17,12 +17,13 @@ export const hasQuoteJournal = status => quoteSteps.indexOf(status) >= quoteStep
 
 export function quoteProgress(status) {
   if (status === "CANCELLED") return paragraph(wholesaleStatusLabel(status));
-  const current = quoteSteps.indexOf(status === "PENDING_DISPATCH" ? "DRAFT" : status);
+  const steps = status === "PENDING_DISPATCH" ? [status, ...quoteSteps.slice(1)] : quoteSteps;
+  const current = steps.indexOf(status);
   if (current < 0) return paragraph(wholesaleStatusLabel(status));
   const list = document.createElement("ol");
   list.className = "quote-progress";
   list.setAttribute("aria-label", "Tiến độ đặt sỉ");
-  for (const [index, step] of quoteSteps.entries()) {
+  for (const [index, step] of steps.entries()) {
     const item = document.createElement("li");
     item.textContent = wholesaleStatusLabel(step);
     if (index < current) item.dataset.completed = "";
@@ -88,17 +89,30 @@ export function quoteMeta(record) {
 }
 
 export const quoteExpired = quote => (daysUntilDeadline(quote.deadline) ?? 0) < 0;
-export const quoteLabel = quote => openQuoteStates.includes(quote.status) && quoteExpired(quote) ? "Đã hết hạn" : wholesaleStatusLabel(quote.status);
+export const progressStatus = quote => openQuoteStates.includes(quote.status) && quoteExpired(quote) ? "EXPIRED" : quote.status;
+export const quoteLabel = quote => progressStatus(quote) === "EXPIRED" ? "Đã hết hạn" : wholesaleStatusLabel(quote.status);
 export function allocationPreview(output, quote, bids, allocations) {
-  if (!allocations.length || allocations.some(item => !Number.isInteger(item.quantity) || item.quantity <= 0) || allocations.reduce((sum, item) => sum + item.quantity, 0) !== quote.targetQuantity) {
-    output.textContent = `Chia đủ ${quote.targetQuantity} sản phẩm để xem tổng tiền.`;
-    return;
+  if (!allocations.length) {
+    output.textContent = "Chọn một báo giá để giao toàn bộ hoặc chọn nhiều báo giá để chia số lượng.";
+    return false;
+  }
+  if (allocations.some(item => !Number.isInteger(item.quantity) || item.quantity <= 0)) {
+    output.textContent = "Nhập số nguyên dương cho mỗi xưởng đã chọn.";
+    return false;
+  }
+  const remaining = quote.targetQuantity - allocations.reduce((sum, item) => sum + item.quantity, 0);
+  if (remaining) {
+    output.textContent = `Đang ${remaining > 0 ? "thiếu" : "thừa"} ${Math.abs(remaining)} sản phẩm so với tổng ${quote.targetQuantity}.`;
+    return false;
   }
   const prices = allocations.map(item => allocatedPriceCents(bids.find(bid => bid.id === item.bidId).proposedPrice, item.quantity, quote.targetQuantity));
   const total = prices.reduce((sum, value) => sum + value, 0n);
   output.textContent = `Tổng tiền phân công · ${formatPrice(decimalFromCents(total))}`;
-  if (prices.includes(0n)) output.textContent += " · Có phần hàng dưới 0,01 ₫.";
-  if (quote.maxBudget != null && total > moneyCents(quote.maxBudget)) output.textContent += " · Vượt ngân sách tối đa.";
+  const zeroPrice = prices.includes(0n);
+  const overBudget = quote.maxBudget != null && total > moneyCents(quote.maxBudget);
+  if (zeroPrice) output.textContent += " · Có phần hàng dưới 0,01 ₫.";
+  if (overBudget) output.textContent += " · Vượt ngân sách tối đa.";
+  return !zeroPrice && !overBudget;
 }
 export const get = async (path, signal) => (await request(path, { auth: true, signal })).data;
 export const write = (path, body, method = "POST") => request(path, { method, body, auth: true });
@@ -206,7 +220,7 @@ export function mountWholesaleFilterBar(target, {
     getParams, hasActiveFilters: () => activeCount() > 0, clear, resetToAll,
     cancelSearch: searchControl.cancel,
     updateCounts(counts) {
-      for (const [value, { count }] of controls) count.textContent = String(counts?.[value] ?? 0);
+      for (const [value, { count }] of controls) count.textContent = counts == null ? "—" : String(counts[value] ?? 0);
     },
   };
 }
@@ -237,8 +251,9 @@ export function mountPageList(target, {
     ...filter, key, initial, signal,
     onInput() {
       requests.abort();
-      pending = false;
-      if (status.textContent === "Đang tải…") status.textContent = "";
+      pending = true;
+      errorSlot.replaceChildren();
+      status.textContent = "Đang lọc…";
       sync();
     },
     onChange() {
@@ -267,6 +282,7 @@ export function mountPageList(target, {
   let pending = false;
   let hasNext = false;
   let page = state.get(key) || 1;
+  let visibleFilters;
   let visiblePage;
   let restoreFocus;
   signal.addEventListener("abort", () => {
@@ -303,6 +319,19 @@ export function mountPageList(target, {
     errorSlot.replaceChildren();
     status.textContent = "Đang tải…";
     sync();
+    const filterKeyNow = filters && JSON.stringify(filters.getParams());
+    if (filters && visibleFilters !== filterKeyNow) {
+      visiblePage?.abort();
+      visibleFilters = undefined;
+      if (visiblePage) {
+        page = 1;
+        state.set(key, page);
+        destination = 1;
+      }
+      items.replaceChildren();
+      nav.hidden = true;
+      filters.updateCounts(null);
+    }
     const skeleton = destination === 1 && (!items.childElementCount || items.firstElementChild.matches("[data-empty-state], [data-skeleton]"))
       && createSkeleton("card-list", { count: 2 });
     if (skeleton) items.replaceChildren(skeleton);
@@ -343,6 +372,7 @@ export function mountPageList(target, {
       preserveScroll(() => {
         visiblePage?.abort();
         visiblePage = pageController;
+        visibleFilters = filterKeyNow;
         items.replaceChildren(fragment);
         page = result.pagination.page;
         hasNext = result.pagination.hasNext;
@@ -356,6 +386,7 @@ export function mountPageList(target, {
     } catch (error) {
       if (!isCurrent()) return;
       status.textContent = "";
+      if (filters && visibleFilters !== filterKeyNow) filters.updateCounts(undefined);
       errorSlot.replaceChildren(createErrorState({ error, onRetry: () => load(destination, true), compact: true }));
     } finally {
       if (skeleton) skeleton.remove();

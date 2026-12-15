@@ -173,7 +173,10 @@ export async function artisanBidView(root, tools) {
   if (editing) panel.append(button("Rút báo giá", async () => {
     await write(path + "/withdraw", { expectedRevision: bid.revision });
     return { refresh: ["artisan-quotes", "artisan-bids"] };
-  }));
+  }, "button", { confirm: {
+    title: "Rút báo giá?", message: "Người mua sẽ không thể chọn báo giá này. Các thay đổi chưa lưu sẽ bị bỏ.",
+    confirmLabel: "Rút báo giá", cancelLabel: "Giữ báo giá", tone: "warning",
+  } }));
 }
 
 function renderAssignment(root, assignment, tools, pageSignal) {

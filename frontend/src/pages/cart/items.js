@@ -15,6 +15,29 @@ export function available(product) {
     product.price != null && product.stockQuantity > 0;
 }
 
+export function cartChangeMessage(before, after, fallback) {
+  if (!after.length) return "Giỏ hàng hiện trống. Hãy kiểm tra đơn đã đặt trước khi thêm hàng lại.";
+  const previous = new Map(before.map(item => [item.product.id, item]));
+  const changes = [];
+  for (const { product, quantity } of after) {
+    const old = previous.get(product.id);
+    previous.delete(product.id);
+    const details = [];
+    if (!old) details.push("mới thêm vào giỏ");
+    else {
+      if (old.product.price != null && product.price != null && moneyCents(old.product.price) !== moneyCents(product.price)) {
+        details.push(`giá từ ${formatPrice(old.product.price)} thành ${formatPrice(product.price)}`);
+      }
+      if (old.quantity !== quantity) details.push(`số lượng từ ${old.quantity} thành ${quantity}`);
+    }
+    if (!available(product)) details.push("không thể đặt");
+    else if (quantity > product.stockQuantity) details.push(`chỉ còn ${product.stockQuantity} trong kho`);
+    if (details.length) changes.push(`${product.name} · ${details.join(", ")}`);
+  }
+  for (const { product } of previous.values()) changes.push(`${product.name} · đã xóa khỏi giỏ`);
+  return changes.length ? `${changes.join(". ")}. Hãy kiểm tra lại giỏ trước khi đặt hàng.` : fallback;
+}
+
 function renderCartItem({ product, quantity }, subtotal) {
   const line = document.createElement("li");
   line.dataset.product = product.id;

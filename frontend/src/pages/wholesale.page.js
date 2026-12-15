@@ -349,9 +349,30 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     visibleView?.controller.abort();
   }, () => { paused = false; load(); });
   account.onChange(() => { pages.clear(); openSections.clear(); discardView(); load(); });
-  refresh.addEventListener("click", () => {
+  const edited = new WeakSet();
+  function markEdited(event) {
+    if (event.target.form) edited.add(event.target.form);
+  }
+  content.addEventListener("input", markEdited);
+  content.addEventListener("change", markEdited);
+  refresh.addEventListener("click", async () => {
     if (busy || confirming || loading || mutations.pending) return;
-    const refreshed = !quoteId && !workshop && refreshLists(visibleView?.reloadLists);
+    const view = visibleView;
+    const listsOnly = !quoteId && !workshop && view?.reloadLists.size;
+    // Refreshing the buyer's lists leaves the creation form intact.
+    const replaced = content.querySelectorAll(listsOnly ? "[data-refresh-list] form" : "form");
+    if ([...replaced].some(node => edited.has(node))) {
+      confirming = true;
+      try {
+        const discard = await confirmAction({
+          title: "Tải lại và bỏ thay đổi?", message: "Thông tin chưa lưu trên biểu mẫu sẽ bị mất.",
+          confirmLabel: "Bỏ thay đổi và tải lại", cancelLabel: "Tiếp tục nhập",
+          tone: "warning", trigger: refresh, signal: view?.controller.signal,
+        });
+        if (!discard || view !== visibleView || view?.controller.signal.aborted) return;
+      } finally { confirming = false; }
+    }
+    const refreshed = listsOnly && refreshLists(view.reloadLists);
     if (!refreshed) {
       load();
       return;

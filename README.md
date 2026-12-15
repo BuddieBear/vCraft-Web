@@ -53,6 +53,12 @@ Xưởng Nếp Vân được tạo với trạng thái `APPROVED`. Trước khi 
 
 **Chuẩn bị bán lẻ.** [Danh mục mở bán](frontend/src/pages/catalog.page.js) gửi `storefront=true`. [Bộ lọc sản phẩm](backend/src/repositories/products.repository.js) loại các xưởng có email kết thúc bằng `@nhaxa.example`. ADMIN cấp tài khoản xưởng thử với miền email khác. ARTISAN hoàn thiện hồ sơ, chờ duyệt rồi đăng một sản phẩm công khai giá `FIXED` còn hàng. Dùng dữ liệu tổng hợp cho đơn và hồ sơ.
 
+**Tổng duyệt nhiều vai trò.** Dùng bốn hồ sơ trình duyệt độc lập cho Guest chuyển sang BUYER, hai ARTISAN và ADMIN. Chuẩn bị hai xưởng đã duyệt có thể chào giá, một hồ sơ khác chờ duyệt, một bài tin công khai và một đơn lẻ chưa hủy có địa chỉ hợp lệ. Để thử chia đơn ở bước 5 và 7, gửi trực tiếp tới cả hai xưởng, nhận hai báo giá rồi chia 20 và 30 trên tổng 50. Xưởng nhận việc bắt đầu sản xuất, tạo lô và ghi công đoạn. BUYER mở nhật ký từ yêu cầu đã chốt. Trang `/trace/private/:code` tải dữ liệu qua `/api/traceability/private/:code/timeline` theo quyền của người mua hoặc xưởng phụ trách lô.
+
+**Kiểm tra thay đổi giá.** BUYER mở giỏ bằng biểu tượng túi trên thanh đầu trang. ARTISAN đổi giá trước khi BUYER đặt hàng. Khi nhận `409 CART_CHANGED`, kiểm tra lại từng món, tổng tiền, địa chỉ và phương thức thanh toán. Chỉ đặt lại khi đồng ý và giỏ đủ hàng. Nếu giỏ đã trống, chọn **Xem đơn hàng** trong giỏ để kiểm tra trước. Trang `/don-ban-le` dành cho ARTISAN và ADMIN.
+
+**Khôi phục sau demo.** Dùng PostgreSQL riêng và thư mục tải lên riêng. Trước buổi diễn tập, lưu bản sao DB và thư mục ảnh cùng thời điểm. Khi cần làm lại, dừng máy chủ demo, khôi phục bản sao vào DB mới và sao chép ảnh sang thư mục mới. Nếu bắt đầu từ DB rỗng, kiểm tra cả `DATABASE_URL` và `MIGRATION_DATABASE_URL` cùng trỏ đến DB demo mới, chạy `npm run db:migrate` rồi `npm run db:seed` và chuẩn bị lại dữ liệu bổ sung ở trên. Kiểm tra cấu hình ảnh, khởi động lại và mở `/api/health`. Seed lại trên DB cũ vẫn giữ các đơn đã tạo.
+
 ### Kịch bản kiểm tra nhanh cho giảng viên
 
 | Bước | Vai trò | URL | Thao tác | Kết quả cần thấy |

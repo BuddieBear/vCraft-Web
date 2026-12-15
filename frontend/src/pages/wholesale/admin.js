@@ -1,3 +1,4 @@
+import { clearFormFieldError } from "../../components/form-errors.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { allocationPreview, bidText, card, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
@@ -55,11 +56,15 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       continue;
     }
     const bids = quote.bids.filter(bid => bid.status === "ACCEPTED");
+    let sumErrorField;
     const allocate = form("", "Lưu phân công", async values => {
       const allocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(values.get(bid.id)) }));
       if (allocations.reduce((total, allocation) => total + allocation.quantity, 0) !== quote.targetQuantity) {
-         throw Object.assign(new Error(`Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.`), { fields: [{ name: bids[0]?.id, message: `Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.` }] });
+        sumErrorField = allocate.elements.namedItem(bids[0]?.id);
+        const message = `Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.`;
+        throw Object.assign(new Error(message), { fields: [{ name: bids[0]?.id, message }] });
       }
+      if (!allocationPreview(preview, quote, bids, allocations)) throw new Error(preview.textContent);
       await write("/wholesale/quotes/" + quote.id + "/assignments", { allocations });
       return quoteListUpdate;
     });
@@ -80,7 +85,13 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     preview.setAttribute("aria-live", "polite");
     allocate.querySelector('button[type="submit"]').before(preview);
     const sync = () => allocationPreview(preview, quote, bids, bids.map(bid => ({ bidId: bid.id, quantity: Number(allocate.elements.namedItem(bid.id).value) })));
-    allocate.addEventListener("input", sync);
+    allocate.addEventListener("input", () => {
+      if (sumErrorField) {
+        clearFormFieldError(sumErrorField);
+        sumErrorField = undefined;
+      }
+      sync();
+    });
     sync();
     panel.append(allocate);
   }
