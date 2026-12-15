@@ -19,6 +19,85 @@
 
 ---
 
+## 🏆 Đối chiếu 9 tiêu chí chấm điểm INT3306
+
+**P.1 · Hướng dẫn chấm nhanh.** Sau khi [khởi tạo PostgreSQL](#4-khởi-tạo-postgresql-phát-triển) và [chạy ứng dụng](#5-chạy-api-danh-mục), mở [trang chủ](http://127.0.0.1:5000/) hoặc [đăng nhập](http://127.0.0.1:5000/dang-nhap). Các liên kết demo dùng cổng mặc định 5000. Nếu dùng máy chủ khác, mở đường dẫn tương ứng trên máy chủ đó. Thay `:slug` hoặc `:code` bằng định danh lấy từ giao diện. Có thể bắt đầu với mã lô `NX-001` ngay sau khi seed.
+
+### Bảng đối chiếu
+
+| Tiêu chí | Trọng số | Nội dung đã triển khai | URL kiểm tra | File chứng minh | Test liên quan | Vai trò |
+| --- | ---: | --- | --- | --- | --- | --- |
+| 1. Chức năng và các tính năng đã cài đặt | 0.35 | Tra mã lô QR, mua lẻ, đặt sỉ, chào giá và quản trị | `/nhat-ky-lo`, `/dat-si` | [Giỏ hàng](frontend/src/pages/cart.page.js) · [Đặt sỉ](frontend/src/pages/wholesale.page.js) | [Bán lẻ](backend/tests/integration/retail-checkout-1-9.test.js) · [Đơn sỉ và QR](backend/tests/integration/wholesale-batch-e2e.test.js) | Guest, BUYER, ARTISAN, ADMIN |
+| 2. Thiết kế logic và dễ sử dụng | 0.10 | Xác nhận thao tác, thông báo, điều hướng bằng phím | `/danh-muc` → giỏ hàng | [Hộp thoại](frontend/src/components/dialog-ux.js) · [Thông báo](frontend/src/components/toast.js) | [Focus và Escape](frontend/tests/dialog-ux.test.js) | Tất cả |
+| 3. Giao diện responsive, hiện đại và có bản sắc | 0.20 | Họa tiết lụa, thanh đầu trang khi cuộn, menu di động | `/`, `/ban-do` | [Huy hiệu lụa](frontend/src/components/silk-emblem.js) · [CSS](frontend/src/styles/main.css) | [Menu](frontend/tests/mobile-menu.test.js) · [Tương phản](frontend/tests/contrast-tokens.test.js) | Tất cả |
+| 4. Hiệu năng AJAX, Fetch và cập nhật DOM | 0.10 | Hủy tìm kiếm cũ, cập nhật danh sách tại chỗ, nhận thông báo SSE | `/danh-muc?mua=1`, `/thong-bao` | [Điều phối request](frontend/src/components/async-control.js) · [DOM](frontend/src/components/partial-updates.js) | [Tìm kiếm](frontend/tests/async-control.test.js) · [SSE](frontend/tests/sse-lifecycle.test.js) | Guest tìm kiếm, tài khoản đã đăng nhập xem thông báo |
+| 5. Phong cách lập trình và kiến trúc | 0.05 | Tách giao diện, nghiệp vụ, truy vấn và định dạng kết quả | `/api/products` | [Kiến trúc](ARCHITECTURE.md) · [Sản phẩm](backend/src/routes/products.routes.js) | [Ranh giới tầng](backend/tests/unit/architecture-boundaries.test.js) | Guest, người đọc mã |
+| 6. Xử lý nhập liệu | 0.05 | Kiểm tra, tự điền, gợi ý, chuyển đổi dữ liệu | `/dang-nhap`, `/dat-si`, giỏ hàng | [Lỗi từng ô](frontend/src/components/form-errors.js) · [Người nhận](frontend/src/pages/cart/recipients.js) | [Validation](backend/tests/integration/input-validation-6-1.test.js) · [Tự điền](frontend/tests/recent-recipients.test.js) | Guest, BUYER, ARTISAN |
+| 7. An ninh | 0.05 | Xác thực, thu hồi phiên, phân quyền theo vai trò và tài nguyên | `/dang-nhap`, `/trace/private/:code` | [Phiên](backend/src/services/auth.service.js) · [Quyền xem lô](backend/src/repositories/traceability.repository.js) | [Phiên](backend/tests/integration/account-lifecycle-1-8.test.js) · [QR riêng](backend/tests/integration/traceability-private-qr.test.js) | BUYER và ARTISAN liên quan đến đơn |
+| 8. Viết lại và định tuyến URL | 0.05 | Chuẩn hóa đường dẫn, tương thích URL cũ, 404 và SEO | `/Danh-Muc`, `/sitemap.xml` | [Định tuyến](backend/src/routes/site.routes.js) · [Metadata](backend/src/presenters/seo.js) | [HTTP](backend/tests/integration/features.test.js) · [SEO](backend/tests/integration/seo.test.js) | Guest |
+| 9. Thao tác cơ sở dữ liệu và độc lập hệ quản trị | 0.05 | Prisma, Repository và bộ điều hợp truy vấn theo hệ quản trị | `/api/health`, `/quan-tri` | [Adapter](backend/src/database/adapter.js) · [SQL PostgreSQL](backend/src/database/postgresql/) | [Adapter](backend/tests/unit/database-adapter.test.js) · [Giao dịch](backend/tests/integration/persistence.test.js) | Guest, ADMIN |
+
+**Tổng trọng số 1.00.** Xem [tài khoản demo](#tài-khoản-và-dữ-liệu-demo), [10 bước kiểm tra](#kịch-bản-kiểm-tra-nhanh-cho-giảng-viên) và [kết quả đo](#bằng-chứng-kiểm-thử).
+
+### Tài khoản và dữ liệu demo
+
+Trên cơ sở dữ liệu demo riêng, đặt `SEED_DEMO_PASSWORD` (12–72 byte UTF-8) theo [hướng dẫn triển khai](docs/deploy.md) rồi chạy `npm run db:seed` ở môi trường phát triển. Người phụ trách demo cung cấp mật khẩu qua kênh riêng. [Seed](prisma/seed.js) giữ mật khẩu và trạng thái hồ sơ đã có khi chạy lại.
+
+| Vai trò | Định danh | Cách lấy mật khẩu |
+| --- | --- | --- |
+| ADMIN | `admin@nhaxa.example` hoặc `admin` | Giá trị `SEED_DEMO_PASSWORD` lúc tạo tài khoản |
+| BUYER | `buyer@nhaxa.example` hoặc `buyer` | Giá trị `SEED_DEMO_PASSWORD` lúc tạo tài khoản |
+| ARTISAN | `nep-van@nhaxa.example` hoặc `nep-van` | Giá trị `SEED_DEMO_PASSWORD` lúc tạo tài khoản |
+
+Xưởng Nếp Vân được tạo với trạng thái `APPROVED`. Trước khi chào giá, kiểm tra tài khoản còn hoạt động và xưởng còn được phép giao dịch. Dùng chung một tab cho Guest và BUYER để kiểm tra chuyển giỏ. Mở ARTISAN và ADMIN trong hai hồ sơ trình duyệt riêng.
+
+**Chuẩn bị bán lẻ.** [Danh mục mở bán](frontend/src/pages/catalog.page.js) gửi `storefront=true`. [Bộ lọc sản phẩm](backend/src/repositories/products.repository.js) loại các xưởng có email kết thúc bằng `@nhaxa.example`. ADMIN cấp tài khoản xưởng thử với miền email khác. ARTISAN hoàn thiện hồ sơ, chờ duyệt rồi đăng một sản phẩm công khai giá `FIXED` còn hàng. Dùng dữ liệu tổng hợp cho đơn và hồ sơ.
+
+### Kịch bản kiểm tra nhanh cho giảng viên
+
+| Bước | Vai trò | URL | Thao tác | Kết quả cần thấy |
+| ---: | --- | --- | --- | --- |
+| 1 | Guest | [Trang chủ](http://127.0.0.1:5000/) → [Mẫu](http://127.0.0.1:5000/danh-muc) → [Mở bán](http://127.0.0.1:5000/danh-muc?mua=1) | So sánh mẫu tham khảo với hàng mở bán. Thêm sản phẩm đã chuẩn bị vào giỏ. | Số lượng trong giỏ tăng. Khách có thể xem và thêm hàng trước khi đăng nhập. |
+| 2 | Guest | [/nhat-ky-lo](http://127.0.0.1:5000/nhat-ky-lo) | Nhập `nx-001` từ [dữ liệu mẫu](frontend/src/data/demo-data.js) hoặc bấm một mã đang hiển thị. | Nhật ký hiện đúng sản phẩm và các công đoạn của lô công khai. |
+| 3 | Guest | [/tin-tuc](http://127.0.0.1:5000/tin-tuc) | ADMIN đăng trước một bài bằng **Đăng ngay**. Khách mở bài từ danh sách. | Trang `/tin-tuc/:slug` hiện tiêu đề và nội dung đã công bố. |
+| 4 | BUYER | [/dang-nhap](http://127.0.0.1:5000/dang-nhap) → giỏ hàng | Đăng nhập từ giỏ. Bấm **Chọn thông tin từ đơn trước**, chọn người nhận, sửa địa chỉ và đặt hàng. Nếu chưa có lịch sử, đặt đơn đầu bằng tay rồi thêm hàng lần nữa. | Giỏ được đồng bộ. Người mua kiểm tra được thông tin trước khi gửi và thấy đơn trong lịch sử. |
+| 5 | BUYER | [/dat-si](http://127.0.0.1:5000/dat-si) | Nhập tên và yêu cầu sản phẩm, chọn nhanh 50, đặt ngày cần hàng trong tương lai. Chọn trực tiếp Nếp Vân và gửi. | Yêu cầu đã gửi xuất hiện trong danh sách. Xưởng được chọn có thể chào giá. |
+| 6 | ARTISAN | [/xuong-cua-toi](http://127.0.0.1:5000/xuong-cua-toi) | Mở sản phẩm của xưởng, tạo lô với mã mới, ghi ngày, tên và ghi chú của công đoạn đầu. | Lô hiển thị công đoạn vừa ghi. Có thể tra mã công khai khi sản phẩm đủ điều kiện. |
+| 7 | ARTISAN | [/dau-thau](http://127.0.0.1:5000/dau-thau) | Dùng Nếp Vân mở yêu cầu còn hạn ở bước 5, nhập giá và thời gian sản xuất rồi gửi. | BUYER mở lại yêu cầu và thấy báo giá của xưởng. |
+| 8 | ADMIN | [/quan-tri](http://127.0.0.1:5000/quan-tri) | Đổi kỳ từ 7 sang 30 ngày, tải CSV hoặc JSON. | Chỉ số cập nhật theo kỳ. Tệp tải xuống chứa dữ liệu báo cáo. |
+| 9 | ADMIN | [/quan-ly-xuong](http://127.0.0.1:5000/quan-ly-xuong) | Chuẩn bị một hồ sơ thử đang chờ duyệt. Lọc theo trạng thái, tìm tên xưởng rồi duyệt hoặc từ chối kèm lý do. | Trạng thái và bộ đếm cập nhật. Xưởng xem được kết quả xử lý. |
+| 10 | Guest | [robots.txt](http://127.0.0.1:5000/robots.txt) · [Sitemap](http://127.0.0.1:5000/sitemap.xml) · [Thử 404](http://127.0.0.1:5000/san-pham/khong-ton-tai) | Mở từng URL và xem mã HTTP trong thẻ Network. Dùng slug chưa tồn tại. | Hai tài liệu đầu trả 200, trang lỗi tiếng Việt trả 404. |
+
+### Kiểm tra sâu theo tiêu chí
+
+- **Tiêu chí 1.** Khách xem [hỏi đáp](frontend/src/data/village-faq.js) ở `/gioi-thieu`, hồ sơ ở `/ho-so-xuong` và [bản đồ](frontend/src/pages/artisan-map.page.js) ở `/ban-do`. BUYER có đơn đã giao có thể [đánh giá giao dịch đã xác minh](backend/tests/integration/verified-reviews-1-13.test.js). Ở `/don-ban-le`, [nghệ nhân xem phần hàng của xưởng, ADMIN xem toàn đơn](backend/tests/integration/retail-order-filter-1-6.test.js). ADMIN còn có thể [quản lý tin](frontend/src/pages/news.page.js) và [điều phối yêu cầu sỉ](frontend/src/pages/wholesale/admin.js) khi người mua chọn phương án này.
+- **Tiêu chí 2.** Dùng Tab để quan sát viền focus, mở giỏ rồi nhấn Escape để kiểm tra nơi nhận lại focus. Với đơn có thể hủy, mở [hộp xác nhận](frontend/src/components/confirm-modal.js) rồi chọn quay lại. Kiểm tra [điều hướng theo vai trò](frontend/src/components/backoffice-nav.js), [đường dẫn phân cấp](frontend/src/components/breadcrumb.js), [nút về đầu trang](frontend/src/components/scroll-to-top.js), [khung chờ và trạng thái rỗng](frontend/src/components/ui-states.js). Trong giỏ BUYER, kiểm tra `aria-expanded` của nút gợi ý và `role="status"` của thông báo trong cây trợ năng.
+- **Tiêu chí 3.** Cuộn trang để xem [thanh đầu trang](frontend/src/components/sticky-header.js), bật `prefers-reduced-motion: reduce` để kiểm tra chuyển động của huy hiệu. Thu hẹp cửa sổ để thử menu, bản đồ và [trang 404](frontend/404.html). Các bài [kiểm tra nhãn tiếng Việt](frontend/tests/vietnamese-consistency.test.js) và tương phản chỉ bao phủ các trường hợp nêu trong test.
+- **Tiêu chí 4.** Trong Network, gõ nhanh rồi xóa từ khóa. Kiểm tra debounce, hủy request cũ bằng AbortController và kết quả cuối trên DOM. Xem [cơ chế ngăn gửi trùng](frontend/src/components/submit-guard.js), [tải ảnh trì hoãn](frontend/tests/media-performance.test.js), [chuyển sang WebP](backend/src/services/media.service.js), [nén và cache](backend/src/app.js), [tải module theo trang](frontend/src/main.js). [Chuông thông báo](frontend/src/components/notification-bell.js) quản lý luồng SSE khi đổi phiên và rời trang.
+- **Tiêu chí 5.** Theo đường đi của `GET /api/products` trong [backend](backend/src/), từ route, middleware và Zod qua controller, service, repository đến Prisma. Presenter chuẩn hóa dữ liệu trả về. Ở [frontend](frontend/src/), `pages/` điều phối màn hình, `components/` quản lý tương tác, `api/` gọi HTTP và `data/` chứa logic thuần.
+- **Tiêu chí 6.** Thử mật khẩu có dấu để xem [giới hạn 12–72 byte UTF-8](frontend/src/data/password-policy.js) và [thanh đo](frontend/src/components/password-meter.js). Đối chiếu lỗi tại ô với [schema backend](backend/src/routes/schemas.js). Giỏ dùng hồ sơ và [gợi ý tối đa 5 người nhận từ 20 đơn gần nhất](frontend/src/data/recent-recipients.js). Gõ `lua` rồi dùng ↓ và Enter trong [gợi ý tìm kiếm](frontend/src/components/search-suggestions.js). Thử [chọn nhanh](frontend/src/components/quick-picks.js), [chuẩn hóa số điện thoại](frontend/src/data/input-values.js) và [xem trước tiền VND](frontend/src/components/money-preview.js).
+- **Tiêu chí 7.** Đối chiếu băm bcrypt, [kiểm tra khóa ký JWT](backend/src/config/security.js), thu hồi phiên, [header bảo mật](backend/src/middlewares/security-headers.js) và [giới hạn tần suất](backend/src/middlewares/rate-limit.js). Với lô sỉ đã được phân công, người mua và xưởng thực hiện mới có quyền xem nhật ký riêng và ảnh liên quan. Xem thêm [kiểm tra ảnh tải lên](backend/src/services/media.service.js), [nhật ký thao tác](backend/src/repositories/audit-log.repository.js), [xử lý ô CSV](backend/src/services/csv.js) và [kiểm tra hiển thị văn bản và URL](frontend/tests/safe-rendering.test.js). Hàm [escapeHtml](frontend/src/data/formatters.js) mã hóa ký tự đặc biệt để văn bản hiển thị đúng khi chèn vào HTML.
+- **Tiêu chí 8.** `/Danh-Muc` và `/danh-muc/` trả 308 về `/danh-muc`. `/login.html?next=/danh-muc` trả 302 đến `/dang-nhap?next=/danh-muc`. Trình duyệt chuyển `/#san-pham` đến danh mục. `/san-pham/%E0%A4%A` trả 400. Xem mã nguồn HTML của bài tin công khai để đối chiếu tiêu đề, mô tả và canonical với sitemap. [Quy tắc URL](frontend/src/site-paths.js) · [Nguồn gốc URL công khai](backend/src/config/site-pages.js)
+- **Tiêu chí 9.** PostgreSQL 18 là hệ quản trị mặc định và là môi trường nghiệm thu chính. Con số 18 bảng ở mục 2 thuộc thiết kế ban đầu. Phiên bản `a0197d1` có 23 model trong [schema Prisma](prisma/schema.prisma) và 23 bảng nghiệp vụ trong [các migration](prisma/migrations/). Repository dùng Prisma hoặc gọi adapter. Đối chiếu [repository kiểm tra kết nối](backend/src/repositories/health.repository.js) với [truy vấn tương ứng](backend/src/database/postgresql/health.js), [báo cáo](backend/src/repositories/admin-analytics.repository.js) với [SQL analytics](backend/src/database/postgresql/analytics.js) và [khóa giao dịch](backend/src/database/postgresql/row-locks.js). Chế độ `portable` hỗ trợ một phần truy vấn trên Prisma PostgreSQL, còn thiếu khóa hàng và một số truy vấn theo quyền. [DDL MySQL](database/mysql/vcraft_mysql.sql) phục vụ [đối chiếu và chuyển đổi](docs/persistence-layer.md). [Test schema](backend/tests/unit/mysql-schema.test.js) kiểm tra tĩnh. Chạy backend trên MySQL cần provider tương ứng.
+
+### Bằng chứng kiểm thử
+
+Kết quả tại mã nguồn `a0197d1`. Các dòng chuyên đề nằm trong bộ unit hoặc tích hợp tương ứng. Khi chạy lại `db:test`, dùng [PostgreSQL trống dành riêng cho kiểm thử](#kiểm-thử-orm).
+
+| Bộ kiểm thử | Lệnh hoặc URL | Kết quả | Bằng chứng |
+| --- | --- | --- | --- |
+| Cú pháp | `npm run check:syntax` | PASS | 244/244 tệp JavaScript |
+| Unit | `npm run test:unit` | PASS | 184/184 bài, 0 bỏ qua |
+| PostgreSQL 18 | `npm run db:test` | PASS | [26/26 nhóm, 35 bài con](backend/tests/integration/orm.test.js), ORM kết thúc với mã 0 trên PostgreSQL 18.6 |
+| Ranh giới kiến trúc | `node --test backend/tests/unit/architecture-boundaries.test.js` | PASS | [14/14 bài](backend/tests/unit/architecture-boundaries.test.js) |
+| Header bảo mật | `node --test backend/tests/unit/security-headers.test.js` | PASS | [2/2 bài](backend/tests/unit/security-headers.test.js) |
+| SEO và định tuyến | `node --test backend/tests/unit/seo.test.js frontend/tests/error-states.test.js` | PASS | [4 bài SEO](backend/tests/unit/seo.test.js) và [4 bài về URL cũ, trang lỗi](frontend/tests/error-states.test.js). Kiểm tra HTTP trong [features](backend/tests/integration/features.test.js) và [SEO](backend/tests/integration/seo.test.js) thuộc lượt PostgreSQL. |
+| Chrome | `/`, `/#san-pham`, `/nhat-ky-lo`, `/tin-tuc`, `/san-pham/khong-ton-tai` | PASS | 20/20 lượt (5 URL × 4 kích thước) trên Chrome ở 360 × 800, 430 × 932, 768 × 1024, 1440 × 900 |
+
+Lượt Chrome kiểm tra trang công khai, chuyển hướng từ hash cũ, tra `nx-001`, trang lỗi 404 và chiều rộng tài liệu. Kịch bản 10 bước ở trên dành cho giảng viên thao tác theo từng vai trò.
+
+---
+
 ## 2. Kiến Trúc Cơ Sở Dữ Liệu (PostgreSQL 18 - Chuẩn Hóa 3NF)
 
 CSDL có **18 bảng**, phân thành 5 phân hệ nghiệp vụ; bảng `quote_recipients` hỗ trợ điều phối yêu cầu tới nhóm xưởng.
