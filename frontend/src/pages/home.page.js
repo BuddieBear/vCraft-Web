@@ -1,7 +1,7 @@
 import { asset, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
-import { referenceProductCard } from "../components/reference-product-card.js";
+import { mountSilkCarousel } from "../components/silk-carousel.js";
 
 const collections = [
   { type: "Vải lụa satin", label: "Lụa satin", image: "silk-rose.webp" },
@@ -97,9 +97,16 @@ export function renderHome(container) {
     <section class="home-featured section-shell" aria-labelledby="home-silk-title" hidden>
       <div class="section-heading">
         <div><p class="eyebrow"><span></span>Bộ sưu tập</p><h2 id="home-silk-title">Mẫu lụa từ các xưởng</h2></div>
-        <a class="text-link" href="${sitePaths.catalog}">Xem tất cả mẫu lụa ${icon("arrow")}</a>
+        <div class="silk-actions">
+          <a class="text-link" href="${sitePaths.catalog}">Xem tất cả mẫu lụa ${icon("arrow")}</a>
+          <div class="silk-arrows" hidden>
+            <button type="button" data-step="-1" aria-controls="silk-track" aria-label="Mẫu lụa trước">${icon("left")}</button>
+            <button type="button" data-step="1" aria-controls="silk-track" aria-label="Mẫu lụa tiếp theo">${icon("right")}</button>
+          </div>
+        </div>
       </div>
-      <div class="reference-grid"></div>
+      <div class="silk-viewport"><div id="silk-track"></div></div>
+      <span class="sr-only" role="status"></span>
     </section>
 
     <section class="home-order" aria-labelledby="home-order-title">
@@ -142,14 +149,8 @@ export function renderHome(container) {
 
   const featured = container.querySelector(".home-featured");
   request("/artisans/reference/products").then(({ data }) => {
-    const workshops = new Set();
-    const highlights = data.filter(product => {
-      if (workshops.has(product.workshopName)) return false;
-      workshops.add(product.workshopName);
-      return true;
-    }).slice(0, 4);
-    if (!highlights.length) return;
-    featured.querySelector(".reference-grid").append(...highlights.map(referenceProductCard));
+    if (!data.length) return;
+    mountSilkCarousel(featured, data);
     showSection(featured);
   }).catch(() => { /* The full catalog handles loading errors and retries. */ });
 

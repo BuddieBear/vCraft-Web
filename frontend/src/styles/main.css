@@ -213,9 +213,64 @@ h2 em { color: var(--rust); font-weight: inherit; }
 .home-story-copy > p:not(.eyebrow) { max-width: 52ch; color: var(--soft-ink); line-height: 1.8; }
 .story-links { display: flex; flex-wrap: wrap; gap: 15px 26px; margin-top: 26px; align-items: center; font-size: .92rem; }
 .home-featured, .home-map { padding-block: var(--home-space); }
-.home-featured .reference-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .home-featured .section-heading, .home-news .section-heading { margin-bottom: 32px; }
 .home-featured .section-heading h2 { margin-top: 14px; }
+.silk-actions, .silk-arrows { display: flex; align-items: center; gap: 10px; }
+.silk-actions { gap: 24px; flex-shrink: 0; }
+.silk-arrows button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #bba48e;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--rust);
+}
+.silk-arrows button:is(:hover, :focus-visible) { background: var(--rust); border-color: var(--rust); color: var(--paper); }
+.silk-viewport { overflow: clip; overflow-clip-margin: 5px; }
+#silk-track {
+  --visible: 5;
+  --gap: clamp(14px, 1.5vw, 22px);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% + var(--gap)) / var(--visible) - var(--gap));
+  gap: var(--gap);
+}
+.home-featured .reference-product-image { position: relative; }
+.home-featured .reference-product-title { text-wrap: balance; }
+.silk-summary {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: end;
+  padding: clamp(12px, 1.2vw, 18px);
+  color: white;
+  background: linear-gradient(transparent 12%, #21150d99 55%, #21150df5);
+  font-size: clamp(.85rem, 1.05vw, .96rem);
+  line-height: 1.5;
+  text-wrap: pretty;
+  opacity: 0;
+}
+.reference-product-open:is(:hover, :focus-visible) .silk-summary { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .silk-summary { transition: opacity .35s ease; }
+  .silk-arrows button { transition: background-color .2s, color .2s, border-color .2s; }
+}
+@media (max-width: 1099px) {
+  #silk-track { --visible: 4; }
+}
+@media (max-width: 899px) {
+  #silk-track { --visible: 3; }
+  .home-featured .section-heading { display: grid; gap: 12px; margin-bottom: 20px; }
+  .silk-actions { justify-content: space-between; gap: 8px; }
+}
+@media (max-width: 619px) {
+  #silk-track { --visible: 2; }
+  .silk-actions { font-size: .88rem; }
+  .silk-summary { font-size: .8rem; padding: 9px; line-height: 1.4; background: linear-gradient(transparent, #21150dd9 50%); }
+}
 .home-order { color: var(--paper); background: #48261b; }
 .home-order .section-shell { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; }
 .home-order .section-shell > div { padding-block: clamp(32px, 4vw, 64px); padding-right: 24px; }
@@ -1022,7 +1077,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   .catalog-switch { gap: 16px; }
   .catalog-switch .button { font-size: .84rem; }
   .quote-progress { grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .reference-filters ~ .reference-grid:has(.reference-product), .home-featured .reference-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .reference-filters ~ .reference-grid:has(.reference-product) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
   .reference-product-title { font-size: 1rem; }
   .reference-product-copy strong { font-size: .87rem; }
   .sign-in-card { margin-top: 30px; }
