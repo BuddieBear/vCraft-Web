@@ -1,13 +1,13 @@
 import { setEvidenceImage } from "../api/http.js";
 import { icon } from "../components/ui.js";
-
-const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
+import { batchStatusLabel } from "../data/display-labels.js";
+import { formatDateVN } from "../data/formatters.js";
 
 export function renderTimeline(target, batch, accordion) {
   const heading = document.createElement("h3");
   heading.textContent = batch.product.name;
   const progress = document.createElement("p");
-  const state = batch.status === "COMPLETED" ? "Đã hoàn thành" : "Đang sản xuất";
+  const state = batchStatusLabel(batch.status);
   progress.textContent = `${batch.product.artisan.workshopName} · ${state} · ${batch.logs.length} công đoạn đã ghi nhận`;
   target.replaceChildren(heading, progress);
   const storyText = batch.product.culturalStory || batch.product.description;
@@ -46,7 +46,7 @@ function renderStageNote(target, log) {
   if (log.loggedAt) {
     const time = document.createElement("time");
     time.dateTime = log.loggedAt;
-    time.textContent = date.format(new Date(log.loggedAt));
+    time.textContent = formatDateVN(log.loggedAt);
     target.append(time);
   }
   const note = document.createElement("p");
@@ -58,6 +58,10 @@ function stageMedia(log) {
   const media = document.createDocumentFragment();
   for (const path of log.evidenceImageUrls) {
     const image = document.createElement("img");
+    image.width = 480;
+    image.height = 360;
+    image.loading = "lazy";
+    image.decoding = "async";
     image.alt = `Minh chứng công đoạn ${log.stageTitle}`;
     image.referrerPolicy = "no-referrer";
     if (setEvidenceImage(image, path)) media.append(image);

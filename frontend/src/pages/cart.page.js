@@ -1,24 +1,164 @@
-import { formatPrice, icon, saleUnits } from "../components/ui.js";
-import { request, signedIn } from "../api/http.js";
-import { paymentLabel } from "../data/payment-labels.js";
-import { reviewForm } from "./reviews.page.js";
+import { confirmAction, formatPrice, icon } from "../components/ui.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
+import { getSessionToken, request, signedIn } from "../api/http.js";
+import { paymentMethodLabel } from "../data/payment-labels.js";
+import { decimalFromCents } from "../data/quote-pricing.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
-import { recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
-import { retailStatusLabels as orderStatus } from "../data/retail-status.js";
+import { normalizeVietnamesePhone, recipientPhoneError, shippingAddressMin, validRecipientPhone } from "../data/input-values.js";
+import { signInPath, sitePaths } from "../site-paths.js";
+import { createEmptyState, createSkeleton } from "../components/ui-states.js";
+import { enhanceDialog } from "../components/dialog-ux.js";
+import { available, cartChangeMessage, renderCartGroups } from "./cart/items.js";
+import { mountRecipients } from "./cart/recipients.js";
+import { renderOrderHistory } from "./cart/orders.js";
+import {
+  addGuestCartItem,
+  clearGuestCart,
+  isPurchasableRetailProduct,
+  isTransientGuestCartMergeError,
+  readGuestCart,
+  setGuestCartItemQuantity,
+  writeGuestCart,
+} from "../data/guest-cart.js";
 
-export function mountCart(dialog, updateBadge, notify, account) {
+const browseProducts = { label: "Khám phá sản phẩm đang bán", href: sitePaths.catalog + "?mua=1", primary: true };
+function syncPayment(form) {
+  const transfer = form.elements.namedItem("paymentMethod").value === "BANK_TRANSFER";
+  form.querySelector(".checkout-payment-note").hidden = !transfer;
+  form.querySelector(".cart-checkout").textContent = "Đặt hàng · " + paymentMethodLabel(transfer ? "BANK_TRANSFER" : "COD");
+}
+
+export function mountCart(dialog, updateBadge, notify, account, trigger) {
+  const dialogUx = enhanceDialog(dialog, { trigger });
+  function showCart(opener) {
+    if (dialog.open) return;
+    dialogUx.recordOpener(opener);
+    dialog.showModal();
+  }
+
   let items = [];
   let busy = false;
+  let confirming = false;
+  const cartWrite = createSubmitGuard();
   let revision = 0;
   let confirmedItems = [];
+  let merge = null;
+  let ordersController = null;
+
+  function isBuyer() {
+    return signedIn() && account.profile?.role === "BUYER";
+  }
+
+  let checkout;
+  const currentBuyerId = () => isBuyer() ? account.profile.id : null;
+
+  function clearCheckout() {
+    checkout?.destroy();
+    checkout = undefined;
+  }
+
+  function currentPathWithOpenCart() {
+    const url = new URL(location.href);
+    url.searchParams.set("openCart", "1");
+    return url.pathname + (url.search || "") + (url.hash || "");
+  }
+
+  function checkoutLoginHref() {
+    return `${signInPath}?${new URLSearchParams({
+      returnTo: currentPathWithOpenCart(),
+      reason: "checkout",
+    })}`;
+  }
+
+  async function mergeGuestCart() {
+    if (!isBuyer()) return;
+    const session = getSessionToken();
+    const buyer = currentBuyerId();
+    const current = () => buyer === currentBuyerId() && session === getSessionToken();
+    if (merge?.session === session && merge.buyer === buyer) return merge.promise;
+    const pending = readGuestCart();
+    if (!pending.length) return;
+
+    const task = { session, buyer };
+    merge = task;
+    task.promise = (async () => {
+      let serverItems = [];
+      try {
+        const res = await request("/retail/cart", { auth: true });
+        serverItems = Array.isArray(res.data) ? res.data : [];
+      } catch {
+        return;
+      }
+
+      const transientFailures = [];
+      let mergedCount = 0;
+      let adjustedOrSkipped = 0;
+
+      for (const guestItem of pending) {
+        if (!current()) return;
+        const existingServer = serverItems.find(entry => entry.product.id === guestItem.product.id);
+        const existingQty = existingServer?.quantity || 0;
+        const maxStock = existingServer?.product?.stockQuantity ?? Number(guestItem.product.stockQuantity) ?? 0;
+        const desiredQty = existingQty + guestItem.quantity;
+        const targetQty = Math.min(desiredQty, maxStock);
+
+        if (!targetQty || targetQty <= existingQty) {
+          adjustedOrSkipped += 1;
+          continue;
+        }
+        if (targetQty < desiredQty) {
+          adjustedOrSkipped += 1;
+        }
+
+        try {
+          await request(`/retail/cart/${encodeURIComponent(guestItem.product.id)}`, {
+            method: "PUT",
+            body: { quantity: targetQty },
+            auth: true,
+          });
+          mergedCount += 1;
+        } catch (error) {
+          if (isTransientGuestCartMergeError(error)) {
+            transientFailures.push(guestItem);
+          } else {
+            adjustedOrSkipped += 1;
+          }
+        }
+      }
+
+      if (!current()) return;
+      if (transientFailures.length) {
+        writeGuestCart(transientFailures);
+      } else {
+        clearGuestCart();
+      }
+
+      if (mergedCount > 0 && adjustedOrSkipped === 0) {
+        notify("Đã giữ nguyên giỏ hàng của bạn sau khi đăng nhập.", "success");
+      } else if (adjustedOrSkipped > 0) {
+        notify("Đã đồng bộ giỏ hàng; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
+      }
+    })().finally(() => {
+      if (merge === task) merge = null;
+    });
+
+    return task.promise;
+  }
 
   async function refresh() {
     const version = ++revision;
-    if (!signedIn() || account.profile?.role !== "BUYER") {
+    if (!signedIn()) {
+      items = readGuestCart();
+      updateBadge(itemCount());
+      return;
+    }
+    if (account.profile?.role !== "BUYER") {
       items = [];
       updateBadge(0);
       return;
     }
+    await mergeGuestCart();
+    if (version !== revision || !isBuyer()) return;
     const { data } = await request("/retail/cart", { auth: true });
     if (version !== revision) return;
     items = data;
@@ -30,76 +170,107 @@ export function mountCart(dialog, updateBadge, notify, account) {
   }
 
   function render() {
-    confirmedItems = items.map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
+    // Preserve even intentionally cleared fields and edits made during a cart request.
+    if (!items.length || checkout?.buyerId !== currentBuyerId()) clearCheckout();
+    confirmedItems = items.filter(({ product }) => product.price != null)
+      .map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
     dialog.innerHTML = `
-      <div class="cart-header"><h2 id="cart-title">Giỏ lụa <small>(${itemCount()})</small></h2>
+      <div class="cart-header"><h2 id="cart-title">Giỏ hàng <small>(${itemCount()})</small></h2>
         <button type="button" class="icon-button" data-action="close" aria-label="Đóng giỏ hàng">${icon("close")}</button>
       </div>
-      <p class="cart-footnote" role="status"></p>
-      <ul class="cart-items"></ul>
-      <div class="cart-total" hidden><span>Tạm tính</span><strong></strong></div>
+      <p class="cart-footnote" role="status" tabindex="-1"></p>
+      <div class="cart-workshops"></div>
+      <div class="cart-total" hidden><span>Tổng cộng</span><strong></strong></div>
       <form class="account-form checkout-form" hidden>
         <label>Tên người nhận<input name="recipientName" autocomplete="name" maxlength="120" required></label>
-        <label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" required></label>
+        <label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" required></label>
         <label>Địa chỉ giao hàng<textarea name="shippingAddress" autocomplete="street-address" minlength="${shippingAddressMin}" maxlength="2000" required></textarea></label>
         <label>Ghi chú giao hàng<textarea name="shippingNote" maxlength="2000"></textarea></label>
-        <button class="button button-primary cart-checkout" type="submit">Đặt hàng · trả khi nhận</button>
+        <fieldset class="checkout-payment">
+          <legend>Phương thức thanh toán</legend>
+          <label><input type="radio" name="paymentMethod" value="COD" checked> ${paymentMethodLabel("COD")}</label>
+          <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER"> Chuyển khoản ngân hàng (xác nhận khi giao)</label>
+          <p class="checkout-payment-note" hidden>Sau khi tạo đơn, vui lòng ghi đúng mã đơn hàng trong nội dung chuyển khoản. Xưởng sẽ xác nhận đã nhận tiền trước khi hoàn tất giao hàng.</p>
+        </fieldset>
+        <button class="button button-primary cart-checkout" type="submit">Đặt hàng · ${paymentMethodLabel("COD")}</button>
+        <p class="trade-feedback" data-checkout-status role="status" tabindex="-1"></p>
       </form>
       <button class="text-button" type="button" data-action="orders">Xem đơn hàng</button>
+      <p class="cart-footnote" data-orders-status role="status"></p>
       <div class="cart-orders"></div>`;
-    const list = dialog.querySelector(".cart-items");
-    const status = dialog.querySelector("[role=status]");
+    const list = dialog.querySelector(".cart-workshops");
     const orders = dialog.querySelector('[data-action="orders"]');
-    orders.hidden = account.profile?.role !== "BUYER";
+    orders.hidden = !isBuyer();
     if (!items.length) {
-      status.textContent = "Giỏ lụa đang trống.";
+      list.append(createEmptyState({
+        compact: true,
+        title: "Giỏ hàng đang trống",
+        description: "Chọn các mẫu lụa thủ công đang mở bán từ các xưởng Nha Xá.",
+        actions: [{ ...browseProducts, className: "cart-empty-cta" }],
+      }));
       return;
     }
-    let canCheckout = true;
-    for (const { product, quantity } of items) {
-      const line = document.createElement("li");
-      line.innerHTML = `
-        <div>
-          <strong></strong><p></p>
-          <div class="quantity">
-            <button type="button" data-action="decrease" aria-label="Giảm số lượng">${icon("minus")}</button>
-            <span></span>
-            <button type="button" data-action="increase" aria-label="Tăng số lượng">${icon("plus")}</button>
-            <button class="remove" type="button" data-action="remove">Xóa</button>
-          </div>
-        </div>`;
-      line.dataset.product = product.id;
-      line.querySelector("strong").textContent = product.name;
-      const price = line.querySelector("p");
-      price.textContent = formatPrice(product.price, saleUnits[product.saleUnit]);
-      const available = product.isAvailable ?? (product.isPublished && product.price !== null);
-      if (!available || quantity > product.stockQuantity) {
-        canCheckout = false;
-        const warning = document.createElement("p");
-        warning.textContent = available
-          ? `Tồn kho còn ${product.stockQuantity}. Hãy giảm số lượng hoặc xóa sản phẩm.`
-          : "Sản phẩm hiện không thể đặt. Hãy xóa khỏi giỏ để tiếp tục.";
-        price.after(warning);
+    const { grandTotal, hasPriced, workshopCount, blocked, removable } = renderCartGroups(list, items);
+    if (blocked.length) {
+      const banner = document.createElement("div");
+      banner.className = "cart-unavailable-banner";
+      const warning = document.createElement("p");
+      warning.textContent = "Cần kiểm tra trước khi đặt hàng: " + blocked.join(", ") + ".";
+      banner.append(warning);
+      if (removable) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button button-outline";
+        remove.dataset.action = "remove-unavailable";
+        remove.textContent = "Xóa các món không khả dụng";
+        banner.append(remove);
       }
-      line.querySelector("span").textContent = quantity;
-      line.querySelector('[data-action="increase"]').disabled = !available || quantity >= product.stockQuantity;
-      list.append(line);
+      list.before(banner);
     }
     const total = dialog.querySelector(".cart-total");
     total.hidden = false;
-    total.querySelector("strong").textContent = formatPrice(items.reduce((sum, { product, quantity }) => sum + Number(product.price) * quantity, 0));
-    const form = dialog.querySelector("form");
-    bindFormErrors(form);
-    form.hidden = false;
-    form.querySelector('[type="submit"]').disabled = !canCheckout;
-    form.elements.namedItem("recipientName").value = account.profile?.fullName || "";
-    const phone = account.profile?.phone;
-    form.elements.namedItem("recipientPhone").value = phone && validRecipientPhone(phone) ? phone : "";
+    total.querySelector("strong").textContent = hasPriced ? formatPrice(decimalFromCents(grandTotal)) : "Liên hệ";
+    if (workshopCount > 1) {
+      const note = document.createElement("p");
+      note.className = "cart-footnote";
+      note.textContent = `Đơn hàng gồm ${workshopCount} xưởng — mỗi xưởng sẽ xác nhận và giao phần hàng riêng.`;
+      total.before(note);
+    }
+    const form = dialog.querySelector(".checkout-form");
+    if (!isBuyer()) {
+      form.hidden = true;
+      const guestCheckout = document.createElement("div");
+      guestCheckout.className = "cart-guest-checkout";
+      guestCheckout.innerHTML = `
+        <strong>Đăng nhập để thanh toán</strong>
+        <p>Đăng nhập tài khoản người mua để hoàn tất đặt hàng — giỏ hàng của bạn sẽ được tự động giữ nguyên.</p>
+        <a class="button button-primary cart-checkout" href="${checkoutLoginHref()}">Đăng nhập để thanh toán</a>`;
+      total.after(guestCheckout);
+      return;
+    }
+    if (checkout) {
+      checkout.restore(form);
+    } else {
+      form.hidden = false;
+      bindFormErrors(form);
+      checkout = mountRecipients(dialog, form, account.profile, currentBuyerId);
+      form.addEventListener("change", event => {
+        if (event.target.name === "paymentMethod") syncPayment(form);
+      });
+      syncPayment(form);
+    }
+    checkout.form.querySelector('[type="submit"]').disabled = blocked.length > 0;
   }
 
   async function updateQuantity(id, quantity, product) {
+    if (!signedIn()) {
+      items = setGuestCartItemQuantity(id, quantity);
+      updateBadge(itemCount());
+      return;
+    }
     const buyer = account.profile;
     await request("/retail/cart/" + encodeURIComponent(id), { method: "PUT", body: { quantity }, auth: true });
+    if (buyer !== account.profile) return;
     try {
       await refresh();
     } catch {
@@ -109,13 +280,30 @@ export function mountCart(dialog, updateBadge, notify, account) {
       else if (item) item.quantity = quantity;
       else if (product) items.push({ product: { ...product, isAvailable: true }, quantity });
       updateBadge(itemCount());
-      notify("Đã cập nhật giỏ hàng. Danh sách sẽ được tải lại khi mở giỏ.");
+      notify("Đã cập nhật giỏ hàng. Danh sách sẽ được tải lại khi mở giỏ.", "info");
     }
   }
 
-  function report(error) {
-    const status = dialog.querySelector("[role=status]");
-    if (status) status.textContent = error.message;
+  async function removeUnavailable() {
+    const buyer = account.profile;
+    const unavailable = items.filter(({ product }) => !available(product));
+    const results = await Promise.allSettled(unavailable.map(({ product }) => request(
+      "/retail/cart/" + encodeURIComponent(product.id), { method: "PUT", auth: true, body: { quantity: 0 } },
+    )));
+    if (buyer !== account.profile) return;
+    const removed = new Set(unavailable.filter((_, index) => results[index].status === "fulfilled").map(({ product }) => product.id));
+    items = items.filter(({ product }) => !removed.has(product.id));
+    updateBadge(itemCount());
+    return results.find(result => result.status === "rejected")?.reason;
+  }
+
+  function report(error, checkout = false) {
+    const message = checkout && dialog.querySelector(".checkout-form:not([hidden]) [data-checkout-status]");
+    const status = message || dialog.querySelector(".cart-footnote[role=status]");
+    if (status) {
+      status.textContent = error.message;
+      if (checkout) status.focus();
+    }
   }
 
   async function requireBuyer() {
@@ -128,69 +316,32 @@ export function mountCart(dialog, updateBadge, notify, account) {
 
   async function showOrders(page = 1, id) {
     const target = dialog.querySelector(".cart-orders");
+    const status = dialog.querySelector("[data-orders-status]");
     const profile = account.profile;
-    const { data, pagination } = await request(id ? `/retail/orders/${encodeURIComponent(id)}` : `/retail/orders?limit=24&page=${page}`, { auth: true });
-    if (!target.isConnected || !dialog.open || account.profile !== profile) return;
+    ordersController?.abort();
+    const controller = ordersController = new AbortController();
+    const skeleton = createSkeleton("card-list", { count: id ? 1 : 2, compact: true });
+    status.textContent = id ? "Đang tải chi tiết đơn hàng…" : "Đang tải lịch sử đơn hàng…";
+    target.replaceChildren(skeleton);
+    let result;
+    try {
+      result = await request(id ? `/retail/orders/${encodeURIComponent(id)}` : `/retail/orders?limit=24&page=${page}`, {
+        auth: true,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted || ordersController !== controller || !target.isConnected || !dialog.open || account.profile !== profile) return;
+      status.textContent = error.message;
+      return;
+    } finally {
+      if (ordersController === controller) ordersController = null;
+      skeleton.remove();
+    }
+    if (controller.signal.aborted || !target.isConnected || !dialog.open || account.profile !== profile) return;
+    status.textContent = "";
+    const { data, pagination } = result;
     const rows = id ? [data] : data;
-    const heading = document.createElement("h3");
-    heading.textContent = id ? "Chi tiết đơn hàng" : rows.length ? "Lịch sử đơn hàng" : "Bạn chưa có đơn hàng.";
-    const orders = document.createElement("ul");
-    for (const order of rows) {
-      const item = document.createElement("li");
-      item.textContent = `${order.orderCode} · ${orderStatus[order.status]} · ${formatPrice(order.totalAmount)} · ${paymentLabel(order)}`;
-      if (order.fulfillments.length > 1 || id) {
-        const progress = document.createElement("ul");
-        for (const part of order.fulfillments) {
-          const row = document.createElement("li");
-          row.textContent = `${part.artisan.workshopName} · ${orderStatus[part.status]} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
-          progress.append(row);
-        }
-        item.append(progress);
-      }
-      if (id) {
-        const lines = document.createElement("ul");
-        for (const line of order.items) {
-          const row = document.createElement("li");
-          row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
-          lines.append(row);
-        }
-        const shipping = document.createElement("p");
-        shipping.textContent = [order.recipientName, order.recipientPhone, order.shippingAddress, order.shippingNote].filter(Boolean).join(" · ");
-        item.append(lines, shipping);
-      }
-      if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && order.fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
-        const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.className = "button button-outline";
-        cancel.dataset.action = "cancel-order";
-        cancel.dataset.order = order.id;
-        cancel.dataset.page = page;
-        if (id) cancel.dataset.detail = id;
-        cancel.textContent = "Hủy đơn";
-        item.append(cancel);
-      }
-      if (order.status === "DELIVERED" && order.paymentStatus === "PAID") {
-        const delivered = new Set(order.fulfillments.filter(part => part.status === "DELIVERED").map(part => part.artisanId));
-        const review = reviewForm(order, "retailOrderId", order.items.filter(line => delivered.has(line.artisanId)).map(line => ({
-          productId: line.productId, productName: line.product.name,
-          artisanId: line.artisanId, workshopName: line.artisan.workshopName,
-        })));
-        if (review) item.append(review);
-      }
-      orders.append(item);
-    }
-    target.replaceChildren(heading, orders);
-    if (!pagination) return;
-    for (const [available, next, label] of [[page > 1, page - 1, "Trang trước"], [pagination.hasNext, page + 1, "Trang sau"]]) {
-      if (!available) continue;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "button button-outline";
-      button.dataset.action = "orders";
-      button.dataset.page = next;
-      button.textContent = label;
-      target.append(button);
-    }
+    renderOrderHistory(target, { rows, page, id, pagination, browseProducts });
   }
 
   dialog.addEventListener("click", async event => {
@@ -201,79 +352,186 @@ export function mountCart(dialog, updateBadge, notify, account) {
       dialog.close();
       return;
     }
-    if (busy) return;
-    busy = control.disabled = true;
-    try {
-      if (action === "orders" || action === "cancel-order") {
-        if (action === "cancel-order") {
-          if (!window.confirm("Hủy đơn hàng này?")) return;
-          await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
-          notify("Đã hủy đơn hàng.");
-        }
-        await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
-        return;
+    if (busy || confirming || control.disabled) return;
+    const buyer = account.profile;
+    if (action === "cancel-order") {
+      const closeSignal = new AbortController();
+      const abortOnClose = () => closeSignal.abort();
+      dialog.addEventListener("close", abortOnClose, { once: true });
+      let confirmed = false;
+      confirming = true;
+      try {
+        confirmed = await confirmAction({
+          title: "Hủy đơn hàng lẻ",
+          message: "Bạn có chắc muốn hủy đơn hàng này? Số lượng sản phẩm sẽ được hoàn về kho.",
+          confirmLabel: "Xác nhận hủy đơn",
+          cancelLabel: "Giữ lại đơn",
+          tone: "danger",
+          trigger: control,
+          signal: closeSignal.signal,
+        });
+      } finally {
+        confirming = false;
+        dialog.removeEventListener("close", abortOnClose);
       }
-      const id = control.closest("[data-product]").dataset.product;
-      const item = items.find(entry => entry.product.id === id);
-      const form = dialog.querySelector("form");
-      const draft = new FormData(form);
-      await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
-      if (!dialog.open) return;
-      render();
-      for (const [key, value] of draft) dialog.querySelector("form").elements.namedItem(key).value = value;
+      if (!confirmed || busy || !dialog.open || buyer !== account.profile || !control.isConnected) return;
+    }
+    busy = true;
+    const cartMutation = action !== "orders" && action !== "cancel-order";
+    try {
+      const pendingLabel = action === "cancel-order" ? "Đang hủy đơn…"
+        : action === "remove-unavailable" ? "Đang dọn giỏ…" : action === "remove" ? "Đang xóa…" : null;
+      await cartWrite.run(control, async () => {
+        if (!cartMutation) {
+          if (action === "cancel-order") {
+            await request(`/retail/orders/${encodeURIComponent(control.dataset.order)}/status`, { method: "PATCH", auth: true, body: { status: "CANCELLED" } });
+            if (buyer !== account.profile || !dialog.open) return;
+            checkout?.reset();
+            notify("Đã hủy đơn hàng.", "success");
+          }
+          await showOrders(Number(control.dataset.page || 1), control.dataset.detail);
+          return;
+        }
+        let partialFailure;
+        if (action === "remove-unavailable") {
+          if (!isBuyer()) return;
+          partialFailure = await removeUnavailable();
+        } else {
+          const id = control.closest("[data-product]")?.dataset.product;
+          const item = items.find(entry => entry.product.id === id);
+          if (!item) return;
+          await updateQuantity(id, action === "remove" ? 0 : item.quantity + (action === "increase" ? 1 : -1));
+        }
+        if (!dialog.open || buyer !== account.profile) return;
+        render();
+        if (partialFailure) report(partialFailure);
+      }, { pendingLabel });
     } catch (error) {
-      report(error);
-    } finally { busy = control.disabled = false; }
+      if (cartMutation && isBuyer() && error.status === 409 && dialog.open && buyer === account.profile) {
+        try {
+          await refresh();
+          if (!dialog.open || buyer !== account.profile) return;
+          render();
+        } catch {
+          // Keep the current cart view and still show the conflict message.
+        }
+      }
+      if (dialog.open) report(error);
+    } finally { busy = false; }
   });
 
   dialog.addEventListener("submit", async event => {
     if (!event.target.matches(".checkout-form")) return;
     event.preventDefault();
     const form = event.target;
-    const button = form.querySelector("button");
-    if (busy || button.disabled) return;
+    const button = form.querySelector('[type="submit"]');
+    if (busy || confirming || button.disabled) return;
     clearFormErrors(form);
-    dialog.querySelector("[role=status]").textContent = "";
-    const values = Object.fromEntries(new FormData(form));
-    if (!validRecipientPhone(values.recipientPhone)) {
-      showFormErrors(form, [{ name: "recipientPhone", message: recipientPhoneError }]);
+    const feedback = form.querySelector("[data-checkout-status]");
+    feedback.textContent = "";
+    const draft = new FormData(form);
+    const values = Object.fromEntries([...draft].map(([name, value]) => [name, value.trim()]));
+    const fields = [];
+    if (!values.recipientName) fields.push({ name: "recipientName", message: "Nhập tên người nhận." });
+    values.recipientPhone = normalizeVietnamesePhone(values.recipientPhone);
+    if (!validRecipientPhone(values.recipientPhone)) fields.push({ name: "recipientPhone", message: recipientPhoneError });
+    if (values.shippingAddress.length < shippingAddressMin) {
+      fields.push({ name: "shippingAddress", message: `Nhập địa chỉ giao hàng có ít nhất ${shippingAddressMin} ký tự.` });
+    }
+    if (fields.length) {
+      showFormErrors(form, fields);
       return;
     }
-    busy = button.disabled = true;
+    const buyer = account.profile;
+    busy = true;
     try {
-      const { data } = await request("/retail/checkout", {
-        method: "POST", auth: true, body: { ...values, paymentMethod: "COD", confirmedItems },
-      });
+      const { data } = await cartWrite.run(button, () => request("/retail/checkout", {
+        method: "POST", auth: true, body: { ...values, shippingNote: values.shippingNote || null, confirmedItems },
+      }), { inert: form, statusEl: feedback, pendingLabel: "Đang tạo đơn…" });
+      if (buyer !== account.profile) return;
       items = [];
       updateBadge(0);
+      clearCheckout();
       dialog.close();
-      notify("Đã tạo đơn " + data.orderCode + ".");
+      const transfer = data.paymentMethod === "BANK_TRANSFER";
+      notify("Đã tạo đơn " + data.orderCode + "." + (transfer ? " Ghi mã đơn trong nội dung chuyển khoản." : ""), "success");
     } catch (error) {
-      if (error.code === "CART_CHANGED" && dialog.open) {
+      if (!dialog.open || buyer !== account.profile) return;
+      if (error.status === 409 || error.code === "CART_CHANGED") {
+        const before = items;
         try {
           await refresh();
-          if (!dialog.open) return;
+          if (!dialog.open || buyer !== account.profile) return;
           render();
-          for (const [key, value] of Object.entries(values)) dialog.querySelector("form").elements.namedItem(key).value = value;
+          if (error.code === "CART_CHANGED") {
+            report({ message: cartChangeMessage(before, items, error.message) }, true);
+            return;
+          }
         } catch (refreshError) {
-          report(refreshError);
+          if (dialog.open && buyer === account.profile) report(refreshError, true);
           return;
         }
       }
-      if (!showFormErrors(form, error.fields)) report(error);
-    } finally { busy = button.disabled = false; }
+      const renderedForm = dialog.querySelector(".checkout-form");
+      if (!renderedForm || renderedForm.hidden || !showFormErrors(renderedForm, error.fields)) report(error, true);
+      else renderedForm.querySelector("[data-checkout-status]").textContent = "";
+    } finally { busy = false; }
   });
 
-  account.onChange(() => {
-    if (!account.profile && dialog.open) dialog.close();
-    refresh().catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    clearCheckout();
+    dialog.replaceChildren();
+    ordersController?.abort();
+    ordersController = null;
   });
+
+  let buyerId = currentBuyerId();
+  account.onChange(() => {
+    const nextId = currentBuyerId();
+    if (buyerId !== nextId) {
+      clearCheckout();
+      items = [];
+      confirmedItems = [];
+      updateBadge(0);
+      ordersController?.abort();
+      ordersController = null;
+      if (dialog.open) dialog.close();
+      dialog.replaceChildren();
+      buyerId = nextId;
+    }
+    const owner = account.profile;
+    refresh().then(() => {
+      if (owner !== account.profile) return;
+      const url = new URL(location.href);
+      if (isBuyer() && url.searchParams.get("openCart") === "1") {
+        url.searchParams.delete("openCart");
+        history.replaceState(history.state, "", url.pathname + (url.search || "") + (url.hash || ""));
+        render();
+        showCart(trigger);
+      }
+    }).catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
+  });
+
+  refresh().catch(() => { /* Keep the last confirmed cart while the API is unreachable. */ });
 
   return {
     async add(product) {
-      if (busy) return false;
+      if (busy || confirming) return false;
+      if (!isPurchasableRetailProduct(product)) {
+        if (!product || product.price === null || product.price === undefined || product.pricingMode === "CONTACT") {
+          throw new Error("Sản phẩm giá liên hệ chỉ hỗ trợ yêu cầu báo giá / đặt sỉ.");
+        }
+        throw new Error(Number(product.stockQuantity) <= 0 ? "Sản phẩm hiện tạm hết hàng." : "Sản phẩm hiện không thể thêm vào giỏ hàng.");
+      }
       busy = true;
       try {
+        if (!signedIn()) {
+          items = addGuestCartItem(product);
+          updateBadge(itemCount());
+          if (dialog.open) render();
+          return true;
+        }
         const buyer = await requireBuyer();
         if (!buyer) return false;
         await refresh();
@@ -284,17 +542,29 @@ export function mountCart(dialog, updateBadge, notify, account) {
       } finally { busy = false; }
     },
     async open(orderId) {
-      if (busy) return;
+      if (busy || confirming) return;
+      const opener = typeof orderId === "string" ? trigger : orderId?.currentTarget ?? document.activeElement;
       busy = true;
       try {
+        if (!signedIn()) {
+          if (typeof orderId === "string") {
+            account.open();
+            return;
+          }
+          items = readGuestCart();
+          updateBadge(itemCount());
+          render();
+          showCart(opener);
+          return;
+        }
         const buyer = await requireBuyer();
         if (!buyer) return;
         await refresh();
         if (buyer !== account.profile) return;
         render();
-        if (!dialog.open) dialog.showModal();
+        showCart(opener);
         if (typeof orderId === "string") await showOrders(1, orderId);
-      } catch (error) { notify(error.message); }
+      } catch (error) { notify(error.message, "error"); }
       finally { busy = false; }
     },
   };

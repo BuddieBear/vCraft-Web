@@ -4,14 +4,19 @@ import jwt from "jsonwebtoken";
 import { jwtSecret } from "../config/security.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
-import { recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { normalizeIdentifier, normalizeVietnamesePhone, recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { validatePasswordBytes } from "../../../frontend/src/data/password-policy.js";
 import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
+import { revokeSessionStreams } from "./notification-stream.js";
 
 const dummyHash = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6Ttx1g0skAUsV/2jU3BZid7jKkDmO";
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 
-export function validatePassword(password) {
-    if (typeof password !== "string" || Buffer.byteLength(password, "utf8") < 12 || Buffer.byteLength(password, "utf8") > 72) throw new ApiError(400, "INVALID_PASSWORD", "Mật khẩu phải từ 12 đến 72 byte UTF-8.");
+export function validatePassword(password, field) {
+    const message = validatePasswordBytes(typeof password === "string" ? password : "");
+    if (message) {
+        throw new ApiError(400, "INVALID_PASSWORD", message, field ? [{ name: field, message }] : undefined);
+    }
 }
 
 export function normalizeUsername(username) {
@@ -35,7 +40,7 @@ export async function registerBuyer({ email, username, password, fullName }) {
 }
 
 export async function login({ identifier, email, username, password }) {
-    const lookup = (identifier ?? username ?? email ?? "").trim();
+    const lookup = (identifier ?? username ?? email ?? "").trim().toLowerCase();
     if (!lookup) throw new ApiError(400, "INVALID_CREDENTIALS", "Nhập email hoặc tên đăng nhập.");
     const user = await findActiveCredentialsByIdentifier(lookup);
     const valid = await compare(password, user?.passwordHash ?? dummyHash);
@@ -53,30 +58,41 @@ export async function authenticateSession(userId, jti) {
 
 export async function logout(userId, jti) {
     await revokeAuthSession(userId, jti);
+    revokeSessionStreams(userId, jti);
     return { success: true };
 }
 
 export async function changePassword(userId, currentPassword, newPassword) {
-    validatePassword(newPassword);
+    validatePassword(newPassword, "newPassword");
     const record = await findPasswordHashById(userId);
-    if (!record || !await compare(currentPassword, record.passwordHash)) throw new ApiError(401, "INVALID_PASSWORD", "Mật khẩu hiện tại không đúng.");
-    if (currentPassword === newPassword) throw new ApiError(400, "PASSWORD_UNCHANGED", "Mật khẩu mới phải khác mật khẩu hiện tại.");
+    if (!record || !await compare(currentPassword, record.passwordHash)) {
+        const message = "Mật khẩu hiện tại không đúng.";
+        throw new ApiError(401, "INVALID_PASSWORD", message, [{ name: "currentPassword", message }]);
+    }
+    if (currentPassword === newPassword) {
+        const message = "Mật khẩu mới phải khác mật khẩu hiện tại.";
+        throw new ApiError(400, "PASSWORD_UNCHANGED", message, [{ name: "newPassword", message }]);
+    }
     if (!await updatePasswordAndRevokeSessions(userId, record.passwordHash, await hash(newPassword, 12))) {
         throw new ApiError(409, "PASSWORD_CHANGED", "Mật khẩu đã thay đổi. Hãy đăng nhập lại.");
     }
+    revokeSessionStreams(userId);
     return { success: true };
 }
 
 export async function requestPasswordReset(identifier) {
     const deliver = passwordResetDelivery();
-    const user = await findActiveCredentialsByIdentifier(identifier);
+    const lookup = normalizeIdentifier(identifier);
+    if (!lookup) return { accepted: true };
+    const user = await findActiveCredentialsByIdentifier(lookup);
     if (!user) return { accepted: true };
     const token = randomBytes(32).toString("base64url");
     if (!await createPasswordResetToken(user.id, user.passwordHash, token, new Date(Date.now() + 15 * 60_000))) return { accepted: true };
     if (deliver) {
-        // Keep the response independent of whether the account exists.
-        try { await deliver(user.email, token); }
-        catch (error) { console.error("Password recovery email delivery failed.", { code: error.code }); }
+        // Mail delivery may be slow and happens only for an existing account.
+        void deliver(user.email, token).catch(error => {
+            console.error("Password recovery email delivery failed.", { code: error.code });
+        });
         return { accepted: true };
     }
     if (process.env.NODE_ENV === "test") {
@@ -89,10 +105,12 @@ export async function requestPasswordReset(identifier) {
 }
 
 export async function resetPassword(token, newPassword) {
-    validatePassword(newPassword);
+    validatePassword(newPassword, "newPassword");
+    const invalidToken = () => new ApiError(400, "INVALID_RESET_TOKEN", "Mã đặt lại mật khẩu không hợp lệ, đã hết hạn hoặc đã được sử dụng.");
+    if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) throw invalidToken();
     const record = await findValidPasswordResetToken(token);
-    if (!record) throw new ApiError(400, "INVALID_RESET_TOKEN", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
-    if (!await consumePasswordResetToken(record.id, record.userId, await hash(newPassword, 12))) throw new ApiError(400, "INVALID_RESET_TOKEN", "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
+    if (!record || !await consumePasswordResetToken(record.id, record.userId, await hash(newPassword, 12))) throw invalidToken();
+    revokeSessionStreams(record.userId);
     return { success: true };
 }
 
@@ -108,7 +126,7 @@ export async function updateProfile(userId, data) {
     if (data.username !== undefined) allowed.username = normalizeUsername(data.username);
     if (data.phone !== undefined) {
         if (data.phone !== null && typeof data.phone !== "string") throw new ApiError(400, "INVALID_PHONE", recipientPhoneError);
-        const phone = data.phone?.trim() || null;
+        const phone = normalizeVietnamesePhone(data.phone) || null;
         if (phone && !validRecipientPhone(phone)) throw new ApiError(400, "INVALID_PHONE", recipientPhoneError);
         allowed.phone = phone;
     }
@@ -120,5 +138,6 @@ export async function updateProfile(userId, data) {
 
 export async function revokeAllSessions(userId) {
     await revokeAllAuthSessions(userId);
+    revokeSessionStreams(userId);
     return { success: true };
 }

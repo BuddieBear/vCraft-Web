@@ -13,8 +13,12 @@ const policy = [
     "worker-src 'self' blob:",
 ].join("; ");
 
+export function isPublicTrace(path) {
+    return /^\/trace(?:\/|$)/i.test(path) && !/^\/trace\/private(?:\/|$)/i.test(path);
+}
+
 export function browserDocumentPolicy(request, response, next) {
-    if (!/^\/trace(?:\/|$)/i.test(request.path) || /^\/trace\/private(?:\/|$)/i.test(request.path)) {
+    if (!isPublicTrace(request.path)) {
         const name = process.env.SITE_CSP_REPORT_ONLY === "true"
             ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy";
         response.set(name, policy);

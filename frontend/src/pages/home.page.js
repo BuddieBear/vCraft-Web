@@ -1,6 +1,11 @@
+import { formatDateVN } from "../data/formatters.js";
 import { asset, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
-import { homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
+import { mountVillageFaqAndContact } from "../components/village-info.js";
+import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
+import { createSilkSeal, createSilkShowcase } from "../components/silk-emblem.js";
+import { createCraftProcess, createHeritageStrip } from "../components/home-editorial.js";
+import { mountScrollReveal } from "../components/scroll-reveal.js";
 import { mountSilkCarousel } from "../components/silk-carousel.js";
 
 const collections = [
@@ -38,6 +43,7 @@ function renderStory(story, index) {
       <img class="hero-photo ${wide ? "panorama" : ""}" src="${asset(story.image + ".webp")}"
         srcset="${asset(story.image + "-small.webp")} ${wide ? 720 : 640}w, ${asset(story.image + ".webp")} ${wide ? 1600 : 1280}w"
         sizes="${wide ? "100vw" : "(max-width: 760px) 100vw, 80vw"}" alt="${story.alt}"
+        width="${wide ? 1600 : 1280}" height="${wide ? 900 : 960}" decoding="async"
         fetchpriority="${index ? "low" : "high"}">
       <div class="hero-copy section-shell">
         <p class="eyebrow"><span></span>Nha Xá · Ninh Bình</p>
@@ -51,10 +57,14 @@ function renderStory(story, index) {
     </div>`;
 }
 
+export function renderHeroSlides() {
+  return stories.map(renderStory).join("");
+}
+
 export function renderHome(container) {
   container.innerHTML = `
     <div class="hero" role="region" aria-label="Câu chuyện làng lụa" aria-roledescription="Trình chiếu">
-      ${stories.map(renderStory).join("")}
+      ${renderHeroSlides()}
       <div class="hero-controls section-shell">
         <div class="hero-position" aria-hidden="true">
           <span data-index>01</span>
@@ -130,14 +140,25 @@ export function renderHome(container) {
 
     <section id="${homeMapId}" class="home-map section-shell" aria-labelledby="home-map-title">
       <h2 id="home-map-title" class="page-title">Bản đồ làng nghề</h2>
-      <p role="status">Đang tải bản đồ khi bạn cuộn tới đây…</p>
-    </section>`;
+      <p role="status" data-map-placeholder>Đang tải bản đồ khi bạn cuộn tới đây…</p>
+    </section>
+    <div class="home-village-info"></div>`;
 
+  const heritage = createHeritageStrip();
+  heritage.prepend(createSilkSeal().element);
+  container.querySelector(".home-story").after(heritage);
+  const showcase = createSilkShowcase();
+  showcase.dataset.reveal = "";
+  container.querySelector(".home-order").after(showcase, createCraftProcess());
+  mountVillageFaqAndContact(container.querySelector(".home-village-info"), { showCraftSteps: false });
+  mountScrollReveal(container);
   mountStories(container);
   revealSections(container);
 
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);
+  const villageAnchor = [homeFaqId, homeContactId].find(id => location.hash === "#" + id);
+  if (villageAnchor) container.querySelector("#" + villageAnchor)?.scrollIntoView({ behavior: "instant" });
 
   // Keep the map in view when a section above the anchor finishes loading.
   function showSection(section) {
@@ -158,7 +179,6 @@ export function renderHome(container) {
     if (!data.length) return;
     const news = container.querySelector(".home-news");
     const list = news.querySelector("ul");
-    const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "long", timeZone: "Asia/Ho_Chi_Minh" });
     for (const { title, slug, publishedAt, thumbnailUrl } of data) {
       const item = document.createElement("li");
       const link = document.createElement("a");
@@ -167,6 +187,9 @@ export function renderHome(container) {
       if (src) {
         const cover = document.createElement("img");
         cover.src = src;
+        cover.width = 600;
+        cover.height = 334;
+        cover.decoding = "async";
         cover.alt = "";
         cover.loading = "lazy";
         cover.referrerPolicy = "no-referrer";
@@ -175,7 +198,7 @@ export function renderHome(container) {
       }
       const time = document.createElement("time");
       time.dateTime = publishedAt;
-      time.textContent = date.format(new Date(publishedAt));
+      time.textContent = formatDateVN(publishedAt);
       const heading = document.createElement("h3");
       heading.textContent = title;
       link.append(time, heading);
@@ -244,7 +267,9 @@ function loadHomeMap(section) {
       const { mountArtisanMap } = await import("./artisan-map.page.js");
       mountArtisanMap(section, { embedded: true });
     } catch {
-      section.querySelector("[role=status]").textContent = "Chưa tải được bản đồ.";
+      const status = section.querySelector("[role=status]");
+      status.removeAttribute("data-map-placeholder");
+      status.textContent = "Chưa tải được bản đồ.";
       const link = document.createElement("a");
       link.className = "text-link";
       link.href = sitePaths.map;
@@ -253,7 +278,7 @@ function loadHomeMap(section) {
     }
     if (location.hash === "#" + homeMapId) section.scrollIntoView({ behavior: "instant" });
   }
-  if (location.hash === "#" + homeMapId || !("IntersectionObserver" in window)) {
+  if (location.hash === "#" + homeMapId || [homeFaqId, homeContactId].some(id => location.hash === "#" + id) || !("IntersectionObserver" in window)) {
     start();
     return;
   }
@@ -261,6 +286,6 @@ function loadHomeMap(section) {
     if (!entry.isIntersecting) return;
     observer.disconnect();
     start();
-  }, { rootMargin: "240px 0px" });
+  }, { rootMargin: "480px 0px" });
   observer.observe(section);
 }

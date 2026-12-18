@@ -1,32 +1,24 @@
-import { allocationPreview, bidText, card, displayDate, labels, listSection, paragraph, quoteExpired, quoteLabel, workshopName, write } from "./view.js";
+import { clearFormFieldError } from "../../components/form-errors.js";
+import { wholesaleStatusLabel } from "../../data/display-labels.js";
+import { allocationPreview, bidText, card, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
+import { formatUtcDateVN } from "../../data/formatters.js";
+import { sitePaths } from "../../site-paths.js";
 
-export function adminView(root, tools, reload) {
+const quoteListUpdate = { refresh: ["admin-quotes"] };
+
+export function adminView(root, tools) {
   const section = listSection(root, "Yêu cầu và phân công");
   section.classList.add("trade-list-full");
-  const filter = document.createElement("label");
-  filter.className = "dispatch-filter";
-  const select = document.createElement("select");
-  select.add(new Option("Tất cả trạng thái", "ALL"));
-  for (const status of ["PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED", "CANCELLED"]) {
-    select.add(new Option(labels[status], status));
-  }
-  select.value = tools.query.get("trang-thai") || "ALL";
-  if (!select.value) select.value = "ALL";
-  select.addEventListener("change", async () => {
-    if (select.value === "ALL") tools.query.delete("trang-thai");
-    else tools.query.set("trang-thai", select.value);
-    const url = new URL(location.href);
-    url.search = tools.query.toString();
-    history.replaceState(history.state, "", url);
-    await reload();
-    document.querySelector(".dispatch-filter select")?.focus({ preventScroll: true });
-  });
-  filter.append("Lọc yêu cầu", select);
-  section.append(filter);
   tools.list(section, {
-    key: "admin-quotes-" + select.value, path: "/wholesale/admin/quotes?status=" + select.value, label: "yêu cầu đặt sỉ",
-    empty: select.value === "ALL" ? "Chưa có yêu cầu đặt sỉ." : "Chưa có yêu cầu ở trạng thái này.",
+    key: "admin-quotes", path: "/wholesale/admin/quotes", label: "yêu cầu của các xưởng",
+    empty: "Chưa có yêu cầu đặt sỉ.",
+    emptyAction: { label: "Về tổng quan quản trị", href: sitePaths.dashboard, description: "Các yêu cầu cần điều phối hoặc phân công xưởng sẽ xuất hiện tại đây." },
+    filter: {
+      statuses: quoteFilterStatuses.filter(status => status !== "DRAFT"),
+      placeholder: "Tìm mã yêu cầu, tiêu đề, quy cách, loại lụa…",
+      url: true,
+    },
     render: (rows, target, pageSignal) => renderQuotes(target, rows, tools, pageSignal),
   });
 }
@@ -36,9 +28,12 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
   const quotes = allQuotes.filter(quote => quote.status !== "PENDING_DISPATCH");
   for (const quote of pending) {
     const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
-    panel.append(paragraph(quote.specifications), paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
+    panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
     if (quoteExpired(quote)) {
-      panel.append(button("Đóng yêu cầu đã hết hạn", () => write(`/wholesale/quotes/${quote.id}/close-dispatch`)));
+      panel.append(button("Đóng yêu cầu đã hết hạn", async () => {
+        await write(`/wholesale/quotes/${quote.id}/close-dispatch`);
+        return quoteListUpdate;
+      }));
       continue;
     }
     expand(panel, {
@@ -48,10 +43,11 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
   }
   for (const quote of quotes) {
     const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
+    panel.append(quoteMeta(quote));
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
       for (const assignment of quote.assignments) {
-        panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${labels[assignment.status]}`));
+        panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}`));
       }
       continue;
     }
@@ -60,12 +56,17 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       continue;
     }
     const bids = quote.bids.filter(bid => bid.status === "ACCEPTED");
-    const allocate = form("", "Lưu phân công", values => {
+    let sumErrorField;
+    const allocate = form("", "Lưu phân công", async values => {
       const allocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(values.get(bid.id)) }));
       if (allocations.reduce((total, allocation) => total + allocation.quantity, 0) !== quote.targetQuantity) {
-        throw new Error(`Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.`);
+        sumErrorField = allocate.elements.namedItem(bids[0]?.id);
+        const message = `Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.`;
+        throw Object.assign(new Error(message), { fields: [{ name: bids[0]?.id, message }] });
       }
-      return write("/wholesale/quotes/" + quote.id + "/assignments", { allocations });
+      if (!allocationPreview(preview, quote, bids, allocations)) throw new Error(preview.textContent);
+      await write("/wholesale/quotes/" + quote.id + "/assignments", { allocations });
+      return quoteListUpdate;
     });
     for (const bid of bids) {
       const label = document.createElement("label");
@@ -73,7 +74,8 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       input.type = "number";
       input.name = bid.id;
       input.min = 1;
-      input.max = quote.targetQuantity;
+       input.max = quote.targetQuantity;
+       input.step = "1";
       input.required = true;
       if (bids.length === 1) input.value = quote.targetQuantity;
       label.append(bidText(bid) + " · Số lượng", input);
@@ -83,7 +85,13 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     preview.setAttribute("aria-live", "polite");
     allocate.querySelector('button[type="submit"]').before(preview);
     const sync = () => allocationPreview(preview, quote, bids, bids.map(bid => ({ bidId: bid.id, quantity: Number(allocate.elements.namedItem(bid.id).value) })));
-    allocate.addEventListener("input", sync);
+    allocate.addEventListener("input", () => {
+      if (sumErrorField) {
+        clearFormFieldError(sumErrorField);
+        sumErrorField = undefined;
+      }
+      sync();
+    });
     sync();
     panel.append(allocate);
   }
@@ -96,10 +104,11 @@ function mountDispatch(details, quote, { form, list }, pageSignal) {
     return;
   }
   const selected = new Set(targetArtisanId ? [targetArtisanId] : []);
-  const dispatch = form('<div data-workshops></div><p data-selected aria-live="polite"></p>', "Mời xưởng chào giá", () => {
+  const dispatch = form('<div data-workshops></div><p data-selected aria-live="polite"></p>', "Mời xưởng chào giá", async () => {
     if (!selected.size) throw new Error("Chọn ít nhất một xưởng để mời chào giá.");
     if (selected.size > 100) throw new Error("Chỉ được mời tối đa 100 xưởng mỗi yêu cầu.");
-    return write("/wholesale/quotes/" + quote.id + "/dispatch", { artisanIds: [...selected] });
+    await write("/wholesale/quotes/" + quote.id + "/dispatch", { artisanIds: [...selected] });
+    return quoteListUpdate;
   });
   const options = dispatch.querySelector("[data-workshops]");
   const submit = dispatch.querySelector('[type="submit"]');

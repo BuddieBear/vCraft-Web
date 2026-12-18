@@ -1,0 +1,122 @@
+import { formatPrice } from "../../components/ui.js";
+import { createEmptyState } from "../../components/ui-states.js";
+import { formatDateTimeVN } from "../../data/formatters.js";
+import { paymentLabel } from "../../data/payment-labels.js";
+import { retailStatusLabel } from "../../data/retail-status.js";
+import { reviewForm } from "../reviews.page.js";
+
+export function renderOrderCard(order, { page, id }) {
+  const item = document.createElement("li");
+  item.className = "cart-order-card";
+  const header = document.createElement("div");
+  header.className = "cart-order-header";
+  const code = document.createElement("strong");
+  code.textContent = order.orderCode;
+  const badge = document.createElement("span");
+  badge.className = "cart-order-badge";
+  badge.dataset.state = order.status;
+  badge.textContent = retailStatusLabel(order.status);
+  header.append(code, badge);
+
+  const date = document.createElement("time");
+  date.dateTime = order.createdAt;
+  date.textContent = "Ngày đặt · " + formatDateTimeVN(order.createdAt);
+  const payment = document.createElement("p");
+  payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
+  item.append(header, date, payment);
+
+  const fulfillments = order.fulfillments ?? [];
+  const orderItems = order.items ?? [];
+
+  if (fulfillments.length > 1 || id) {
+    const progress = document.createElement("ul");
+    progress.className = "cart-order-progress";
+    for (const part of fulfillments) {
+      const row = document.createElement("li");
+      row.textContent = `${part.artisan.workshopName} · ${retailStatusLabel(part.status)} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
+      progress.append(row);
+    }
+    item.append(progress);
+  }
+
+  const details = document.createElement("details");
+  details.className = "cart-order-detail";
+  details.open = Boolean(id);
+  const summary = document.createElement("summary");
+  summary.textContent = "Xem chi tiết món hàng & giao nhận";
+  const lines = document.createElement("ul");
+  for (const line of orderItems) {
+    const row = document.createElement("li");
+    row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
+    lines.append(row);
+  }
+  const shipping = document.createElement("dl");
+  for (const [label, value] of [
+    ["Người nhận", order.recipientName],
+    ["Số điện thoại", order.recipientPhone],
+    ["Địa chỉ giao hàng", order.shippingAddress],
+    ["Ghi chú", order.shippingNote],
+  ]) {
+    if (!value) continue;
+    const term = document.createElement("dt");
+    const description = document.createElement("dd");
+    term.textContent = label;
+    description.textContent = value;
+    shipping.append(term, description);
+  }
+  details.append(summary, lines, shipping);
+  item.append(details);
+
+  if (order.status === "PENDING" && order.paymentStatus === "UNPAID" && fulfillments.every(part => ["PENDING", "CANCELLED"].includes(part.status))) {
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "button button-danger-outline";
+    cancel.dataset.action = "cancel-order";
+    cancel.dataset.order = order.id;
+    cancel.dataset.page = page;
+    if (id) cancel.dataset.detail = id;
+    cancel.textContent = "Hủy đơn";
+    item.append(cancel);
+  }
+  if (order.status === "DELIVERED" && order.paymentStatus === "PAID") {
+    const delivered = new Set(fulfillments.filter(part => part.status === "DELIVERED").map(part => part.artisanId));
+    const review = reviewForm(order, "retailOrderId", orderItems.filter(line => delivered.has(line.artisanId)).map(line => ({
+      productId: line.productId,
+      productName: line.product.name,
+      artisanId: line.artisanId,
+      workshopName: line.artisan.workshopName,
+    })));
+    if (review) item.append(review);
+  }
+  return item;
+}
+
+export function renderOrderHistory(target, { rows, page, id, pagination, browseProducts }) {
+  const heading = document.createElement("h3");
+  heading.textContent = id ? "Chi tiết đơn hàng" : "Lịch sử đơn hàng";
+  const orders = document.createElement("ul");
+  orders.className = "cart-order-list";
+  for (const order of rows) orders.append(renderOrderCard(order, { page, id }));
+
+  target.replaceChildren(heading, rows.length ? orders : createEmptyState({
+    compact: true,
+    title: "Bạn chưa có đơn hàng nào",
+    description: "Các đơn mua lẻ bạn đặt sẽ được theo dõi tiến độ giao nhận tại đây.",
+    actions: [browseProducts],
+  }));
+
+  if (!pagination || (page <= 1 && !pagination.hasNext)) return;
+  const pager = document.createElement("div");
+  pager.className = "cart-orders-pagination";
+  for (const [available, next, label] of [[page > 1, page - 1, "Trang trước"], [pagination.hasNext, page + 1, "Trang sau"]]) {
+    if (!available) continue;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-outline";
+    button.dataset.action = "orders";
+    button.dataset.page = next;
+    button.textContent = label;
+    pager.append(button);
+  }
+  target.append(pager);
+}

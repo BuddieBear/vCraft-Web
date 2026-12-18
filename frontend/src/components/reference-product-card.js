@@ -28,8 +28,10 @@ export function referenceProductCard(product) {
   image.decoding = "async";
   image.alt = product.name;
   image.referrerPolicy = "no-referrer";
-  if (src) image.src = src;
-  control.querySelector(".reference-product-image").append(image);
+  if (src) {
+    image.src = src;
+    control.querySelector(".reference-product-image").append(image);
+  }
   addProductPreview(control, product.description || silkSummaries[product.slug] || `${product.type} của ${product.workshopName}.`);
   control.querySelector(".product-tag").textContent = product.type;
   control.querySelector(".reference-product-title").textContent = product.name;

@@ -1,31 +1,33 @@
 import { request, signedIn } from "../api/http.js";
-import { formatPrice, keepFocus } from "../components/ui.js";
-import { paymentLabel } from "../data/payment-labels.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
+import { captureDetails, preserveScroll, restoreDetails, restoreScroll } from "../components/partial-updates.js";
+import { confirmAction, icon, keepFocus } from "../components/ui.js";
+import { retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates } from "../data/retail-status.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
+import { sitePaths } from "../site-paths.js";
+import { renderOrderCard } from "./retail/order-card.js";
 const nextState = { PENDING: "CONFIRMED", CONFIRMED: "SHIPPING", SHIPPING: "DELIVERED" };
 const nextLabel = { CONFIRMED: "Xác nhận đơn", SHIPPING: "Bắt đầu giao", DELIVERED: "Xác nhận đã giao" };
 const pageSize = 12;
-const orderDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+const validSorts = ["newest", "oldest", "total_desc", "total_asc"];
+const statusKeys = Object.keys(orderStates);
 
 export function mountRetailOrders(section, account) {
   section.innerHTML = `
-    <div class="section-heading"><div>
-      <p class="eyebrow"><span></span>Quản lý bán hàng</p>
-      <h1 id="retail-orders-title" class="page-title">Đơn bán lẻ</h1>
-    </div></div>
-    <div class="retail-access access-panel">
-      <p>Trang này dành cho nghệ nhân và ban quản lý.</p>
-      <button type="button" class="button button-outline">Đăng nhập</button>
-    </div>
+    <div class="section-heading"><div><p class="eyebrow"><span></span>Quản lý bán hàng</p><h1 id="retail-orders-title" class="page-title">Đơn bán lẻ</h1></div></div>
+    <div class="retail-access"></div>
     <div class="trade-toolbar retail-toolbar" hidden>
-      <div class="retail-filter">
-        <label for="retail-status-filter">Trạng thái</label>
-        <select id="retail-status-filter" data-filter>
-          <option value="">Tất cả</option>
-          ${Object.entries(orderStates).map(([state, label]) => `<option value="${state}">${label}</option>`).join("")}
-        </select>
+      <div class="retail-filter-bar">
+        <div class="retail-search-row">
+          <label class="search-field">${icon("search")}<span class="sr-only">Tìm đơn bán lẻ</span><input id="retail-order-search" type="search" maxlength="100" placeholder=""></label>
+          <label class="sort-field retail-sort-field"><span class="sr-only">Sắp xếp</span><select id="retail-order-sort"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="total_desc">Tổng tiền cao đến thấp</option><option value="total_asc">Tổng tiền thấp đến cao</option></select></label>
+          <button type="button" class="button button-outline" id="clear-retail-filters" hidden>Xóa bộ lọc</button>
+          <button type="button" class="button button-outline" data-refresh>Tải lại đơn lẻ</button>
+        </div>
+        <div class="retail-status-tabs" role="group" aria-label="Lọc theo trạng thái"></div>
       </div>
-      <button type="button" class="button button-outline" data-refresh>Tải lại đơn lẻ</button>
       <p role="status" class="trade-feedback"></p>
     </div>
     <div class="trade-content retail-order-list" hidden></div>
@@ -36,27 +38,73 @@ export function mountRetailOrders(section, account) {
     </div>`;
   const refresh = section.querySelector("[data-refresh]");
   const toolbar = section.querySelector(".retail-toolbar");
-  const filter = toolbar.querySelector("[data-filter]");
   const title = section.querySelector("h1");
   const access = section.querySelector(".retail-access");
-  const signIn = access.querySelector("button");
   const status = section.querySelector("[role=status]");
   const content = section.querySelector(".trade-content");
   const pagination = section.querySelector(".retail-pagination");
   const previous = pagination.querySelector("[data-previous]");
   const nextPage = pagination.querySelector("[data-next]");
+  const search = section.querySelector("#retail-order-search");
+  const sort = section.querySelector("#retail-order-sort");
+  const clearBtn = section.querySelector("#clear-retail-filters");
+  const tabsContainer = section.querySelector(".retail-status-tabs");
+  const tabButtons = {};
+  const tabCounts = {};
+  const requiredRole = "Nghệ nhân hoặc Ban quản lý";
+  const allTabKeys = ["", ...statusKeys];
+  for (const key of allTabKeys) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "retail-status-tab";
+    btn.dataset.status = key;
+    const textSpan = document.createElement("span");
+    textSpan.textContent = key === "" ? "Tất cả" : orderStates[key];
+    const countSpan = document.createElement("span");
+    countSpan.className = "tab-count";
+    countSpan.dataset.count = key === "" ? "ALL" : key;
+    countSpan.textContent = "0";
+    btn.append(textSpan, countSpan);
+    tabsContainer.append(btn);
+    tabButtons[key] = btn;
+    tabCounts[key] = countSpan;
+  }
+  let activeStatus = "";
   let page = 1;
   let hasNext = false;
-  let version = 0;
   let saving = false;
+  let confirming = false;
+  const mutations = createSubmitGuard();
   let loading = false;
-
+  const requests = createLatestRequest();
+  let paused = false;
+  let confirmController = null;
+  let actorKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
   let restoreFocus;
+
+  const url = new URL(location.href);
+  const urlStatus = url.searchParams.get("status") || "";
+  activeStatus = urlStatus === "" || statusKeys.includes(urlStatus) ? urlStatus : "";
+  search.value = (url.searchParams.get("q") || "").replaceAll("\0", "").slice(0, 100);
+  const urlSort = url.searchParams.get("sort") || "newest";
+  sort.value = validSorts.includes(urlSort) ? urlSort : "newest";
+  const urlPage = url.searchParams.get("page") || "1";
+  page = /^[1-9]\d{0,4}$/.test(urlPage) && Number(urlPage) <= 10000 ? Number(urlPage) : 1;
+  syncTabPress();
+  updateSearchPlaceholder();
+  syncClearButton();
+  syncUrl();
 
   function syncControls() {
     const busy = saving || loading;
     if (busy) restoreFocus ??= keepFocus(status);
-    refresh.disabled = filter.disabled = content.inert = busy;
+    refresh.disabled = content.inert = busy;
+    if (loading) content.setAttribute("aria-busy", "true");
+    else content.removeAttribute("aria-busy");
+    search.readOnly = saving;
+    sort.disabled = saving;
+    for (const key of allTabKeys) tabButtons[key].disabled = saving;
+    clearBtn.disabled = saving;
     previous.disabled = busy || page === 1;
     nextPage.disabled = busy || !hasNext;
     if (!busy) {
@@ -65,113 +113,179 @@ export function mountRetailOrders(section, account) {
     }
   }
 
-  async function load(targetPage = page, message = "") {
-    const revision = ++version;
+  function syncTabPress() {
+    for (const key of allTabKeys) {
+      tabButtons[key].setAttribute("aria-pressed", key === activeStatus ? "true" : "false");
+    }
+  }
+
+  function getTrimmedQuery() {
+    return search.value.replaceAll("\0", "").trim();
+  }
+
+  function updateSearchPlaceholder() {
+    const seller = account.profile?.role === "ARTISAN";
+    search.placeholder = seller ? "Tìm mã đơn, người nhận, SĐT…" : "Tìm mã đơn, người nhận, SĐT, tên xưởng…";
+  }
+
+  function syncClearButton() {
+    const activeCount = (getTrimmedQuery() ? 1 : 0) + (activeStatus ? 1 : 0) + (sort.value !== "newest" ? 1 : 0);
+    if (activeCount > 0) {
+      clearBtn.hidden = false;
+      clearBtn.textContent = `Xóa bộ lọc (${activeCount})`;
+    } else {
+      clearBtn.hidden = true;
+    }
+  }
+
+  function syncUrl() {
+    const next = new URL(location.href);
+    if (activeStatus) next.searchParams.set("status", activeStatus);
+    else next.searchParams.delete("status");
+    const q = getTrimmedQuery();
+    if (q) next.searchParams.set("q", q);
+    else next.searchParams.delete("q");
+    if (sort.value && sort.value !== "newest") next.searchParams.set("sort", sort.value);
+    else next.searchParams.delete("sort");
+    if (page > 1) next.searchParams.set("page", String(page));
+    else next.searchParams.delete("page");
+    history.replaceState(history.state, "", next);
+  }
+
+  function updateCounts(counts) {
+    if (!counts) return;
+    tabCounts[""].textContent = String(counts.ALL ?? 0);
+    for (const key of statusKeys) {
+      tabCounts[key].textContent = String(counts[key] ?? 0);
+    }
+  }
+
+  let displayedStatus;
+  let displayedPage;
+  async function load(targetPage = page, message = "", recoverPage = true, savedScrollY = window.scrollY) {
+    if (paused) return;
+    searchControl.cancel();
+    const { signal, isCurrent } = requests.next();
+    access.replaceChildren();
+    content.querySelector("[data-error-state]")?.remove();
+    if (!account.profile && signedIn()) {
+      access.textContent = "Đang xác minh tài khoản…";
+      try { await account.resolveProfile(); }
+      catch (error) {
+        if (isCurrent()) {
+          access.replaceChildren(createErrorState({ error, onRetry: () => load(), live: "assertive" }));
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+      access.replaceChildren();
+    }
     const seller = account.profile?.role === "ARTISAN";
     const allowed = seller || account.profile?.role === "ADMIN";
     title.textContent = seller ? "Đơn bán của xưởng" : "Đơn bán lẻ";
     toolbar.hidden = content.hidden = !allowed;
     access.hidden = allowed;
-    signIn.hidden = signedIn();
+    updateSearchPlaceholder();
     loading = allowed;
     syncControls();
     if (!allowed) {
-      page = 1;
       hasNext = false;
       content.replaceChildren();
       status.textContent = "";
       pagination.hidden = true;
+      access.replaceChildren(createErrorState(account.profile ? {
+        kind: "forbidden", requiredRole, live: "assertive",
+      } : { kind: "auth", title: "Đăng nhập để xem đơn bán lẻ", live: "assertive" }));
       return;
     }
+    syncUrl();
+    syncClearButton();
     status.textContent = "Đang tải đơn bán lẻ…";
+    const skeleton = (!content.querySelector(".retail-order") || displayedStatus !== activeStatus || displayedPage !== targetPage)
+      && createSkeleton("card-list");
+    if (skeleton) content.replaceChildren(skeleton);
     try {
       const query = new URLSearchParams({ limit: pageSize, page: targetPage });
-      if (filter.value) query.set("status", filter.value);
+      if (activeStatus) query.set("status", activeStatus);
+      const q = getTrimmedQuery();
+      if (q) query.set("q", q);
+      if (sort.value) query.set("sort", sort.value);
       const path = seller ? "/retail/sales" : "/retail/admin/orders";
-      const { data, pagination: pages } = await request(path + "?" + query, { auth: true });
-      if (revision !== version) return;
-      if (targetPage > 1 && !data.length) return load(targetPage - 1, message);
-      page = targetPage;
-      hasNext = pages.hasNext;
-      content.replaceChildren(...data.map(order => renderOrder(order, seller)));
-      pagination.hidden = page === 1 && !hasNext;
-      pagination.querySelector("span").textContent = "Trang " + page;
-      status.textContent = message || (data.length ? "" : "Không có đơn bán lẻ ở trạng thái đã chọn.");
+      const { data, pagination: pages, counts } = await request(path + "?" + query, { auth: true, signal });
+      if (!isCurrent()) return;
+      if (recoverPage && targetPage > 1 && !data.length) {
+        const matching = counts[activeStatus || "ALL"];
+        const lastPage = Math.max(1, Math.ceil(matching / pageSize));
+        return load(Math.min(targetPage - 1, lastPage), message, false, savedScrollY);
+      }
+      const details = captureDetails(content);
+      preserveScroll(() => {
+        page = targetPage;
+        hasNext = pages.hasNext;
+        updateCounts(counts);
+        syncUrl();
+        syncClearButton();
+        renderContent(data, seller);
+        restoreDetails(content, details);
+        displayedStatus = activeStatus;
+        displayedPage = targetPage;
+        pagination.hidden = page === 1 && !hasNext;
+        pagination.querySelector("span").textContent = "Trang " + page;
+        status.textContent = message || "";
+      }, savedScrollY);
     } catch (error) {
-      if (revision === version) status.textContent = error.message;
+      if (isCurrent()) {
+        status.textContent = message;
+        content.prepend(createErrorState({
+          error, requiredRole, onRetry: () => load(targetPage, message, recoverPage), live: "assertive",
+        }));
+      }
     } finally {
-      if (revision === version) {
+      if (skeleton) skeleton.remove();
+      if (isCurrent()) {
         loading = false;
         syncControls();
       }
     }
   }
 
-  function renderOrder(order, seller) {
-    const card = document.createElement("article");
-    card.className = "trade-card retail-order";
-    const header = document.createElement("header");
-    const heading = document.createElement("h2");
-    heading.textContent = order.orderCode;
-    const badge = document.createElement("span");
-    badge.className = "retail-order-badge";
-    badge.dataset.state = order.status;
-    badge.textContent = orderStates[order.status];
-    header.append(heading, badge);
-    const summary = document.createElement("p");
-    summary.className = "retail-order-meta";
-    summary.textContent = [orderDate.format(new Date(order.createdAt)), formatPrice(order.totalAmount), paymentLabel(order)].join(" · ");
-    card.append(header, summary);
-    if (seller) {
-      card.append(renderDetails(order.items, order));
-      appendAction(card, order, order);
-    } else {
-      for (const part of order.fulfillments) {
-        const workshop = document.createElement("section");
-        workshop.className = "retail-order-part";
-        const heading = document.createElement("h3");
-        heading.textContent = part.artisan.workshopName;
-        const summary = document.createElement("p");
-        summary.textContent = orderStates[part.status] + " · " + paymentLabel({ ...part, paymentMethod: order.paymentMethod });
-        workshop.append(heading, summary, renderDetails(order.items.filter(item => item.artisanId === part.artisanId)));
-        appendAction(workshop, order, part);
-        card.append(workshop);
-      }
-      card.append(renderDetails([], order));
-    }
-    return card;
+  function renderContent(data, seller) {
+    content.replaceChildren(...(data.length ? data.map(order => renderOrderCard(order, { seller, appendAction })) : [renderEmpty(seller)]));
   }
 
-  function renderDetails(items, order) {
-    const details = document.createElement("div");
-    details.className = "retail-order-details";
-    const lines = document.createElement("ul");
-    lines.className = "retail-order-items";
-    for (const item of items) {
-      const row = document.createElement("li");
-      const name = document.createElement("strong");
-      name.textContent = item.product.name;
-      const value = document.createElement("span");
-      value.textContent = `${item.quantity} × ${formatPrice(item.unitPrice)} · ${formatPrice(item.subtotal)}`;
-      row.append(name, value);
-      lines.append(row);
-    }
-    if (items.length) details.append(lines);
-    if (!order) return details;
-    const shipping = document.createElement("dl");
-    for (const [label, value] of [
-      ["Người nhận", order.recipientName], ["Điện thoại", order.recipientPhone],
-      ["Địa chỉ giao", order.shippingAddress], ["Ghi chú giao hàng", order.shippingNote],
-    ]) {
-      if (!value) continue;
-      const term = document.createElement("dt");
-      term.textContent = label;
-      const detail = document.createElement("dd");
-      detail.textContent = value;
-      shipping.append(term, detail);
-    }
-    details.append(shipping);
-    return details;
+  function clearFilters() {
+    activeStatus = "";
+    search.value = "";
+    sort.value = "newest";
+    page = 1;
+    syncTabPress();
+    syncClearButton();
+    search.focus({ preventScroll: true });
+    load();
+  }
+
+  function renderEmpty(seller) {
+    const filtered = Boolean(getTrimmedQuery() || activeStatus || sort.value !== "newest");
+    const actions = filtered
+      ? [{ label: "Xóa bộ lọc", onClick: clearFilters, primary: true }]
+      : [seller
+        ? { label: "Quản lý sản phẩm của xưởng", href: sitePaths.workshop, primary: true }
+        : { label: "Về tổng quan quản trị", href: sitePaths.dashboard, primary: true }];
+    if (activeStatus && Number(tabCounts[""].textContent) > 0) actions.push({
+      label: `Xem ${tabCounts[""].textContent} đơn ở mục Tất cả`,
+      onClick() {
+        activeStatus = "";
+        page = 1;
+        syncTabPress();
+        tabButtons[""].focus({ preventScroll: true });
+        load();
+      },
+    });
+    return createEmptyState({
+      title: filtered ? "Không tìm thấy đơn bán lẻ phù hợp" : "Chưa có đơn bán lẻ",
+      description: filtered ? "Thử xóa bộ lọc để xem các đơn khác." : "Đơn mua lẻ mới sẽ xuất hiện tại đây để bạn theo dõi.",
+      actions,
+    });
   }
 
   function appendAction(card, order, part) {
@@ -179,7 +293,7 @@ export function mountRetailOrders(section, account) {
     if (!next) return;
     const form = document.createElement("form");
     form.className = "account-form";
-    const collect = next === "DELIVERED" && order.paymentMethod === "COD" && part.paymentStatus === "UNPAID";
+    const collect = next === "DELIVERED" && retailPaymentMethods.includes(order.paymentMethod) && part.paymentStatus === "UNPAID";
     if (next === "DELIVERED" && !collect && part.paymentStatus !== "PAID") {
       const feedback = document.createElement("p");
       feedback.textContent = "Chỉ xác nhận giao hàng khi đơn đã thanh toán.";
@@ -192,7 +306,9 @@ export function mountRetailOrders(section, account) {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.required = true;
-      label.append(input, "Đã thu tiền COD cho phần hàng của xưởng này");
+      label.append(input, order.paymentMethod === "BANK_TRANSFER"
+        ? "Đã nhận đủ tiền chuyển khoản cho phần hàng của xưởng này"
+        : "Đã thu tiền khi giao phần hàng của xưởng này");
       form.append(label);
     }
     const button = document.createElement("button");
@@ -206,7 +322,7 @@ export function mountRetailOrders(section, account) {
     if (["PENDING", "CONFIRMED"].includes(part.status) && part.paymentStatus === "UNPAID") {
       const cancel = document.createElement("button");
       cancel.type = "submit";
-      cancel.className = "button button-outline";
+      cancel.className = "button button-danger-outline";
       cancel.value = "CANCELLED";
       cancel.textContent = "Hủy phần hàng của xưởng";
       form.append(cancel);
@@ -214,46 +330,119 @@ export function mountRetailOrders(section, account) {
     form.append(feedback);
     form.addEventListener("submit", async event => {
       event.preventDefault();
-      if (saving || loading) return;
-      const statusToSave = event.submitter?.value === "CANCELLED" ? "CANCELLED" : next;
-      if (statusToSave === "CANCELLED" && !window.confirm("Hủy phần hàng này và hoàn số lượng về kho?")) return;
+      if (saving || confirming || loading) return;
       const profile = account.profile;
+      const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+      const statusToSave = submitter?.value === "CANCELLED" ? "CANCELLED" : next;
+      if (statusToSave === "CANCELLED") {
+        confirmController = new AbortController();
+        confirming = true;
+        let confirmed;
+        try {
+          confirmed = await confirmAction({
+            title: "Hủy phần hàng của xưởng",
+            message: "Hủy phần hàng thuộc đơn " + order.orderCode + " và hoàn toàn bộ số lượng sản phẩm về kho?",
+            confirmLabel: "Xác nhận hủy & hoàn kho",
+            cancelLabel: "Quay lại",
+            tone: "danger",
+            trigger: submitter,
+            signal: confirmController.signal,
+          });
+        } finally { confirming = false; }
+        if (!confirmed || saving || loading || profile !== account.profile || !form.isConnected) return;
+      }
+      const savedScrollY = window.scrollY;
       restoreFocus ??= keepFocus(status);
-      saving = button.disabled = true;
+      saving = true;
       syncControls();
       status.textContent = "";
-      feedback.textContent = "Đang lưu trạng thái…";
+      let staleOrderError;
+      let updated = false;
       try {
-        await request("/retail/orders/" + encodeURIComponent(order.id) + "/workshops/" + encodeURIComponent(part.artisanId) + "/status", {
-          method: "PATCH",
-          auth: true,
-          body: { status: statusToSave, ...(collect ? { paymentCollected: true } : {}) },
-        });
-        if (profile === account.profile) {
-          feedback.textContent = "Đã cập nhật trạng thái.";
-          await load(page, "Đã cập nhật đơn " + order.orderCode + ".");
-        }
+        await mutations.run(submitter ?? button, async () => {
+          await request("/retail/orders/" + encodeURIComponent(order.id) + "/workshops/" + encodeURIComponent(part.artisanId) + "/status", {
+            method: "PATCH", auth: true,
+            body: { status: statusToSave, ...(collect ? { paymentCollected: true } : {}) },
+          });
+          if (profile === account.profile) {
+            feedback.textContent = "Đã cập nhật trạng thái.";
+            await load(page, "Đã cập nhật đơn " + order.orderCode + ".", true, savedScrollY);
+            updated = true;
+          }
+        }, { lockControls: form.querySelectorAll('button[type="submit"]'), statusEl: feedback,
+          pendingLabel: statusToSave === "CANCELLED" ? "Đang hủy…" : "Đang lưu…" });
       } catch (error) {
-        if (profile === account.profile) feedback.textContent = error.message;
+        if (profile === account.profile) {
+          feedback.textContent = error.message;
+          if (error.status === 409) staleOrderError = error;
+        }
       } finally {
-        saving = button.disabled = false;
+        saving = false;
         syncControls();
+        if (updated && profile === account.profile) restoreScroll(savedScrollY);
+        if (staleOrderError) await load(page, staleOrderError.message, true, savedScrollY);
       }
     });
     card.append(form);
   }
 
   account.onChange(() => {
-    filter.value = "";
-    page = 1;
+    confirmController?.abort();
+    const nextKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
+    if (actorKey !== null && nextKey !== null && actorKey !== nextKey) {
+      activeStatus = "";
+      search.value = "";
+      sort.value = "newest";
+      page = 1;
+      syncTabPress();
+      syncClearButton();
+    }
+    if (nextKey !== null) actorKey = nextKey;
+    updateCounts({});
     hasNext = false;
     content.replaceChildren();
     pagination.hidden = true;
-    load(1);
+    load(page);
   });
-  signIn.addEventListener("click", account.open);
   refresh.addEventListener("click", () => load());
-  filter.addEventListener("change", () => load(1));
+  for (const key of allTabKeys) {
+    tabButtons[key].addEventListener("click", () => {
+      if (saving) return;
+      activeStatus = key;
+      page = 1;
+      syncTabPress();
+      load();
+    });
+  }
+  sort.addEventListener("change", () => {
+    if (saving) return;
+    page = 1;
+    load();
+  });
+  const searchControl = bindDebouncedSearch(search, {
+    shouldIgnore: () => saving || paused,
+    onImmediate() {
+      if (saving || paused) return;
+      requests.abort();
+      loading = false;
+      if (status.textContent === "Đang tải đơn bán lẻ…") status.textContent = "";
+      syncControls();
+      syncClearButton();
+    },
+    onSearch() {
+      page = 1;
+      load();
+    },
+  });
+  bindPageLifecycle(persisted => {
+    paused = true;
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+    content.removeAttribute("aria-busy");
+    confirmController?.abort();
+  }, () => { paused = false; load(); });
+  clearBtn.addEventListener("click", clearFilters);
   previous.addEventListener("click", () => load(page - 1));
   nextPage.addEventListener("click", () => load(page + 1));
   load();

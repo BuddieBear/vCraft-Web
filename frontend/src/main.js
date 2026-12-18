@@ -2,10 +2,19 @@ import { icon } from "./components/ui.js";
 import { mountCart } from "./pages/cart.page.js";
 import { retailOrderLinkId } from "./data/retail-status.js";
 import { mountAccount } from "./pages/login.page.js";
-import { homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
+import { mountNotificationBell } from "./components/notification-bell.js";
+import { createToastStack } from "./components/toast.js";
+import { mountBackofficeNav } from "./components/backoffice-nav.js";
+import { mountScrollToTop } from "./components/scroll-to-top.js";
+import { mountKeyboardShortcuts } from "./components/keyboard-shortcuts.js";
+import { mountMobileMenu } from "./components/mobile-menu.js";
+import { createErrorState } from "./components/ui-states.js";
+import { mountStickyHeader } from "./components/sticky-header.js";
+import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
   [sitePaths.home, { id: "trang-chu", titleId: "hero-title" }],
+  [sitePaths.about, { id: "gioi-thieu", titleId: "about-title", className: "about-page", title: "Giới thiệu & Hỏi đáp" }],
   [sitePaths.journal, { id: "trien-lam", titleId: "exhibition-title", className: "exhibition", title: "Nhật ký lô" }],
   [sitePaths.artisans, { id: "nghe-nhan", titleId: "artisans-title", className: "artisans section-shell", title: "Hồ sơ xưởng" }],
   [sitePaths.catalog, { id: "san-pham", titleId: "catalog-title", className: "catalog section-shell", title: "Danh mục lụa" }],
@@ -17,29 +26,37 @@ const pages = new Map([
   [sitePaths.news, { id: "tin-tuc", titleId: "news-title", className: "section-shell wholesale", title: "Tin cộng đồng" }],
   [sitePaths.notifications, { id: "thong-bao", titleId: "notifications-title", className: "section-shell wholesale", title: "Thông báo" }],
   [sitePaths.administration, { id: "quan-ly-xuong", titleId: "admin-title", className: "section-shell wholesale", title: "Quản lý xưởng" }],
+  [sitePaths.dashboard, { id: "quan-tri", titleId: "dashboard-title", className: "section-shell wholesale", title: "Tổng quan quản trị" }],
 ]);
-const requestedPath = location.pathname.toLowerCase().replace(/\/+$/, "");
+const requestedPath = location.pathname.replace(/\/+$/, "");
 const productPage = matchProductPage(requestedPath);
 const quoteId = pageSegment(requestedPath, quotePageRoot);
 const journalQuoteId = pageSegment(requestedPath, quoteJournalRoot);
-const rawPrivateBatchCode = pageSegment(location.pathname.replace(/\/+$/, ""), privateBatchTraceRoot);
+const rawPrivateBatchCode = pageSegment(requestedPath, privateBatchTraceRoot);
 const privateBatchCode = /^[a-zA-Z0-9_-]{1,50}$/.test(rawPrivateBatchCode || "") ? rawPrivateBatchCode : null;
 const bidQuoteId = pageSegment(requestedPath, sitePaths.bidding);
 const articleSlug = pageSegment(requestedPath, sitePaths.news);
 const referenceWorkshopSlug = pageSegment(requestedPath, referenceWorkshopRoot);
 const path = productPage ? sitePaths.catalog : quoteId ? sitePaths.wholesale : journalQuoteId || privateBatchCode ? sitePaths.journal : bidQuoteId ? sitePaths.bidding : articleSlug ? sitePaths.news
   : referenceWorkshopSlug ? sitePaths.artisans : pages.has(requestedPath) ? requestedPath : sitePaths.home;
-const legacyPage = path === sitePaths.home
-  ? [...pages].find(([, page]) => location.hash === "#" + page.id)
-  : null;
-if (legacyPage) location.replace(legacyPage[0] + location.search);
-else renderPage();
+function redirectLegacyHash() {
+  if (path !== sitePaths.home) return false;
+  const legacyPage = [...pages].find(([, page]) => location.hash === "#" + page.id);
+  if (!legacyPage) return false;
+  location.replace(legacyPage[0] + location.search);
+  return true;
+}
+
+if (!redirectLegacyHash()) {
+  if (path === sitePaths.home) window.addEventListener("hashchange", redirectLegacyHash);
+  renderPage();
+}
 
 function renderPage() {
   const header = document.querySelector("#header");
   const footer = document.querySelector("#footer");
   const notice = document.querySelector("#notice");
-  const brand = '<img src="/public/favicon.svg" width="38" height="38" alt=""><span>vCraft</span>';
+  const brand = '<img src="/public/favicon.svg" width="38" height="38" alt=""><span translate="no">vCraft</span>';
 
   header.innerHTML = `
     <div class="header-inner section-shell">
@@ -53,23 +70,29 @@ function renderPage() {
         <a href="${sitePaths.artisans}">Xưởng lụa</a>
         <a href="${sitePaths.journal}">Nhật ký lô</a>
         <a data-trade href="${sitePaths.wholesale}">Đặt sỉ</a>
-        <a href="${sitePaths.retailOrders}" hidden>Đơn lẻ</a>
-        <a data-directory href="${sitePaths.news}">Tin tức</a>
+        <a href="${sitePaths.retailOrders}" data-role-nav hidden>Đơn lẻ</a>
+        <a href="${sitePaths.workshop}" data-workshop-nav hidden>Xưởng của tôi</a>
+        <a href="${sitePaths.dashboard}" data-dashboard-nav hidden>Tổng quan</a>
+        <a href="${sitePaths.administration}" data-administration-nav hidden>Quản lý xưởng</a>
+        <a href="${sitePaths.news}" data-news-nav>Tin tức</a>
         <a class="mobile-map" href="${sitePaths.map}">Bản đồ làng nghề</a>
       </nav>
       <div class="header-actions">
         <button class="icon-button" type="button" id="search-button" aria-label="Tìm sản phẩm">${icon("search")}</button>
-        <a class="icon-button" href="${sitePaths.notifications}" data-notifications aria-label="Thông báo" hidden>${icon("bell")}</a>
-        <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
-        <button class="icon-button" type="button" id="account-button" aria-label="Đăng nhập">${icon("user")}<span>Đăng nhập</span></button>
+        <button class="icon-button notification-trigger" type="button" id="notification-button" aria-label="Mở thông báo" aria-haspopup="dialog" hidden>${icon("bell")}<span id="notification-count" aria-hidden="true" hidden>0</span></button>
+        <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)" aria-haspopup="dialog">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
+        <button class="icon-button" type="button" id="account-button" aria-label="Hồ sơ" aria-haspopup="dialog">${icon("user")}<span>Đăng nhập</span></button>
       </div>
     </div>`;
+  mountStickyHeader(header, { isHome: path === sitePaths.home });
 
   footer.innerHTML = `
     <div class="footer-inner section-shell">
       <div><a class="brand" href="${sitePaths.home}" aria-label="vCraft — Trang chủ">${brand}</a><p>Làng lụa Nha Xá<br>Phường Duy Tân, Ninh Bình</p></div>
       <nav class="footer-links" aria-label="Khám phá làng nghề">
         <strong>Làng nghề</strong>
+        <a href="${sitePaths.about}">Giới thiệu &amp; BQL</a>
+        <a href="${path === sitePaths.home ? "#" + homeFaqId : sitePaths.about + "#" + homeFaqId}">Câu hỏi thường gặp</a>
         <a href="${sitePaths.artisans}">Hồ sơ xưởng</a>
         <a href="${path === sitePaths.home ? "#" + homeMapId : sitePaths.map}">Bản đồ làng nghề</a>
         <a href="${sitePaths.news}">Tin cộng đồng</a>
@@ -85,20 +108,22 @@ function renderPage() {
       <a class="text-link" href="#main-content">Về đầu trang ${icon("upRight")}</a>
     </div>`;
 
-  let noticeTimer;
-  function notify(message) {
-    notice.textContent = message;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { notice.textContent = ""; }, 3300);
-  }
+  const notify = createToastStack(notice);
 
   const cartButton = header.querySelector("#cart-button");
   const badge = header.querySelector("#cart-count");
   const account = mountAccount(document.querySelector("#account-dialog"), header.querySelector("#account-button"));
+  mountNotificationBell(
+    document.querySelector("#notification-dialog"),
+    header.querySelector("#notification-button"),
+    header.querySelector("#notification-count"),
+    account,
+    notify,
+  );
   const cart = mountCart(document.querySelector("#cart-dialog"), count => {
     badge.textContent = count;
     cartButton.setAttribute("aria-label", `Mở giỏ hàng (${count})`);
-  }, notify, account);
+  }, notify, account, cartButton);
   const linkedOrder = retailOrderLinkId(location.pathname + location.search);
   if (linkedOrder) cart.open(linkedOrder);
 
@@ -109,82 +134,122 @@ function renderPage() {
   section.className = page.className || "";
   section.setAttribute("aria-labelledby", page.titleId);
   main.append(section);
-  if (page.title) document.title = page.title + " · vCraft";
+  mountBackofficeNav(main, account, path);
+  mountScrollToTop();
+  if (page.title && document.querySelector('meta[name="robots"][content="noindex"]')) document.title = page.title + " · vCraft";
 
-  const pageReady = mountContent(section, account, cart).catch(() => {
-    section.innerHTML = `<h1 id="${page.titleId}" class="page-title">${page.title || "Trang chủ"}</h1>
-      <p role="status">Chưa tải được trang. Vui lòng thử lại.</p>
-      <button type="button" class="text-button">Tải lại trang</button>`;
-    section.querySelector("button").addEventListener("click", () => location.reload());
-  });
+  function loadContent() {
+    return mountContent(section, account, cart, notify).catch(error => {
+      const heading = document.createElement("h1");
+      heading.id = page.titleId;
+      heading.className = "page-title";
+      heading.textContent = page.title || "Trang chủ";
+      section.replaceChildren(heading, createErrorState({
+        error,
+        live: "assertive",
+        onRetry() {
+          section.replaceChildren();
+          pageReady = loadContent();
+          return pageReady;
+        },
+        actions: [{ label: "Về trang chủ", href: sitePaths.home }],
+      }));
+    });
+  }
+  let pageReady = loadContent();
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
+  const nav = header.querySelector("#nav");
   const tradeLink = header.querySelector("[data-trade]");
-  const directory = header.querySelector("[data-directory]");
+  const workshopLink = header.querySelector("[data-workshop-nav]");
+  const dashboardLink = header.querySelector("[data-dashboard-nav]");
+  const administrationLink = header.querySelector("[data-administration-nav]");
+  const newsLink = header.querySelector("[data-news-nav]");
+  function revealCurrentLink() {
+    const current = nav.querySelector('a[aria-current="page"]');
+    if (!current || !nav.clientWidth || nav.scrollWidth <= nav.clientWidth) return;
+    const { left, right } = nav.getBoundingClientRect();
+    const bounds = current.getBoundingClientRect();
+    if (bounds.left < left) nav.scrollLeft += bounds.left - left;
+    else if (bounds.right > right) nav.scrollLeft += bounds.right - right;
+  }
   function syncNavigation(profile) {
-    header.querySelector("[data-notifications]").hidden = !profile;
-    const artisan = profile?.role === "ARTISAN";
-    const admin = profile?.role === "ADMIN";
-    directory.href = artisan ? sitePaths.workshop : admin ? sitePaths.administration : sitePaths.news;
-    directory.textContent = artisan ? "Xưởng của tôi" : admin ? "Quản lý xưởng" : "Tin tức";
-    if (directory.pathname === path) directory.setAttribute("aria-current", "page");
-    else directory.removeAttribute("aria-current");
-    retailLink.hidden = !artisan && profile?.role !== "ADMIN";
+    const role = profile?.role || "GUEST";
+    const artisan = role === "ARTISAN";
+    const admin = role === "ADMIN";
+    header.dataset.role = role;
+    retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
+    workshopLink.hidden = !artisan;
+    dashboardLink.hidden = !admin;
+    dashboardLink.textContent = "Quản trị";
+    administrationLink.hidden = !admin;
+    newsLink.textContent = admin ? "Quản lý tin" : "Tin tức";
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;
-    tradeLink.textContent = artisan ? "Đấu thầu" : profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : "Đặt sỉ";
-    if (path === sitePaths.wholesale || path === sitePaths.bidding) tradeLink.setAttribute("aria-current", "page");
+    tradeLink.textContent = artisan ? "Đấu thầu" : admin ? "Điều phối đặt sỉ" : "Đặt sỉ";
+    const currentLinks = [
+      [tradeLink, path === sitePaths.wholesale || path === sitePaths.bidding],
+      [retailLink, path === sitePaths.retailOrders],
+      [workshopLink, path === sitePaths.workshop],
+      [dashboardLink, path === sitePaths.dashboard],
+      [administrationLink, path === sitePaths.administration],
+      [newsLink, path === sitePaths.news],
+    ];
+    for (const [link, current] of currentLinks) {
+      if (current && !link.hidden) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    const adminDesktopRoutes = [sitePaths.dashboard, sitePaths.administration, sitePaths.wholesale, sitePaths.retailOrders, sitePaths.news, sitePaths.notifications];
+    const artisanDesktopRoutes = [sitePaths.workshop, sitePaths.bidding, sitePaths.retailOrders, sitePaths.notifications];
+    if (admin && adminDesktopRoutes.includes(path)) dashboardLink.dataset.desktopActive = "true";
+    else delete dashboardLink.dataset.desktopActive;
+    if (artisan && artisanDesktopRoutes.includes(path)) workshopLink.dataset.desktopActive = "true";
+    else delete workshopLink.dataset.desktopActive;
+    revealCurrentLink();
   }
   account.onChange(syncNavigation);
   syncNavigation(account.profile);
 
-  header.querySelector("#search-button").addEventListener("click", async () => {
+  async function openSearch() {
     const catalog = path === sitePaths.catalog && !productPage ? await pageReady : null;
+    if (document.querySelector("dialog[open]")) return;
     if (!catalog?.focusSearch()) location.assign(sitePaths.catalog + "#catalog-search");
-  });
+  }
+  header.querySelector("#search-button").addEventListener("click", openSearch);
   cartButton.addEventListener("click", cart.open);
 
-  const menuToggle = header.querySelector(".menu-toggle");
-  const nav = header.querySelector("#nav");
-  function setMenu(open) {
-    menuToggle.setAttribute("aria-expanded", open);
-    menuToggle.setAttribute("aria-label", open ? "Đóng menu" : "Mở menu");
-    menuToggle.innerHTML = icon(open ? "close" : "menu");
-    nav.classList.toggle("is-open", open);
-  }
-  menuToggle.addEventListener("click", () => setMenu(menuToggle.getAttribute("aria-expanded") !== "true"));
-  nav.addEventListener("click", event => {
-    if (event.target.closest("a")) setMenu(false);
-  });
-  header.addEventListener("keydown", event => {
-    if (event.key === "Escape" && menuToggle.getAttribute("aria-expanded") === "true") {
-      setMenu(false);
-      menuToggle.focus();
-    }
-  });
+  mountMobileMenu(header, nav, header.querySelector(".menu-toggle"));
+  mountKeyboardShortcuts({ onSearch: openSearch });
 
-  nav.querySelector(`a[href="${path}"]`)?.setAttribute("aria-current", "page");
+  for (const link of nav.querySelectorAll("a")) {
+    if (link.hidden) link.removeAttribute("aria-current");
+  }
+  nav.querySelector(`a[href="${path}"]:not([hidden])`)?.setAttribute("aria-current", "page");
+  revealCurrentLink();
 }
 
-async function mountContent(section, account, cart) {
+async function mountContent(section, account, cart, notify) {
   if (productPage) {
     const { mountProductDetail } = await import("./pages/product-detail.page.js");
     section.classList.add("product-detail-page");
     section.setAttribute("aria-labelledby", "detail-title");
-    return mountProductDetail(section, productPage, cart.add, account);
+    return mountProductDetail(section, productPage, cart.add, account, notify);
   }
   switch (path) {
     case sitePaths.home:
       return (await import("./pages/home.page.js")).renderHome(section);
+    case sitePaths.about:
+      return (await import("./pages/about.page.js")).renderAboutPage(section);
     case sitePaths.journal:
       if (privateBatchCode) {
+        section.className = "section-shell wholesale";
         return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { journal: true, privateBatchCode });
       }
       if (journalQuoteId) {
         section.className = "section-shell wholesale";
         return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { quoteId: journalQuoteId, journal: true });
       }
-      return (await import("./pages/exhibition.page.js")).mountExhibition(section);
+      return (await import("./pages/exhibition.page.js")).mountExhibition(section, account);
     case sitePaths.artisans:
       return (await import("./pages/artisan-profile.page.js")).renderArtisans(section, referenceWorkshopSlug);
     case sitePaths.catalog:
@@ -207,6 +272,8 @@ async function mountContent(section, account, cart) {
       return (await import("./pages/notifications.page.js")).mountNotifications(section, account);
     case sitePaths.administration:
       return (await import("./pages/admin.page.js")).mountArtisanAdministration(section, account);
+    case sitePaths.dashboard:
+      return (await import("./pages/admin-dashboard.page.js")).mountAdminDashboard(section, account, notify);
   }
 }
 

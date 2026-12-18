@@ -1,4 +1,17 @@
-import { findPublicTimelineByBatchCode, listPublicProductBatches, createOwnedBatch, listOwnedBatches, addOwnedLog, completeOwnedBatch, editOwnedLog, cancelOwnedAssignmentBatch } from "../repositories/traceability.repository.js";
+import {
+    findBuyerTimelineByBatchCode,
+    findPrivateImageBatch,
+    findPrivateTimelineByBatchCode,
+    findPublicTimelineByBatchCode,
+    listPublicProductBatches,
+    listRecentPublicBatches,
+    createOwnedBatch,
+    listOwnedBatches,
+    addOwnedLog,
+    completeOwnedBatch,
+    editOwnedLog,
+    cancelOwnedAssignmentBatch,
+} from "../repositories/traceability.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { batchLandingUrl, privateBatchLandingUrl } from "../config/trace-url.js";
 import { findPublicProductBySlug } from "../repositories/products.repository.js";
@@ -14,6 +27,18 @@ export async function getPublicProductionProduct(slug, reference) {
 }
 export function getPublicTimeline(code, options) { return findPublicTimelineByBatchCode(code, options); }
 export function getProductBatches(slug) { return listPublicProductBatches(slug); }
+export function getRecentPublicBatches() { return listRecentPublicBatches(); }
+export function getBuyerPurchasedBatch(code, buyerId) { return findBuyerTimelineByBatchCode(code, buyerId); }
+
+/**
+ * Chỉ Buyer sở hữu đơn hoặc Artisan chủ xưởng được xem timeline/ảnh QR riêng tư;
+ * route gửi các tài nguyên này với Cache-Control: private, no-store.
+ * @param {string} code @param {object} user @returns {Promise<object|null>} Timeline được phân quyền.
+ */
+export function getPrivateBatchTimeline(code, user) { return findPrivateTimelineByBatchCode(code, user); }
+
+/** @param {object} user @param {string} batchId @param {object} [options] @returns {Promise<object|null>} Bản ghi ảnh đã được kiểm tra quyền. */
+export function canAccessPrivateBatchImage(user, batchId, options) { return findPrivateImageBatch(user, batchId, options); }
 export async function getMyBatches(userId, options) {
     return (await listOwnedBatches(userId, options)).map(batch => batch.orderAssignmentId
         ? { ...batch, qrCodeUrl: privateBatchLandingUrl(batch.batchCode) }

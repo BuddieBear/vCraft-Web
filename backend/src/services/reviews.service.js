@@ -26,7 +26,7 @@ export async function createReview({ userId, targetType, productId = null, artis
     if (!Number.isInteger(rating) || rating < 1 || rating > 5 || typeof comment !== "string" || !comment.trim() || comment.length > 10000) {
         throw new Error("Invalid review");
     }
-    if (!Array.isArray(mediaUrls) || mediaUrls.some((url) => typeof url !== "string" || url.length > 500)) {
+    if (!Array.isArray(mediaUrls) || mediaUrls.length > 4 || mediaUrls.some((url) => typeof url !== "string" || url.length > 500)) {
         throw new Error("Invalid media");
     }
     return createReviewRecord({ userId, targetType, productId, artisanId, retailOrderId, quotationRequestId, rating, comment: comment.trim(), mediaUrls });

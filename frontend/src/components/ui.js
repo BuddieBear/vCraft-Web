@@ -1,3 +1,6 @@
+export { confirmAction } from "./confirm-modal.js";
+export { formatPrice } from "../data/formatters.js";
+
 const paths = {
   bell: '<path d="M5 10a7 7 0 1 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7ZM10 20a2.5 2.5 0 0 0 4 0"/>',
   user: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -15,18 +18,12 @@ const paths = {
   thread: '<rect x="5" y="4" width="14" height="3" rx="1"/><rect x="5" y="17" width="14" height="3" rx="1"/><path d="M8 7v10m8-10v10M8 11l8-3M8 15l8-3"/>',
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  download: '<path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+  chart: '<path d="M4 19h16M7 16V9m5 7V5m5 11v-4"/>',
 };
 
 export function icon(name) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
-}
-
-const currency = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 2 });
-export const saleUnits = { METER: "mét", PIECE: "sản phẩm", SET: "bộ", BOX: "hộp" };
-
-export function formatPrice(price, unit) {
-  if (price === null) return "Liên hệ";
-  return unit === "mét" ? `${currency.format(price)} / mét` : currency.format(price);
 }
 
 // Making the focused control (or its container) inert/disabled drops focus to <body>. Call this before going busy and

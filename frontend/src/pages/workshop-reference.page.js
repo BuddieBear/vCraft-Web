@@ -2,7 +2,12 @@ import { request } from "../api/http.js";
 import { asset, icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
+import { suggestionValue } from "../data/search-highlight.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { foldVietnamese } from "../data/formatters.js";
 
 const workshopCovers = {
   nhaxasilk: "silk-rose.webp",
@@ -23,22 +28,23 @@ export function mountReferenceWorkshops(section) {
   section.innerHTML = `
     <h2 id="reference-workshops">Cơ sở trong làng</h2>
     <p class="reference-status" role="status">Đang tải danh sách cơ sở…</p>
-    <div class="reference-grid"></div>
-    <button class="text-button" type="button" hidden>Thử lại</button>`;
+    <div class="reference-grid"></div>`;
   const status = section.querySelector("[role=status]");
   const grid = section.querySelector(".reference-grid");
-  const retry = section.querySelector("button");
+  const requests = createLatestRequest();
 
   async function load() {
-    retry.hidden = true;
+    const { signal, isCurrent } = requests.next();
     status.textContent = "Đang tải danh sách cơ sở…";
+    if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("card-list"));
     try {
-      const { data } = await request("/artisans/reference");
+      const { data } = await request("/artisans/reference", { signal });
+      if (!isCurrent()) return;
       section.querySelector("h2").textContent = `${data.length} cơ sở trong làng`;
       grid.replaceChildren(...data.map(workshop => {
         const link = document.createElement("a");
         link.href = referenceWorkshopPath(workshop.slug);
-        link.innerHTML = `<img class="workshop-cover" alt="" loading="lazy"><h3></h3><p></p><span class="reference-link"></span>`;
+        link.innerHTML = `<img class="workshop-cover" alt="" width="480" height="278" loading="lazy" decoding="async"><h3></h3><p></p><span class="reference-link"></span>`;
         link.querySelector("img").src = asset(workshopCovers[workshop.slug] || "weaving-detail.webp");
         link.querySelector("h3").textContent = workshop.name;
         link.querySelector("p").textContent = workshop.description;
@@ -47,27 +53,46 @@ export function mountReferenceWorkshops(section) {
         action.insertAdjacentHTML("beforeend", icon("arrow"));
         return card(link, "reference-card");
       }));
+      if (!data.length) grid.append(createEmptyState({
+        title: "Chưa có cơ sở tham khảo",
+        description: "Bạn có thể tìm hiểu thêm về làng nghề Nha Xá.",
+        actions: [{ label: "Giới thiệu làng lụa Nha Xá", href: sitePaths.about, primary: true }],
+      }));
       status.textContent = "";
     } catch (error) {
-      status.textContent = error.message;
-      retry.hidden = false;
+      if (!isCurrent()) return;
+      status.textContent = "";
+      grid.replaceChildren(createErrorState({ error, onRetry: load, compact: true }));
     }
   }
 
-  retry.addEventListener("click", load);
+  bindPageLifecycle(() => requests.abort(), load);
   load();
 }
 
-export async function mountReferenceShowroom(section, slug) {
+export function mountReferenceShowroom(section, slug) {
+  const requests = createLatestRequest();
+  let pending = false;
+  function load() {
+    const current = requests.next();
+    pending = true;
+    return renderShowroom(section, slug, current, load).finally(() => {
+      if (current.isCurrent()) pending = false;
+    });
+  }
+  bindPageLifecycle(() => requests.abort(), () => { if (pending) load(); });
+  return load();
+}
+
+async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
   section.innerHTML = `
-    <a class="text-link artisan-all" href="${sitePaths.artisans}">${icon("left")} Tất cả cơ sở dệt lụa</a>
     <div class="village-intro showroom-intro">
       <p class="eyebrow"><span></span>Xưởng lụa Nha Xá</p>
       <h1 id="artisans-title" class="page-title">Cơ sở dệt lụa</h1>
       <p class="workshop-story"></p>
       <img alt="">
     </div>
-    <p class="reference-status" role="status">Đang tải showroom…</p>
+    <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
     <article class="trade-card reference-showroom" hidden>
       <dl>
         <dt>Địa chỉ tại làng nghề</dt><dd data-address></dd>
@@ -81,12 +106,18 @@ export async function mountReferenceShowroom(section, slug) {
       <h2>Sản phẩm của cơ sở</h2>
       <div class="reference-grid"></div>
       <ul class="reference-known-products" hidden></ul>
-    </section>
-    <button class="text-button" type="button" hidden>Thử lại</button>`;
+    </section>`;
+  const breadcrumb = createBreadcrumb([
+    { label: "Trang chủ", href: sitePaths.home },
+    { label: "Hồ sơ xưởng", href: sitePaths.artisans },
+    { label: "Gian trưng bày làng nghề" },
+  ]);
+  section.prepend(breadcrumb.element);
   const status = section.querySelector("[role=status]");
-  const retry = section.querySelector("button");
   try {
-    const { data: workshop } = await request("/artisans/reference/" + encodeURIComponent(slug));
+    const { data: workshop } = await request("/artisans/reference/" + encodeURIComponent(slug), { signal });
+    if (!isCurrent()) return;
+    breadcrumb.setCurrent(workshop.name);
     section.querySelector("h1").textContent = workshop.name;
     document.title = workshop.name + " · vCraft";
     const info = section.querySelector("article");
@@ -127,9 +158,11 @@ export async function mountReferenceShowroom(section, slug) {
     showroom.hidden = !workshop.products.length && known.hidden;
     status.textContent = "";
   } catch (error) {
-    status.textContent = error.message;
-    retry.hidden = error.status === 404;
-    retry.addEventListener("click", () => mountReferenceShowroom(section, slug), { once: true });
+    if (!isCurrent()) return;
+    status.replaceWith(createErrorState({
+      error, onRetry: retry, live: "assertive",
+      actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
+    }));
   }
 }
 
@@ -147,7 +180,7 @@ export function mountReferenceCatalog(section, slug) {
         <input id="catalog-search" type="search" maxlength="100" placeholder="Tìm theo mẫu lụa, mã hoặc tên cơ sở…">
       </label>
       <label class="sort-field"><span class="sr-only">Lọc chất liệu</span>
-        <select data-type><option value="">Tất cả loại</option></select>
+        <select data-type><option value="">Tất cả loại sản phẩm</option></select>
       </label>
       <label class="sort-field"><span class="sr-only">Sắp xếp sản phẩm</span>
         <select data-sort><option value="">Mặc định</option><option value="asc">Giá thấp đến cao</option><option value="desc">Giá cao đến thấp</option></select>
@@ -161,34 +194,39 @@ export function mountReferenceCatalog(section, slug) {
     <section class="reference-other-products" hidden>
       <h2>Các dòng sản phẩm của cơ sở</h2>
       <ul class="reference-known-products"></ul>
-    </section>
-    <button class="text-button" type="button" hidden>Thử lại</button>`;
+    </section>`;
   const heading = section.querySelector("h1");
   const description = section.querySelector(".reference-description");
   const status = section.querySelector("[role=status]");
   const grid = section.querySelector(".reference-grid");
-  const retry = section.querySelector(":scope > .text-button");
-  const reset = section.querySelector("[data-reset]");
   const search = section.querySelector('input[type="search"]');
   const url = new URL(location.href);
-  search.value = (url.searchParams.get("q") || "").slice(0, search.maxLength);
-  const showMatches = mountSearchSuggestions(search, updateProducts);
+  search.value = suggestionValue(url.searchParams.get("q") || "", search.maxLength);
+  const showMatches = mountSearchSuggestions(search, applySearch);
   const type = section.querySelector("[data-type]");
   const sort = section.querySelector("[data-sort]");
   const requestedType = url.searchParams.get("loai");
   sort.value = url.searchParams.get("sort") || "";
   const filters = section.querySelector(".reference-filters");
+  const requests = createLatestRequest();
   let products;
+  let appliedQuery = search.value.trim();
 
   function searchKey(text) {
-    return text.toLowerCase().normalize("NFD").replace(/\p{Mark}/gu, "").replaceAll("đ", "d").trim();
+    return foldVietnamese(text);
+  }
+
+  function applySearch() {
+    searchControl.cancel();
+    appliedQuery = search.value.trim();
+    updateProducts();
   }
 
   function updateProducts() {
     if (!products) return;
-    const query = searchKey(search.value);
+    const query = searchKey(appliedQuery);
     const address = new URL(location.href);
-    for (const [name, value] of Object.entries({ q: search.value.trim(), loai: type.value, sort: sort.value })) {
+    for (const [name, value] of Object.entries({ q: appliedQuery, loai: type.value, sort: sort.value })) {
       if (value) address.searchParams.set(name, value);
       else address.searchParams.delete(name);
     }
@@ -203,17 +241,31 @@ export function mountReferenceCatalog(section, slug) {
         return direction * (a.price - b.price);
       });
     }
-    grid.replaceChildren(...matches.map(referenceProductCard));
-    showMatches(matches);
-    status.textContent = matches.length ? `${matches.length} mẫu lụa` : "Chưa tìm thấy mẫu phù hợp.";
-    reset.hidden = !(query || type.value || sort.value);
+    const hasFilters = Boolean(query || type.value || sort.value);
+    const retail = { label: "Xem sản phẩm đang bán", href: sitePaths.catalog + "?mua=1" };
+    grid.replaceChildren(...(matches.length ? matches.map(referenceProductCard) : [createEmptyState({
+      title: hasFilters ? "Chưa tìm thấy mẫu lụa phù hợp" : "Chưa có mẫu lụa tham khảo",
+      description: hasFilters ? "Thử xóa từ khóa và bộ lọc để xem thêm mẫu." : "Khám phá các sản phẩm đang mở bán từ các xưởng.",
+      actions: hasFilters ? [{
+        label: "Xóa từ khóa và bộ lọc", primary: true, onClick() {
+          search.value = type.value = sort.value = "";
+          applySearch();
+          search.focus({ preventScroll: true });
+        },
+      }, retail] : [{ ...retail, primary: true }],
+    })]));
+    showMatches(matches, appliedQuery);
+    status.textContent = matches.length ? `${matches.length} mẫu lụa` : "";
+    section.querySelector("[data-reset]").hidden = !hasFilters || !matches.length;
   }
 
   async function load() {
-    retry.hidden = true;
+    const { signal, isCurrent } = requests.next();
     status.textContent = "Đang tải sản phẩm…";
+    if (!grid.querySelector(".reference-card")) grid.replaceChildren(createSkeleton("product-grid"));
     try {
-      const { data } = await request("/artisans/reference/" + (slug ? encodeURIComponent(slug) : "products"));
+      const { data } = await request("/artisans/reference/" + (slug ? encodeURIComponent(slug) : "products"), { signal });
+      if (!isCurrent()) return;
       if (slug) {
         heading.textContent = data.name;
         document.title = data.name + " · vCraft";
@@ -228,9 +280,7 @@ export function mountReferenceCatalog(section, slug) {
           otherProducts.hidden = false;
         }
         if (!data.products.length) {
-          status.textContent = "Chưa có ảnh và giá cho từng mẫu.";
           filters.hidden = true;
-          return;
         }
         products = data.products.map(product => ({ ...product, workshopName: data.name }));
       } else products = data;
@@ -239,20 +289,32 @@ export function mountReferenceCatalog(section, slug) {
       if (productTypes.has(requestedType)) type.value = requestedType;
       updateProducts();
     } catch (error) {
-      status.textContent = error.message;
-      retry.hidden = error.status === 404;
+      if (!isCurrent()) return;
+      status.textContent = "";
+      grid.replaceChildren(createErrorState({
+        error, onRetry: load, live: "assertive",
+        actions: [{ label: "Xem sản phẩm đang bán", href: sitePaths.catalog + "?mua=1" }],
+      }));
     }
   }
 
-  retry.addEventListener("click", load);
-  reset.addEventListener("click", () => {
+  const searchControl = bindDebouncedSearch(search, { onImmediate: () => showMatches([]), onSearch: applySearch });
+  section.querySelector("[data-reset]").addEventListener("click", () => {
+    searchControl.cancel();
     search.value = type.value = sort.value = "";
-    updateProducts();
-    search.focus();
+    applySearch();
+    search.focus({ preventScroll: true });
   });
-  search.addEventListener("input", event => { if (!event.isComposing) updateProducts(); });
-  type.addEventListener("change", updateProducts);
-  sort.addEventListener("change", updateProducts);
+  type.addEventListener("change", applySearch);
+  sort.addEventListener("change", applySearch);
+  bindPageLifecycle(persisted => {
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+  }, () => {
+    applySearch();
+    if (!products) load();
+  });
   load();
   return {
     focusSearch() {

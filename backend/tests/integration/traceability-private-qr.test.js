@@ -68,6 +68,40 @@ test("assigned lot QR links resolve one private timeline for authorized particip
         const assignmentId = allocation.json.data[0].id;
         assert.equal((await request(`/wholesale/assignments/${assignmentId}`, { method: "PATCH", token: artisan, body: { status: "IN_PRODUCTION" } })).status, 200);
 
+        const buyerMe = await request("/auth/me", { method: "GET", token: buyer });
+        assert.equal(buyerMe.status, 200);
+        const buyerUserId = buyerMe.json.data.id;
+
+        const syntheticNotification = await prisma.notification.create({
+            data: {
+                userId: buyerUserId,
+                title: `Private Isolation Test ${runId}`,
+                message: "Synthetic notification for isolation verification",
+                linkUrl: null,
+                isRead: false,
+            },
+        });
+
+        try {
+            const viewerNotifications = await request(`/notifications?limit=100`, { method: "GET", token: viewer });
+            assert.equal(viewerNotifications.status, 200);
+            const foundInViewerList = viewerNotifications.json.data.some(n => n.id === syntheticNotification.id);
+            assert.equal(foundInViewerList, false, "Viewer must not see buyer's private notification");
+
+            const viewerMarkRead = await request(`/notifications/${syntheticNotification.id}/read`, { method: "PATCH", token: viewer });
+            assert.equal(viewerMarkRead.status, 200);
+            assert.equal(viewerMarkRead.json.data.updated, false, "Viewer marking non-owned notification must report updated=false");
+
+            const dbCheckAfterViewer = await prisma.notification.findUnique({ where: { id: syntheticNotification.id }, select: { isRead: true } });
+            assert.equal(dbCheckAfterViewer.isRead, false, "Notification must remain unread in DB after viewer attempt");
+
+            const buyerMarkRead = await request(`/notifications/${syntheticNotification.id}/read`, { method: "PATCH", token: buyer });
+            assert.equal(buyerMarkRead.status, 200);
+            assert.equal(buyerMarkRead.json.data.updated, true, "Buyer marking own notification must report updated=true");
+        } finally {
+            await prisma.notification.deleteMany({ where: { id: syntheticNotification.id } });
+        }
+
         const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } }).png().toBuffer();
         const batches = [];
         for (const index of [1, 2]) {

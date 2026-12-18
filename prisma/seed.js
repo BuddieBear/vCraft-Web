@@ -57,8 +57,8 @@ async function seed() {
     if (appliedMigrations.length !== requiredMigrations.length) throw new Error("Run npm run db:migrate before seeding.");
 
     const users = [
-        { email: "admin@nhaxa.example", username: "admin", fullName: "Quản trị Nha Xá (demo)", role: "ADMIN" },
-        { email: "buyer@nhaxa.example", username: "buyer", fullName: "Khách hàng Nha Xá (demo)", role: "BUYER" },
+        { email: "admin@nhaxa.example", username: "admin", fullName: "Ban quản lý Nha Xá (minh họa)", role: "ADMIN" },
+        { email: "buyer@nhaxa.example", username: "buyer", fullName: "Người mua Nha Xá (minh họa)", role: "BUYER" },
         ...artisans.map(({ id, artisan }) => ({ email: workshopEmail(id), username: id, fullName: artisan, role: "ARTISAN" })),
     ];
     const accounts = await Promise.all(users.map(async (user) => ({
@@ -180,7 +180,7 @@ async function seed() {
         }
     }, { timeout: 30_000 });
 
-    console.log(`Nha Xá seed ready: ${accounts.length} accounts, ${artisans.length} workshops, ${products.length} products, ${batches.length} batches.`);
+    process.stdout.write(`Nha Xá seed ready: ${accounts.length} accounts, ${artisans.length} workshops, ${products.length} products, ${batches.length} batches.\n`);
 }
 
 try {

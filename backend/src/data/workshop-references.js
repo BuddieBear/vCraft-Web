@@ -1,6 +1,7 @@
 export const workshopReferences = [
     {
         slug: "nhaxasilk",
+        isOpenForVisitors: false,
         name: "Công ty CP Lụa Nha Xá (Nhaxasilk)",
         description: "Vải lụa hoa, satin đổi sắc, khăn nhuộm tự nhiên và áo dài may sẵn.",
         location: {
@@ -49,6 +50,7 @@ export const workshopReferences = [
     },
     {
         slug: "vu-viet-silk",
+        isOpenForVisitors: true,
         name: "Vũ Việt Silk",
         description: "Vải lụa hoa sen, bồ công anh, chấm bi, cùng khăn lụa và khăn đũi.",
         location: {
@@ -105,6 +107,7 @@ export const workshopReferences = [
     },
     {
         slug: "son-thuy-silk",
+        isOpenForVisitors: false,
         name: "Sơn Thúy Silk",
         description: "Vải satin và lụa dệt họa tiết của cơ sở Lê Thanh Sơn.",
         location: {
@@ -130,6 +133,7 @@ export const workshopReferences = [
     },
     {
         slug: "thuc-lien-silk",
+        isOpenForVisitors: false,
         name: "Thực Liên Silk",
         description: "Cơ sở gia đình dệt, nhuộm lụa và làm phụ kiện từ lụa tại Nha Xá.",
         location: {
@@ -149,6 +153,7 @@ export const workshopReferences = [
     },
     {
         slug: "htx-hong-tien",
+        isOpenForVisitors: true,
         name: "HTX Du lịch sinh thái dệt lụa Hồng Tiến Nha Xá",
         description: "Khăn thêu tay và các dòng sản phẩm được ghi nhận trong bài giới thiệu về hợp tác xã.",
         location: {

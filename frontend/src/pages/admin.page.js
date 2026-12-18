@@ -1,6 +1,16 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
-import { keepFocus } from "../components/ui.js";
+import { mountPasswordMeter } from "../components/password-meter.js";
+import { validatePasswordBytes } from "../data/password-policy.js";
+import { normalizeIdentifier, usernameError, usernamePattern, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
+  VIETNAM_LAT_MIN, VIETNAM_LAT_MAX, VIETNAM_LNG_MIN, VIETNAM_LNG_MAX } from "../data/input-values.js";
+import { icon, keepFocus } from "../components/ui.js";
+import { sitePaths } from "../site-paths.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
+import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
+import { captureDetails, preserveScroll, readListPages, restoreDetails } from "../components/partial-updates.js";
+import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 function evidencePhoto(value, label, lazy = true) {
   const src = mediaUrl(value);
@@ -12,8 +22,11 @@ function evidencePhoto(value, label, lazy = true) {
   link.setAttribute("aria-label", "Mở ảnh đầy đủ · " + label);
   const image = document.createElement("img");
   image.src = src;
+  image.width = 240;
+  image.height = 180;
   image.alt = label;
   if (lazy) image.loading = "lazy";
+  image.decoding = "async";
   image.referrerPolicy = "no-referrer";
   link.append(image);
   return link;
@@ -81,9 +94,10 @@ function renderEvidence(target, workshop) {
   target.append(info, heading, gallery.childElementCount ? gallery : missing, certificates, list);
 }
 
-function reviewPanel(item, decide, listStatus) {
+function reviewPanel(item, decide, listStatus, mutations) {
   const details = document.createElement("details");
   details.className = "admin-review";
+  details.dataset.contextKey = item.id;
   const summary = document.createElement("summary");
   summary.textContent = "Xem hồ sơ và minh chứng";
   const result = document.createElement("div");
@@ -114,35 +128,62 @@ function reviewPanel(item, decide, listStatus) {
         form.innerHTML = `<label>Lý do từ chối<textarea name="reason" required maxlength="2000"></textarea></label>
           <div class="trade-toolbar">
             <button class="button button-primary" type="submit" value="APPROVED" formnovalidate>${data.pendingIdentity ? "Duyệt thay đổi" : "Duyệt hồ sơ"}</button>
-            <button class="button button-outline" type="submit" value="REJECTED">Từ chối</button>
+            <button class="button button-danger-outline" type="submit" value="REJECTED">Từ chối</button>
           </div>`;
+        bindFormErrors(form);
         form.addEventListener("submit", async event => {
           event.preventDefault();
+          if (mutations.pending) return;
+          clearFormErrors(form);
           const decision = event.submitter?.value ?? "REJECTED";
           const reason = form.elements.namedItem("reason").value.trim();
           if (decision === "REJECTED" && !reason) {
-            status.textContent = "Nhập lý do từ chối để xưởng có thể bổ sung hồ sơ.";
+            showFormErrors(form, [{ name: "reason", message: "Nhập lý do từ chối để xưởng có thể bổ sung hồ sơ." }]);
             return;
           }
           const restoreFocus = keepFocus(status, listStatus);
-          form.inert = true;
+          let shouldRestoreFocus = true;
+          const buttons = [...form.querySelectorAll('button[type="submit"]')];
+          const trigger = event.submitter ?? buttons.find(button => button.value === decision);
           try {
-            await decide({ status: decision, expectedVersion: data.reviewVersion, ...(decision === "REJECTED" && { reason }) });
+            await mutations.run(trigger, () => decide({
+              status: decision, expectedVersion: data.reviewVersion, ...(decision === "REJECTED" && { reason }),
+            }), {
+              lockControls: buttons, inert: form,
+              pendingLabel: decision === "APPROVED" ? "Đang duyệt…" : "Đang từ chối…",
+            });
           } catch (error) {
-            status.textContent = error.message;
             if (error.status === 409) {
-              form.remove();
+              shouldRestoreFocus = false;
               loaded = false;
+              const warning = document.createElement("p");
+              warning.setAttribute("role", "status");
+              warning.tabIndex = -1;
+              warning.textContent = error.message;
               const reload = document.createElement("button");
               reload.type = "button";
               reload.className = "text-button";
               reload.textContent = "Tải bản hồ sơ mới";
-              reload.addEventListener("click", load);
-              result.append(reload);
+              reload.addEventListener("click", async () => {
+                if (loading) return;
+                await load();
+                if (!details.isConnected) return;
+                const target = result.querySelector("textarea, button") ?? (status.textContent ? status : summary);
+                if (target === status) status.tabIndex = -1;
+                target.focus();
+                target.scrollIntoView({ block: "nearest" });
+              });
+              const notice = document.createElement("div");
+              notice.append(warning, reload);
+              status.textContent = "";
+              form.replaceWith(notice);
+              warning.focus({ preventScroll: true });
+              warning.scrollIntoView({ block: "center", inline: "nearest" });
+            } else {
+              if (!showFormErrors(form, error.fields)) status.textContent = error.message;
             }
           } finally {
-            form.inert = false;
-            restoreFocus();
+            if (shouldRestoreFocus) restoreFocus();
           }
         });
         result.append(form);
@@ -163,45 +204,117 @@ function reviewPanel(item, decide, listStatus) {
   return details;
 }
 
+function workshopBadges(item) {
+  const badges = [];
+  if (item.verificationStatus === "PENDING") badges.push([workshopStatusLabel("PENDING"), "is-pending"]);
+  if (item.verificationStatus === "REJECTED") badges.push([workshopStatusLabel("REJECTED"), "is-rejected"]);
+  if (item.verificationStatus === "APPROVED" && !item.isSuspended) badges.push([workshopStatusLabel("APPROVED"), "is-approved"]);
+  if (item.verificationStatus === "APPROVED" && item.isSuspended) badges.push([workshopStatusLabel("SUSPENDED"), "is-suspended"]);
+  if (item.verificationStatus === "APPROVED" && item.pendingIdentity) badges.push([workshopStatusLabel("IDENTITY_REVIEW"), "is-identity"]);
+  if (!badges.length) badges.push([workshopStatusLabel(item.verificationStatus), ""]);
+  if (!item.user.isActive) badges.push(["Tài khoản đã khóa", "is-suspended"]);
+  return badges;
+}
+
+function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutations, onReload, onSave }) {
+  const snapshot = JSON.stringify(item);
+  if (previousCard && cardSnapshots.get(previousCard) === snapshot) return previousCard;
+  const card = document.createElement("article");
+  card.className = "trade-card";
+  card.dataset.workshopId = item.id;
+  cardSnapshots.set(card, snapshot);
+  const header = document.createElement("div");
+  header.className = "workshop-card-header";
+  const heading = document.createElement("h3");
+  heading.textContent = item.workshopName;
+  const badges = document.createElement("div");
+  badges.className = "workshop-status-badges";
+  for (const [text, tone] of workshopBadges(item)) {
+    const badge = document.createElement("span");
+    badge.className = `workshop-status-badge ${tone}`;
+    badge.textContent = text;
+    badges.append(badge);
+  }
+  header.append(heading, badges);
+  const body = document.createElement("p");
+  body.textContent = [item.user.fullName, item.user.username ? "@" + item.user.username : null, item.user.email, item.address].filter(Boolean).join(" · ");
+  const actions = document.createElement("div");
+  actions.className = "trade-toolbar";
+  const review = item.verificationStatus === "PENDING" || (item.verificationStatus === "APPROVED" && Boolean(item.pendingIdentity));
+  const actionOptions = item.verificationStatus === "APPROVED"
+    ? [[item.isSuspended ? "Mở lại xưởng" : "Đình chỉ xưởng", "/suspension", { isSuspended: !item.isSuspended }, item.isSuspended ? "Đã mở lại xưởng." : "Đã đình chỉ xưởng."]]
+    : [];
+  for (const [label, endpoint, payloadBody, actionMessage] of actionOptions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = payloadBody.isSuspended ? "button button-danger-outline" : "button button-outline";
+    button.textContent = label;
+    button.disabled = !item.user.isActive;
+    button.addEventListener("click", () => onSave(button, async () => {
+      const payload = {
+        ...payloadBody,
+        ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
+      };
+      await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, {
+        method: "PATCH",
+        auth: true,
+        body: payload,
+      });
+      await onReload(false, actionMessage, true);
+    }, error => {
+      if (error.status !== 409) return false;
+      onReload(false, error.message, true);
+      return true;
+    }, { lockControls: actions.querySelectorAll("button") }));
+    actions.append(button);
+  }
+  card.append(header, body, reviewPanel(item, review ? async decision => {
+    await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
+    await onReload(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.", true);
+  } : null, status, mutations));
+  if (item.rejectionReason) {
+    const reason = document.createElement("p");
+    reason.className = "field-hint";
+    reason.textContent = `Lý do từ chối gần nhất: ${item.rejectionReason}`;
+    card.append(reason);
+  }
+  if (actionOptions.length) card.append(actions);
+  return card;
+}
+
 export function mountArtisanAdministration(section, account) {
   section.innerHTML = `
-    <p class="eyebrow"><span></span>Ban quản lý làng nghề</p>
-    <h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1>
+    <div class="section-heading">
+      <div><p class="eyebrow"><span></span>Ban quản lý làng nghề</p><h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1></div>
+      <a class="button button-outline" href="${sitePaths.dashboard}" data-admin-dashboard-link hidden>${icon("chart")} Tổng quan thống kê</a>
+    </div>
     <p role="status"></p>
-    <button class="button button-outline" type="button" data-sign-in>Đăng nhập</button>
+    <div data-admin-access></div>
     <div class="admin-content" hidden>
       <details class="trade-card" data-issue-artisan>
         <summary>Cấp tài khoản nghệ nhân</summary>
         <form class="account-form">
           <label>Email<input name="email" type="email" required maxlength="255"></label>
           <div class="account-field">
-            <label>Tên đăng nhập (tùy chọn)<input name="username" autocapitalize="none" maxlength="32" pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}" placeholder="Ví dụ: xuong-lua-a" aria-describedby="admin-artisan-username-hint"></label>
+            <label>Tên đăng nhập (tùy chọn)<input name="username" autocapitalize="none" placeholder="Ví dụ: xuong-lua-a" aria-describedby="admin-artisan-username-hint"></label>
             <span class="field-hint" id="admin-artisan-username-hint">3–32 ký tự không dấu (chữ, số, ., _, -), bắt đầu bằng chữ cái hoặc chữ số.</span>
           </div>
           <div class="account-field">
-            <label>Mật khẩu ban đầu<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72" aria-describedby="admin-artisan-password-hint"></label>
-            <span class="field-hint" id="admin-artisan-password-hint">Tối thiểu 12 ký tự (tối đa 72 byte UTF-8).</span>
+            <label>Mật khẩu ban đầu<input name="password" type="password" autocomplete="new-password" required></label>
           </div>
           <label>Họ tên<input name="fullName" required maxlength="120"></label>
           <label>Tên xưởng<input name="workshopName" required maxlength="200"></label>
           <label>Địa chỉ<input name="address" required maxlength="255"></label>
           <div class="workshop-coordinates">
-            <div class="account-field"><label>Vĩ độ<input name="latitude" type="number" step="any" min="-90" max="90" required></label></div>
-            <div class="account-field"><label>Kinh độ<input name="longitude" type="number" step="any" min="-180" max="180" required></label></div>
+            <div class="account-field"><label>Vĩ độ<input name="latitude" type="number" step="any" min="${VIETNAM_LAT_MIN}" max="${VIETNAM_LAT_MAX}" data-min-message="${vietnamLatitudeError}" data-max-message="${vietnamLatitudeError}" required></label></div>
+            <div class="account-field"><label>Kinh độ<input name="longitude" type="number" step="any" min="${VIETNAM_LNG_MIN}" max="${VIETNAM_LNG_MAX}" data-min-message="${vietnamLongitudeError}" data-max-message="${vietnamLongitudeError}" required></label></div>
           </div>
           <button class="button button-primary" type="submit">Cấp tài khoản</button>
         </form>
       </details>
-      <div class="trade-toolbar" data-workshop-filter>
-        <label>Trạng thái xưởng
-          <select name="workshopStatus">
-            <option value="PENDING">Chờ duyệt</option>
-            <option value="IDENTITY_REVIEW">Chờ duyệt thay đổi định danh</option>
-            <option value="REJECTED">Đã từ chối</option>
-            <option value="APPROVED">Đang hoạt động</option>
-            <option value="SUSPENDED">Đang đình chỉ</option>
-          </select>
-        </label>
+      <div class="admin-filter-bar" data-workshop-filter>
+        <div class="admin-search-row"><label class="search-field">${icon("search")}<span class="sr-only">Tìm kiếm xưởng</span><input id="admin-workshop-search" type="search" maxlength="100" placeholder="Tìm tên xưởng, nghệ nhân, email, @tên đăng nhập…"></label><button class="button button-outline" id="clear-admin-search" type="button" hidden>Xóa tìm kiếm</button></div>
+        <div class="admin-status-tabs" role="group" aria-label="Lọc xưởng theo trạng thái"></div>
       </div>
       <div class="trade-content"></div>
       <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>
@@ -210,87 +323,196 @@ export function mountArtisanAdministration(section, account) {
   const content = section.querySelector(".admin-content");
   const list = content.querySelector(".trade-content");
   const form = content.querySelector("form");
-  const signIn = section.querySelector("[data-sign-in]");
+  mountPasswordMeter(form.elements.namedItem("password"), { idPrefix: "admin-artisan-password" });
+  const access = section.querySelector("[data-admin-access]");
+  const dashboardLink = section.querySelector("[data-admin-dashboard-link]");
   const more = section.querySelector("[data-more]");
-  const filter = section.querySelector("[name=workshopStatus]");
-  let page = 1;
-  let version = 0;
+  const search = section.querySelector("#admin-workshop-search");
+  const clearSearch = section.querySelector("#clear-admin-search");
+  const tabs = section.querySelector(".admin-status-tabs");
+  const validStatuses = new Set(Object.keys(workshopStatusLabels));
+  const url = new URL(location.href);
+  let activeStatus = validStatuses.has(url.searchParams.get("status")) ? url.searchParams.get("status") : "PENDING";
+  search.value = (url.searchParams.get("q") || "").slice(0, 100);
+  let page = 0;
+  let displayedStatus;
+  let displayedQuery;
+  const cardSnapshots = new WeakMap();
+  const requests = createLatestRequest();
+  const mutations = createSubmitGuard();
+  let paused = false;
+  let countsQuery;
 
-  async function load(append = false, message = "") {
-    const restoreFocus = keepFocus(status);
-    const current = ++version;
-    const allowed = account.profile?.role === "ADMIN";
-    content.hidden = !allowed;
-    signIn.hidden = signedIn();
-    if (!allowed) {
-      list.replaceChildren();
-      status.textContent = "Trang này dành cho ban quản lý.";
-      return;
+  function resetStaleCounts(query) {
+    if (countsQuery === undefined || countsQuery === query) return;
+    countsQuery = undefined;
+    for (const count of tabs.querySelectorAll("[data-count]")) count.textContent = "…";
+  }
+
+  function syncUrl() {
+    const next = new URL(location.href);
+    next.search = "";
+    next.searchParams.set("status", activeStatus);
+    const query = search.value.trim().slice(0, 100);
+    if (query) next.searchParams.set("q", query);
+    history.replaceState(history.state, "", next);
+  }
+
+  function renderTabs(counts) {
+    if (!tabs.childElementCount) {
+      for (const [value, label] of Object.entries(workshopStatusLabels)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "admin-status-tab";
+        button.dataset.status = value;
+        const text = document.createElement("span");
+        text.className = "tab-label";
+        text.textContent = label;
+        const count = document.createElement("span");
+        count.className = "tab-count";
+        count.dataset.count = value;
+        count.textContent = "…";
+        button.append(text, count);
+        button.addEventListener("click", () => { if (mutations.pending) return; activeStatus = value; load(); });
+        tabs.append(button);
+      }
     }
-    if (!append) page = 1;
-    const kind = filter.value;
-    status.textContent = "Đang tải hồ sơ…";
-    more.disabled = true;
-    try {
-      const params = new URLSearchParams({ page, limit: 24, status: kind });
-      const { data, pagination } = await request("/admin/artisans?" + params, { auth: true });
-      if (current !== version) return;
-      if (!append) list.replaceChildren();
-      for (const item of data) {
-        const card = document.createElement("article");
-        card.className = "trade-card";
-        const heading = document.createElement("h3");
-        heading.textContent = item.workshopName;
-        const body = document.createElement("p");
-        body.textContent = [item.user.fullName, item.user.username ? "@" + item.user.username : null, item.user.email, item.address].filter(Boolean).join(" · ");
-        const actions = document.createElement("div");
-        actions.className = "trade-toolbar";
-        const review = kind === "PENDING" || kind === "IDENTITY_REVIEW";
-        const actionOptions = kind === "APPROVED"
-          ? [["Đình chỉ xưởng", "/suspension", { isSuspended: true }, "Đã đình chỉ xưởng."]]
-          : kind === "SUSPENDED" ? [["Mở lại xưởng", "/suspension", { isSuspended: false }, "Đã mở lại xưởng."]] : [];
-        for (const [label, endpoint, body, message] of actionOptions) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "button button-outline";
-          button.textContent = label;
-          button.disabled = !item.user.isActive;
-          button.addEventListener("click", () => save(actions, async () => {
-            await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, { method: "PATCH", auth: true, body });
-            await load(false, message);
-          }));
-          actions.append(button);
-        }
-        card.append(heading, body, reviewPanel(item, review ? async decision => {
-          await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
-          await load(false, decision.status === "APPROVED" ? "Đã duyệt hồ sơ." : "Đã từ chối hồ sơ.");
-        } : null, status));
-        if (actionOptions.length) card.append(actions);
-        list.append(card);
-      }
-      status.textContent = message || (list.children.length ? "" : "Chưa có xưởng ở trạng thái này.");
-      more.textContent = "Xem thêm";
-      more.hidden = !pagination.hasNext;
-      page++;
-    } catch (error) {
-      if (current === version) {
-        status.textContent = error.message;
-        more.textContent = "Thử tải lại";
-        more.hidden = false;
-      }
-    } finally {
-      if (current === version) more.disabled = false;
-      restoreFocus();
+    for (const button of tabs.querySelectorAll(".admin-status-tab")) {
+      const value = button.dataset.status;
+      button.setAttribute("aria-pressed", String(value === activeStatus));
+      if (!counts || !Object.prototype.hasOwnProperty.call(counts, value) || counts[value] == null) continue;
+      const count = button.querySelector(`.tab-count[data-count="${value}"]`);
+      if (count) count.textContent = String(counts[value]);
     }
   }
 
-  async function save(control, work, onError) {
+  function renderEmpty(query, counts) {
+    const actions = [];
+    if (query) actions.push({
+      label: "Xóa từ khóa tìm kiếm", primary: true,
+      onClick() { search.value = ""; search.focus({ preventScroll: true }); load(); },
+    });
+    if (activeStatus !== "ALL") actions.push({
+      label: query && counts?.ALL > 0 ? `Xem ${counts.ALL} kết quả ở mục Tất cả` : "Xem tất cả xưởng",
+      primary: !query,
+      onClick() { activeStatus = "ALL"; renderTabs(); tabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); load(); },
+    });
+    if (!actions.length) actions.push({ label: "Về tổng quan quản trị", href: sitePaths.dashboard, primary: true });
+    return createEmptyState({
+      title: query ? "Không tìm thấy xưởng phù hợp" : "Chưa có xưởng trong mục này",
+      description: query ? `Thử đổi từ khóa “${query}” hoặc chọn trạng thái khác.` : "Bạn có thể xem hồ sơ xưởng ở các mục khác hoặc quay về tổng quan.",
+      actions,
+    });
+  }
+
+  async function load(append = false, message = "", keepPages = false) {
+    if (paused) return;
+    const savedScrollY = window.scrollY;
+    searchControl.cancel();
+    const { signal, isCurrent } = requests.next();
     const restoreFocus = keepFocus(status);
-    control.inert = true;
+    access.replaceChildren();
+    list.querySelector("[data-error-state]")?.remove();
+    renderTabs();
+    if (!account.profile && signedIn()) {
+      status.textContent = "Đang xác minh tài khoản…";
+      try { await account.resolveProfile(); }
+      catch (error) {
+        if (isCurrent()) {
+          status.textContent = "";
+          access.replaceChildren(createErrorState({ error, onRetry: () => load(), live: "assertive" }));
+        }
+        return;
+      }
+      if (!isCurrent()) return;
+    }
+    const allowed = account.profile?.role === "ADMIN";
+    content.hidden = !allowed;
+    dashboardLink.hidden = !allowed;
+    if (!allowed) {
+      list.removeAttribute("aria-busy");
+      list.replaceChildren();
+      status.textContent = "";
+      access.replaceChildren(createErrorState(account.profile ? {
+        kind: "forbidden", requiredRole: "Ban quản lý", live: "assertive",
+      } : { kind: "auth", title: "Đăng nhập để quản lý hồ sơ xưởng", live: "assertive" }));
+      return;
+    }
+    const query = search.value.trim().slice(0, 100);
+    append = append && displayedStatus === activeStatus && displayedQuery === query;
+    search.value = search.value.slice(0, 100);
+    resetStaleCounts(query);
+    clearSearch.hidden = !query;
+    syncUrl();
+    status.textContent = "Đang tải hồ sơ…";
+    more.disabled = true;
+    list.setAttribute("aria-busy", "true");
+    const skeleton = !append && !list.querySelector(".trade-card") && createSkeleton("card-list", { count: 4 });
+    if (skeleton) list.replaceChildren(skeleton);
+    try {
+      const requestedStatus = activeStatus;
+      const params = new URLSearchParams({ limit: 24, status: requestedStatus });
+      if (query) params.set("q", query);
+      const fetchPage = number => {
+        params.set("page", number);
+        return request("/admin/artisans?" + params, { auth: true, signal });
+      };
+      const sameTab = displayedStatus === requestedStatus;
+      const response = append ? await fetchPage(page + 1)
+        : await readListPages(fetchPage, keepPages && sameTab && displayedQuery === query ? page : 1);
+      if (!isCurrent()) return;
+      const details = sameTab ? captureDetails(list) : new Map();
+      const previousCards = sameTab && !append
+        ? new Map(Array.from(list.querySelectorAll("[data-workshop-id]"), card => [card.dataset.workshopId, card]))
+        : new Map();
+      countsQuery = query;
+      const cards = response.data.map(item => buildWorkshopCard(item, {
+        previousCard: previousCards.get(item.id),
+        cardSnapshots,
+        status,
+        mutations,
+        onReload: load,
+        onSave: save,
+      }));
+      preserveScroll(() => {
+        if (append) list.append(...cards);
+        else {
+          list.replaceChildren(...(cards.length ? cards : [renderEmpty(query, response.counts)]));
+          restoreDetails(list, details);
+        }
+        renderTabs(response.counts);
+        status.textContent = message || (cards.length ? `Đang hiển thị ${list.querySelectorAll(".trade-card").length} xưởng.` : "");
+        more.textContent = "Xem thêm";
+        more.hidden = !response.pagination.hasNext;
+      }, savedScrollY);
+      page = response.pagination.page;
+      displayedStatus = requestedStatus;
+      displayedQuery = query;
+    } catch (error) {
+      if (isCurrent()) {
+        status.textContent = message;
+        more.hidden = true;
+        list.append(createErrorState({
+          error, requiredRole: "Ban quản lý", onRetry: () => load(append, message, keepPages), live: "assertive",
+        }));
+      }
+    } finally {
+      if (skeleton) skeleton.remove();
+      if (isCurrent()) {
+        list.removeAttribute("aria-busy");
+        more.disabled = false;
+        restoreFocus();
+      }
+    }
+  }
+
+  async function save(trigger, work, onError, options) {
+    if (mutations.pending) return;
+    const restoreFocus = keepFocus(status);
     let failure;
-    try { await work(); }
+    try { await mutations.run(trigger, work, options); }
     catch (error) { failure = error; }
-    finally { control.inert = false; restoreFocus(); }
+    finally { restoreFocus(); }
     if (failure && account.profile?.role === "ADMIN") {
       if (!onError?.(failure)) status.textContent = failure.message;
     }
@@ -300,12 +522,13 @@ export function mountArtisanAdministration(section, account) {
   const issueSection = content.querySelector("[data-issue-artisan]");
   form.addEventListener("submit", event => {
     event.preventDefault();
+    if (mutations.pending) return;
     clearFormErrors(form);
     status.textContent = "";
     const raw = Object.fromEntries(new FormData(form));
     const body = {
-      email: raw.email.trim(),
-      ...(raw.username?.trim() ? { username: raw.username.trim() } : {}),
+      email: normalizeIdentifier(raw.email),
+      ...(raw.username?.trim() ? { username: normalizeIdentifier(raw.username) } : {}),
       password: raw.password,
       fullName: raw.fullName.trim(),
       workshopName: raw.workshopName.trim(),
@@ -313,21 +536,56 @@ export function mountArtisanAdministration(section, account) {
       latitude: Number(raw.latitude),
       longitude: Number(raw.longitude),
     };
-    save(form, async () => {
+    const passwordError = validatePasswordBytes(body.password);
+    const fields = [
+      { name: "password", message: passwordError },
+      { name: "username", message: body.username && !usernamePattern.test(body.username) ? usernameError : "" },
+      { name: "fullName", message: body.fullName ? "" : "Vui lòng điền mục này." },
+      { name: "workshopName", message: body.workshopName ? "" : "Vui lòng điền mục này." },
+      { name: "address", message: body.address ? "" : "Vui lòng điền mục này." },
+      { name: "latitude", message: validVietnamLatitude(body.latitude) ? "" : vietnamLatitudeError },
+      { name: "longitude", message: validVietnamLongitude(body.longitude) ? "" : vietnamLongitudeError },
+    ];
+    if (showFormErrors(form, fields)) return;
+    const trigger = event.submitter ?? form.querySelector('button[type="submit"]');
+    save(trigger, async () => {
       await request("/admin/artisans", { method: "POST", auth: true, body });
       form.reset();
       if (issueSection) issueSection.open = false;
-      filter.value = "PENDING";
+      activeStatus = "PENDING";
+      search.value = "";
       await load(false, "Đã cấp tài khoản. Hồ sơ đang chờ duyệt.");
-    }, error => showFormErrors(form, error.fields));
+    }, error => showFormErrors(form, error.fields), { inert: form, pendingLabel: "Đang cấp tài khoản…" });
   });
-  signIn.addEventListener("click", account.open);
-  filter.addEventListener("change", () => {
-    list.replaceChildren();
-    more.hidden = true;
+  clearSearch.addEventListener("click", () => {
+    if (mutations.pending) return;
+    search.value = "";
+    search.focus({ preventScroll: true });
     load();
   });
-  more.addEventListener("click", () => load(true));
+  const searchControl = bindDebouncedSearch(search, {
+    shouldIgnore: () => mutations.pending || paused,
+    onImmediate() {
+      requests.abort();
+      list.removeAttribute("aria-busy");
+      const query = search.value.trim().slice(0, 100);
+      resetStaleCounts(query);
+      clearSearch.hidden = !query;
+      list.querySelector("[data-skeleton]")?.remove();
+      if (status.textContent === "Đang tải hồ sơ…") status.textContent = "";
+      more.disabled = false;
+    },
+    onSearch: () => load(),
+  });
+  bindPageLifecycle(persisted => {
+    paused = true;
+    if (persisted) searchControl.cancel();
+    else searchControl.dispose();
+    requests.abort();
+    list.removeAttribute("aria-busy");
+    more.disabled = false;
+  }, () => { paused = false; load(); });
+  more.addEventListener("click", () => { if (!mutations.pending) load(true); });
   account.onChange(() => load());
   load();
 }

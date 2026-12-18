@@ -3,24 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
   <title>Không tìm thấy trang · vCraft</title>
-  <link rel="icon" href="/public/favicon.svg">
+  <meta name="theme-color" content="#192736">
+  <link rel="icon" href="/public/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/src/styles/main.css">
-  <link rel="stylesheet" href="/src/styles/pages.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
-  <main id="main-content" class="section-shell missing-page">
-    <a class="brand" href="/"><img src="/public/favicon.svg" width="38" height="38" alt="">vCraft</a>
-    <div class="village-intro">
-      <p class="eyebrow"><span></span>404</p>
-      <h1 class="page-title">Không tìm thấy trang</h1>
-      <p>Đường dẫn có thể đã thay đổi hoặc sản phẩm đã ngừng công bố.</p>
-      <div class="trade-toolbar">
-        <a class="button button-primary" href="/danh-muc">Xem mẫu lụa</a>
-        <a class="text-link" href="/">Về trang chủ</a>
+  <header class="not-found-header">
+    <div class="section-shell not-found-brand">
+      <a class="brand" href="/" aria-label="vCraft — Trang chủ">
+        <img src="/public/favicon.svg" width="38" height="38" alt=""><span translate="no">vCraft</span>
+      </a>
+      <span>Sổ tay làng lụa Nha Xá</span>
+    </div>
+  </header>
+  <main id="main-content" class="section-shell not-found-page" tabindex="-1">
+    <div class="not-found-card">
+      <div class="not-found-visual" aria-hidden="true">
+        <svg viewBox="0 0 180 128" width="180" height="128" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 103V24h138v79M12 24h156M12 103h156M29 39h122M29 87h122"/>
+          <path d="M43 39v48m13-48v48m13-48v48m13-48v48m13-48v48m13-48v48m13-48v48m13-48v48"/>
+          <path class="not-found-shuttle" d="M34 83l55-32 53-3-42 35-66 0Z"/>
+          <path class="not-found-weft" d="m70 75 28-18 17-1-18 15-27 4Z"/>
+        </svg>
+        <p class="not-found-code" aria-hidden="true">404</p>
+      </div>
+      <div class="not-found-copy">
+        <p class="eyebrow"><span></span> Mã lỗi 404 · Làng lụa Nha Xá</p>
+        <h1 class="page-title">Không tìm thấy trang</h1>
+        <p>Đường dẫn có thể đã thay đổi. Sản phẩm hoặc bài viết có thể đã ngừng công bố, hoặc mã lô bạn tìm chưa có trên hệ thống.</p>
+        <nav class="not-found-actions" aria-label="Tiếp tục khám phá">
+          <a class="button button-primary" href="/">Về trang chủ</a>
+          <a class="button button-outline" href="/danh-muc">Xem danh mục lụa</a>
+          <a class="button button-outline" href="/nhat-ky-lo">Tra nhật ký lô</a>
+        </nav>
       </div>
     </div>
   </main>
+  <footer class="not-found-footer">
+    <div class="section-shell">
+      <p>vCraft · Làng lụa Nha Xá, phường Duy Tân, Ninh Bình</p>
+      <nav aria-label="Khám phá làng nghề">
+        <a class="text-link" href="/ban-do">Bản đồ làng nghề</a>
+        <a class="text-link" href="/gioi-thieu">Giới thiệu &amp; Hỏi đáp</a>
+      </nav>
+    </div>
+  </footer>
 </body>
 </html>

@@ -1,10 +1,10 @@
 import { prisma } from "../database/prisma.js";
-import { lockAssignment, lockProductBatch, lockTradingArtisan } from "../database/postgresql/row-locks.js";
+import { db } from "../database/adapter.js";
 import { defaultStageCodes, productionStepTitles, usesDefaultProductionSteps } from "../../../frontend/src/data/production-steps.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { batchImageParts, batchImagePath, publicImageFilename } from "../../../frontend/src/data/batch-media.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { privateImageExists } from "../services/media.service.js";
+import { privateImageExists } from "../config/media-storage.js";
 
 const publicBatch = {
     orderAssignmentId: null,
@@ -32,13 +32,22 @@ export function listRecentPublicBatches() {
     });
 }
 
-export function findPublicTimelineByBatchCode(batchCode, { includeCover = false } = {}) {
-    return prisma.productBatch.findUnique({
-        where: { batchCode, ...publicBatch },
-        select: includeCover ? {
-            ...timelineFields,
-            product: { select: { ...timelineFields.product.select, mediaUrls: true } },
-        } : timelineFields,
+export async function findPublicTimelineByBatchCode(batchCode, { includeCover = false } = {}) {
+    const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
+    if (!normalized) return null;
+    const select = includeCover ? {
+        ...timelineFields,
+        product: { select: { ...timelineFields.product.select, mediaUrls: true } },
+    } : timelineFields;
+    const exact = await prisma.productBatch.findFirst({
+        where: { batchCode: normalized, ...publicBatch },
+        select,
+    });
+    if (exact) return exact;
+    return prisma.productBatch.findFirst({
+        where: { batchCode: { equals: normalized, mode: "insensitive" }, ...publicBatch },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select,
     });
 }
 
@@ -58,20 +67,28 @@ function privateLog(batchId, log) {
 
 export async function findPrivateTimelineByBatchCode(batchCode, actor) {
     if (!["BUYER", "ARTISAN"].includes(actor.role)) return null;
-    const batch = await prisma.productBatch.findUnique({
-        where: {
-            batchCode,
-            orderAssignmentId: { not: null },
-            status: { in: ["IN_PROGRESS", "COMPLETED"] },
-            ...(actor.role === "BUYER"
-                ? { orderAssignment: buyerBatchScope(actor.id) }
-                : editableOwner(actor.id)),
-        },
-        select: {
-            ...timelineFields,
-            id: true,
-            product: { select: { ...timelineFields.product.select, mediaUrls: true } },
-        },
+    const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
+    if (!normalized) return null;
+    const privateBatch = {
+        orderAssignmentId: { not: null },
+        status: { in: ["IN_PROGRESS", "COMPLETED"] },
+        ...(actor.role === "BUYER"
+            ? { orderAssignment: buyerBatchScope(actor.id) }
+            : editableOwner(actor.id)),
+    };
+    const select = {
+        ...timelineFields,
+        id: true,
+        product: { select: { ...timelineFields.product.select, mediaUrls: true } },
+    };
+    const exact = await prisma.productBatch.findFirst({
+        where: { batchCode: normalized, ...privateBatch },
+        select,
+    });
+    const batch = exact || await prisma.productBatch.findFirst({
+        where: { batchCode: { equals: normalized, mode: "insensitive" }, ...privateBatch },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select,
     });
     if (!batch) return null;
     const { id, ...timeline } = batch;
@@ -104,14 +121,25 @@ export function findPrivateImageBatch(actor, id, { filename, legacy = false } = 
 export function listPublicProductBatches(slug) {
     return prisma.productBatch.findMany({ where: { ...publicBatch, product: { ...publicBatch.product, slugAliases: { some: { slug } } } }, select: { batchCode: true, status: true, startedAt: true, completedAt: true }, orderBy: [{ startedAt: "desc" }, { batchCode: "asc" }], take: 100 });
 }
+// Prisma ghi cột DATE bằng phần ngày UTC của Date.
+function productionDate() {
+    return new Date(vietnamToday() + "T00:00:00.000Z");
+}
+
 export function createOwnedBatch(userId, data, privateBatchUrl) {
     return prisma.$transaction(async (tx) => {
-        if (!data.orderAssignmentId && !(await lockTradingArtisan(tx, userId)).length) return null;
+        if (!data.orderAssignmentId && !(await db.locks.lockTradingArtisan(tx, userId)).length) return null;
         const product = await tx.product.findFirst({ where: { id: data.productId, artisan: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } } }, select: { artisanId: true, productionSteps: true } });
         if (!product) return null;
-        const batch = { ...data, productionSteps: productionStepTitles(product.productionSteps) };
+        await db.locks.lockBatchCode(tx, data.batchCode);
+        const duplicate = await tx.productBatch.findFirst({
+            where: { batchCode: { equals: data.batchCode, mode: "insensitive" } },
+            select: { id: true },
+        });
+        if (duplicate) throw new ApiError(409, "BATCH_CODE_TAKEN", "Mã lô này đã tồn tại (không phân biệt chữ hoa/thường).");
+        const batch = { ...data, startedAt: productionDate(), productionSteps: productionStepTitles(product.productionSteps) };
         if (data.orderAssignmentId) {
-            await lockAssignment(tx, data.orderAssignmentId);
+            await db.locks.lockAssignment(tx, data.orderAssignmentId);
             const assignment = await tx.orderAssignment.findFirst({
                 where: { id: data.orderAssignmentId, artisanId: product.artisanId, status: "IN_PRODUCTION" },
                 select: { id: true, allocatedQuantity: true },
@@ -170,7 +198,7 @@ function checkLogOrder(date, previous, next) {
 
 export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
     return prisma.$transaction(async (tx) => {
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockProductBatch(tx, batchId);
         const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { id: true, orderAssignmentId: true, productionSteps: true } });
         if (!batch) return null;
         const count = await tx.batchLog.count({ where: { batchId } });
@@ -189,18 +217,18 @@ export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
 }
 export function completeOwnedBatch(userId, batchId) {
     return prisma.$transaction(async (tx) => {
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockProductBatch(tx, batchId);
         const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { productionSteps: true } });
         if (!batch) return null;
         const logs = await tx.batchLog.findMany({ where: { batchId }, orderBy: { stepOrder: "asc" }, select: { loggedAt: true } });
         if (logs.length !== productionStepTitles(batch.productionSteps).length) throw new Error("Incomplete production timeline");
         logs.forEach((log, index) => checkLogOrder(log.loggedAt, logs[index - 1]));
-        return tx.productBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", completedAt: new Date() } });
+        return tx.productBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", completedAt: productionDate() } });
     });
 }
 export function editOwnedLog(userId, batchId, logId, data) {
     return prisma.$transaction(async (tx) => {
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockProductBatch(tx, batchId);
         const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true } } } });
         if (!record) return null;
         const neighbors = await tx.batchLog.findMany({ where: { batchId, stepOrder: { in: [record.stepOrder - 1, record.stepOrder + 1] } }, select: { loggedAt: true, stepOrder: true } });
@@ -215,8 +243,8 @@ export function cancelOwnedAssignmentBatch(userId, batchId) {
     return prisma.$transaction(async tx => {
         const reference = await tx.productBatch.findFirst({ where: { id: batchId, ...editableOwner(userId) }, select: { orderAssignmentId: true } });
         if (!reference?.orderAssignmentId) return null;
-        await lockAssignment(tx, reference.orderAssignmentId);
-        await lockProductBatch(tx, batchId);
+        await db.locks.lockAssignment(tx, reference.orderAssignmentId);
+        await db.locks.lockProductBatch(tx, batchId);
         const updated = await tx.productBatch.updateMany({
             where: { id: batchId, ...editableOwner(userId), status: { in: ["IN_PROGRESS", "COMPLETED"] }, orderAssignment: { status: "IN_PRODUCTION" } },
             data: { status: "CANCELLED", completedAt: null },

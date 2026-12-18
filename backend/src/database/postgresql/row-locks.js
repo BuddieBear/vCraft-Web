@@ -1,3 +1,7 @@
+/**
+ * Các khóa FOR UPDATE/FOR SHARE giữ bản ghi nhất quán trong giao dịch cạnh tranh,
+ * ngăn bán vượt tồn kho và ngăn hai luồng chuyển trạng thái cùng lúc.
+ */
 export function lockRetailOrder(tx, orderId) {
     return tx.$queryRaw`SELECT id FROM retail_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
 }
@@ -12,6 +16,12 @@ export function lockArtisanAssignment(tx, assignmentId, artisanId) {
 
 export function lockAssignment(tx, orderAssignmentId) {
     return tx.$queryRaw`SELECT id FROM order_assignments WHERE id = ${orderAssignmentId}::uuid FOR UPDATE`;
+}
+
+// Lô chưa tồn tại nên chưa thể khóa hàng. Hai cách viết cùng mã phải chờ nhau
+// đến lúc giao dịch tạo lô kết thúc, kể cả khi thuộc hai xưởng khác nhau.
+export function lockBatchCode(tx, code) {
+    return tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${code.toLowerCase()}::text, 0))`;
 }
 
 export function lockProductBatch(tx, batchId) {

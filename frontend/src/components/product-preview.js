@@ -4,6 +4,9 @@ export function addProductPreview(link, text) {
   const copy = document.createElement("span");
   copy.textContent = text;
   overlay.append(copy);
-  link.querySelector("img").after(overlay);
+  const frame = link.querySelector(".product-image, .reference-product-image");
+  const image = frame.querySelector("img");
+  image?.addEventListener("error", () => image.remove(), { once: true });
+  frame.append(overlay);
   link.setAttribute("aria-description", text);
 }

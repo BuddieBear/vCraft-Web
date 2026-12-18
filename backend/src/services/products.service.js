@@ -9,8 +9,8 @@ import {
 } from "../repositories/products.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 
-export async function listCatalogProducts({ page = 1, limit = 24, category, artisanId, q, sort, storefront } = {}) {
-    const rows = await listPublicProducts({ skip: (page - 1) * limit, take: limit + 1, category, artisanId, q, sort, storefront });
+export async function listCatalogProducts({ page = 1, limit = 24, category, artisanId, q, sort, minPrice, maxPrice, inStock = false, storefront = false } = {}) {
+    const rows = await listPublicProducts({ skip: (page - 1) * limit, take: limit + 1, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
     return {
         products: rows.slice(0, limit),
         pagination: { page, limit, hasNext: rows.length > limit },
