@@ -97,15 +97,15 @@ export function renderHome(container) {
     <section class="home-featured section-shell" aria-labelledby="home-silk-title" hidden>
       <div class="section-heading">
         <div><p class="eyebrow"><span></span>Bộ sưu tập</p><h2 id="home-silk-title">Mẫu lụa từ các xưởng</h2></div>
-        <div class="silk-actions">
-          <a class="text-link" href="${sitePaths.catalog}">Xem tất cả mẫu lụa ${icon("arrow")}</a>
-          <div class="silk-arrows" hidden>
-            <button type="button" data-step="-1" aria-controls="silk-track" aria-label="Mẫu lụa trước">${icon("left")}</button>
-            <button type="button" data-step="1" aria-controls="silk-track" aria-label="Mẫu lụa tiếp theo">${icon("right")}</button>
-          </div>
-        </div>
+        <a class="text-link" href="${sitePaths.catalog}">Xem tất cả mẫu lụa ${icon("arrow")}</a>
       </div>
-      <div class="silk-viewport"><div id="silk-track"></div></div>
+      <div class="silk-carousel">
+        <div class="silk-arrows" hidden>
+          <button type="button" data-step="-1" aria-controls="silk-track" aria-label="Mẫu lụa trước">${icon("left")}</button>
+          <button type="button" data-step="1" aria-controls="silk-track" aria-label="Mẫu lụa tiếp theo">${icon("right")}</button>
+        </div>
+        <div class="silk-viewport"><div id="silk-track"></div></div>
+      </div>
       <span class="sr-only" role="status"></span>
     </section>
 

@@ -212,12 +212,33 @@ h2 em { color: var(--rust); font-weight: inherit; }
 .home-story-copy h2 em { display: block; }
 .home-story-copy > p:not(.eyebrow) { max-width: 52ch; color: var(--soft-ink); line-height: 1.8; }
 .story-links { display: flex; flex-wrap: wrap; gap: 15px 26px; margin-top: 26px; align-items: center; font-size: .92rem; }
-.home-featured, .home-map { padding-block: var(--home-space); }
-.home-featured .section-heading, .home-news .section-heading { margin-bottom: 32px; }
-.home-featured .section-heading h2 { margin-top: 14px; }
-.silk-actions, .silk-arrows { display: flex; align-items: center; gap: 10px; }
-.silk-actions { gap: 24px; flex-shrink: 0; }
+.home-map { padding-block: var(--home-space); }
+.home-news .section-heading { margin-bottom: 32px; }
+.home-featured {
+  --side-space: clamp(56px, 5vw, 68px);
+  padding-block: clamp(32px, 3.6vw, 56px);
+}
+.home-featured .section-heading { margin: 0 var(--side-space) 24px; }
+.home-featured .section-heading h2 { margin-top: 9px; font-size: clamp(1.8rem, 3vw, 2.75rem); }
+.silk-carousel {
+  --visible: 5;
+  --gap: clamp(14px, 1.3vw, 20px);
+  --card-size: calc((100cqi + var(--gap)) / var(--visible) - var(--gap));
+  container-type: inline-size;
+  position: relative;
+  margin-inline: var(--side-space);
+}
+.silk-arrows {
+  position: absolute;
+  inset: 0 calc(-1 * var(--side-space)) auto;
+  height: var(--card-size);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
 .silk-arrows button {
+  pointer-events: auto;
   display: grid;
   place-items: center;
   width: 44px;
@@ -231,15 +252,14 @@ h2 em { color: var(--rust); font-weight: inherit; }
 .silk-arrows button:is(:hover, :focus-visible) { background: var(--rust); border-color: var(--rust); color: var(--paper); }
 .silk-viewport { overflow: clip; overflow-clip-margin: 5px; }
 #silk-track {
-  --visible: 5;
-  --gap: clamp(14px, 1.5vw, 22px);
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: calc((100% + var(--gap)) / var(--visible) - var(--gap));
+  grid-auto-columns: var(--card-size);
   gap: var(--gap);
 }
 .home-featured .reference-product-image { position: relative; }
-.home-featured .reference-product-title { text-wrap: balance; }
+.home-featured .reference-product-copy { padding: 12px 0 4px; gap: 5px; }
+.home-featured .reference-product-title { font-size: clamp(1rem, 1.28vw, 1.14rem); text-wrap: balance; }
 .silk-summary {
   position: absolute;
   inset: 0;
@@ -259,16 +279,21 @@ h2 em { color: var(--rust); font-weight: inherit; }
   .silk-arrows button { transition: background-color .2s, color .2s, border-color .2s; }
 }
 @media (max-width: 1099px) {
-  #silk-track { --visible: 4; }
+  .silk-carousel { --visible: 4; }
 }
 @media (max-width: 899px) {
-  #silk-track { --visible: 3; }
-  .home-featured .section-heading { display: grid; gap: 12px; margin-bottom: 20px; }
-  .silk-actions { justify-content: space-between; gap: 8px; }
+  .silk-carousel { --visible: 3; }
+  .home-featured .section-heading { margin: 0 0 16px; gap: 4px; }
+  .home-featured { --side-space: 36px; }
+  .silk-arrows { inset-inline: -46px; }
+  .silk-arrows button { width: 38px; height: 38px; }
 }
 @media (max-width: 619px) {
-  #silk-track { --visible: 2; }
-  .silk-actions { font-size: .88rem; }
+  .silk-carousel { --visible: 2; --gap: 12px; }
+  .home-featured { --side-space: 24px; }
+  .home-featured .text-link { font-size: .88rem; }
+  .silk-arrows { inset-inline: -40px; }
+  .silk-arrows button { width: 34px; height: 34px; }
   .silk-summary { font-size: .8rem; padding: 9px; line-height: 1.4; background: linear-gradient(transparent, #21150dd9 50%); }
 }
 .home-order { color: var(--paper); background: #48261b; }
