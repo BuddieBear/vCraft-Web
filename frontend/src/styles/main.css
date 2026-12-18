@@ -161,7 +161,7 @@ h2 em { color: var(--rust); font-weight: inherit; }
   .hero-photo { transition: opacity .85s ease, transform .85s ease; }
   .hero-slide:not([inert]) .hero-photo { animation: story-zoom var(--story-duration) ease-out both; }
   .hero-slide[inert] .hero-photo { transition-delay: .2s, 0s; }
-  .hero-slide:not([inert]) .hero-copy { animation: detail-enter .58s .16s ease-out both; }
+  .hero-slide:not([inert]) .hero-copy { animation: detail-enter 1.15s .16s ease-in-out both; }
   .hero-slide[inert] .hero-copy { transition: opacity .16s ease, visibility 0s .16s; }
   .hero:is(.is-paused, :has(.hero-actions:focus-within)) .hero-photo { animation-play-state: paused; }
   @media (hover: hover) {
@@ -171,7 +171,7 @@ h2 em { color: var(--rust); font-weight: inherit; }
   .hero-actions .button-primary svg, .hero-index a > svg { transition: transform .24s ease; }
   .hero-actions .button-primary:hover svg { transform: translateX(4px); }
   .hero-index a:hover > svg { transform: translate(3px, -3px); }
-  #trang-chu .in-view { animation: detail-enter .58s ease-out backwards; }
+  #trang-chu .in-view { animation: detail-enter 1s ease-in-out backwards; }
   #trang-chu .in-view:focus-within { animation-duration: 0s; animation-delay: 0s; }
   #trang-chu .home-story-copy.in-view, #trang-chu .home-discover section:nth-child(2).in-view { animation-delay: .1s; }
   @media (min-width: 761px) {
@@ -550,13 +550,13 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .production-qr img { display: block; margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; }
 
 @keyframes detail-enter {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .production-steps details[open] .production-step-body { animation: detail-enter 240ms ease-out both; }
-  .product-detail-page .detail-grid { animation: detail-enter 320ms cubic-bezier(.2, .75, .25, 1) both; }
+  .product-detail-page .detail-grid { animation: detail-enter .65s ease-in-out both; }
   .reference-product-image img { transition: transform 240ms ease-out; }
   .reference-product-open:is(:hover, :focus-visible) img { transform: scale(1.04); }
 }
