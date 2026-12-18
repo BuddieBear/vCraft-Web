@@ -27,11 +27,11 @@ const stories = [
 function renderStory(story, index) {
   const wide = story.image === "nha-xa-weaver";
   return `
-    <div class="hero-slide" ${index ? "hidden" : ""}>
+    <div class="hero-slide" ${index ? "inert" : ""}>
       <img class="hero-photo ${wide ? "panorama" : ""}" src="${asset(story.image + ".webp")}"
         srcset="${asset(story.image + "-small.webp")} ${wide ? 720 : 640}w, ${asset(story.image + ".webp")} ${wide ? 1600 : 1280}w"
         sizes="${wide ? "100vw" : "(max-width: 760px) 100vw, 80vw"}" alt="${story.alt}"
-        ${index ? 'loading="lazy"' : 'fetchpriority="high"'}>
+        fetchpriority="${index ? "low" : "high"}">
       <div class="hero-copy section-shell">
         <p class="eyebrow"><span></span>Nha Xá · Ninh Bình</p>
         <h1 id="${index ? "story-" + index : "hero-title"}">${story.title} <em>${story.subtitle}</em></h1>
@@ -49,10 +49,11 @@ export function renderHome(container) {
     <div class="hero" role="region" aria-label="Câu chuyện làng lụa" aria-roledescription="Trình chiếu">
       ${stories.map(renderStory).join("")}
       <div class="hero-controls section-shell">
-        <div class="hero-position" aria-hidden="true">
-          <span data-index>01</span>
-          <span class="hero-track">${stories.map((_, i) => `<i class="${i === 0 ? "active" : ""}"></i>`).join("")}</span>
-          <span>0${stories.length}</span>
+        <div class="hero-position">
+          <span data-index aria-hidden="true">01</span>
+          <span class="hero-track" aria-hidden="true">${stories.map((_, i) => `<i class="${i === 0 ? "active" : ""}"></i>`).join("")}</span>
+          <span class="hero-total" aria-hidden="true">0${stories.length}</span>
+          <button type="button" class="hero-playback" aria-label="Tạm dừng trình chiếu">${icon("pause")}</button>
         </div>
         <span class="sr-only" aria-live="polite"></span>
         <div class="hero-arrows">
@@ -110,22 +111,8 @@ export function renderHome(container) {
       </section>
     </div>`;
 
-  const slides = container.querySelectorAll(".hero-slide");
-  const tracks = container.querySelectorAll(".hero-track i");
-  let current = 0;
-  for (const button of container.querySelectorAll(".hero-arrows button")) {
-    button.addEventListener("click", () => {
-      slides[current].hidden = true;
-      tracks[current].classList.remove("active");
-      current = (current + Number(button.dataset.step) + slides.length) % slides.length;
-      slides[current].hidden = false;
-      tracks[current].classList.add("active");
-      const title = slides[current].querySelector("h1");
-      container.setAttribute("aria-labelledby", title.id);
-      container.querySelector("[data-index]").textContent = String(current + 1).padStart(2, "0");
-      container.querySelector(".hero-controls [aria-live]").textContent = title.textContent;
-    });
-  }
+  mountStories(container);
+  revealSections(container);
 
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);
@@ -158,6 +145,70 @@ export function renderHome(container) {
     list.hidden = false;
     container.querySelector("[data-news-intro]").hidden = true;
   }).catch(() => { /* The full news page handles loading errors. */ });
+}
+
+function mountStories(container) {
+  const hero = container.querySelector(".hero");
+  const slides = hero.querySelectorAll(".hero-slide");
+  const tracks = hero.querySelectorAll(".hero-track i");
+  const playback = hero.querySelector(".hero-playback");
+  const announcement = hero.querySelector("[aria-live]");
+  let current = 0;
+  let paused = false;
+  let inView = true;
+
+  function advance(step, manual) {
+    slides[current].inert = true;
+    tracks[current].classList.remove("active");
+    current = (current + step + slides.length) % slides.length;
+    slides[current].inert = false;
+    tracks[current].classList.add("active");
+    const title = slides[current].querySelector("h1");
+    container.setAttribute("aria-labelledby", title.id);
+    hero.querySelector("[data-index]").textContent = String(current + 1).padStart(2, "0");
+    announcement.textContent = manual ? title.textContent : "";
+  }
+
+  function syncPlayback() {
+    hero.classList.toggle("is-paused", paused || document.hidden || !inView);
+  }
+
+  // The progress bar is the clock, so pausing preserves the time left on the current slide.
+  hero.querySelector(".hero-track").addEventListener("animationend", event => {
+    if (event.animationName === "story-progress" && event.target === tracks[current]) advance(1, false);
+  });
+  for (const button of hero.querySelectorAll("[data-step]")) {
+    button.addEventListener("click", () => advance(Number(button.dataset.step), true));
+  }
+  playback.addEventListener("click", () => {
+    paused = !paused;
+    playback.innerHTML = icon(paused ? "play" : "pause");
+    playback.setAttribute("aria-label", paused ? "Tiếp tục trình chiếu" : "Tạm dừng trình chiếu");
+    syncPlayback();
+  });
+  document.addEventListener("visibilitychange", syncPlayback);
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      syncPlayback();
+    });
+    observer.observe(hero);
+  }
+  syncPlayback();
+}
+
+function revealSections(container) {
+  if (!("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("in-view");
+      observer.unobserve(entry.target);
+    }
+  });
+  for (const item of container.querySelectorAll(".hero-index a, .home-featured, .home-story-grid > *, .home-discover section")) {
+    observer.observe(item);
+  }
 }
 
 function loadHomeMap(section) {
