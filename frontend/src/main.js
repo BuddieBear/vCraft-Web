@@ -45,21 +45,23 @@ function renderPage() {
     <div class="header-inner section-shell">
       <div class="brand-lockup">
         <a class="brand" href="${sitePaths.home}" aria-label="vCraft — Trang chủ">${brand}</a>
-        <span class="brand-note">Sổ tay làng lụa<br>Nha Xá</span>
       </div>
       <button class="icon-button menu-toggle" type="button" aria-label="Mở menu" aria-expanded="false" aria-controls="nav">${icon("menu")}</button>
       <nav class="nav-links" id="nav" aria-label="Điều hướng chính">
         <a href="${sitePaths.home}">Trang chủ</a>
+        <a href="${sitePaths.catalog}">Sản phẩm</a>
+        <a href="${sitePaths.artisans}">Xưởng lụa</a>
         <a href="${sitePaths.journal}">Nhật ký lô</a>
-        <a href="${sitePaths.artisans}">Hồ sơ xưởng</a>
-        <a href="${sitePaths.catalog}">Danh mục</a>
         <a data-trade href="${sitePaths.wholesale}">Đặt sỉ</a>
         <a href="${sitePaths.retailOrders}" hidden>Đơn lẻ</a>
+        <a data-directory href="${sitePaths.news}">Tin tức</a>
+        <a class="mobile-map" href="${sitePaths.map}">Bản đồ làng nghề</a>
       </nav>
       <div class="header-actions">
         <button class="icon-button" type="button" id="search-button" aria-label="Tìm sản phẩm">${icon("search")}</button>
-        <button class="icon-button" type="button" id="account-button" aria-label="Hồ sơ" aria-haspopup="dialog">${icon("user")}</button>
+        <a class="icon-button" href="${sitePaths.notifications}" data-notifications aria-label="Thông báo" hidden>${icon("bell")}</a>
         <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
+        <button class="icon-button" type="button" id="account-button" aria-label="Đăng nhập">${icon("user")}<span>Đăng nhập</span></button>
       </div>
     </div>`;
 
@@ -108,8 +110,15 @@ function renderPage() {
 
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
   const tradeLink = header.querySelector("[data-trade]");
+  const directory = header.querySelector("[data-directory]");
   function syncNavigation(profile) {
+    header.querySelector("[data-notifications]").hidden = !profile;
     const artisan = profile?.role === "ARTISAN";
+    const admin = profile?.role === "ADMIN";
+    directory.href = artisan ? sitePaths.workshop : admin ? sitePaths.administration : sitePaths.news;
+    directory.textContent = artisan ? "Xưởng của tôi" : admin ? "Quản lý xưởng" : "Tin tức";
+    if (directory.pathname === path) directory.setAttribute("aria-current", "page");
+    else directory.removeAttribute("aria-current");
     retailLink.hidden = !artisan && profile?.role !== "ADMIN";
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;

@@ -1,10 +1,10 @@
 import { formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
-import { mediaUrl, setEvidenceImage } from "../../api/http.js";
+import { setEvidenceImage } from "../../api/http.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
-import { card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteLabel, write } from "./view.js";
+import { appendQuoteAttachments, card, displayDate, displayLogDate, get, labels, listSection, paragraph, quoteExpired, quoteLabel, quoteProgress, write } from "./view.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 
 export function artisanView(root, tools) {
@@ -48,24 +48,13 @@ export async function artisanBidView(root, { bidQuoteId, button, form, signal, i
   const quote = await get("/wholesale/open-quotes/" + encodeURIComponent(bidQuoteId), signal);
   const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity.toLocaleString("vi-VN")} sản phẩm`);
   panel.classList.add("quote-detail");
+  panel.append(quoteProgress(quote.status));
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
   panel.append(notes, paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   if (weaveTypes[quote.preferredWeaveType]) panel.append(paragraph("Loại lụa · " + weaveTypes[quote.preferredWeaveType]));
-  for (const [index, url] of quote.attachmentUrls.entries()) {
-    const address = mediaUrl(url);
-    if (!address) continue;
-    const attachment = document.createElement("a");
-    attachment.className = "text-link";
-    attachment.href = address;
-    attachment.target = "_blank";
-    attachment.rel = "noopener noreferrer";
-    attachment.textContent = `Tệp yêu cầu ${index + 1}`;
-    const p = document.createElement("p");
-    p.append(attachment);
-    panel.append(p);
-  }
+  appendQuoteAttachments(panel, quote.attachmentUrls);
   const [bid] = quote.bids;
   if (bid) {
     panel.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày · ${labels[bid.status]}`));

@@ -71,7 +71,10 @@ export function mountAccount(dialog, trigger) {
     const pending = ++version;
     profile = null;
     profileError = undefined;
-    trigger.setAttribute("aria-label", signedIn() ? "Tài khoản" : "Hồ sơ");
+    const label = signedIn() ? "Tài khoản" : "Đăng nhập";
+    trigger.setAttribute("aria-label", label);
+    trigger.querySelector("span").textContent = label;
+    trigger.setAttribute("aria-haspopup", signedIn() ? "dialog" : "false");
     loading = signedIn() ? fetchProfile(pending) : undefined;
     syncDialog();
     for (const listener of users) listener(profile);
@@ -103,21 +106,6 @@ export function mountAccount(dialog, trigger) {
     const header = `<div class="cart-header"><h2 id="account-title">Tài khoản</h2>
       <button class="icon-button" type="button" aria-label="Đóng tài khoản">${icon("close")}</button>
     </div>`;
-    if (!signedIn()) {
-      dialog.innerHTML = `<div class="account-drawer">${header}
-        <div class="account-body">
-          <div class="account-guest-card">
-            <div class="account-avatar account-avatar-guest" aria-hidden="true">${icon("user")}</div>
-            <h3>Chào mừng đến vCraft</h3>
-            <p>Đăng nhập để đặt mua sản phẩm lụa, gửi yêu cầu đặt sỉ trực tiếp tới xưởng và theo dõi nhật ký sản xuất.</p>
-            <a class="button button-primary account-guest-cta">Đăng nhập / Tạo tài khoản</a>
-          </div>
-        </div>
-      </div>`;
-      dialog.querySelector("a").href = signInUrl();
-      dialog.querySelector(".icon-button").addEventListener("click", () => dialog.close());
-      return;
-    }
     dialog.innerHTML = `<div class="account-drawer">${header}
       <div class="account-body">
         <section class="account-identity" aria-label="Thông tin tài khoản" hidden>
@@ -326,7 +314,7 @@ export function mountAccount(dialog, trigger) {
   }
 
   onSessionChange(loadProfile);
-  trigger.addEventListener("click", openProfile);
+  trigger.addEventListener("click", open);
   loadProfile();
 
   function signInUrl(reason) {

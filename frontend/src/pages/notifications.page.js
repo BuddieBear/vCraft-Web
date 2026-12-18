@@ -45,6 +45,7 @@ export function mountNotifications(section, account) {
           card.append(link);
         }
         if (!item.isRead) {
+          card.classList.add("unread");
           const read = document.createElement("button");
           read.className = "button button-outline";
           read.type = "button";
@@ -53,6 +54,7 @@ export function mountNotifications(section, account) {
             read.disabled = true;
             try {
               await request("/notifications/" + encodeURIComponent(item.id) + "/read", { method: "PATCH", auth: true });
+              card.classList.remove("unread");
               read.remove();
             } catch (error) {
               if (card.isConnected) status.textContent = error.message;

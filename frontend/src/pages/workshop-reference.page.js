@@ -120,7 +120,7 @@ export async function mountReferenceShowroom(section, slug) {
 
 export function mountReferenceCatalog(section, slug) {
   section.innerHTML = `
-    <a class="text-link artisan-all" href="${sitePaths.artisans}">${icon("left")} Tất cả cơ sở dệt lụa</a>
+    ${slug ? `<a class="text-link artisan-all" href="${sitePaths.artisans}">${icon("left")} Tất cả cơ sở dệt lụa</a>` : ""}
     <div class="section-heading">
       <h1 class="page-title" id="catalog-title">Mẫu lụa Nha Xá</h1>
       <p class="reference-description">Giá tham khảo theo niêm yết của từng cơ sở.</p>
@@ -131,7 +131,7 @@ export function mountReferenceCatalog(section, slug) {
         <input id="catalog-search" type="search" maxlength="100" placeholder="Tìm theo mẫu lụa, mã hoặc tên cơ sở…">
       </label>
       <label class="sort-field"><span class="sr-only">Lọc chất liệu</span>
-        <select data-type><option value="">Tất cả loại sản phẩm</option></select>
+        <select data-type><option value="">Tất cả loại</option></select>
       </label>
       <label class="sort-field"><span class="sr-only">Sắp xếp sản phẩm</span>
         <select data-sort><option value="">Mặc định</option><option value="asc">Giá thấp đến cao</option><option value="desc">Giá cao đến thấp</option></select>

@@ -1,5 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="3" fill="#173742"/>
-  <path d="M11 14c7-7 16 7 26 0M11 24c7-7 16 7 26 0M11 34c7-7 16 7 26 0" fill="none" stroke="#f3f4ef" stroke-width="2.2" stroke-linecap="round"/>
-  <path d="M21 10c-7 8 7 16 0 28" fill="none" stroke="#ed9a75" stroke-width="2.4" stroke-linecap="round"/>
+  <g fill="none" stroke="#ab3923" stroke-width="3.4" stroke-linejoin="round">
+    <path id="thread" d="M9 18 24 3l8 8-15 15-5-5L24 9"/>
+    <use href="#thread" transform="rotate(90 24 24)"/>
+    <use href="#thread" transform="rotate(180 24 24)"/>
+    <use href="#thread" transform="rotate(270 24 24)"/>
+  </g>
+  <path fill="#c58248" d="m24 20 4 4-4 4-4-4z"/>
 </svg>

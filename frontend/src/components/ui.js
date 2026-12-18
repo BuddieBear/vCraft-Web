@@ -1,4 +1,5 @@
 const paths = {
+  bell: '<path d="M5 10a7 7 0 1 1 14 0c0 5 2 5 2 7H3c0-2 2-2 2-7ZM10 20a2.5 2.5 0 0 0 4 0"/>',
   user: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   upRight: '<path d="M7 17 17 7M7 7h10v10"/>',

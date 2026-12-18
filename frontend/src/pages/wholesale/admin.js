@@ -1,12 +1,32 @@
 import { allocationPreview, bidText, card, displayDate, labels, listSection, paragraph, quoteExpired, quoteLabel, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
 
-export function adminView(root, tools) {
+export function adminView(root, tools, reload) {
   const section = listSection(root, "Yêu cầu và phân công");
   section.classList.add("trade-list-full");
+  const filter = document.createElement("label");
+  filter.className = "dispatch-filter";
+  const select = document.createElement("select");
+  select.add(new Option("Tất cả trạng thái", "ALL"));
+  for (const status of ["PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED", "CANCELLED"]) {
+    select.add(new Option(labels[status], status));
+  }
+  select.value = tools.query.get("trang-thai") || "ALL";
+  if (!select.value) select.value = "ALL";
+  select.addEventListener("change", async () => {
+    if (select.value === "ALL") tools.query.delete("trang-thai");
+    else tools.query.set("trang-thai", select.value);
+    const url = new URL(location.href);
+    url.search = tools.query.toString();
+    history.replaceState(history.state, "", url);
+    await reload();
+    document.querySelector(".dispatch-filter select")?.focus({ preventScroll: true });
+  });
+  filter.append("Lọc yêu cầu", select);
+  section.append(filter);
   tools.list(section, {
-    key: "admin-quotes", path: "/wholesale/admin/quotes?status=ALL", label: "yêu cầu của các xưởng",
-    empty: "Chưa có yêu cầu đặt sỉ.",
+    key: "admin-quotes-" + select.value, path: "/wholesale/admin/quotes?status=" + select.value, label: "yêu cầu đặt sỉ",
+    empty: select.value === "ALL" ? "Chưa có yêu cầu đặt sỉ." : "Chưa có yêu cầu ở trạng thái này.",
     render: (rows, target, pageSignal) => renderQuotes(target, rows, tools, pageSignal),
   });
 }

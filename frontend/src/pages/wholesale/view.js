@@ -1,4 +1,4 @@
-import { request } from "../../api/http.js";
+import { mediaUrl, request } from "../../api/http.js";
 import { formatPrice, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
@@ -12,13 +12,30 @@ export const labels = {
 const quoteSteps = ["DRAFT", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"];
 export const hasQuoteJournal = status => quoteSteps.indexOf(status) >= quoteSteps.indexOf("BUYER_ACCEPTED");
 
+export function appendQuoteAttachments(panel, urls) {
+  for (const [index, url] of urls.entries()) {
+    const address = mediaUrl(url);
+    if (!address) continue;
+    const link = document.createElement("a");
+    link.href = address;
+    link.className = "text-link";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Xem mẫu tham khảo " + (index + 1);
+    const row = paragraph("");
+    row.append(link);
+    panel.append(row);
+  }
+}
+
 export function quoteProgress(status) {
   if (status === "CANCELLED") return paragraph(labels[status]);
-  const current = quoteSteps.indexOf(status === "PENDING_DISPATCH" ? "DRAFT" : status);
+  const steps = status === "PENDING_DISPATCH" ? ["PENDING_DISPATCH", ...quoteSteps.slice(1)] : quoteSteps;
+  const current = steps.indexOf(status);
   const list = document.createElement("ol");
   list.className = "quote-progress";
   list.setAttribute("aria-label", "Tiến độ đặt sỉ");
-  for (const [index, step] of quoteSteps.entries()) {
+  for (const [index, step] of steps.entries()) {
     const item = document.createElement("li");
     item.textContent = step === "SENT_TO_ARTISANS" ? "Đã gửi tới xưởng" : labels[step];
     if (index < current) item.dataset.completed = "";

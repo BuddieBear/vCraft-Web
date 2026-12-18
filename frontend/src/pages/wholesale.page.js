@@ -1,7 +1,7 @@
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { mountPageList, paragraph } from "./wholesale/view.js";
 import { quotePagePath, sitePaths } from "../site-paths.js";
-import { keepFocus } from "../components/ui.js";
+import { asset, keepFocus } from "../components/ui.js";
 
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode }) {
   const title = privateBatchCode ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
@@ -10,11 +10,12 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     ${quoteId ? `<a class="text-link product-back" href="${journal ? quotePagePath(quoteId) : sitePaths.wholesale}">${journal ? "Về chi tiết yêu cầu" : "Tất cả yêu cầu"}</a>` : ""}
     ${bidQuoteId ? `<a class="text-link product-back" href="${sitePaths.bidding}">Về bảng đấu thầu</a>` : ""}
     <div class="section-heading"><h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
-      ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
-    <div class="trade-toolbar">
-      <button class="button button-outline" type="button" data-refresh>Tải lại</button>
-      <p role="status"></p>
+      <div class="trade-toolbar">
+        ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}
+        <button class="button button-outline" type="button" data-refresh hidden>Tải lại</button>
+      </div>
     </div>
+    <p role="status"></p>
     <div class="trade-content"></div>`;
   const content = container.querySelector(".trade-content");
   const status = container.querySelector("[role=status]");
@@ -137,6 +138,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       return;
     }
     if (signal.aborted) return;
+    if (query && !quoteId) {
+      const heading = profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : title;
+      container.querySelector("h1").textContent = heading;
+      document.title = heading + " · vCraft";
+    }
     loading = Boolean(profile);
     syncControls();
     refresh.hidden = !profile;
@@ -148,7 +154,22 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       }
       const signIn = button(privateBatchCode ? "Đăng nhập để xem nhật ký lô" : bidding || workshop ? "Đăng nhập tài khoản nghệ nhân" : quoteId ? "Đăng nhập để xem yêu cầu" : "Đăng nhập để đặt sỉ");
       signIn.addEventListener("click", account.open);
-      content.replaceChildren(signIn);
+      if (!privateBatchCode && !workshop && !bidding && !journal) {
+        const welcome = document.createElement("div");
+        welcome.className = "wholesale-welcome";
+        welcome.innerHTML = `
+          <div>
+            <h2>Đặt dệt theo yêu cầu</h2>
+            <p>Gửi mẫu lụa, số lượng và ngày cần hàng. Bạn có thể chọn xưởng hoặc nhờ ban quản lý tìm xưởng phù hợp.</p>
+            <p>So sánh báo giá, chốt đơn và theo dõi nhật ký sản xuất của từng xưởng ngay tại đây.</p>
+          </div>
+          <img src="${asset("weaving-detail.webp")}" alt="Con thoi trên khung cửi">`;
+        signIn.className = "button button-primary";
+        welcome.firstElementChild.append(signIn);
+        content.replaceChildren(welcome);
+      } else {
+        content.replaceChildren(signIn);
+      }
       status.textContent = "";
       loading = false;
       syncControls();
@@ -204,7 +225,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       } else if (profile.role === "ADMIN") {
         const { adminView } = await import("./wholesale/admin.js");
         if (signal.aborted) return;
-        adminView(root, tools);
+        adminView(root, tools, load);
       }
       if (signal.aborted) return;
       visibleView?.controller.abort();

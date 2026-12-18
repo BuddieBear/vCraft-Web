@@ -3,28 +3,69 @@ import { request } from "../api/http.js";
 import { homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
 
-export function renderHome(container) {
-  container.innerHTML = `
-    <div class="hero">
+const stories = [
+  {
+    image: "hero-loom", alt: "Người thợ đưa con thoi qua những sợi tơ trên khung cửi gỗ",
+    title: "Lụa Nha Xá", subtitle: "bên sông Hồng",
+    intro: "Khám phá những tấm lụa tơ tằm và câu chuyện của các gia đình giữ nghề dệt ở Nha Xá.",
+    action: "Khám phá sản phẩm", href: sitePaths.catalog,
+  },
+  {
+    image: "hero-nha-xa", alt: "Người thợ hong tấm lụa màu nâu đồng trong sân xưởng",
+    title: "Sắc lụa", subtitle: "từ tay người thợ",
+    intro: "Ghé thăm các xưởng dệt trong làng, tìm hiểu dòng lụa riêng và giờ đón khách của từng nhà.",
+    action: "Gặp gỡ các xưởng", href: sitePaths.artisans,
+  },
+  {
+    image: "nha-xa-weaver", alt: "Người thợ nâng mép tấm lụa đỏ bên cửa sổ nhìn ra sông",
+    title: "Từ sợi tơ", subtitle: "đến tấm lụa",
+    intro: "Theo dấu một lô lụa qua từng công đoạn, từ lúc ươm tơ cho đến khi người thợ cán láng mặt vải.",
+    action: "Xem nhật ký lô", href: sitePaths.journal,
+  },
+];
+
+function renderStory(story, index) {
+  const wide = story.image === "nha-xa-weaver";
+  return `
+    <div class="hero-slide" ${index ? "hidden" : ""}>
+      <img class="hero-photo ${wide ? "panorama" : ""}" src="${asset(story.image + ".webp")}"
+        srcset="${asset(story.image + "-small.webp")} ${wide ? 720 : 640}w, ${asset(story.image + ".webp")} ${wide ? 1600 : 1280}w"
+        sizes="${wide ? "100vw" : "(max-width: 760px) 100vw, 80vw"}" alt="${story.alt}"
+        ${index ? 'loading="lazy"' : 'fetchpriority="high"'}>
       <div class="hero-copy section-shell">
-        <p class="eyebrow"><span></span> Sổ tay làng nghề · Ninh Bình</p>
-        <h1 id="hero-title">Lụa Nha Xá <em>bên sông Hồng</em></h1>
-        <p class="hero-intro">Xem những mẫu lụa của làng, tìm xưởng để ghé thăm và theo dõi từng lô từ khung cửi đến thành phẩm.</p>
+        <p class="eyebrow"><span></span>Nha Xá · Ninh Bình</p>
+        <h1 id="${index ? "story-" + index : "hero-title"}">${story.title} <em>${story.subtitle}</em></h1>
+        <p class="hero-intro">${story.intro}</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="${sitePaths.catalog}">Xem mẫu lụa ${icon("arrow")}</a>
-          <a class="button button-outline" href="${sitePaths.journal}">Tra nhật ký lô</a>
+          <a class="button button-primary" href="${story.href}">${story.action} ${icon("arrow")}</a>
+          <a class="button button-outline" href="#${homeMapId}">${icon("pin")} Bản đồ làng nghề</a>
         </div>
       </div>
-      <figure class="hero-photo">
-        <img src="${asset("nha-xa-weaver.webp")}" srcset="${asset("nha-xa-weaver-small.webp")} 720w, ${asset("nha-xa-weaver.webp")} 1600w"
-          sizes="100vw" width="1600" height="900" alt="Người thợ nâng mép tấm lụa đỏ bên khung cửi gỗ" fetchpriority="high">
-        <figcaption>Ảnh minh họa nghề dệt lụa</figcaption>
-      </figure>
+    </div>`;
+}
+
+export function renderHome(container) {
+  container.innerHTML = `
+    <div class="hero" role="region" aria-label="Câu chuyện làng lụa" aria-roledescription="Trình chiếu">
+      ${stories.map(renderStory).join("")}
+      <div class="hero-controls section-shell">
+        <div class="hero-position" aria-hidden="true">
+          <span data-index>01</span>
+          <span class="hero-track">${stories.map((_, i) => `<i class="${i === 0 ? "active" : ""}"></i>`).join("")}</span>
+          <span>0${stories.length}</span>
+        </div>
+        <span class="sr-only" aria-live="polite"></span>
+        <div class="hero-arrows">
+          <button type="button" data-step="-1" aria-label="Câu chuyện trước">${icon("arrow")}</button>
+          <button type="button" data-step="1" aria-label="Câu chuyện tiếp theo">${icon("arrow")}</button>
+        </div>
+      </div>
     </div>
-    <nav class="hero-index section-shell" aria-label="Mục lục sổ tay">
-      <a href="${sitePaths.artisans}"><span class="hero-index-icon">${icon("thread")}</span><strong>Hồ sơ xưởng</strong>${icon("upRight")}</a>
-      <a href="#${homeMapId}"><span class="hero-index-icon">${icon("pin")}</span><strong>Bản đồ làng nghề</strong>${icon("arrow")}</a>
-      <a href="${sitePaths.news}"><span class="hero-index-icon">${icon("grid")}</span><strong>Tin cộng đồng</strong>${icon("upRight")}</a>
+    <nav class="hero-index section-shell" aria-labelledby="explore-title">
+      <h2 id="explore-title">Khám phá làng nghề</h2>
+      <a href="${sitePaths.catalog}"><img src="${asset("silk-rose.webp")}" alt=""><strong>Bộ sưu tập lụa</strong>${icon("upRight")}</a>
+      <a href="${sitePaths.artisans}"><img src="${asset("artisan-van.webp")}" alt=""><strong>Người giữ nghề</strong>${icon("upRight")}</a>
+      <a href="${sitePaths.journal}"><img src="${asset("stage-uom-to.webp")}" alt=""><strong>Nhật ký sản xuất</strong>${icon("upRight")}</a>
     </nav>
 
     <section class="home-featured section-shell" aria-labelledby="home-silk-title" hidden>
@@ -68,6 +109,23 @@ export function renderHome(container) {
         <a class="text-link" href="${sitePaths.wholesale}">Mở trang đặt sỉ ${icon("arrow")}</a>
       </section>
     </div>`;
+
+  const slides = container.querySelectorAll(".hero-slide");
+  const tracks = container.querySelectorAll(".hero-track i");
+  let current = 0;
+  for (const button of container.querySelectorAll(".hero-arrows button")) {
+    button.addEventListener("click", () => {
+      slides[current].hidden = true;
+      tracks[current].classList.remove("active");
+      current = (current + Number(button.dataset.step) + slides.length) % slides.length;
+      slides[current].hidden = false;
+      tracks[current].classList.add("active");
+      const title = slides[current].querySelector("h1");
+      container.setAttribute("aria-labelledby", title.id);
+      container.querySelector("[data-index]").textContent = String(current + 1).padStart(2, "0");
+      container.querySelector(".hero-controls [aria-live]").textContent = title.textContent;
+    });
+  }
 
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);

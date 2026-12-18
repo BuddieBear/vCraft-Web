@@ -2,11 +2,12 @@ import { formatPrice, saleUnits } from "../../components/ui.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
-import { vietnamToday } from "../../data/input-values.js";
+import { quoteBudgetError, quoteBudgetMax, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
+import { mediaUrl } from "../../api/http.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, displayDate, get, hasQuoteJournal, labels, paragraph, quoteExpired, quoteLabel, quoteProgress, workshopName, write } from "./view.js";
+import { allocationPreview, appendQuoteAttachments, bidText, card, displayDate, get, hasQuoteJournal, labels, paragraph, quoteExpired, quoteLabel, quoteProgress, workshopName, write } from "./view.js";
 
 const workshopFields = `<fieldset class="quote-workshops">
   <legend>Chọn xưởng nhận yêu cầu</legend>
@@ -115,9 +116,17 @@ export async function buyerView(root, { form, query, list, signal }) {
   const fields = form(`
     <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
-    <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" required></label>
-    <label>Ngày cần hàng<input name="deadline" type="date" required></label>
+    <div class="quote-pair">
+      <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" required></label>
+      <label>Ngày cần hàng<input name="deadline" type="date" required></label>
+    </div>
     <label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Màu, kích thước, yêu cầu cá nhân hóa hoặc thời gian mong muốn"></textarea></label>
+    <label>Ngân sách tối đa cho cả đơn (đồng)
+      <input name="maxBudget" type="number" min="0.01" max="${quoteBudgetMax}" step="0.01" placeholder="Để trống nếu chưa xác định">
+    </label>
+    <label>Liên kết mẫu tham khảo (tùy chọn)
+      <input name="attachmentUrl" type="url" maxlength="500" placeholder="https://…" pattern="https?://.+" title="Nhập liên kết bắt đầu bằng http:// hoặc https://">
+    </label>
     <fieldset class="quote-workshops">
       <legend>Hình thức gửi yêu cầu</legend>
       <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng nhận trực tiếp</label>
@@ -128,6 +137,10 @@ export async function buyerView(root, { form, query, list, signal }) {
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
     const notes = values.get("specifications").trim();
+    const maxBudget = values.get("maxBudget").trim();
+    if (maxBudget && !validPositiveAmount(maxBudget, quoteBudgetMax)) throw new Error(quoteBudgetError);
+    const attachmentUrl = values.get("attachmentUrl").trim();
+    if (attachmentUrl && !mediaUrl(attachmentUrl)) throw new Error("Liên kết mẫu không hợp lệ.");
     if (!notes) throw new Error("Nhập ghi chú hoặc quy cách của sản phẩm cần đặt.");
     const isDraft = actionMode === "DRAFT";
     const submitMode = isDraft ? "DRAFT" : routing === "dispatch" ? "DISPATCH" : "SEND";
@@ -139,6 +152,8 @@ export async function buyerView(root, { form, query, list, signal }) {
       specifications: priceNote + notes,
       deadline: values.get("deadline"),
       targetQuantity: Number(values.get("targetQuantity")),
+      ...(maxBudget && { maxBudget }),
+      ...(attachmentUrl && { attachmentUrls: [attachmentUrl] }),
       ...(values.get("preferredWeaveType") && { preferredWeaveType: values.get("preferredWeaveType") }),
       ...(artisanIds && { artisanIds }),
       submitMode,
@@ -202,6 +217,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   panel.append(quoteProgress(quote.status), notes);
   panel.append(paragraph("Ngày cần hàng · " + displayDate.format(new Date(quote.deadline))));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
+  appendQuoteAttachments(panel, quote.attachmentUrls);
   const selected = new Map(quote.recipients.map(({ artisanId, artisan }) => [artisanId, artisan.workshopName]));
   if (quote.targetArtisan) selected.set(quote.targetArtisan.id, quote.targetArtisan.workshopName);
   const workshops = [...selected.values()];

@@ -72,7 +72,7 @@ export function mountExhibition(container) {
     }
   }
 
-  function showCode(code, updateUrl = true) {
+  function showCode(code, updateUrl = true, batch) {
     if (![...select.options].some(option => option.value === code)) select.add(new Option(code, code));
     select.value = code;
     select.disabled = false;
@@ -80,7 +80,27 @@ export function mountExhibition(container) {
     link.className = "button button-primary journal-open";
     link.href = "/trace/" + encodeURIComponent(code);
     link.textContent = "Xem nhật ký lô";
-    target.replaceChildren(batchQr(code, { initiallyOpen: true }), link);
+    const preview = document.createElement("article");
+    preview.className = "batch-preview";
+    preview.innerHTML = `<p class="eyebrow"></p><h2></h2><p data-workshop></p><ol></ol>`;
+    preview.querySelector(".eyebrow").textContent = "Lô " + code;
+    preview.append(link);
+    target.replaceChildren(preview, batchQr(code, { initiallyOpen: true }));
+    function describe(data) {
+      preview.querySelector("h2").textContent = data.product.name;
+      preview.querySelector("[data-workshop]").textContent = data.product.artisan.workshopName;
+      for (const log of data.logs) {
+        const item = document.createElement("li");
+        item.textContent = log.stageTitle;
+        preview.querySelector("ol").append(item);
+      }
+    }
+    if (batch) describe(batch);
+    else request("/traceability/by-code/" + encodeURIComponent(code)).then(({ data }) => {
+      if (preview.isConnected) describe(data);
+    }).catch(() => {
+      preview.querySelector("[data-workshop]").textContent = "Chưa tải được tóm tắt. Mở nhật ký để xem chi tiết.";
+    });
     if (updateUrl) setCodeQuery(code);
   }
 
@@ -94,9 +114,9 @@ export function mountExhibition(container) {
     find.disabled = true;
     status.textContent = "Đang tra mã lô…";
     try {
-      await request("/traceability/by-code/" + encodeURIComponent(code), { method: "HEAD" });
+      const { data } = await request("/traceability/by-code/" + encodeURIComponent(code));
       if (current === revision) {
-        showCode(code);
+        showCode(code, true, data);
         status.textContent = "";
       }
     } catch (error) {
