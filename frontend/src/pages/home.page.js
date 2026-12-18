@@ -1,7 +1,14 @@
 import { asset, icon } from "../components/ui.js";
-import { request } from "../api/http.js";
+import { mediaUrl, request } from "../api/http.js";
 import { homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
+
+const collections = [
+  { type: "Vải lụa satin", label: "Lụa satin", image: "silk-rose.webp" },
+  { type: "Khăn lụa", label: "Khăn lụa", image: "scarf-indigo.webp" },
+  { type: "Vải lụa hoa", label: "Lụa hoa", image: "silk-brocade.webp" },
+  { type: "Vải lụa tơ tằm", label: "Lụa tơ tằm", image: "silk-moss.webp" },
+];
 
 const stories = [
   {
@@ -61,60 +68,77 @@ export function renderHome(container) {
       </div>
     </div>
     <nav class="hero-index section-shell" aria-labelledby="explore-title">
-      <h2 id="explore-title">Khám phá làng nghề</h2>
-      <a href="${sitePaths.catalog}"><img src="${asset("silk-rose.webp")}" alt=""><strong>Bộ sưu tập lụa</strong>${icon("upRight")}</a>
-      <a href="${sitePaths.artisans}"><img src="${asset("artisan-van.webp")}" alt=""><strong>Người giữ nghề</strong>${icon("upRight")}</a>
-      <a href="${sitePaths.journal}"><img src="${asset("stage-uom-to.webp")}" alt=""><strong>Nhật ký sản xuất</strong>${icon("upRight")}</a>
+      <h2 id="explore-title">Các dòng lụa Nha Xá</h2>
+      ${collections.map(({ type, label, image }) => `
+        <a href="${sitePaths.catalog}?${new URLSearchParams({ loai: type })}">
+          <img src="${asset(image)}" alt="" decoding="async">
+          <strong>${label}</strong>${icon("upRight")}
+        </a>`).join("")}
     </nav>
+
+    <section class="home-story" aria-labelledby="home-story-title">
+      <div class="home-story-grid section-shell">
+        <figure>
+          <img src="${asset("artisan-van.webp")}" width="414" height="414" loading="lazy" alt="Minh họa người thợ giữa những guồng tơ trong xưởng">
+          <img src="${asset("weaving-detail.webp")}" width="414" height="414" loading="lazy" alt="Con thoi gỗ trên khung cửi">
+        </figure>
+        <div class="home-story-copy">
+          <p class="eyebrow"><span></span>Câu chuyện làng nghề</p>
+          <h2 id="home-story-title">Người giữ nghề <em>dệt lụa</em></h2>
+          <p>Bên bờ sông Hồng, các gia đình ở Nha Xá truyền nghề dệt qua nhiều thế hệ. Từ cách mắc sợi trên khung cửi đến cách nhuộm bằng củ nâu, lá bàng, mỗi nhà đều có bí quyết riêng.</p>
+          <div class="story-links">
+            <a class="button button-primary" href="${sitePaths.artisans}">Ghé thăm các xưởng ${icon("arrow")}</a>
+            <a class="text-link" href="${sitePaths.journal}">Xem nhật ký sản xuất ${icon("arrow")}</a>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <section class="home-featured section-shell" aria-labelledby="home-silk-title" hidden>
       <div class="section-heading">
-        <div><h2 id="home-silk-title">Mẫu lụa từ các xưởng</h2><p>Có vải dệt, khăn và áo dài từ các cơ sở Nha Xá.</p></div>
+        <div><p class="eyebrow"><span></span>Bộ sưu tập</p><h2 id="home-silk-title">Mẫu lụa từ các xưởng</h2></div>
         <a class="text-link" href="${sitePaths.catalog}">Xem tất cả mẫu lụa ${icon("arrow")}</a>
       </div>
       <div class="reference-grid"></div>
     </section>
 
-    <section class="home-story" aria-labelledby="home-story-title">
-      <div class="home-story-grid section-shell">
-        <figure>
-          <img src="${asset("weaving-detail.webp")}" width="414" height="414" loading="lazy" decoding="async" alt="Con thoi gỗ trên khung cửi với những sợi lụa màu nâu đỏ">
-          <figcaption>Minh họa khung cửi và con thoi</figcaption>
-        </figure>
-        <div class="home-story-copy">
-          <p class="eyebrow"><span></span> Nha Xá · Ninh Bình</p>
-          <h2 id="home-story-title">Làng lụa bên <em>sông Hồng.</em></h2>
-          <p>Nằm ở phường Duy Tân, Nha Xá lưu giữ nghề dệt lụa qua nhiều thế hệ. Vân dệt và những sắc nhuộm từ củ nâu, lá bàng tạo nên vẻ riêng của lụa làng.</p>
-          <a class="text-link" href="https://sodulich.ninhbinh.gov.vn/vi/du-lich-lang-nghe/nghe-det-lua-nha-xa-hon-lua-gan-nghin-nam-ben-bo-song-hong-2408.html">Đọc về nghề dệt Nha Xá ${icon("upRight")}</a>
+    <section class="home-order" aria-labelledby="home-order-title">
+      <div class="section-shell">
+        <div>
+          <h2 id="home-order-title">Đặt dệt theo yêu cầu</h2>
+          <p>Chọn mẫu lụa, số lượng và ngày cần hàng để nhận báo giá từ các xưởng Nha Xá.</p>
+          <a class="button button-primary" href="${sitePaths.wholesale}">Yêu cầu báo giá ${icon("arrow")}</a>
         </div>
+        <img src="${asset("gift-gold.webp")}" alt="Lụa màu vàng mật ong trong hộp quà" loading="lazy">
       </div>
+    </section>
+
+    <section class="home-news section-shell" aria-labelledby="home-news-title" hidden>
+      <div class="section-heading">
+        <h2 id="home-news-title">Tin cộng đồng</h2>
+        <a class="text-link" href="${sitePaths.news}">Xem bảng tin ${icon("arrow")}</a>
+      </div>
+      <ul></ul>
     </section>
 
     <section id="${homeMapId}" class="home-map section-shell" aria-labelledby="home-map-title">
       <h2 id="home-map-title" class="page-title">Bản đồ làng nghề</h2>
       <p role="status">Đang tải bản đồ khi bạn cuộn tới đây…</p>
-    </section>
-
-    <div class="home-discover section-shell">
-      <section aria-labelledby="home-news-title">
-        <h2 id="home-news-title">Tin cộng đồng</h2>
-        <p data-news-intro>Lịch lễ hội, thông báo và tin tức của làng nghề.</p>
-        <ul class="home-news-titles" hidden></ul>
-        <a class="text-link" href="${sitePaths.news}">Xem bảng tin ${icon("arrow")}</a>
-      </section>
-      <section aria-labelledby="home-order-title">
-        <h2 id="home-order-title">Đặt lụa theo nhu cầu</h2>
-        <p>Gửi số lượng, quy cách và ngày cần hàng để nhận báo giá từ xưởng.</p>
-        <a class="text-link" href="${sitePaths.wholesale}">Mở trang đặt sỉ ${icon("arrow")}</a>
-      </section>
-    </div>`;
+    </section>`;
 
   mountStories(container);
   revealSections(container);
 
   const mapSection = container.querySelector("#" + homeMapId);
   loadHomeMap(mapSection);
-  if (location.hash === "#" + homeMapId) mapSection.scrollIntoView();
+
+  // Keep the map in view when a section above the anchor finishes loading.
+  function showSection(section) {
+    const top = mapSection.getBoundingClientRect().top;
+    const pinMap = location.hash === "#" + homeMapId && top >= 0 && top < innerHeight;
+    section.hidden = false;
+    if (pinMap) mapSection.scrollIntoView({ behavior: "instant" });
+  }
 
   const featured = container.querySelector(".home-featured");
   request("/artisans/reference/products").then(({ data }) => {
@@ -126,22 +150,38 @@ export function renderHome(container) {
     }).slice(0, 4);
     if (!highlights.length) return;
     featured.querySelector(".reference-grid").append(...highlights.map(referenceProductCard));
-    featured.hidden = false;
+    showSection(featured);
   }).catch(() => { /* The full catalog handles loading errors and retries. */ });
 
   request("/news?limit=3").then(({ data }) => {
     if (!data.length) return;
-    const list = container.querySelector(".home-news-titles");
-    for (const { title, slug } of data) {
+    const news = container.querySelector(".home-news");
+    const list = news.querySelector("ul");
+    const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "long", timeZone: "Asia/Ho_Chi_Minh" });
+    for (const { title, slug, publishedAt, thumbnailUrl } of data) {
       const item = document.createElement("li");
       const link = document.createElement("a");
       link.href = newsArticlePath(slug);
-      link.textContent = title;
+      const src = mediaUrl(thumbnailUrl);
+      if (src) {
+        const cover = document.createElement("img");
+        cover.src = src;
+        cover.alt = "";
+        cover.loading = "lazy";
+        cover.referrerPolicy = "no-referrer";
+        cover.addEventListener("error", () => cover.remove());
+        link.append(cover);
+      }
+      const time = document.createElement("time");
+      time.dateTime = publishedAt;
+      time.textContent = date.format(new Date(publishedAt));
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      link.append(time, heading);
       item.append(link);
       list.append(item);
     }
-    list.hidden = false;
-    container.querySelector("[data-news-intro]").hidden = true;
+    showSection(news);
   }).catch(() => { /* The full news page handles loading errors. */ });
 }
 
@@ -192,7 +232,7 @@ function revealSections(container) {
       observer.unobserve(entry.target);
     }
   });
-  for (const item of container.querySelectorAll(".hero-index a, .home-featured, .home-story-grid > *, .home-discover section")) {
+  for (const item of container.querySelectorAll(".hero-index a, .home-featured, .home-story-grid > *, .home-order, .home-news")) {
     observer.observe(item);
   }
 }
@@ -210,8 +250,9 @@ function loadHomeMap(section) {
       link.textContent = "Mở trang bản đồ";
       section.append(link);
     }
+    if (location.hash === "#" + homeMapId) section.scrollIntoView({ behavior: "instant" });
   }
-  if (!("IntersectionObserver" in window)) {
+  if (location.hash === "#" + homeMapId || !("IntersectionObserver" in window)) {
     start();
     return;
   }

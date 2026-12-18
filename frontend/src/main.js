@@ -67,10 +67,20 @@ function renderPage() {
 
   footer.innerHTML = `
     <div class="footer-inner section-shell">
-      <div><a class="brand" href="${sitePaths.home}" aria-label="vCraft — Trang chủ">${brand}</a><p>Sổ tay làng lụa Nha Xá, phường Duy Tân, Ninh Bình.</p></div>
+      <div><a class="brand" href="${sitePaths.home}" aria-label="vCraft — Trang chủ">${brand}</a><p>Làng lụa Nha Xá<br>Phường Duy Tân, Ninh Bình</p></div>
       <nav class="footer-links" aria-label="Khám phá làng nghề">
-        <a class="text-link" href="${path === sitePaths.home ? "#" + homeMapId : sitePaths.map}">Bản đồ làng nghề</a>
-        <a class="text-link" href="${sitePaths.news}">Tin cộng đồng</a>
+        <strong>Làng nghề</strong>
+        <a href="${sitePaths.artisans}">Hồ sơ xưởng</a>
+        <a href="${path === sitePaths.home ? "#" + homeMapId : sitePaths.map}">Bản đồ làng nghề</a>
+        <a href="${sitePaths.news}">Tin cộng đồng</a>
+        <a href="https://sodulich.ninhbinh.gov.vn/vi/du-lich-lang-nghe/nghe-det-lua-nha-xa-hon-lua-gan-nghin-nam-ben-bo-song-hong-2408.html">Nghề dệt Nha Xá ${icon("upRight")}</a>
+      </nav>
+      <nav class="footer-links" aria-label="Sản phẩm và đặt hàng">
+        <strong>Sản phẩm</strong>
+        <a href="${sitePaths.catalog}">Mẫu lụa tham khảo</a>
+        <a href="${sitePaths.catalog}?mua=1">Sản phẩm đang bán</a>
+        <a href="${sitePaths.journal}">Tra cứu mã lô</a>
+        <a href="${sitePaths.wholesale}">Đặt hàng sỉ</a>
       </nav>
       <a class="text-link" href="#main-content">Về đầu trang ${icon("upRight")}</a>
     </div>`;
