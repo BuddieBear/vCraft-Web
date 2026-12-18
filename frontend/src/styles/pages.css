@@ -1,0 +1,228 @@
+/* A quiet silk panel for the public directories. */
+.village-intro {
+  --cover: url("../../public/images/silk-rose.webp");
+  position: relative;
+  isolation: isolate;
+  background: var(--mist);
+  border-radius: 12px;
+  overflow: hidden;
+  padding: clamp(24px, 2.6vw, 40px) 40% clamp(24px, 2.6vw, 40px) clamp(20px, 3vw, 46px);
+  margin-bottom: 24px;
+  overflow-wrap: anywhere;
+}
+.village-intro::before, .showroom-intro img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 47%;
+  height: 100%;
+  z-index: -1;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, black 43%);
+}
+.village-intro:not(.showroom-intro)::before { content: ""; background: var(--cover) center 45% / cover; }
+.village-intro .page-title { font-size: clamp(2rem, 3.4vw, 3.3rem); text-wrap: balance; }
+.village-intro > p:not(.eyebrow) { margin-top: 12px; max-width: 54ch; color: var(--soft-ink); line-height: 1.6; }
+.village-intro > :is(.text-link, .trade-toolbar) { margin-top: 16px; }
+.catalog:has(.catalog-layout) .village-intro { --cover: url("../../public/images/silk-moss.webp"); }
+.artisans-intro { --cover: url("../../public/images/weaving-detail.webp"); }
+.news-intro { --cover: url("../../public/images/hero-nha-xa-small.webp"); }
+.village-intro.news-intro::before { background-position: center 28%; }
+.account-intro { --cover: url("../../public/images/scarf-indigo.webp"); }
+.missing-page { display: grid; align-content: center; gap: 32px; padding-block: 30px; }
+.missing-page .village-intro { padding-block: clamp(50px, 9vw, 130px); }
+
+/* Products and filters */
+.catalog:not(.product-detail-page), .artisans, #tin-tuc { padding-top: clamp(20px, 2vw, 34px); }
+.catalog-switch { margin-bottom: 20px; }
+.catalog-switch .button { padding-inline: 2px; }
+.reference-results { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.reference-results .reference-status { margin: 0; }
+.reference-results button { font-size: .86rem; }
+.reference-filters { margin-bottom: 12px; }
+.reference-filters .sort-field { flex-basis: 13rem; }
+.reference-filters :is(.search-field, .sort-field):focus-within { border-color: var(--rust); }
+.reference-product-title { text-wrap: balance; }
+.reference-product-copy { gap: 5px; padding-top: 13px; }
+.catalog-empty {
+  padding: clamp(24px, 4vw, 60px);
+  background: var(--mist);
+  border-radius: 10px;
+}
+.catalog-empty h2, .reference-showroom-products h2, .reference-other-products h2 { font-size: clamp(1.5rem, 2.6vw, 2.25rem); margin: 0 0 16px; }
+.catalog-empty p { color: var(--soft-ink); margin-bottom: 20px; line-height: 1.6; }
+.catalog-tools .category-list button, .card-arrow { border-radius: 6px; }
+.product-card { overflow-wrap: anywhere; }
+.product-card:focus-within { outline: 2px solid var(--rust); outline-offset: 3px; }
+.product-detail-page { padding-top: 24px; }
+.product-detail-page .detail-grid { border: 1px solid var(--line); border-radius: 12px; }
+.detail-visual { padding: clamp(16px, 2.2vw, 34px); background: var(--mist); }
+.detail-copy { padding-block: clamp(24px, 3vw, 52px); }
+.detail-heading .eyebrow { line-height: 1.6; overflow-wrap: anywhere; }
+.detail-source { color: var(--soft-ink); }
+.detail-copy .product-description { color: var(--ink); line-height: 1.7; overflow-wrap: anywhere; }
+.detail-specs div { padding-block: 15px; gap: 18px; }
+.detail-actions { gap: 12px; }
+.detail-actions .button-primary { order: -1; }
+
+/* Workshop directory and visiting details */
+.workshop-directory:has(.trade-list-items:empty):has([role=status]:empty) { display: none; }
+.workshop-directory .trade-list-items { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.reference-workshops { margin-block: 36px 0; }
+.reference-workshops h2 { margin-bottom: 22px; }
+.reference-workshops .reference-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 22px); }
+.reference-workshops .reference-card { border-top: 0; overflow: hidden; }
+.reference-workshops .reference-card:focus-within { outline: 2px solid var(--rust); outline-offset: 3px; }
+.reference-workshops .reference-card a { padding: 0 0 20px; gap: 12px; }
+.reference-workshops .reference-card a > :not(img) { margin-inline: clamp(14px, 1.25vw, 20px); }
+.workshop-cover { width: 100%; aspect-ratio: 1.72; object-fit: cover; margin-bottom: 6px; }
+.reference-workshops .reference-card h3 { font-size: clamp(1.12rem, 1.4vw, 1.35rem); }
+.reference-workshops .reference-link { padding-top: 8px; }
+.reference-showroom dl { display: grid; grid-template-columns: minmax(120px, .29fr) 1fr; gap: 12px 20px; margin: 0; line-height: 1.55; font-size: .94rem; }
+.reference-showroom dd { margin: 0; }
+.reference-showroom [data-contact] { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; gap: 10px 24px; }
+.reference-showroom-products { margin-top: 40px; }
+.reference-showroom-products h2 { margin-bottom: 24px; }
+.workshop-showroom > img { max-width: 100%; height: auto; border-radius: 8px; object-fit: cover; }
+.workshop-showroom .workshop-story { max-width: 72ch; line-height: 1.75; }
+
+/* Batch journal */
+.exhibition { padding-block: clamp(32px, 4vw, 62px); }
+.exhibition-grid { align-items: center; }
+.exhibition-copy > p:not(.eyebrow) { max-width: 55ch; }
+.exhibition-controls :is(select, .button) { border-radius: 6px; }
+.batch-search { margin-bottom: 0; }
+.journal-qr { position: relative; isolation: isolate; overflow: hidden; border: 0; }
+.journal-qr::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--woven-band); }
+.batch-preview [data-description] {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.65;
+  margin-top: 14px;
+  max-width: 62ch;
+}
+.batch-preview [data-description]:empty { display: none; }
+.batch-preview ol { color: var(--rust); font-weight: 600; }
+.journal-qr .batch-qr { padding: 18px; border-radius: 10px; border: 1px solid var(--line); }
+.journal-qr .batch-qr img { width: min(100%, 158px); }
+.journal-qr .batch-qr summary { font-weight: 600; cursor: pointer; }
+
+/* Orders, account and community */
+.wholesale-welcome > div { padding: clamp(24px, 3.5vw, 52px); }
+.wholesale-welcome .trade-toolbar { gap: 10px 24px; }
+.order-steps { padding: 0; list-style: none; counter-reset: steps; margin: 24px 0 28px; }
+.order-steps li { position: relative; padding-left: 45px; margin-block: 16px; color: var(--soft-ink); line-height: 1.55; font-size: .92rem; }
+.order-steps li::before { counter-increment: steps; content: counter(steps, decimal-leading-zero); position: absolute; left: 0; color: var(--rust); font: 500 1.4rem/1.2 var(--serif); }
+.order-steps strong { display: block; color: var(--ink); font-size: 1rem; margin-bottom: 2px; }
+.access-panel, #quan-ly-xuong:has(> [data-sign-in]:not([hidden])) {
+  grid-column: 1/-1;
+  background: var(--mist);
+  border-radius: 12px;
+  padding: clamp(24px, 4vw, 54px);
+}
+.access-panel p, #quan-ly-xuong > [role=status]:not(:empty) { margin-block: 14px; color: var(--soft-ink); line-height: 1.6; }
+.access-panel p { margin-top: 0; }
+@media (min-width: 761px) {
+  .access-panel, #quan-ly-xuong:has(> [data-sign-in]:not([hidden])) {
+    background: linear-gradient(to right, var(--mist) 56%, transparent 84%), url("../../public/images/silk-midnight.webp") right center / 50% auto no-repeat var(--mist);
+    padding-right: 42%;
+  }
+}
+#quan-ly-xuong:has(> [data-sign-in]:not([hidden])) { margin-block: 40px; }
+#quan-ly-xuong .page-title, #thong-bao .village-intro { margin-bottom: 22px; }
+.news-explore { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 24px; }
+.news-explore a {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(20px, 2vw, 32px);
+  min-height: clamp(154px, 15vw, 218px);
+  background: linear-gradient(transparent, #23170de8), url("../../public/images/weaving-detail.webp") center / cover;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--white);
+  font: 500 clamp(1.25rem, 2vw, 1.8rem)/1.35 var(--serif);
+}
+.news-explore a + a { background-image: linear-gradient(transparent, #23170de8), url("../../public/images/hero-loom-small.webp"); }
+.news-explore a:hover { color: var(--gold); }
+.news-preview { position: relative; }
+.news-preview img, .news-preview::before { display: block; width: 100%; aspect-ratio: 2; object-fit: cover; border-radius: 6px; }
+@media (min-width: 701px) {
+  .trade-content:has(.news-preview img) .news-preview:not(:has(img))::before {
+    content: "";
+    background: var(--mist) url("../../public/images/stage-uom-to.webp") center / cover;
+  }
+}
+.news-preview .news-meta { color: var(--rust); margin-block: 16px 8px; font-size: .86rem; }
+.news-preview .text-link { text-decoration: none; color: var(--ink); font-weight: 500; }
+.news-preview .text-link::after { content: ""; position: absolute; inset: 0; }
+.news-preview:hover .text-link { color: var(--rust); }
+.news-article .news-body { font-size: 1.04rem; line-height: 1.85; }
+
+/* Keep the work areas compact so the first fields stay in view. */
+:is(#dat-si, #dau-thau, #xuong-cua-toi, #don-ban-le) > .section-heading:has([data-refresh]:not([hidden])) {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.quote-sample { display: flex; gap: 16px; padding: 10px; background: var(--mist); border-radius: 8px; }
+.quote-sample img { flex: none; object-fit: cover; border-radius: 6px; }
+.trade-content > .trade-card:has(> .account-form) { border-top: 3px solid #b47649; }
+.trade-content .account-form > label { font-weight: 600; gap: 7px; }
+.trade-content .account-form :is(input, textarea, select) { font-weight: 400; }
+.retail-toolbar, [data-workshop-filter] {
+  background: var(--mist);
+  padding: 16px;
+  margin-block: 20px;
+  border-radius: 10px;
+  gap: 12px 18px;
+  overflow-wrap: anywhere;
+}
+.retail-filter, [data-workshop-filter] label { min-width: 0; }
+.retail-filter select, [data-workshop-filter] select { min-width: 0; max-width: 100%; border-radius: 6px; }
+.trade-content > .trade-list-section > h2 { font-size: clamp(1.4rem, 2vw, 1.85rem); }
+.trade-content .trade-list-section > .trade-list-items:empty + .trade-list-toolbar:has([role=status]:not(:empty)) {
+  padding: 20px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--soft-ink);
+}
+.trade-card > summary { cursor: pointer; font-weight: 600; }
+.trade-card > summary:hover { color: var(--rust); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .village-intro, .exhibition-grid, .wholesale-welcome, .batch-preview, .news-article,
+  .wholesale > .section-heading, .reference-workshops, .news-preview { animation: detail-enter .45s ease-out; }
+  .workshop-cover { transition: filter .3s ease; }
+  .reference-card a:hover .workshop-cover { filter: saturate(1.15) brightness(1.07); }
+  .news-explore a, .news-preview .text-link, .reference-product-title { transition: color .24s ease; }
+}
+@media (max-width: 1120px) {
+  .reference-workshops .reference-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .village-intro { padding: 22px 21% 22px 18px; margin-bottom: 18px; }
+  .village-intro::before, .showroom-intro img { width: 37%; mask-image: linear-gradient(90deg, transparent, #0003 40%, black); }
+  .village-intro .page-title { font-size: clamp(1.65rem, 6vw, 2rem); }
+  .village-intro > p:not(.eyebrow) { font-size: .9rem; line-height: 1.5; }
+  .village-intro > .text-link { margin-top: 4px; }
+  .catalog-switch { flex-wrap: nowrap; gap: 14px; margin-bottom: 14px; }
+  .catalog-switch .button { flex: 1; justify-content: center; text-align: center; padding-bottom: 8px; }
+  .reference-workshops .reference-grid, .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .reference-workshops .reference-card a > :not(img) { margin-inline: 12px; }
+  .reference-workshops .reference-card h3 { font-size: 1.06rem; overflow-wrap: anywhere; }
+  .reference-workshops .reference-card > a > p:not(.product-tag) { font-size: .83rem; }
+  .reference-showroom dl { grid-template-columns: 1fr; gap: 4px; }
+  .reference-showroom dd { margin-bottom: 10px; }
+  .news-explore { grid-template-columns: 1fr; gap: 14px; }
+  .journal-qr .batch-qr { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+}
+@media (max-width: 480px) {
+  .reference-workshops .reference-grid, .detail-actions { grid-template-columns: minmax(0, 1fr); }
+  .workshop-cover { aspect-ratio: 2.65; }
+  .detail-actions { display: grid; }
+  .reference-results [data-reset] { min-height: 34px; }
+  .reference-results button { font-size: .8rem; }
+}

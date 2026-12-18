@@ -2,12 +2,14 @@ import { formatPrice, icon, saleUnits } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
+import { addProductPreview } from "../components/product-preview.js";
 
 export function mountCatalog(container) {
   container.innerHTML = `
-    <div class="section-heading">
+    <div class="village-intro">
+      <p class="eyebrow"><span></span>Cửa hàng Nha Xá</p>
       <h1 id="catalog-title" class="page-title">Sản phẩm đang bán</h1>
-      <p>Giá và tồn kho do xưởng đang hoạt động cập nhật.</p>
+      <p>Xem giá và số lượng còn hàng do từng xưởng cập nhật.</p>
     </div>
     <div class="catalog-layout">
       <aside class="catalog-tools" aria-label="Bộ lọc danh mục">
@@ -30,6 +32,11 @@ export function mountCatalog(container) {
           <button type="button" class="text-button" id="clear-catalog" hidden>Xóa bộ lọc ${icon("close")}</button>
         </div>
         <div class="product-grid"></div>
+        <div class="catalog-empty" hidden>
+          <h2>Khám phá các mẫu lụa</h2>
+          <p>Xem màu sắc, họa tiết và giá tham khảo trước khi đặt dệt.</p>
+          <a class="text-link" href="${sitePaths.catalog}">Xem bộ sưu tập ${icon("arrow")}</a>
+        </div>
         <nav class="pagination" aria-label="Phân trang sản phẩm" hidden>
           <button type="button" data-step="-1" aria-label="Trang trước">${icon("left")}</button>
           <span aria-current="page"></span>
@@ -105,6 +112,8 @@ export function mountCatalog(container) {
     link.setAttribute("aria-label", "Xem " + product.name);
     const src = mediaUrl(product.mediaUrls[0]);
     if (src) card.querySelector("img").src = src;
+    addProductPreview(link, product.shortDescription || product.description ||
+      `${product.category?.name || "Sản phẩm"} của ${product.artisan.workshopName}, bán theo ${saleUnits[product.saleUnit]}.`);
     card.querySelector(".product-tag").textContent = product.category?.name || "Lụa Nha Xá";
     card.querySelector(".product-name").textContent = product.name;
     card.querySelector(".product-workshop").textContent = product.artisan.workshopName;
@@ -113,6 +122,7 @@ export function mountCatalog(container) {
   }
 
   function showLoading() {
+    container.querySelector(".catalog-empty").hidden = true;
     retry.hidden = true;
     previous.disabled = next.disabled = true;
     grid.setAttribute("aria-busy", "true");
@@ -152,6 +162,7 @@ export function mountCatalog(container) {
         return update(1);
       }
       grid.replaceChildren(...result.data.map(productCard));
+      container.querySelector(".catalog-empty").hidden = result.data.length > 0 || Boolean(category || workshopId || query);
       showMatches(result.data);
       count.textContent = result.data.length
         ? `${result.data.length} sản phẩm trên trang${workshopId ? " · " + result.data[0].artisan.workshopName : ""}`

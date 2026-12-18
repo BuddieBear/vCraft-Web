@@ -1,7 +1,8 @@
 import { formatPrice, icon, saleUnits } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { getCatalogProduct } from "../api/catalog.js";
-import { quoteDraftPath, sitePaths } from "../site-paths.js";
+import { quoteDraftPath, referenceWorkshopPath, sitePaths } from "../site-paths.js";
+import { silkSummaries } from "../data/silk-summaries.js";
 import { renderProductionGuide } from "../components/production-guide.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
@@ -69,7 +70,17 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       if (!returnToCatalog) {
         section.querySelector(".product-back").href = sitePaths.catalog + "?" + new URLSearchParams({ "co-so": product.workshopSlug });
       }
-      description.textContent = product.price == null ? "Mẫu lụa được ghi nhận trong tư liệu công khai." : "Giá tham khảo theo niêm yết của cơ sở.";
+      description.textContent = product.description || silkSummaries[slug] || "";
+      const priceNote = document.createElement("p");
+      priceNote.className = "detail-source";
+      priceNote.textContent = product.price == null ? "Liên hệ xưởng để hỏi giá." : "Giá tham khảo theo niêm yết của cơ sở.";
+      price.after(priceNote);
+      wholesale.className = "button button-primary";
+      const workshop = document.createElement("a");
+      workshop.className = "button button-outline";
+      workshop.href = referenceWorkshopPath(product.workshopSlug);
+      workshop.textContent = "Xem hồ sơ xưởng";
+      actions.append(workshop);
       specs.querySelector("dt").textContent = "Loại sản phẩm";
       specs.querySelector("dd").textContent = product.type;
       specs.hidden = false;

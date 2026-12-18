@@ -184,6 +184,16 @@ export async function buyerView(root, { form, query, list, signal }) {
   link.textContent = sample ? "Xem mẫu " + sample.name : "Chọn mẫu từ danh mục";
   create.append(link);
   if (sample) {
+    const src = mediaUrl(source.reference ? sample.image : sample.mediaUrls?.[0]);
+    if (src) {
+      const thumbnail = document.createElement("img");
+      thumbnail.alt = "";
+      thumbnail.referrerPolicy = "no-referrer";
+      thumbnail.src = src;
+      thumbnail.width = thumbnail.height = 64;
+      link.classList.add("quote-sample");
+      link.prepend(thumbnail);
+    }
     fields.elements.namedItem("title").value = sample.name;
     if (sample.weaveType) fields.elements.namedItem("preferredWeaveType").value = sample.weaveType;
     const specs = ["Mẫu lụa " + sample.name];

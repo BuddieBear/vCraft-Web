@@ -9,8 +9,9 @@ export function renderArtisans(container, referenceSlug) {
   const workshopId = new URLSearchParams(location.search).get("xuong");
   if (workshopId) return renderWorkshop(container, workshopId);
   container.innerHTML = `
-    <div class="section-heading">
-      <div><p class="eyebrow"><span></span> Người giữ nghề</p><h1 id="artisans-title" class="page-title">Hồ sơ <em>xưởng lụa.</em></h1></div>
+    <div class="village-intro artisans-intro">
+      <p class="eyebrow"><span></span>Người giữ nghề</p>
+      <h1 id="artisans-title" class="page-title">Các xưởng lụa Nha Xá</h1>
       <a class="text-link" href="${sitePaths.map}">Bản đồ làng nghề</a>
     </div>
     <section class="workshop-directory trade-list-section" aria-labelledby="registered-workshops-title">
@@ -19,7 +20,7 @@ export function renderArtisans(container, referenceSlug) {
     <section class="reference-workshops" aria-labelledby="reference-workshops"></section>`;
   mountPageList(container.querySelector(".workshop-directory"), {
     key: "public-workshops", path: "/artisans?storefront=true", label: "xưởng đã xác minh", auth: false,
-    state: new Map(), signal: new AbortController().signal, empty: "Chưa có xưởng được công bố trên vCraft.",
+    state: new Map(), signal: new AbortController().signal, empty: "",
     render(workshops, target) {
       for (const workshop of workshops) {
         const entry = card(target, workshop.workshopName, workshop.address);

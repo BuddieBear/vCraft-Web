@@ -257,7 +257,7 @@ h2 em { color: var(--rust); font-weight: inherit; }
   grid-auto-columns: var(--card-size);
   gap: var(--gap);
 }
-.home-featured .reference-product-image { position: relative; }
+.reference-product-image { position: relative; }
 .home-featured .reference-product-copy { padding: 12px 0 4px; gap: 5px; }
 .home-featured .reference-product-title { font-size: clamp(1rem, 1.28vw, 1.14rem); text-wrap: balance; }
 .silk-summary {
@@ -273,7 +273,8 @@ h2 em { color: var(--rust); font-weight: inherit; }
   text-wrap: pretty;
   opacity: 0;
 }
-.reference-product-open:is(:hover, :focus-visible) .silk-summary { opacity: 1; }
+.silk-summary span { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+:is(.reference-product-open, .product-open):is(:hover, :focus-visible) .silk-summary { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .silk-summary { transition: opacity .35s ease; }
   .silk-arrows button { transition: background-color .2s, color .2s, border-color .2s; }
@@ -319,9 +320,9 @@ h2 em { color: var(--rust); font-weight: inherit; }
 .home-news h3 { font-size: clamp(1.25rem, 1.7vw, 1.6rem); overflow-wrap: anywhere; }
 .home-news a:hover h3 { color: var(--rust); }
 @media (min-width: 950px) {
-  .home-map .artisan-map-layout { grid-template-columns: minmax(0, 2.2fr) minmax(285px, 1fr); align-items: start; gap: 26px; }
-  .home-map .artisan-map { height: 480px; }
-  .home-map .map-workshops { grid-template-columns: minmax(0, 1fr); max-height: 390px; overflow-y: auto; }
+  :is(.home-map, #ban-do) .artisan-map-layout { grid-template-columns: minmax(0, 2.2fr) minmax(285px, 1fr); align-items: start; gap: 26px; }
+  :is(.home-map, #ban-do) .artisan-map { height: 480px; }
+  :is(.home-map, #ban-do) .map-workshops { grid-template-columns: minmax(0, 1fr); max-height: 390px; overflow-y: auto; }
 }
 
 .catalog, .artisans { padding-block: 40px 70px; }
@@ -378,7 +379,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .exhibition { background: var(--mist); border-block: 1px solid var(--line); padding-block: clamp(35px, 5.5vw, 82px); }
 .exhibition-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .45fr); gap: clamp(17px, 2.8vw, 40px); align-items: end; }
 .exhibition-copy { min-width: 0; }
-.exhibition-copy > p { margin-top: 12px; color: var(--soft-ink); line-height: 1.6; }
+.exhibition-copy > p:not(.eyebrow) { margin-top: 12px; color: var(--soft-ink); line-height: 1.6; }
 .exhibition-controls .batch-field { margin: 0; }
 .exhibition-controls select { width: 100%; }
 .exhibition-status { color: var(--soft-ink); font-size: .88rem; }
@@ -389,7 +390,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .catalog-switch .button { padding: 0 0 12px; min-height: 40px; color: var(--soft-ink); border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: none; }
 .catalog-switch .button:is(:hover, [aria-current="page"]) { border-color: var(--rust); color: var(--rust); }
 .order-review, .news-editor, .workshop-showroom { margin-block: 12px; }
-.map-heading p { margin-top: 8px; color: var(--soft-ink); line-height: 1.55; }
+.map-heading p:not(.eyebrow) { margin-top: 8px; color: var(--soft-ink); line-height: 1.55; }
 .map-reset { flex-shrink: 0; width: fit-content; }
 .artisan-map-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .artisan-map {
@@ -509,7 +510,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .reference-status { margin: 0 0 10px; color: var(--soft-ink); font-size: .9rem; }
 .reference-status:empty { display: none; }
 .reference-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 32px 22px; }
-.reference-filters ~ .reference-grid:has(.reference-product) {
+.reference-grid:has(.reference-product) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
 }
 .reference-card { min-width: 0; background: var(--white); border: 1px solid var(--line); }
@@ -555,7 +556,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
   .footer-inner > div, .footer-inner > a { grid-column: 1/-1; }
 }
 
-.dialog { border: 1px solid var(--line); color: var(--ink); background: var(--paper); max-height: calc(100dvh - 32px); padding: 0; border-radius: 3px; }
+.dialog { border: 1px solid var(--line); color: var(--ink); background: var(--paper); max-height: calc(100dvh - 32px); padding: 0; border-radius: 12px; }
 .dialog::backdrop { background: rgb(12 27 32 / .62); }
 .product-detail-page .detail-grid {
   overflow: hidden;
@@ -686,7 +687,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 
 @media (prefers-reduced-motion: no-preference) {
   .production-steps details[open] .production-step-body { animation: detail-enter 240ms ease-out both; }
-  .product-detail-page .detail-grid { animation: detail-enter .65s ease-in-out both; }
+  .product-detail-page .detail-grid, .sign-in-page, .trace-hero { animation: detail-enter .45s ease-out; }
   .reference-product-image img { transition: transform 240ms ease-out; }
   .reference-product-open:is(:hover, :focus-visible) img { transform: scale(1.04); }
 }
@@ -943,7 +944,8 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 [data-workshop-filter] label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .9rem; font-weight: 650; }
 [data-workshop-filter] select { min-height: 40px; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 2px; }
 .sign-in-page { width: min(100% - 40px, 450px); margin: auto; padding-block: 36px; }
-.sign-in-card { margin-top: 44px; }
+.sign-in-card { margin-top: 34px; }
+.sign-in-card::before { content: ""; display: block; height: 3px; width: 64px; background: var(--woven-band); margin-bottom: 20px; }
 .sign-in-card[id] { scroll-margin-top: 0; }
 .sign-in-card h1 { margin-top: 14px; font-size: clamp(2rem, 6vw, 2.8rem); }
 .sign-in-card .account-form { margin-block: 28px 18px; gap: 19px; }
@@ -957,6 +959,10 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .sign-in-toggle { display: block; margin-top: 6px; }
 .sign-in-back { margin-top: 24px; color: var(--soft-ink); }
 .sign-in-back::before { content: "←"; }
+@media (max-width: 899px) {
+  .sign-in-page > .brand { display: flex; width: 100%; min-height: 84px; border-radius: 8px; padding-left: 18px; background: linear-gradient(90deg, var(--mist) 42%, transparent 85%), url("../../public/images/silk-rose.webp") right center / cover; }
+  .sign-in-card::before { display: none; }
+}
 @media (min-width: 900px) {
   body:has(.sign-in-page) { display: grid; grid-template-columns: 46% 54%; }
   body:has(.sign-in-page)::before { content: ""; background: url("../../public/images/nha-xa-weaver.webp") 69% center / cover; }
@@ -1068,8 +1074,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .wholesale-welcome > div { padding: clamp(24px, 5vw, 76px); align-self: center; }
 .wholesale-welcome h2 { font-size: clamp(1.65rem, 2.8vw, 2.55rem); margin: 0 0 20px; }
 .wholesale-welcome p { line-height: 1.7; margin-block: 14px; max-width: 52ch; }
-.wholesale-welcome .button { margin-top: 12px; }
-.wholesale-welcome img { width: 100%; height: 100%; object-fit: cover; min-height: 0; max-height: 480px; }
+.wholesale-welcome img { width: 100%; height: 0; min-height: 100%; object-fit: cover; }
 .trade-card > h3 { font-size: clamp(1.2rem, 1.65vw, 1.6rem); line-height: 1.25; }
 .trade-card > h2 { font-size: clamp(1.35rem, 2vw, 1.85rem); }
 .trade-card p { line-height: 1.55; color: var(--soft-ink); }
@@ -1097,12 +1102,12 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 @media (max-width: 760px) {
   .trade-list-full:has(.dispatch-filter) { grid-template-columns: minmax(0,1fr); }
   .wholesale-welcome, .journal-qr { grid-template-columns: minmax(0,1fr); }
-  .wholesale-welcome img { max-height: 220px; }
+  .wholesale-welcome img { min-height: 0; height: 160px; grid-row: 1; }
   .journal-qr .batch-qr { border-top: 1px solid var(--line); padding: 18px 0 8px; width: 100%; }
   .catalog-switch { gap: 16px; }
   .catalog-switch .button { font-size: .84rem; }
   .quote-progress { grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .reference-filters ~ .reference-grid:has(.reference-product) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .reference-grid:has(.reference-product) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
   .reference-product-title { font-size: 1rem; }
   .reference-product-copy strong { font-size: .87rem; }
   .sign-in-card { margin-top: 30px; }

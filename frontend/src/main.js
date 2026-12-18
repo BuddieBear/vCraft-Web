@@ -223,7 +223,7 @@ async function mountCatalogPage(section) {
     <a class="button button-outline" href="${sitePaths.catalog}">Mẫu lụa tham khảo</a>
     <a class="button button-outline" href="${sitePaths.catalog}?mua=1">Sản phẩm đang bán</a>`;
   views.children[Number(store)].setAttribute("aria-current", "page");
-  section.prepend(views);
+  section.querySelector(".village-intro").after(views);
   if (location.hash === "#catalog-search") catalog.focusSearch();
   return catalog;
 }

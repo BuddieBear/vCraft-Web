@@ -6,8 +6,9 @@ export function mountExhibition(container) {
   container.innerHTML = `
     <div class="exhibition-grid section-shell">
       <div class="exhibition-copy">
+        <p class="eyebrow"><span></span>Truy xuất nguồn gốc</p>
         <h1 id="exhibition-title" class="page-title">Nhật ký lô</h1>
-        <p>Chọn lô rồi quét mã QR hoặc mở trực tiếp để xem ảnh và mô tả từng công đoạn.</p>
+        <p>Chọn lô hoặc nhập mã trên nhãn lụa để xem từng công đoạn sản xuất.</p>
         <a class="text-link" href="${sitePaths.wholesale}">Theo dõi nhật ký đơn đặt sỉ của bạn</a>
       </div>
       <div class="exhibition-controls">
@@ -82,13 +83,14 @@ export function mountExhibition(container) {
     link.textContent = "Xem nhật ký lô";
     const preview = document.createElement("article");
     preview.className = "batch-preview";
-    preview.innerHTML = `<p class="eyebrow"></p><h2></h2><p data-workshop></p><ol></ol>`;
+    preview.innerHTML = `<p class="eyebrow"></p><h2></h2><p data-workshop></p><p data-description></p><ol></ol>`;
     preview.querySelector(".eyebrow").textContent = "Lô " + code;
     preview.append(link);
     target.replaceChildren(preview, batchQr(code, { initiallyOpen: true }));
     function describe(data) {
       preview.querySelector("h2").textContent = data.product.name;
       preview.querySelector("[data-workshop]").textContent = data.product.artisan.workshopName;
+      preview.querySelector("[data-description]").textContent = data.product.description || "";
       for (const log of data.logs) {
         const item = document.createElement("li");
         item.textContent = log.stageTitle;

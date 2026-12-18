@@ -25,6 +25,7 @@ function addPicture(card, item) {
   picture.alt = "";
   picture.loading = "lazy";
   picture.referrerPolicy = "no-referrer";
+  picture.addEventListener("error", () => picture.remove(), { once: true });
   card.append(picture);
 }
 
@@ -72,7 +73,11 @@ export async function mountNewsArticle(section, slug) {
 export function mountNews(section, account) {
   const options = Object.entries(categories).map(([key, label]) => `<option value="${key}">${label}</option>`).join("");
   section.innerHTML = `
-    <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
+    <div class="village-intro news-intro">
+      <p class="eyebrow"><span></span>Bản tin Nha Xá</p>
+      <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
+      <p>Sự kiện, giá nguyên liệu và thông báo dành cho các xưởng lụa.</p>
+    </div>
     <details class="trade-card news-editor" hidden>
       <summary>Quản lý tin</summary>
       <form class="account-form">
@@ -91,6 +96,10 @@ export function mountNews(section, account) {
       </form>
     </details>
     <p role="status" data-list-status></p>
+    <nav class="news-explore" aria-label="Khám phá làng nghề" hidden>
+      <a href="${sitePaths.journal}">Xem nhật ký dệt lụa ${icon("arrow")}</a>
+      <a href="${sitePaths.map}">Tìm xưởng trên bản đồ ${icon("arrow")}</a>
+    </nav>
     <div class="trade-content"></div>
     <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>`;
   const editor = section.querySelector(".news-editor");
@@ -108,11 +117,11 @@ export function mountNews(section, account) {
   function render(item, admin) {
     if (!admin) {
       const card = document.createElement("article");
-      card.className = "trade-card";
+      card.className = "trade-card news-preview";
       const heading = document.createElement("h2");
       heading.append(articleLink(item, (item.isPinned ? "Đã ghim · " : "") + item.title));
-      card.append(heading, articleMeta(item));
       addPicture(card, item);
+      card.append(articleMeta(item), heading);
       return card;
     }
     const summary = document.createElement("summary");
@@ -168,6 +177,8 @@ export function mountNews(section, account) {
     const restoreFocus = keepFocus(status);
     const current = ++version;
     const admin = account.profile?.role === "ADMIN";
+    const explore = section.querySelector(".news-explore");
+    explore.hidden = true;
     editor.hidden = !admin;
     if (!admin) form.reset();
     if (!append) {
@@ -181,7 +192,8 @@ export function mountNews(section, account) {
       const { data } = await request(`/news${admin ? "/admin/list" : ""}?page=${page}&limit=24`, { auth: admin });
       if (current !== version) return;
       list.append(...data.map(item => render(item, admin)));
-      status.textContent = message || (list.children.length ? "" : "Chưa có tin cộng đồng.");
+      status.textContent = message || (list.children.length ? "" : "Chưa có bài viết mới.");
+      explore.hidden = admin || list.childElementCount > 0;
       more.textContent = "Xem thêm";
       more.hidden = data.length < 24;
       page++;

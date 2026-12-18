@@ -1,6 +1,8 @@
 import { mediaUrl } from "../api/http.js";
 import { productPagePath } from "../site-paths.js";
 import { formatPrice } from "./ui.js";
+import { silkSummaries } from "../data/silk-summaries.js";
+import { addProductPreview } from "./product-preview.js";
 
 export function referenceProductPrice({ price, unit }) {
   if (price == null) return "Chưa công bố giá";
@@ -28,6 +30,7 @@ export function referenceProductCard(product) {
   image.referrerPolicy = "no-referrer";
   if (src) image.src = src;
   control.querySelector(".reference-product-image").append(image);
+  addProductPreview(control, product.description || silkSummaries[product.slug] || `${product.type} của ${product.workshopName}.`);
   control.querySelector(".product-tag").textContent = product.type;
   control.querySelector(".reference-product-title").textContent = product.name;
   control.querySelector(".reference-product-owner").textContent = product.workshopName;

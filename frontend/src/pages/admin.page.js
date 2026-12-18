@@ -165,6 +165,7 @@ function reviewPanel(item, decide, listStatus) {
 
 export function mountArtisanAdministration(section, account) {
   section.innerHTML = `
+    <p class="eyebrow"><span></span>Ban quản lý làng nghề</p>
     <h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1>
     <p role="status"></p>
     <button class="button button-outline" type="button" data-sign-in>Đăng nhập</button>

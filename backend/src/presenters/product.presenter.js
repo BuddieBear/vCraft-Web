@@ -17,7 +17,12 @@ function toProductSummary(product) {
 }
 
 export function toCatalogJson({ products, pagination }) {
-    return { data: products.map(toProductSummary), pagination };
+    const data = products.map(product => {
+        const text = product.description?.trim().replace(/\s+/g, " ") || "";
+        const shortDescription = text.length > 110 ? text.slice(0, 110).replace(/\s+\S*$/, "") + "…" : text;
+        return { ...toProductSummary(product), shortDescription };
+    });
+    return { data, pagination };
 }
 
 export function toProductDetailJson(product) {

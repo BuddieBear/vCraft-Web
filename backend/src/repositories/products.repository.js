@@ -29,6 +29,7 @@ const summaryFields = {
     id: true,
     slug: true,
     name: true,
+    description: true,
     price: true,
     pricingMode: true,
     saleUnit: true,
@@ -73,7 +74,6 @@ export function findPublicProductBySlug(slug, { storefront = false, historical =
         where: { ...publicProductFilter(storefront), ...(historical ? { slugAliases: { some: { slug } } } : { slug }) },
         select: {
             ...summaryFields,
-            description: true,
             culturalStory: true,
             productionSteps: true,
             weaveType: true,

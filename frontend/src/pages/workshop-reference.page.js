@@ -1,8 +1,16 @@
 import { request } from "../api/http.js";
-import { icon } from "../components/ui.js";
+import { asset, icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
+
+const workshopCovers = {
+  nhaxasilk: "silk-rose.webp",
+  "vu-viet-silk": "scarf-indigo.webp",
+  "son-thuy-silk": "silk-brocade.webp",
+  "thuc-lien-silk": "silk-undyed.webp",
+  "htx-hong-tien": "stage-mac-cui.webp",
+};
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -13,7 +21,7 @@ function card(link, className) {
 
 export function mountReferenceWorkshops(section) {
   section.innerHTML = `
-    <h2 id="reference-workshops">Cơ sở dệt lụa Nha Xá</h2>
+    <h2 id="reference-workshops">Cơ sở trong làng</h2>
     <p class="reference-status" role="status">Đang tải danh sách cơ sở…</p>
     <div class="reference-grid"></div>
     <button class="text-button" type="button" hidden>Thử lại</button>`;
@@ -26,14 +34,16 @@ export function mountReferenceWorkshops(section) {
     status.textContent = "Đang tải danh sách cơ sở…";
     try {
       const { data } = await request("/artisans/reference");
+      section.querySelector("h2").textContent = `${data.length} cơ sở trong làng`;
       grid.replaceChildren(...data.map(workshop => {
         const link = document.createElement("a");
         link.href = referenceWorkshopPath(workshop.slug);
-        link.innerHTML = `<h3></h3><p></p><span class="reference-link"></span>`;
+        link.innerHTML = `<img class="workshop-cover" alt="" loading="lazy"><h3></h3><p></p><span class="reference-link"></span>`;
+        link.querySelector("img").src = asset(workshopCovers[workshop.slug] || "weaving-detail.webp");
         link.querySelector("h3").textContent = workshop.name;
         link.querySelector("p").textContent = workshop.description;
         const action = link.querySelector(".reference-link");
-        action.textContent = "Xem showroom";
+        action.textContent = workshop.productCount ? `Xem ${workshop.productCount} mẫu lụa` : "Xem thông tin cơ sở";
         action.insertAdjacentHTML("beforeend", icon("arrow"));
         return card(link, "reference-card");
       }));
@@ -51,10 +61,14 @@ export function mountReferenceWorkshops(section) {
 export async function mountReferenceShowroom(section, slug) {
   section.innerHTML = `
     <a class="text-link artisan-all" href="${sitePaths.artisans}">${icon("left")} Tất cả cơ sở dệt lụa</a>
-    <h1 id="artisans-title" class="page-title">Showroom làng nghề</h1>
+    <div class="village-intro showroom-intro">
+      <p class="eyebrow"><span></span>Xưởng lụa Nha Xá</p>
+      <h1 id="artisans-title" class="page-title">Cơ sở dệt lụa</h1>
+      <p class="workshop-story"></p>
+      <img alt="">
+    </div>
     <p class="reference-status" role="status">Đang tải showroom…</p>
     <article class="trade-card reference-showroom" hidden>
-      <p class="workshop-story"></p>
       <dl>
         <dt>Địa chỉ tại làng nghề</dt><dd data-address></dd>
         <dt>Giờ làm việc</dt><dd data-hours></dd>
@@ -77,7 +91,8 @@ export async function mountReferenceShowroom(section, slug) {
     document.title = workshop.name + " · vCraft";
     const info = section.querySelector("article");
     const locationInfo = workshop.location;
-    info.querySelector(".workshop-story").textContent = workshop.description;
+    section.querySelector(".workshop-story").textContent = workshop.description;
+    section.querySelector(".showroom-intro img").src = asset(workshopCovers[slug] || "weaving-detail.webp");
     info.querySelector("[data-address]").textContent = locationInfo.address;
     info.querySelector("[data-hours]").textContent = locationInfo.workingHours || "Chưa công bố. Liên hệ cơ sở để xác nhận lịch tham quan.";
     info.querySelector("[data-position]").textContent = locationInfo.areaPoint
@@ -121,7 +136,8 @@ export async function mountReferenceShowroom(section, slug) {
 export function mountReferenceCatalog(section, slug) {
   section.innerHTML = `
     ${slug ? `<a class="text-link artisan-all" href="${sitePaths.artisans}">${icon("left")} Tất cả cơ sở dệt lụa</a>` : ""}
-    <div class="section-heading">
+    <div class="village-intro">
+      <p class="eyebrow"><span></span>Bộ sưu tập</p>
       <h1 class="page-title" id="catalog-title">Mẫu lụa Nha Xá</h1>
       <p class="reference-description">Giá tham khảo theo niêm yết của từng cơ sở.</p>
     </div>
@@ -137,7 +153,10 @@ export function mountReferenceCatalog(section, slug) {
         <select data-sort><option value="">Mặc định</option><option value="asc">Giá thấp đến cao</option><option value="desc">Giá cao đến thấp</option></select>
       </label>
     </div>
-    <p class="reference-status" role="status"></p>
+    <div class="reference-results">
+      <p class="reference-status" role="status"></p>
+      <button type="button" class="text-button" data-reset hidden>Xóa bộ lọc ${icon("close")}</button>
+    </div>
     <div class="reference-grid"></div>
     <section class="reference-other-products" hidden>
       <h2>Các dòng sản phẩm của cơ sở</h2>
@@ -148,7 +167,8 @@ export function mountReferenceCatalog(section, slug) {
   const description = section.querySelector(".reference-description");
   const status = section.querySelector("[role=status]");
   const grid = section.querySelector(".reference-grid");
-  const retry = section.querySelector(".text-button");
+  const retry = section.querySelector(":scope > .text-button");
+  const reset = section.querySelector("[data-reset]");
   const search = section.querySelector('input[type="search"]');
   const url = new URL(location.href);
   search.value = (url.searchParams.get("q") || "").slice(0, search.maxLength);
@@ -185,7 +205,8 @@ export function mountReferenceCatalog(section, slug) {
     }
     grid.replaceChildren(...matches.map(referenceProductCard));
     showMatches(matches);
-    status.textContent = matches.length ? "" : "Chưa tìm thấy mẫu phù hợp.";
+    status.textContent = matches.length ? `${matches.length} mẫu lụa` : "Chưa tìm thấy mẫu phù hợp.";
+    reset.hidden = !(query || type.value || sort.value);
   }
 
   async function load() {
@@ -224,6 +245,11 @@ export function mountReferenceCatalog(section, slug) {
   }
 
   retry.addEventListener("click", load);
+  reset.addEventListener("click", () => {
+    search.value = type.value = sort.value = "";
+    updateProducts();
+    search.focus();
+  });
   search.addEventListener("input", event => { if (!event.isComposing) updateProducts(); });
   type.addEventListener("change", updateProducts);
   sort.addEventListener("change", updateProducts);

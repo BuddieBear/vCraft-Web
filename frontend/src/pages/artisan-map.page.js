@@ -235,8 +235,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const directoryId = embedded ? "home-map-directory-title" : "map-directory-title";
   section.innerHTML = `
     <div class="section-heading map-heading">
-      <div><${headingTag} id="${titleId}" class="page-title">Bản đồ làng nghề</${headingTag}>
-        <p>Kéo bản đồ để khám phá khu vực khác, phóng to để thấy đường nhỏ và công trình. Chọn ghim để xem thông tin từng cơ sở.</p></div>
+      <div>
+        ${embedded ? "" : '<p class="eyebrow"><span></span>Ghé thăm Nha Xá</p>'}
+        <${headingTag} id="${titleId}" class="page-title">Bản đồ làng nghề</${headingTag}>
+        <p>Chọn ghim để xem thông tin xưởng. Phóng to để tìm đường và các công trình trong làng.</p></div>
       <button class="button button-outline map-reset" type="button" data-map-reset hidden>${icon("pin")} Về Nha Xá</button>
     </div>
     <div class="artisan-map-layout">

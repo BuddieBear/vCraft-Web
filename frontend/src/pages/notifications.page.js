@@ -4,7 +4,11 @@ import { biddingPagePath, pageSegment, quotePagePath, quotePageRoot, sitePaths }
 
 export function mountNotifications(section, account) {
   section.innerHTML = `
-    <h1 id="notifications-title" class="page-title">Thông báo</h1>
+    <div class="village-intro account-intro">
+      <p class="eyebrow"><span></span>Tài khoản</p>
+      <h1 id="notifications-title" class="page-title">Thông báo</h1>
+      <p>Theo dõi cập nhật mới về đơn hàng và hoạt động của bạn.</p>
+    </div>
     <p role="status"></p>
     <button class="button button-outline" type="button" data-sign-in>Đăng nhập để xem thông báo</button>
     <div class="trade-content"></div>

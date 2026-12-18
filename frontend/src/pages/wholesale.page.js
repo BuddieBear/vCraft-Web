@@ -9,7 +9,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   container.innerHTML = `
     ${quoteId ? `<a class="text-link product-back" href="${journal ? quotePagePath(quoteId) : sitePaths.wholesale}">${journal ? "Về chi tiết yêu cầu" : "Tất cả yêu cầu"}</a>` : ""}
     ${bidQuoteId ? `<a class="text-link product-back" href="${sitePaths.bidding}">Về bảng đấu thầu</a>` : ""}
-    <div class="section-heading"><h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow"><span></span><b data-area>${workshop || bidding ? "Không gian nghệ nhân" : journal ? "Truy xuất nguồn gốc" : "Kết nối với xưởng"}</b></p>
+        <h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
+      </div>
       <div class="trade-toolbar">
         ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}
         <button class="button button-outline" type="button" data-refresh hidden>Tải lại</button>
@@ -140,6 +144,8 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     if (signal.aborted) return;
     if (query && !quoteId) {
       const heading = profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : title;
+      container.querySelector("[data-area]").textContent =
+        profile?.role === "ADMIN" ? "Ban quản lý làng nghề" : profile?.role === "ARTISAN" ? "Không gian nghệ nhân" : "Kết nối với xưởng";
       container.querySelector("h1").textContent = heading;
       document.title = heading + " · vCraft";
     }
@@ -160,15 +166,23 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         welcome.innerHTML = `
           <div>
             <h2>Đặt dệt theo yêu cầu</h2>
-            <p>Gửi mẫu lụa, số lượng và ngày cần hàng. Bạn có thể chọn xưởng hoặc nhờ ban quản lý tìm xưởng phù hợp.</p>
-            <p>So sánh báo giá, chốt đơn và theo dõi nhật ký sản xuất của từng xưởng ngay tại đây.</p>
+            <ol class="order-steps">
+              <li><strong>Gửi yêu cầu</strong>Chọn mẫu lụa, số lượng và ngày cần hàng.</li>
+              <li><strong>Chọn xưởng</strong>Chỉ định xưởng hoặc nhờ ban quản lý kết nối.</li>
+              <li><strong>Xác nhận đơn</strong>So sánh báo giá rồi theo dõi tiến độ dệt qua nhật ký lô.</li>
+            </ol>
+            <div class="trade-toolbar"><a class="text-link" href="${sitePaths.catalog}">Xem mẫu lụa</a></div>
           </div>
           <img src="${asset("weaving-detail.webp")}" alt="Con thoi trên khung cửi">`;
         signIn.className = "button button-primary";
-        welcome.firstElementChild.append(signIn);
+        welcome.querySelector(".trade-toolbar").prepend(signIn);
         content.replaceChildren(welcome);
       } else {
-        content.replaceChildren(signIn);
+        const access = document.createElement("div");
+        access.className = "access-panel";
+        access.append(paragraph(workshop ? "Cập nhật hồ sơ xưởng, quản lý sản phẩm và đơn hàng." :
+          bidding ? "Xem yêu cầu đặt dệt và gửi báo giá của xưởng." : "Đăng nhập để theo dõi tiến độ đơn hàng của bạn."), signIn);
+        content.replaceChildren(access);
       }
       status.textContent = "";
       loading = false;

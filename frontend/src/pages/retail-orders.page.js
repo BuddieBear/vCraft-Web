@@ -9,8 +9,11 @@ const orderDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeSt
 
 export function mountRetailOrders(section, account) {
   section.innerHTML = `
-    <div class="section-heading"><h1 id="retail-orders-title" class="page-title">Đơn bán lẻ</h1></div>
-    <div class="retail-access">
+    <div class="section-heading"><div>
+      <p class="eyebrow"><span></span>Quản lý bán hàng</p>
+      <h1 id="retail-orders-title" class="page-title">Đơn bán lẻ</h1>
+    </div></div>
+    <div class="retail-access access-panel">
       <p>Trang này dành cho nghệ nhân và ban quản lý.</p>
       <button type="button" class="button button-outline">Đăng nhập</button>
     </div>

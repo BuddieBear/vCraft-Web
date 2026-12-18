@@ -1,5 +1,4 @@
 import { referenceProductCard } from "./reference-product-card.js";
-import { silkSummaries } from "../data/silk-summaries.js";
 
 // Show one sample per workshop before showing its second sample.
 function interleaveWorkshops(products) {
@@ -13,23 +12,12 @@ function interleaveWorkshops(products) {
   return rounds.flat();
 }
 
-function silkCard(product, index) {
-  const card = referenceProductCard(product);
-  const summary = document.createElement("span");
-  summary.className = "silk-summary";
-  summary.id = "silk-summary-" + index;
-  summary.textContent = product.description || silkSummaries[product.slug] || `${product.type} của ${product.workshopName}.`;
-  card.querySelector(".reference-product-image").append(summary);
-  card.querySelector("a").setAttribute("aria-describedby", summary.id);
-  return card;
-}
-
 export function mountSilkCarousel(section, products) {
   const track = section.querySelector("#silk-track");
   const arrows = section.querySelector(".silk-arrows");
   const status = section.querySelector("[role=status]");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  track.append(...interleaveWorkshops(products).map(silkCard));
+  track.append(...interleaveWorkshops(products).map(referenceProductCard));
   let inView = false;
   let timer;
   let moving = false;
