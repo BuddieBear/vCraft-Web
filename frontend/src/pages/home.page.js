@@ -49,11 +49,9 @@ export function renderHome(container) {
     <div class="hero" role="region" aria-label="Câu chuyện làng lụa" aria-roledescription="Trình chiếu">
       ${stories.map(renderStory).join("")}
       <div class="hero-controls section-shell">
-        <div class="hero-position">
-          <span data-index aria-hidden="true">01</span>
-          <span class="hero-track" aria-hidden="true">${stories.map((_, i) => `<i class="${i === 0 ? "active" : ""}"></i>`).join("")}</span>
-          <span class="hero-total" aria-hidden="true">0${stories.length}</span>
-          <button type="button" class="hero-playback" aria-label="Tạm dừng trình chiếu">${icon("pause")}</button>
+        <div class="hero-position" aria-hidden="true">
+          <span data-index>01</span>
+          <span class="hero-total">/ ${String(stories.length).padStart(2, "0")}</span>
         </div>
         <span class="sr-only" aria-live="polite"></span>
         <div class="hero-arrows">
@@ -150,19 +148,14 @@ export function renderHome(container) {
 function mountStories(container) {
   const hero = container.querySelector(".hero");
   const slides = hero.querySelectorAll(".hero-slide");
-  const tracks = hero.querySelectorAll(".hero-track i");
-  const playback = hero.querySelector(".hero-playback");
   const announcement = hero.querySelector("[aria-live]");
   let current = 0;
-  let paused = false;
   let inView = true;
 
   function advance(step, manual) {
     slides[current].inert = true;
-    tracks[current].classList.remove("active");
     current = (current + step + slides.length) % slides.length;
     slides[current].inert = false;
-    tracks[current].classList.add("active");
     const title = slides[current].querySelector("h1");
     container.setAttribute("aria-labelledby", title.id);
     hero.querySelector("[data-index]").textContent = String(current + 1).padStart(2, "0");
@@ -170,22 +163,15 @@ function mountStories(container) {
   }
 
   function syncPlayback() {
-    hero.classList.toggle("is-paused", paused || document.hidden || !inView);
+    hero.classList.toggle("is-paused", document.hidden || !inView);
   }
 
-  // The progress bar is the clock, so pausing preserves the time left on the current slide.
-  hero.querySelector(".hero-track").addEventListener("animationend", event => {
-    if (event.animationName === "story-progress" && event.target === tracks[current]) advance(1, false);
+  hero.addEventListener("animationend", event => {
+    if (event.animationName === "story-zoom" && slides[current].contains(event.target)) advance(1, false);
   });
   for (const button of hero.querySelectorAll("[data-step]")) {
     button.addEventListener("click", () => advance(Number(button.dataset.step), true));
   }
-  playback.addEventListener("click", () => {
-    paused = !paused;
-    playback.innerHTML = icon(paused ? "play" : "pause");
-    playback.setAttribute("aria-label", paused ? "Tiếp tục trình chiếu" : "Tạm dừng trình chiếu");
-    syncPlayback();
-  });
   document.addEventListener("visibilitychange", syncPlayback);
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver(([entry]) => {
