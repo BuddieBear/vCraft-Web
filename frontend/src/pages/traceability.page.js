@@ -1,22 +1,37 @@
 import { setEvidenceImage } from "../api/http.js";
 import { icon } from "../components/ui.js";
-import { batchStatusLabel } from "../data/display-labels.js";
+import { productionStepTitles } from "../data/production-steps.js";
 import { formatDateVN } from "../data/formatters.js";
+
+export function batchProgress(batch) {
+  const steps = productionStepTitles(batch.productionSteps);
+  const count = batch._count?.logs ?? batch.logs.length;
+  const latest = batch.logs.at(-1);
+  const group = document.createElement("div");
+  group.className = "journal-progress";
+  const caption = document.createElement("strong");
+  caption.textContent = batch.status === "COMPLETED" ? "Đã hoàn thành"
+    : count === steps.length ? "Chờ xưởng xác nhận hoàn thành"
+    : (count ? "Tiếp theo · " : "Chờ bắt đầu · ") + steps[count];
+  const meter = document.createElement("progress");
+  meter.max = steps.length;
+  meter.value = count;
+  meter.setAttribute("aria-label", "Số công đoạn đã ghi nhận của lô " + batch.batchCode);
+  const label = document.createElement("span");
+  label.textContent = count + "/" + steps.length + " công đoạn";
+  group.append(caption, label, meter);
+  if (latest) {
+    const note = document.createElement("small");
+    note.textContent = "Đã ghi nhận · " + latest.stageTitle + " · " + formatDateVN(latest.loggedAt);
+    group.append(note);
+  }
+  return group;
+}
 
 export function renderTimeline(target, batch, accordion) {
   const heading = document.createElement("h3");
-  heading.textContent = batch.product.name;
-  const progress = document.createElement("p");
-  const state = batchStatusLabel(batch.status);
-  progress.textContent = `${batch.product.artisan.workshopName} · ${state} · ${batch.logs.length} công đoạn đã ghi nhận`;
-  target.replaceChildren(heading, progress);
-  const storyText = batch.product.culturalStory || batch.product.description;
-  if (storyText) {
-    const story = document.createElement("p");
-    story.className = "batch-story";
-    story.textContent = storyText;
-    target.append(story);
-  }
+  heading.textContent = batch.product.name + " · " + batch.product.artisan.workshopName;
+  target.replaceChildren(heading, batchProgress(batch));
   if (batch.logs.length) target.append(stageList(batch.logs, accordion));
   else {
     const pending = document.createElement("p");
@@ -31,7 +46,7 @@ function stageList(logs, accordion) {
   for (const [index, log] of logs.entries()) {
     const stage = document.createElement("details");
     stage.name = accordion;
-    stage.open = index === 0;
+    stage.open = index === logs.length - 1;
     stage.innerHTML = `<summary><span class="stage-number"></span><span class="stage-overview"></span>${icon("plus")}</summary>`;
     stage.querySelector(".stage-number").textContent = String(index + 1).padStart(2, "0");
     stage.querySelector(".stage-overview").textContent = log.stageTitle;

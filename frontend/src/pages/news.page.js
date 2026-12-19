@@ -176,7 +176,7 @@ export function mountNews(section, account) {
     </details>
     <p role="status" data-list-status></p>
     <nav class="news-explore" aria-label="Khám phá làng nghề" hidden>
-      <a href="${sitePaths.journal}">Xem nhật ký dệt lụa ${icon("arrow")}</a>
+      <a href="${sitePaths.journal}">Theo dõi lô đã đặt ${icon("arrow")}</a>
       <a href="${sitePaths.map}">Tìm xưởng trên bản đồ ${icon("arrow")}</a>
     </nav>
     <div class="trade-content news-list"></div>

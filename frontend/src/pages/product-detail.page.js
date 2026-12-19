@@ -1,12 +1,11 @@
 import { formatPrice, icon } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
-import { mediaUrl, request } from "../api/http.js";
+import { mediaUrl } from "../api/http.js";
 import { normalizeGallery } from "../data/media-url.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { silkSummaries } from "../data/silk-summaries.js";
 import { renderProductionGuide } from "../components/production-guide.js";
-import { batchQr } from "../components/batch-qr.js";
 import { referenceProductPrice } from "../components/reference-product-card.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
@@ -26,7 +25,6 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         <section class="detail-story" hidden><h3>Câu chuyện sản phẩm</h3><p></p></section>
         <div class="detail-actions"></div>
         <p class="detail-status" role="status">Đang tải chi tiết sản phẩm…</p>
-        <div class="detail-batches" aria-live="polite"></div>
       </div>
     </div>`;
 
@@ -37,7 +35,6 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
   const price = section.querySelector(".detail-price");
   const status = section.querySelector("[role=status]");
   grid.classList.add("detail-no-image");
-  const param = encodeURIComponent(slug);
   const previous = document.referrer && new URL(document.referrer);
   const returnToCatalog = previous?.origin === location.origin && previous.pathname === sitePaths.catalog;
   const home = { label: "Trang chủ", href: sitePaths.home };
@@ -212,50 +209,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     return;
   } finally {
     skeleton.remove();
-    section.querySelector(".detail-batches").before(status);
+    section.querySelector(".detail-copy").append(status);
     grid.hidden = false;
   }
-
-  const target = section.querySelector(".detail-batches");
-  async function loadBatches() {
-    target.textContent = "Đang tải lô sản xuất…";
-    try {
-      const { data } = await request("/traceability/products/" + param);
-      if (!data.length) {
-        target.textContent = "Sản phẩm chưa có lô công khai.";
-        return;
-      }
-      const select = document.createElement("select");
-      const label = document.createElement("label");
-      label.className = "batch-field";
-      label.append("Lô sản xuất", select);
-      for (const { batchCode } of data) select.add(new Option(batchCode));
-      const links = document.createElement("div");
-      links.className = "detail-batch-links";
-      links.innerHTML = `<a class="text-link">Xem nhật ký lô ${icon("arrow")}</a><a class="text-link">Mở mã QR</a>`;
-      const [log, qr] = links.querySelectorAll("a");
-      const updateLinks = () => {
-        log.href = "/trace/" + encodeURIComponent(select.value);
-        qr.href = sitePaths.journal + "?" + new URLSearchParams({ lo: select.value });
-      };
-      const qrTarget = document.createElement("div");
-      qrTarget.className = "detail-batch-qr";
-      const updateQr = () => qrTarget.replaceChildren(batchQr(select.value, { initiallyOpen: false }));
-      select.addEventListener("change", () => {
-        updateLinks();
-        updateQr();
-      });
-      updateLinks();
-      updateQr();
-      target.replaceChildren(label, links, qrTarget);
-    } catch {
-      const retry = document.createElement("button");
-      retry.className = "text-button";
-      retry.type = "button";
-      retry.textContent = "Thử lại";
-      retry.addEventListener("click", loadBatches);
-      target.replaceChildren("Chưa tải được lô sản xuất. ", retry);
-    }
-  }
-  loadBatches();
 }

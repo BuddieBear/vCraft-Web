@@ -4,7 +4,7 @@ import { asset } from "./ui.js";
 export const HERITAGE_METRICS = [
   { value: "700+ năm", description: "Nghề dệt lụa truyền thống bên sông Hồng" },
   { value: "5 công đoạn", description: "Từ ươm tơ đến nhuộm và cán láng" },
-  { value: "Nhật ký lô & QR", description: "Tra lô công khai hoặc xem lô riêng theo quyền" },
+  { value: "Nhật ký lô & QR", description: "Theo dõi tiến độ từng lô đã đặt" },
   { value: "Lẻ & đặt sỉ", description: "Kết nối trực tiếp với các xưởng dệt Nha Xá" },
 ];
 
@@ -76,7 +76,7 @@ export function createCraftProcess(stages = CRAFT_PROCESS_STAGES) {
   const journal = document.createElement("a");
   journal.className = "text-link";
   journal.href = sitePaths.journal;
-  journal.textContent = "Xem nhật ký lô thực tế";
+  journal.textContent = "Xem nhật ký lô của tôi";
   heading.append(intro, journal);
 
   const list = document.createElement("ol");

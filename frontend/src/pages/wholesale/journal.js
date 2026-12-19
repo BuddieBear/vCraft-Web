@@ -1,3 +1,4 @@
+import { quotePagePath } from "../../site-paths.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { renderTimeline } from "../traceability.page.js";
 import { batchQr } from "../../components/batch-qr.js";
@@ -12,7 +13,11 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
 
   const panel = card(root, journal.title, wholesaleStatusLabel(journal.status) + " · " + journal.targetQuantity + " sản phẩm");
   panel.classList.add("quote-detail");
-  panel.append(quoteProgress(journal.status), paragraph("Ngày cần hàng · " + formatUtcDateVN(journal.deadline)));
+  const order = document.createElement("a");
+  order.className = "text-link";
+  order.href = quotePagePath(journal.id);
+  order.textContent = "Xem chi tiết đơn đặt sỉ";
+  panel.append(order, quoteProgress(journal.status), paragraph("Ngày cần hàng · " + formatUtcDateVN(journal.deadline)));
   if (!journal.assignments.length) panel.append(paragraph("Đã chốt báo giá. Đang chờ phân công xưởng sản xuất."));
   for (const assignment of journal.assignments) {
     const section = document.createElement("section");
@@ -25,9 +30,13 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
       expand(section, {
         key: "journal-" + batch.id,
         label: `Lô ${batch.batchCode} · ${batch.totalQuantity} sản phẩm`,
-        defaultOpen: index === 0,
+        defaultOpen: location.hash ? location.hash === "#lo-" + batch.id : index === 0,
         mount: details => {
-          details.append(batchQr(batch.batchCode, { private: true, label: `Mã QR lô ${batch.batchCode}` }));
+          details.id = "lo-" + batch.id;
+          if (location.hash === "#" + details.id) requestAnimationFrame(() => {
+            if (details.isConnected) details.scrollIntoView({ block: "start" });
+          });
+          details.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
           loadTimeline(details, batch, signal);
         },
       });
@@ -45,7 +54,7 @@ export async function privateBatchView(root, { batchCode, signal, setBreadcrumbL
   const heading = document.createElement("h2");
   heading.textContent = "Lô " + batch.batchCode;
   const timeline = document.createElement("div");
-  panel.append(heading, batchQr(batch.batchCode, { private: true, label: `Mã QR lô ${batch.batchCode}` }), timeline);
+  panel.append(heading, batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }), timeline);
   renderTimeline(timeline, batch, "private-" + batch.batchCode);
   root.append(panel);
 }

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import QRCode from "qrcode";
 import { app } from "../../src/app.js";
-import { batchLandingUrl, privateBatchLandingUrl } from "../../src/config/trace-url.js";
+import { privateBatchLandingUrl } from "../../src/config/trace-url.js";
 import { prisma } from "../../src/database/prisma.js";
 import { batchImageParts } from "../../../frontend/src/data/batch-media.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
@@ -44,14 +44,15 @@ test("assigned lot QR links resolve one private timeline for authorized particip
         const artisanUser = await prisma.user.findUniqueOrThrow({ where: { email: "nep-van@nhaxa.example" }, select: { id: true } });
         const workshop = await prisma.artisanProfile.findUniqueOrThrow({ where: { userId: artisanUser.id } });
         const product = await prisma.product.findFirstOrThrow({ where: { artisanId: workshop.id, isPublished: true }, select: { id: true } });
-        const publicBatch = await request("/traceability/batches", { method: "POST", token: artisan, body: {
+        const workshopBatch = await request("/traceability/batches", { method: "POST", token: artisan, body: {
             productId: product.id, batchCode: "private", totalQuantity: 1,
         } });
-        assert.equal(publicBatch.status, 201);
-        assert.equal(publicBatch.json.data.qrCodeUrl, batchLandingUrl("private"));
+        assert.equal(workshopBatch.status, 201);
+        assert.equal(workshopBatch.json.data.qrCodeUrl, privateBatchLandingUrl("private"));
         const publicQr = await fetch(`${base}/api/traceability/private/qr`);
-        assert.equal(publicQr.status, 200);
-        assert.deepEqual(Buffer.from(await publicQr.arrayBuffer()), await QRCode.toBuffer(batchLandingUrl("private"), { type: "png", width: 320, margin: 2 }));
+        assert.equal(publicQr.status, 404);
+        assert.equal((await request("/traceability/private/private/timeline", { token: buyer })).status, 404);
+        assert.equal((await request("/traceability/private/private/timeline", { token: artisan })).status, 200);
 
         const title = `Private lot QR ${runId}`;
         const quote = await request("/wholesale/quotes", { method: "POST", token: buyer, body: {
@@ -118,7 +119,7 @@ test("assigned lot QR links resolve one private timeline for authorized particip
                 assert.deepEqual(emptyTimeline.json.data.logs, []);
             }
             if (index === 1) {
-                const legacyJournalUrl = new URL(quoteJournalPath(quote.json.data.id), batchLandingUrl(batchCode)).href;
+                const legacyJournalUrl = new URL(quoteJournalPath(quote.json.data.id), privateBatchLandingUrl(batchCode)).href;
                 await prisma.productBatch.update({ where: { id: created.json.data.id }, data: { qrCodeUrl: legacyJournalUrl } });
                 const mine = await request(`/traceability/mine?assignmentId=${assignmentId}`, { token: artisan });
                 assert.equal(mine.status, 200);

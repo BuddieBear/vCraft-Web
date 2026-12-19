@@ -3,11 +3,11 @@ import test from "node:test";
 import { randomBytes } from "node:crypto";
 import QRCode from "qrcode";
 import { app } from "../../src/app.js";
-import { batchLandingUrl, privateBatchLandingUrl } from "../../src/config/trace-url.js";
+import { privateBatchLandingUrl } from "../../src/config/trace-url.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
-test("Task 1.1: batch lookup supports case-insensitive public/private codes and rejects invalid/XSS inputs", async () => {
+test("Task 1.1: batch lookup supports authorized case-insensitive codes and rejects invalid/XSS inputs", async () => {
     assertIsolatedTestDatabase();
     const runId = randomBytes(5).toString("hex");
     const server = app.listen(0, "127.0.0.1");
@@ -59,7 +59,7 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
         const workshop = await prisma.artisanProfile.findUniqueOrThrow({ where: { userId: artisanUser.id } });
         const product = await prisma.product.findFirstOrThrow({ where: { artisanId: workshop.id, isPublished: true }, select: { id: true } });
 
-        // 1. Create mixed-case public batch and verify case-insensitive + whitespace lookup
+        // 1. Create mixed-case workshop batch and verify case-insensitive + whitespace lookup
         const sameCode = "NX-Simultaneous-" + runId;
         const secondProduct = await prisma.product.findFirstOrThrow({
             where: { artisan: { user: { email: "soi-moc@nhaxa.example" } }, isPublished: true },
@@ -75,72 +75,35 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
         assert.deepEqual(contenders.map(response => response.status).sort(), [201, 409]);
         assert.equal(contenders.find(response => response.status === 409).json.error.code, "BATCH_CODE_TAKEN");
 
-        const publicCode = `NX-Pub-${runId}`;
-        const createdPublic = await api("/traceability/batches", {
+        const workshopCode = `NX-Pub-${runId}`;
+        const createdWorkshop = await api("/traceability/batches", {
             method: "POST",
             token: artisan,
-            body: { productId: product.id, batchCode: publicCode, totalQuantity: 5 },
+            body: { productId: product.id, batchCode: workshopCode, totalQuantity: 5 },
         });
-        assert.equal(createdPublic.status, 201, createdPublic.json.error?.message);
+        assert.equal(createdWorkshop.status, 201, createdWorkshop.json.error?.message);
 
         const caseCollision = await api("/traceability/batches", {
             method: "POST",
             token: artisan,
-            body: { productId: product.id, batchCode: publicCode.toLowerCase(), totalQuantity: 5 },
+            body: { productId: product.id, batchCode: workshopCode.toLowerCase(), totalQuantity: 5 },
         });
         assert.equal(caseCollision.status, 409);
         assert.equal(caseCollision.json.error?.code, "BATCH_CODE_TAKEN");
 
-        for (const variant of [publicCode, publicCode.toLowerCase(), publicCode.toUpperCase(), `  ${publicCode.toLowerCase()}  `]) {
-            const res = await api(`/traceability/by-code/${encodeURIComponent(variant)}`);
-            assert.equal(res.status, 200, `Expected 200 for ${JSON.stringify(variant)}, got ${res.status}`);
-            assert.equal(res.json.data.batchCode, publicCode);
-            assert.ok(res.json.data.product?.name);
-            assert.ok(res.json.data.product?.artisan?.workshopName);
+        for (const variant of [workshopCode, workshopCode.toLowerCase(), workshopCode.toUpperCase(), `  ${workshopCode.toLowerCase()}  `]) {
+            const path = "/traceability/private/" + encodeURIComponent(variant) + "/timeline";
+            assert.equal((await api(path)).status, 401);
+            assert.equal((await api(path, { token: buyer })).status, 404);
+            assert.equal((await api(path, { token: otherArtisan })).status, 404);
+            const own = await api(path, { token: artisan });
+            assert.equal(own.status, 200);
+            assert.equal(own.json.data.batchCode, workshopCode);
         }
-
-        const publicQr = await api(`/traceability/${encodeURIComponent(publicCode.toLowerCase())}/qr`);
-        assert.equal(publicQr.status, 200);
-        assert.match(publicQr.headers.get("content-type") || "", /^image\/png/i);
-        assert.deepEqual(
-            publicQr.bytes,
-            await QRCode.toBuffer(batchLandingUrl(publicCode), { type: "png", width: 320, margin: 2 }),
-        );
-
-        try {
-            await prisma.artisanProfile.update({
-                where: { id: workshop.id },
-                data: { isSuspended: true },
-            });
-            const suspendedWorkshopLookup = await api(`/traceability/by-code/${publicCode.toLowerCase()}`);
-            assert.equal(suspendedWorkshopLookup.status, 200);
-        } finally {
-            await prisma.artisanProfile.update({
-                where: { id: workshop.id },
-                data: { isSuspended: false },
-            });
-        }
-
-        try {
-            await prisma.product.update({
-                where: { id: product.id },
-                data: { isPublished: false },
-            });
-            const unpublishedProductLookup = await api(`/traceability/by-code/${publicCode.toLowerCase()}`);
-            assert.equal(unpublishedProductLookup.status, 404);
-        } finally {
-            await prisma.product.update({
-                where: { id: product.id },
-                data: { isPublished: true },
-            });
-        }
-
-        // 2. SSR /trace/:code supports lowercase & rejects XSS/malformed codes with 404 HTML
-        const ssrLower = await fetch(`${base}/trace/${encodeURIComponent(publicCode.toLowerCase())}`);
-        assert.equal(ssrLower.status, 200);
-        assert.match(ssrLower.headers.get("content-type") || "", /text\/html/i);
-        const ssrHtml = await ssrLower.text();
-        assert.ok(ssrHtml.includes(publicCode), "SSR page should render canonical batchCode");
+        assert.equal((await api("/traceability/" + workshopCode + "/qr")).status, 404);
+        const retired = await fetch(base + "/trace/" + workshopCode);
+        assert.equal(retired.status, 404);
+        assert.ok(!(await retired.text()).includes(workshopCode));
 
         for (const badCode of ["<script>alert(1)</script>", "bad code!", "NX$001"]) {
             const ssrBad = await fetch(`${base}/trace/${encodeURIComponent(badCode)}`);
@@ -152,7 +115,7 @@ test("Task 1.1: batch lookup supports case-insensitive public/private codes and 
 
         // 3. API rejects invalid/XSS codes with 400 VALIDATION_ERROR and unknown valid code with 404
         for (const invalidCode of ["<script>alert(1)</script>", "abc$123", "has space"]) {
-            const res = await api(`/traceability/by-code/${encodeURIComponent(invalidCode)}`);
+            const res = await api(`/traceability/private/${encodeURIComponent(invalidCode)}/timeline`, { token: artisan });
             assert.equal(res.status, 400, `Expected 400 for ${invalidCode}`);
             assert.equal(res.json.error?.code, "VALIDATION_ERROR");
         }

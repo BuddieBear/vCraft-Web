@@ -1,5 +1,6 @@
 import { ApiError } from "../middlewares/api-error.js";
-import { createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, buyerQuotePage, adminQuotePage, artisanQuotePage, artisanAssignmentPage } from "../services/wholesale.service.js";
+import { listPage } from "../routes/schemas.js";
+import { buyerJournals, createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, buyerQuotePage, adminQuotePage, artisanQuotePage, artisanAssignmentPage } from "../services/wholesale.service.js";
 
 const filters = ({ validatedQuery }) => ({ ...validatedQuery, q: validatedQuery.q?.trim() });
 
@@ -19,6 +20,11 @@ export async function buyerQuote(req, res) {
     const quote = await findBuyerQuote({ userId: req.user.id, quoteId: req.validatedParams.id });
     if (!quote) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy yêu cầu.");
     res.set("Cache-Control", "private, no-store").json({ data: quote });
+}
+
+export async function journalList(req, res) {
+    const page = await listPage(req.validatedQuery, options => buyerJournals(req.user.id, options));
+    res.set("Cache-Control", "private, no-store").json(page);
 }
 
 export async function buyerJournal(req, res) {

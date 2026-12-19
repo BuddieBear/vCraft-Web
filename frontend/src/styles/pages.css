@@ -85,28 +85,37 @@
 .workshop-showroom > img { max-width: 100%; height: auto; border-radius: 8px; object-fit: cover; }
 .workshop-showroom .workshop-story { max-width: 72ch; line-height: 1.75; }
 
-/* Batch journal */
-.exhibition { padding-block: clamp(32px, 4vw, 62px); }
-.exhibition-grid { align-items: center; }
-.exhibition-copy > p:not(.eyebrow) { max-width: 55ch; }
-.exhibition-controls :is(select, .button) { border-radius: 6px; }
-.batch-search { margin-bottom: 0; }
-.journal-qr { position: relative; isolation: isolate; overflow: hidden; border: 0; }
-.journal-qr::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--woven-band); }
-.batch-preview [data-description] {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  line-height: 1.65;
-  margin-top: 14px;
-  max-width: 62ch;
+/* Buyer production journal */
+.journal-intro { --cover: url("../../public/images/weaving-detail.webp"); }
+.journal-page .trade-content { grid-template-columns: minmax(0, 1fr); }
+.journal-page .quote-detail { width: 100%; }
+.journal-page .trade-batch { scroll-margin-top: 100px; }
+.journal-orders .trade-list-items { display: grid; gap: 22px; }
+.journal-order {
+  padding: clamp(18px, 2.5vw, 32px);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  overflow-wrap: anywhere;
 }
-.batch-preview [data-description]:empty { display: none; }
-.batch-preview ol { color: var(--rust); font-weight: 600; }
-.journal-qr .batch-qr { padding: 18px; border-radius: 10px; border: 1px solid var(--line); }
-.journal-qr .batch-qr img { width: min(100%, 158px); }
-.journal-qr .batch-qr summary { font-weight: 600; cursor: pointer; }
+.journal-order header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.journal-order h2 { margin: 0; font-size: clamp(1.35rem, 2vw, 1.8rem); }
+.journal-order h2 a { color: var(--ink); text-decoration: none; }
+.journal-order h2 a:hover { color: var(--rust); }
+.journal-order header span { background: var(--cream); padding: 6px 12px; border-radius: 30px; font-size: .86rem; font-weight: 600; }
+.journal-order p { margin-block: 5px; font-size: .92rem; color: var(--soft-ink); }
+.journal-order section { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+.journal-order section h3 { font-size: 1.12rem; }
+.journal-order > .text-link { margin-top: 18px; }
+.journal-lot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 16px; padding-top: 12px; }
+.journal-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 12px; padding: 16px; background: var(--mist); border-radius: 10px; margin-top: 12px; overflow-wrap: anywhere; }
+.journal-lot .journal-progress { margin: 0; }
+.journal-progress span, .journal-progress small { font-size: .87rem; color: var(--soft-ink); }
+.journal-progress progress, .journal-progress small { grid-column: 1 / -1; }
+.journal-progress progress { width: 100%; height: 10px; accent-color: var(--rust); }
+@media (max-width: 720px) {
+  .journal-lot, .journal-progress { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
 
 /* Orders, account and community */
 .wholesale-welcome > div { padding: clamp(24px, 3.5vw, 52px); }
@@ -192,7 +201,7 @@
 .trade-card > summary:hover { color: var(--rust); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .village-intro, .exhibition-grid, .wholesale-welcome, .batch-preview, .news-article,
+  .village-intro, .journal-order, .wholesale-welcome, .news-article,
   .wholesale > .section-heading, .reference-workshops, .news-preview { animation: detail-enter .45s ease-out; }
   .workshop-cover { transition: filter .3s ease; }
   .reference-card a:hover .workshop-cover { filter: saturate(1.15) brightness(1.07); }
@@ -217,7 +226,6 @@
   .reference-showroom dl { grid-template-columns: 1fr; gap: 4px; }
   .reference-showroom dd { margin-bottom: 10px; }
   .news-explore { grid-template-columns: 1fr; gap: 14px; }
-  .journal-qr .batch-qr { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 }
 @media (max-width: 480px) {
   .reference-workshops .reference-grid, .detail-actions { grid-template-columns: minmax(0, 1fr); }

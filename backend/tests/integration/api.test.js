@@ -24,7 +24,7 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal(denied.headers.get("access-control-allow-origin"), null);
         assert.equal((await request("/products")).status, 200);
         assert.equal((await fetch(base.slice(0, -4))).status, 200);
-        assert.equal((await request("/traceability/public/recent")).json.data.length, 4);
+        assert.equal((await request("/traceability/public/recent")).status, 404);
         const sorted = (await request("/products?sort=asc&limit=100")).json.data;
         assert.deepEqual(sorted.map(product => product.price), sorted.map(product => product.price)
             .sort((a, b) => (a === null ? Infinity : Number(a)) - (b === null ? Infinity : Number(b))));
@@ -184,6 +184,19 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal((await request("/traceability/purchased/API-ALLOC-001", { token: otherToken })).status, 404);
         await prisma.product.update({ where: { id: product.id }, data: { isPublished: false } });
         assert.equal((await request("/traceability/API-ALLOC-001")).status, 404);
+        assert.equal((await request("/wholesale/journals")).status, 401);
+        assert.equal((await request("/wholesale/journals", { token: artisanToken })).status, 403);
+        const journals = await request("/wholesale/journals?limit=10", { token });
+        assert.equal(journals.status, 200);
+        const ownJournal = journals.json.data.find(item => item.id === quote.json.data.id);
+        assert.equal(ownJournal.status, "DELIVERED");
+        const lots = ownJournal.assignments.flatMap(row => row.batches);
+        assert.equal(lots.length, 2);
+        assert.equal(lots.find(row => row.batchCode === "API-ALLOC-001")._count.logs, 5);
+        assert.equal(lots[0].logs.length, 1);
+        const others = await request("/wholesale/journals", { token: otherToken });
+        assert.equal(others.status, 200);
+        assert.ok(!others.json.data.some(item => item.id === quote.json.data.id));
         const purchased = await request("/traceability/purchased/API-ALLOC-001", { token });
         assert.equal(purchased.status, 200);
         assert.equal(purchased.json.data.logs.length, 5);

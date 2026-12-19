@@ -27,9 +27,46 @@ export function findBuyerQuote(quoteId, buyerId) {
     });
 }
 
+const journalScope = buyerId => ({
+    buyerId,
+    buyer: { isActive: true, role: "BUYER" },
+    status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"] },
+});
+
+const journalBatches = {
+    where: { status: { in: ["IN_PROGRESS", "COMPLETED"] } },
+    orderBy: [{ startedAt: "asc" }, { batchCode: "asc" }],
+    select: { id: true, batchCode: true, status: true, totalQuantity: true },
+};
+
+export function listBuyerJournals(buyerId, { skip, take }) {
+    return prisma.quotationRequest.findMany({
+        where: journalScope(buyerId),
+        orderBy: [{ status: "asc" }, { deadline: "asc" }, { id: "asc" }],
+        skip, take,
+        select: {
+            id: true, title: true, status: true, targetQuantity: true, deadline: true,
+            assignments: {
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                select: {
+                    artisan: { select: { workshopName: true } },
+                    batches: {
+                        ...journalBatches,
+                        select: {
+                            ...journalBatches.select, productionSteps: true,
+                            _count: { select: { logs: true } },
+                            logs: { orderBy: { stepOrder: "desc" }, take: 1, select: { stageTitle: true, loggedAt: true } },
+                        },
+                    },
+                },
+            },
+        },
+    });
+}
+
 export function findBuyerJournal(quoteId, buyerId) {
     return prisma.quotationRequest.findFirst({
-        where: { id: quoteId, buyerId, buyer: { isActive: true, role: "BUYER" }, status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"] } },
+        where: { id: quoteId, ...journalScope(buyerId) },
         select: {
             id: true, title: true, status: true, targetQuantity: true, deadline: true,
             assignments: {
@@ -37,11 +74,7 @@ export function findBuyerJournal(quoteId, buyerId) {
                 select: {
                     id: true, status: true, allocatedQuantity: true, agreedPrice: true,
                     artisan: { select: { workshopName: true } },
-                    batches: {
-                        where: { status: { in: ["IN_PROGRESS", "COMPLETED"] } },
-                        orderBy: [{ startedAt: "asc" }, { batchCode: "asc" }],
-                        select: { id: true, batchCode: true, status: true, totalQuantity: true },
-                    },
+                    batches: journalBatches,
                 },
             },
         },

@@ -1,7 +1,7 @@
 import {
     findApprovedArtisan, findArtisanQuote,
     listArtisanAssignmentsWithCounts, listOpenQuotesWithCounts, listBuyerQuotesWithCounts, listAdminQuotesWithCounts,
-    findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, createQuote as createQuoteRecord,
+    findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, listBuyerJournals, createQuote as createQuoteRecord,
     replaceDraftWorkshops, sendQuote as sendQuoteRecord, submitForDispatch, dispatchQuote as dispatchQuoteRecord,
     closeExpiredDispatch as closeExpiredDispatchRecord, submitBid as submitBidRecord, acceptBids as acceptBidsRecord,
     assignBids as assignBidsRecord, advanceAssignment as advanceAssignmentRecord,
@@ -83,6 +83,10 @@ export async function findBuyerQuote({ userId, quoteId }) {
     id(userId);
     id(quoteId);
     return findBuyerQuoteRow(quoteId, userId);
+}
+
+export function buyerJournals(userId, options) {
+    return listBuyerJournals(id(userId), options);
 }
 
 export function findBuyerJournal({ userId, quoteId }) {

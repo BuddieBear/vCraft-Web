@@ -6,12 +6,6 @@ import { batchImageParts, batchImagePath, publicImageFilename } from "../../../f
 import { ApiError } from "../middlewares/api-error.js";
 import { privateImageExists } from "../config/media-storage.js";
 
-const publicBatch = {
-    orderAssignmentId: null,
-    status: { in: ["IN_PROGRESS", "COMPLETED"] },
-    product: { isPublished: true, artisan: { verificationStatus: "APPROVED", user: { isActive: true } } },
-};
-
 const timelineFields = {
     batchCode: true,
     status: true,
@@ -22,34 +16,6 @@ const timelineFields = {
         select: { stage: true, stageTitle: true, description: true, evidenceImageUrls: true, loggedAt: true, stepOrder: true },
     },
 };
-
-export function listRecentPublicBatches() {
-    return prisma.productBatch.findMany({
-        where: publicBatch,
-        select: { batchCode: true, product: { select: { name: true } } },
-        orderBy: [{ startedAt: "desc" }, { batchCode: "asc" }],
-        take: 24,
-    });
-}
-
-export async function findPublicTimelineByBatchCode(batchCode, { includeCover = false } = {}) {
-    const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
-    if (!normalized) return null;
-    const select = includeCover ? {
-        ...timelineFields,
-        product: { select: { ...timelineFields.product.select, mediaUrls: true } },
-    } : timelineFields;
-    const exact = await prisma.productBatch.findFirst({
-        where: { batchCode: normalized, ...publicBatch },
-        select,
-    });
-    if (exact) return exact;
-    return prisma.productBatch.findFirst({
-        where: { batchCode: { equals: normalized, mode: "insensitive" }, ...publicBatch },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select,
-    });
-}
 
 const buyerBatchScope = buyerId => ({ quotationRequest: { buyerId, status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"] } } });
 
@@ -70,7 +36,6 @@ export async function findPrivateTimelineByBatchCode(batchCode, actor) {
     const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
     if (!normalized) return null;
     const privateBatch = {
-        orderAssignmentId: { not: null },
         status: { in: ["IN_PROGRESS", "COMPLETED"] },
         ...(actor.role === "BUYER"
             ? { orderAssignment: buyerBatchScope(actor.id) }
@@ -110,7 +75,7 @@ export function findPrivateImageBatch(actor, id, { filename, legacy = false } = 
     const imageUrl = legacy ? `/uploads/${filename}` : batchImagePath(id, filename);
     return prisma.productBatch.findFirst({
         where: {
-            id, orderAssignmentId: { not: null }, status: filename ? active : "IN_PROGRESS",
+            id, status: filename ? active : "IN_PROGRESS",
             ...(artisan ? editableOwner(actor.id) : { orderAssignment: buyerBatchScope(actor.id) }),
             ...(filename && (!artisan || legacy) && { logs: { some: { evidenceImageUrls: { has: imageUrl } } } }),
         },
@@ -118,15 +83,12 @@ export function findPrivateImageBatch(actor, id, { filename, legacy = false } = 
     });
 }
 
-export function listPublicProductBatches(slug) {
-    return prisma.productBatch.findMany({ where: { ...publicBatch, product: { ...publicBatch.product, slugAliases: { some: { slug } } } }, select: { batchCode: true, status: true, startedAt: true, completedAt: true }, orderBy: [{ startedAt: "desc" }, { batchCode: "asc" }], take: 100 });
-}
 // Prisma ghi cột DATE bằng phần ngày UTC của Date.
 function productionDate() {
     return new Date(vietnamToday() + "T00:00:00.000Z");
 }
 
-export function createOwnedBatch(userId, data, privateBatchUrl) {
+export function createOwnedBatch(userId, data) {
     return prisma.$transaction(async (tx) => {
         if (!data.orderAssignmentId && !(await db.locks.lockTradingArtisan(tx, userId)).length) return null;
         const product = await tx.product.findFirst({ where: { id: data.productId, artisan: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } } }, select: { artisanId: true, productionSteps: true } });
@@ -147,7 +109,6 @@ export function createOwnedBatch(userId, data, privateBatchUrl) {
             if (!assignment) return null;
             const existing = await tx.productBatch.aggregate({ where: { orderAssignmentId: assignment.id, status: { not: "CANCELLED" } }, _sum: { totalQuantity: true } });
             if ((existing._sum.totalQuantity ?? 0) + data.totalQuantity > assignment.allocatedQuantity) throw new Error("Batch exceeds allocated quantity");
-            return tx.productBatch.create({ data: { ...batch, qrCodeUrl: privateBatchUrl } });
         }
         return tx.productBatch.create({ data: batch });
     });
@@ -165,7 +126,7 @@ export async function listOwnedBatches(userId, { skip, take, assignmentId, produ
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
     });
-    return batches.map(batch => batch.orderAssignmentId ? { ...batch, logs: batch.logs.map(log => privateLog(batch.id, log)) } : batch);
+    return batches.map(batch => ({ ...batch, logs: batch.logs.map(log => privateLog(batch.id, log)) }));
 }
 const editableBatch = userId => ({ ...editableOwner(userId), status: "IN_PROGRESS" });
 
@@ -173,9 +134,7 @@ async function logImages(batch, urls = [], previous = []) {
     const checked = [];
     for (const url of urls) {
         const privateImage = batchImageParts(url);
-        if (!batch.orderAssignmentId && !privateImage) {
-            checked.push(url);
-        } else if (batch.orderAssignmentId && privateImage?.batchId === batch.id) {
+        if (privateImage?.batchId === batch.id) {
             const path = privateImage.legacy ? `/uploads/${privateImage.filename}` : url;
             if ((privateImage.legacy && previous.includes(path)) || (!privateImage.legacy && await privateImageExists(batch.id, privateImage.filename))) {
                 checked.push(path);
@@ -212,7 +171,7 @@ export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
         checkLogOrder(loggedAt, previous);
         const evidenceImageUrls = await logImages(batch, data.evidenceImageUrls);
         const log = await tx.batchLog.create({ data: { ...data, loggedAt, evidenceImageUrls, batchId, stage: nextStage, stepOrder: next } });
-        return batch.orderAssignmentId ? privateLog(batchId, log) : log;
+        return privateLog(batchId, log);
     });
 }
 export function completeOwnedBatch(userId, batchId) {
@@ -235,7 +194,7 @@ export function editOwnedLog(userId, batchId, logId, data) {
         checkLogOrder(data.loggedAt ?? record.loggedAt, neighbors.find(log => log.stepOrder < record.stepOrder), neighbors.find(log => log.stepOrder > record.stepOrder));
         const evidenceImageUrls = await logImages(record.batch, data.evidenceImageUrls, record.evidenceImageUrls);
         const log = await tx.batchLog.update({ where: { id: logId }, data: { ...data, evidenceImageUrls } });
-        return record.batch.orderAssignmentId ? privateLog(batchId, log) : log;
+        return privateLog(batchId, log);
     });
 }
 

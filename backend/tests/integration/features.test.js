@@ -538,7 +538,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         const productQr = base + "/api/traceability/product-guide/" + newProduct.slug + "/qr";
         const traceWithoutBatch = await fetch(productTrace);
         assert.equal(traceWithoutBatch.status, 200);
-        assert.match(await traceWithoutBatch.text(), /chưa công bố lô sản xuất/);
+        assert.doesNotMatch(await traceWithoutBatch.text(), /product-batches-title|Nhật ký lô sản xuất/);
         const qr = await fetch(productQr);
         assert.equal(qr.status, 200);
         assert.equal(qr.headers.get("content-type"), "image/png");
@@ -565,23 +565,21 @@ test("artisan, production, administration, media and retail APIs", async () => {
             const log = await request(`/traceability/batches/${batch.json.data.id}/logs`, { method: "POST", token: other, body: { stage, stageTitle: stage, description: "Example" } });
             assert.equal(log.status, 201);
             if (stage === "UOM_TO") {
-                const change = { stageTitle: stage, description: "A < B & C", evidenceImageUrls: [uploaded] };
+                const change = { stageTitle: stage, description: "A < B & C", evidenceImageUrls: [] };
+                assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs/${log.json.data.id}`, { method: "PUT", token: other, body: { ...change, evidenceImageUrls: [uploaded] } })).status, 400);
                 assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs/${log.json.data.id}`, { method: "PUT", token: artisan, body: change })).status, 404);
                 assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs/${log.json.data.id}`, { method: "PUT", token: other, body: change })).status, 200);
             }
         }
         assert.equal((await request(`/traceability/batches/${batch.json.data.id}/complete`, { method: "POST", token: other })).status, 200);
-        assert.equal((await request("/traceability/FEATURE-001")).json.data.logs.length, 5);
-        assert.match(await (await fetch(productTrace)).text(), /href="\/trace\/FEATURE-001"/);
-        assert.equal((await request("/traceability/by-code/FEATURE-001")).json.data.logs.length, 5);
-        assert.equal((await fetch(base + "/api/traceability/FEATURE-001/qr")).headers.get("content-type"), "image/png");
-        const landing = await fetch(base + "/trace/FEATURE-001");
-        assert.equal(landing.status, 200);
-        assert.match(landing.headers.get("content-type"), /^text\/html/);
-        assert.match(landing.headers.get("content-security-policy"), /default-src 'none'/);
-        const landingHtml = await landing.text();
-        assert.match(landingHtml, /A &lt; B &amp; C/);
-        assert.ok(landingHtml.includes(uploaded));
+        assert.equal((await request("/traceability/FEATURE-001")).status, 404);
+        assert.equal((await request("/traceability/by-code/FEATURE-001")).status, 404);
+        assert.equal((await fetch(base + "/api/traceability/FEATURE-001/qr")).status, 404);
+        assert.equal((await fetch(base + "/trace/FEATURE-001")).status, 404);
+        const workshopLog = await request("/traceability/private/FEATURE-001/timeline", { token: other });
+        assert.equal(workshopLog.json.data.logs.length, 5);
+        assert.equal(workshopLog.json.data.logs[0].description, "A < B & C");
+        assert.doesNotMatch(await (await fetch(productTrace)).text(), /FEATURE-001/);
         const stagesForProduct = ["Cắt vải", "May viền"];
         const matrixStages = ["Sợi", "Nhuộm", "Dệt", "Cắt", "May", "Hoàn thiện"];
         for (const [slug, pricingMode, price, photoCount] of [
@@ -622,7 +620,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         };
         assert.equal((await editProduct({ slug: "feature-test-silk-renamed" })).status, 200);
         assert.equal((await fetch(productTrace)).status, 200);
-        assert.match(await (await fetch(productTrace)).text(), /href="\/trace\/FEATURE-001"/);
+        assert.doesNotMatch(await (await fetch(productTrace)).text(), /FEATURE-001/);
         assert.equal((await fetch(productQr)).status, 200);
         assert.equal((await request("/products", { method: "POST", token: artisan, body: newProduct })).status, 409);
         assert.equal((await editProduct({ productionSteps: ["May viền", "  MAY   VIỀN  "] })).status, 400);
@@ -642,7 +640,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.deepEqual(initial.map(result => result.status).sort(), [201, 409]);
         const firstLog = initial.find(result => result.status === 201).json.data;
         const editLog = (token, loggedOn) => request(customPath + "/logs/" + firstLog.id, { method: "PUT", token, body: {
-            stageTitle: "Cắt theo rập", description: "Đã kiểm tra kích thước", loggedOn, evidenceImageUrls: [uploaded],
+            stageTitle: "Cắt theo rập", description: "Đã kiểm tra kích thước", loggedOn, evidenceImageUrls: [],
         } });
         assert.equal((await editLog(artisan, "2025-11-20")).status, 404);
         assert.equal((await editLog(other, "2099-11-20")).status, 400);
@@ -653,11 +651,11 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await editLog(other, "2025-11-22")).json.error.code, "LOG_DATE_ORDER");
         assert.equal((await request(customPath + "/complete", { method: "POST", token: other })).status, 200);
         assert.equal((await editLog(other, "2025-11-20")).status, 404);
-        const timeline = (await request("/traceability/FEATURE-CUSTOM")).json.data;
+        const timeline = (await request("/traceability/private/FEATURE-CUSTOM/timeline", { token: other })).json.data;
         assert.deepEqual(timeline.productionSteps, stagesForProduct);
         assert.deepEqual(timeline.logs.map(log => log.stageTitle), ["Cắt theo rập", "May viền"]);
         assert.equal(vietnamToday(new Date(timeline.logs[0].loggedAt)), "2025-11-20");
-        assert.deepEqual(timeline.logs[0].evidenceImageUrls, [uploaded]);
+        assert.deepEqual(timeline.logs[0].evidenceImageUrls, []);
         // Later wholesale checks exercise the original five-step API.
         assert.equal((await editProduct({ productionSteps: ["Ươm tơ", "Mắc cửi", "Dệt lụa", "Nhuộm màu", "Cán láng"] })).status, 200);
         const outsider = await login("nep-van@nhaxa.example");
@@ -782,7 +780,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.ok(!(await request("/products?q=Test%20silk")).json.data.some(item => item.id === created.json.data.id));
         assert.equal((await request(`/artisans/${workshopId}?storefront=true`)).status, 404);
         assert.equal((await request("/products/by-slug/" + product.slug, { token: other })).status, 200);
-        assert.equal((await fetch(base + "/trace/FEATURE-001")).status, 200);
+        assert.equal((await fetch(base + "/trace/FEATURE-001")).status, 404);
         assert.equal((await request("/retail/cart", { token: buyer })).json.data[0].product.isAvailable, false);
         assert.equal((await putCart(2)).status, 409);
         assert.equal((await request("/retail/checkout", { method: "POST", token: buyer, body: { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street" } })).status, 409);

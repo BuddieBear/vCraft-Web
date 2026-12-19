@@ -178,12 +178,10 @@ test("Task 1.2: guests can access public pages and APIs while retail mutations r
         const artisanResponse = await api(`/artisans/${encodeURIComponent(workshopId)}?storefront=true`);
         assert.equal(artisanResponse.status, 200);
 
-        const recentTraceabilityResponse = await api("/traceability/public/recent");
-        assert.equal(recentTraceabilityResponse.status, 200);
-        const recentBatches = records(recentTraceabilityResponse.json);
-        assert.ok(recentBatches.length > 0);
-        const firstBatchCode = recentBatches[0].batchCode ?? recentBatches[0].code;
-        assert.equal((await api(`/traceability/by-code/${encodeURIComponent(firstBatchCode)}`)).status, 200);
+        for (const path of ["/traceability/public/recent", "/traceability/by-code/NX-001", "/traceability/NX-001", "/traceability/NX-001/qr", "/traceability/products/" + fixedSlug]) {
+            assert.equal((await api(path)).status, 404);
+        }
+        assert.equal((await api("/wholesale/journals")).status, 401);
 
         const newsResponse = await api("/news");
         assert.equal(newsResponse.status, 200);

@@ -112,7 +112,7 @@ Dự án đi kèm [Dockerfile](../Dockerfile) dùng `node:22-bookworm-slim` (gli
 1. **Health check:** Gọi `GET https://<domain>/api/health` phải trả HTTP `200` với `{ "data": { "status": "ok", "database": "ok" } }`.
 2. **Đăng nhập 3 vai trò:** Thử đăng nhập lần lượt bằng tài khoản `BUYER`, `ARTISAN` và `ADMIN` (hoặc tài khoản demo đã seed) để kiểm tra phiên đăng nhập (Bearer token) và màn hình theo vai trò.
 3. **Quét QR bằng điện thoại thật (ngoài LAN):**
-   - Quét **1 QR công khai** (mở `/trace/:code`) và kiểm tra hiển thị nhật ký công đoạn.
+   - Kiểm tra đường dẫn lô cũ `/trace/:code` trả về 404. QR hướng dẫn sản phẩm vẫn mở `/trace/product/:slug` và không liệt kê lô.
    - Quét **1 QR lô sỉ riêng** (mở `/trace/private/:code`), xác nhận chuyển hướng đăng nhập rồi quay lại đúng nhật ký lô khi dùng tài khoản có quyền.
 4. **Kiểm tra bản đồ:** Mở mục bản đồ làng nghề, xác nhận marker xưởng và nền bản đồ tải bình thường, không có lỗi CSP trong DevTools Console.
 5. **Thử upload 1 ảnh:** Đăng nhập `ARTISAN` hoặc `ADMIN`, tải lên 1 ảnh (JPEG/PNG/WebP ≤ 5 MB) và kiểm tra ảnh hiển thị bình thường; với Docker/PaaS, khởi động lại container để xác nhận ảnh vẫn tồn tại trên volume bền vững.

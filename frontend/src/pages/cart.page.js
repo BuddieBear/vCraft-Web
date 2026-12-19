@@ -541,7 +541,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         return true;
       } finally { busy = false; }
     },
-    async open(orderId) {
+    async open(orderId, { showHistory = false } = {}) {
       if (busy || confirming) return;
       const opener = typeof orderId === "string" ? trigger : orderId?.currentTarget ?? document.activeElement;
       busy = true;
@@ -563,7 +563,15 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         if (buyer !== account.profile) return;
         render();
         showCart(opener);
-        if (typeof orderId === "string") await showOrders(1, orderId);
+        if (typeof orderId === "string" || showHistory) {
+          await showOrders(1, typeof orderId === "string" ? orderId : undefined);
+          if (showHistory && dialog.open && buyer === account.profile) {
+            const heading = dialog.querySelector(".cart-orders h3") ?? dialog.querySelector("[data-orders-status]");
+            heading.tabIndex = -1;
+            heading.focus({ preventScroll: true });
+            heading.scrollIntoView({ block: "start" });
+          }
+        }
       } catch (error) { notify(error.message, "error"); }
       finally { busy = false; }
     },

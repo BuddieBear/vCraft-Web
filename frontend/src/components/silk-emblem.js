@@ -98,7 +98,7 @@ export function createSilkSeal({ paused = false } = {}) {
   details.append(
     element("p", "hero-seal-title", "Di sản dệt thủ công"),
     element("p", "hero-seal-location", "Phường Duy Tân, Ninh Bình · truy xuất từng lô dệt"),
-    link("hero-seal-link", "Kiểm tra mã lô QR", sitePaths.journal),
+    link("hero-seal-link", "Theo dõi lô của tôi", sitePaths.journal),
   );
   aside.append(toggle, details);
 

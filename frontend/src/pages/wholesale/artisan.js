@@ -275,12 +275,11 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   const stages = productionStepTitles(batch.productionSteps);
   const step = batch.logs.length;
   block.append(paragraph(`Lô ${batch.batchCode} · ${batch.totalQuantity} sản phẩm · ${step}/${stages.length} công đoạn`));
-  if ((batch.orderAssignmentId || batch.product.isPublished) && ["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
-    const privateBatch = Boolean(batch.orderAssignmentId);
-    block.append(batchQr(batch.batchCode, { private: privateBatch, label: privateBatch ? `Mã QR lô ${batch.batchCode}` : undefined }));
+  if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
+    block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
     const link = document.createElement("a");
     link.className = "text-link";
-    link.href = privateBatch ? privateBatchTracePath(batch.batchCode) : "/trace/" + encodeURIComponent(batch.batchCode);
+    link.href = privateBatchTracePath(batch.batchCode);
     link.textContent = "Xem nhật ký lô";
     block.append(link);
   }
@@ -289,7 +288,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     await write(path + suffix, body, method);
     return { refresh: [batch.orderAssignmentId ? "assignments" : "my-products"] };
   }
-  const batchId = batch.orderAssignmentId ? batch.id : undefined;
+  const batchId = batch.id;
   const editable = batch.status === "IN_PROGRESS";
   const timeline = document.createElement("ol");
   timeline.className = "production-log-list";

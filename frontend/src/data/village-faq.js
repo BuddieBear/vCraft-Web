@@ -6,7 +6,7 @@ export const faqCategories = Object.freeze([
   { id: "all", label: "Tất cả" },
   { id: "retail", label: "Mua lẻ & Giao hàng" },
   { id: "wholesale", label: "Đặt sỉ & Đấu thầu" },
-  { id: "traceability", label: "Tem QR & Truy xuất" },
+  { id: "traceability", label: "Nhật ký lô & QR" },
   { id: "quality", label: "Bảo đảm chất lượng BQL" },
 ]);
 
@@ -64,21 +64,21 @@ export const faqItems = Object.freeze([
     linkHref: sitePaths.catalog,
   },
   {
-    id: "trace-public",
+    id: "journal-orders",
     category: "traceability",
-    question: "Quét tem QR công khai (/trace/:code) xem được những thông tin nào?",
+    question: "Khi nào tôi xem được tiến độ dệt của đơn đã đặt?",
     answer:
-      "Tem QR công khai không yêu cầu đăng nhập và hiển thị đầy đủ câu chuyện sản phẩm, tên xưởng dệt cùng nhật ký 5 công đoạn (Ươm tơ, Mắc cửi, Dệt lụa, Nhuộm màu, Cán láng) kèm ngày ghi nhận và ảnh minh chứng của từng bước.",
-    linkLabel: "Tra cứu mã lô QR",
+      "Sau khi bạn chốt báo giá đặt sỉ, đơn sẽ xuất hiện trong Nhật ký lô. Khi xưởng tạo lô, bạn có thể xem từng công đoạn, ngày cập nhật và ảnh xưởng gửi. Với hàng mua sẵn, hãy theo dõi giao hàng trong Đơn bán lẻ.",
+    linkLabel: "Xem nhật ký lô của tôi",
     linkHref: sitePaths.journal,
   },
   {
     id: "trace-private",
     category: "traceability",
-    question: "Lô sản xuất riêng tư của đơn đặt sỉ (/trace/private/:code) bảo mật thế nào?",
+    question: "Ai được xem nhật ký khi quét mã QR trên lô hàng?",
     answer:
-      "Mỗi phân công sản xuất đơn sỉ sinh tem QR riêng tư tách biệt. Chỉ đúng tài khoản người mua sở hữu đơn và xưởng thực hiện đơn mới mở được nhật ký và ảnh tiến độ riêng tư; mọi tài khoản khác hoặc khách vãng lai đều bị chặn truy cập.",
-    linkLabel: "Kiểm tra mã lô trên Nhật ký lô",
+      "Chỉ người mua đã đặt đơn và xưởng phụ trách lô đó mới xem được nhật ký và ảnh tiến độ. Sau khi quét mã, hãy đăng nhập bằng tài khoản đã đặt hàng.",
+    linkLabel: "Theo dõi lô đã đặt",
     linkHref: sitePaths.journal,
   },
   {
@@ -95,7 +95,7 @@ export const faqItems = Object.freeze([
     category: "quality",
     question: "Xưởng bị tạm đình chỉ thì đơn hàng và nhật ký lô cũ có bị mất không?",
     answer:
-      "Khi xưởng bị BQL đình chỉ, sản phẩm của xưởng lập tức ẩn khỏi danh mục mua sắm mới để bảo vệ khách hàng. Tuy nhiên, các nhật ký lô công khai đã phát hành trước đó và dữ liệu đơn hàng cũ vẫn được lưu giữ để đối chiếu minh bạch.",
+      "Khi xưởng bị BQL đình chỉ, sản phẩm của xưởng lập tức ẩn khỏi danh mục mua sắm mới để bảo vệ khách hàng. Bạn vẫn có thể xem nhật ký các đơn đã đặt để đối chiếu.",
   },
   {
     id: "quality-verified-reviews",
@@ -111,7 +111,7 @@ export const villageContactInfo = Object.freeze({
   subtitle: "Hơn bảy trăm năm giữ nhịp thoi đưa bên bờ sông Hồng, kết hợp dệt thủ công và truy xuất nguồn gốc số.",
   heritageParagraphs: [
     "Nằm tại phường Duy Tân, tỉnh Ninh Bình, làng lụa Nha Xá nổi tiếng với các dòng lụa vân, lụa gấm, satin, đũi tơ tằm và sắc nhuộm tự nhiên từ củ nâu, lá bàng, cánh kiến.",
-    "Nền tảng vCraft do Ban quản lý (BQL) làng nghề phối hợp cùng các hộ nghệ nhân vận hành nhằm chuẩn hóa hồ sơ xưởng, minh bạch nhật ký 5 công đoạn qua mã QR và kết nối song hành giao thương bán lẻ lẫn đặt sỉ theo yêu cầu.",
+    "Nền tảng vCraft do Ban quản lý (BQL) làng nghề phối hợp cùng các hộ nghệ nhân vận hành nhằm chuẩn hóa hồ sơ xưởng, cập nhật tiến độ sản xuất cho người đặt hàng và kết nối song hành giao thương bán lẻ lẫn đặt sỉ theo yêu cầu.",
   ],
   craftSteps: ["Ươm tơ", "Mắc cửi", "Dệt lụa", "Nhuộm tự nhiên", "Cán láng"],
   commitmentTitle: "Cam kết bảo đảm chất lượng của Ban quản lý Nha Xá",

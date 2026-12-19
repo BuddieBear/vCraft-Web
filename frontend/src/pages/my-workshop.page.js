@@ -483,7 +483,9 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
   tools.expand(panel, {
     key, label: "Quản lý nhật ký lô",
     mount(details) {
-      if (!isSuspended) details.append(createBatchForm(tools.form, { productId: product.id }));
+      if (!isSuspended) {
+        details.append(paragraph("Lô tạo ở đây chỉ xưởng xem được. Để người mua theo dõi, hãy tạo lô từ đơn được phân công."), createBatchForm(tools.form, { productId: product.id }));
+      }
       tools.list(details, {
         key, path: "/traceability/mine?" + new URLSearchParams({ productId: product.id }),
         label: "lô của " + product.name, empty: "Sản phẩm chưa có lô.",

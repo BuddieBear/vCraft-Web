@@ -15,7 +15,7 @@ import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceR
 const pages = new Map([
   [sitePaths.home, { id: "trang-chu", titleId: "hero-title" }],
   [sitePaths.about, { id: "gioi-thieu", titleId: "about-title", className: "about-page", title: "Giới thiệu & Hỏi đáp" }],
-  [sitePaths.journal, { id: "trien-lam", titleId: "exhibition-title", className: "exhibition", title: "Nhật ký lô" }],
+  [sitePaths.journal, { id: "trien-lam", titleId: "exhibition-title", className: "section-shell wholesale journal-page", title: "Nhật ký lô" }],
   [sitePaths.artisans, { id: "nghe-nhan", titleId: "artisans-title", className: "artisans section-shell", title: "Hồ sơ xưởng" }],
   [sitePaths.catalog, { id: "san-pham", titleId: "catalog-title", className: "catalog section-shell", title: "Danh mục lụa" }],
   [sitePaths.wholesale, { id: "dat-si", titleId: "wholesale-title", className: "section-shell wholesale", title: "Đặt sỉ" }],
@@ -102,7 +102,7 @@ function renderPage() {
         <strong>Sản phẩm</strong>
         <a href="${sitePaths.catalog}">Mẫu lụa tham khảo</a>
         <a href="${sitePaths.catalog}?mua=1">Sản phẩm đang bán</a>
-        <a href="${sitePaths.journal}">Tra cứu mã lô</a>
+        <a href="${sitePaths.journal}">Nhật ký lô của tôi</a>
         <a href="${sitePaths.wholesale}">Đặt hàng sỉ</a>
       </nav>
       <a class="text-link" href="#main-content">Về đầu trang ${icon("upRight")}</a>
@@ -178,6 +178,7 @@ function renderPage() {
     const artisan = role === "ARTISAN";
     const admin = role === "ADMIN";
     header.dataset.role = role;
+    header.querySelector('a[href="' + sitePaths.journal + '"]').hidden = artisan || admin;
     retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
     workshopLink.hidden = !artisan;
@@ -241,15 +242,10 @@ async function mountContent(section, account, cart, notify) {
     case sitePaths.about:
       return (await import("./pages/about.page.js")).renderAboutPage(section);
     case sitePaths.journal:
-      if (privateBatchCode) {
-        section.className = "section-shell wholesale";
-        return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { journal: true, privateBatchCode });
-      }
-      if (journalQuoteId) {
-        section.className = "section-shell wholesale";
-        return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { quoteId: journalQuoteId, journal: true });
-      }
-      return (await import("./pages/exhibition.page.js")).mountExhibition(section, account);
+      return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, {
+        quoteId: journalQuoteId, journal: true, privateBatchCode,
+        openRetailHistory: event => cart.open(event, { showHistory: true }),
+      });
     case sitePaths.artisans:
       return (await import("./pages/artisan-profile.page.js")).renderArtisans(section, referenceWorkshopSlug);
     case sitePaths.catalog:

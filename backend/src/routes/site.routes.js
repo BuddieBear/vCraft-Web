@@ -8,7 +8,7 @@ import { isPublicTrace } from "../config/browser-policy.js";
 import { byId } from "./schemas.js";
 import { getCatalogProduct } from "../services/products.service.js";
 import { findReferenceProduct, findReferenceWorkshop } from "../data/workshop-references.js";
-import { batchPage, productionPage } from "../controllers/traceability.controller.js";
+import { productionPage } from "../controllers/traceability.controller.js";
 import { getPublicProductionProduct } from "../services/traceability.service.js";
 import { getNews } from "../services/news.service.js";
 import { frontendDirectory, publicOrigin, sendNotFound, traceSecurityHeaders } from "../config/site-pages.js";
@@ -98,7 +98,8 @@ router.get(privateBatchTraceRoot + "/:code", (request, response) => {
     response.set("Cache-Control", "private, no-store");
     return sendIndex(request, response);
 });
-router.get("/trace/:code", batchPage);
+// Retired batch links always return the same HTML 404, without looking up the code.
+router.get("/trace/:code", (_request, response) => sendNotFound(response, traceSecurityHeaders));
 router.get(sitePaths.home, (_request, response) => {
     response.set(
         "Link",

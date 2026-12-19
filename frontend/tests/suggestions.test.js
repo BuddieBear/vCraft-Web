@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { highlightParts, suggestionValue } from "../src/data/search-highlight.js";
 import { mountQuickPicks, materialPicks, quantityPicks } from "../src/components/quick-picks.js";
 import { mountSearchSuggestions } from "../src/components/search-suggestions.js";
-import { parseBatchLookupInput } from "../src/pages/exhibition.page.js";
+import { privateBatchTracePath, quoteJournalPath } from "../src/site-paths.js";
 
 test("literal highlights retain graphemes, repeated matches and original whitespace", () => {
   for (const [name, query, expected] of [
@@ -183,9 +183,7 @@ test("quick picks are scoped to the current editor and emit native events withou
   assert.equal(input.value, "37");
 });
 
-test("QR lookup distinguishes raw, public, private and invalid values", () => {
-  assert.deepEqual(parseBatchLookupInput(" NX-004 "), { code: "NX-004", scope: "auto" });
-  assert.deepEqual(parseBatchLookupInput("https://example.test/trace/NX-004"), { code: "NX-004", scope: "public" });
-  assert.deepEqual(parseBatchLookupInput("/trace/private/QA-1"), { code: "QA-1", scope: "private" });
-  for (const code of ["", "<script>", "/trace/product/a", "/trace/%ZZ"]) assert.ok(parseBatchLookupInput(code).error);
+test("journal links point to an order or a private QR route", () => {
+  assert.equal(privateBatchTracePath("QA-1"), "/trace/private/QA-1");
+  assert.equal(quoteJournalPath("my-order"), "/nhat-ky-lo/don-si/my-order");
 });

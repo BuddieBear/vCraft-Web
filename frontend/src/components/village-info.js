@@ -23,7 +23,7 @@ function renderFaqSection() {
   eyebrow.append(createElement("span"), document.createTextNode(" Giải đáp giao thương & truy xuất"));
   const title = createElement("h2", "", "Câu hỏi thường gặp");
   title.id = "faq-title";
-  const subtitle = createElement("p", "", "Hướng dẫn mua lẻ, quy trình đặt sỉ nhiều xưởng, kiểm tra tem QR và cơ chế bảo đảm của Ban quản lý Nha Xá.");
+  const subtitle = createElement("p", "", "Hướng dẫn mua lẻ, quy trình đặt sỉ nhiều xưởng, theo dõi lô sản xuất và cơ chế bảo đảm của Ban quản lý Nha Xá.");
   headingCopy.append(eyebrow, title, subtitle);
   headingWrap.append(headingCopy);
 
@@ -201,7 +201,7 @@ function renderContactSection(showAboutIntro, showCraftSteps) {
   actions.setAttribute("aria-label", "Liên kết nhanh tới bản đồ và dịch vụ");
   for (const [label, href, btnClass] of [
     ["Mở bản đồ làng nghề", sitePaths.map, "button button-primary"],
-    ["Tra cứu mã lô QR", sitePaths.journal, "button button-outline"],
+    ["Nhật ký lô của tôi", sitePaths.journal, "button button-outline"],
     ["Gửi yêu cầu đặt sỉ", sitePaths.wholesale, "button button-outline"],
   ]) {
     const link = createElement("a", btnClass, label);

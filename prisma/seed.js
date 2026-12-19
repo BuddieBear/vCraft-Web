@@ -1,8 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { env, readDatabaseUrl } from "../backend/src/config/env.js";
-import { batchLandingUrl } from "../backend/src/config/trace-url.js";
-import { artisans, batches, products, productionStages } from "../frontend/src/data/demo-data.js";
+import { privateBatchLandingUrl } from "../backend/src/config/trace-url.js";
+import { artisans, batches, products, productionStages } from "./demo-data.js";
 import { demoWorkshopDomain } from "../backend/src/data/demo-workshop.js";
 
 const prisma = new PrismaClient({ datasourceUrl: readDatabaseUrl("MIGRATION_DATABASE_URL") });
@@ -157,7 +157,7 @@ async function seed() {
                 create: {
                     batchCode: batch.code,
                     productId,
-                    qrCodeUrl: batchLandingUrl(batch.code),
+                    qrCodeUrl: privateBatchLandingUrl(batch.code),
                     totalQuantity: 12,
                     status: "COMPLETED",
                     startedAt: batchDate,

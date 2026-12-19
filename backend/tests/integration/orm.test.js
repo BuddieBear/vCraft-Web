@@ -8,7 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { assertSeparateTestDatabase, testDatabase } from "../test-env.js";
-import { artisans, batches, products } from "../../../frontend/src/data/demo-data.js";
+import { artisans, batches, products } from "../../../prisma/demo-data.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const require = createRequire(import.meta.url);

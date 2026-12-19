@@ -1,5 +1,5 @@
 import { request, setToken } from "../api/http.js";
-import { pageSegment, privateBatchTraceRoot, quotePageRoot, signInDestination, signInPath, sitePaths } from "../site-paths.js";
+import { pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, signInDestination, signInPath, sitePaths } from "../site-paths.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
@@ -39,6 +39,7 @@ const requestedReturn = signInDestination(params);
 let returnTo = "/";
 let quoteSignIn = false;
 let privateBatchSignIn = false;
+let journalSignIn = false;
 let checkoutSignIn = false;
 if (requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !requestedReturn.includes("\\")) {
   try {
@@ -47,18 +48,21 @@ if (requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") && !re
     if (url.origin === location.origin && !url.pathname.startsWith("//") && ![signInPath, "/login.html"].includes(path)) {
       returnTo = url.pathname + url.search + url.hash;
       quoteSignIn = reason === "quote" && Boolean(pageSegment(path, quotePageRoot));
+      journalSignIn = path === sitePaths.journal || Boolean(pageSegment(path, quoteJournalRoot));
       privateBatchSignIn = Boolean(pageSegment(url.pathname.replace(/\/+$/, ""), privateBatchTraceRoot));
       checkoutSignIn = reason === "checkout";
     }
   } catch { /* Use the home page for an invalid destination. */ }
 }
-document.querySelector(".sign-in-back").href = quoteSignIn ? sitePaths.wholesale : privateBatchSignIn ? sitePaths.journal : returnTo;
+document.querySelector(".sign-in-back").href = quoteSignIn ? sitePaths.wholesale : privateBatchSignIn || journalSignIn ? sitePaths.home : returnTo;
 if (reason === "password-changed") {
   status.textContent = "Đã đổi mật khẩu thành công. Mọi phiên đăng nhập cũ đã được thu hồi. Vui lòng đăng nhập lại bằng mật khẩu mới.";
 } else if (reason === "revoked") {
   status.textContent = "Phiên đăng nhập đã kết thúc do đăng xuất từ thiết bị khác hoặc đổi mật khẩu. Vui lòng đăng nhập lại.";
 } else if (quoteSignIn) {
   status.textContent = "Vui lòng đăng nhập để xem yêu cầu báo giá.";
+} else if (journalSignIn) {
+  status.textContent = "Đăng nhập để theo dõi tiến độ các lô hàng bạn đã đặt.";
 } else if (privateBatchSignIn) {
   status.textContent = "Vui lòng đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt để xem nhật ký lô riêng tư.";
 } else if (checkoutSignIn) {
@@ -302,7 +306,7 @@ form.addEventListener("submit", async event => {
       });
       setToken(data.accessToken);
       keepLocked();
-      if (quoteSignIn) location.replace(returnTo);
+      if (quoteSignIn || journalSignIn || privateBatchSignIn) location.replace(returnTo);
       else location.assign(returnTo);
     }, { lockControls: [toggle, forgot], statusEl: status,
       pendingLabel: creatingAccount ? "Đang tạo tài khoản…" : "Đang đăng nhập…" });

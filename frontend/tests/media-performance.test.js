@@ -16,7 +16,6 @@ test("main.js code-splits route pages using dynamic import() instead of eager st
     "artisan-map.page.js",
     "retail-orders.page.js",
     "news.page.js",
-    "exhibition.page.js",
     "product-detail.page.js",
     "catalog.page.js",
     "notifications.page.js",
@@ -30,6 +29,7 @@ test("main.js code-splits route pages using dynamic import() instead of eager st
     assert.ok(mainSource.includes(`import("./pages/${page}")`), `main.js must dynamically import ${page}`);
   }
   const wholesaleSource = readFileSync(join(srcRoot, "pages/wholesale.page.js"), "utf8");
+  assert.ok(wholesaleSource.includes('import("./exhibition.page.js")'), "Load buyer journals on demand");
   assert.ok(wholesaleSource.includes('import("./my-workshop.page.js")'), "wholesale.page.js must dynamically import my-workshop.page.js");
 });
 

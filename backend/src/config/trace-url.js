@@ -12,10 +12,6 @@ function landingUrl(path) {
     return url.href;
 }
 
-export function batchLandingUrl(code) {
-    return landingUrl(encodeURIComponent(code));
-}
-
 export function privateBatchLandingUrl(code) {
     return landingUrl("private/" + encodeURIComponent(code));
 }

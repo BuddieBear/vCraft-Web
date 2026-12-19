@@ -113,7 +113,7 @@ Tên phân hệ được dùng thống nhất qua route, service, repository và
 | `auth`, `users` | Đăng ký, đăng nhập, phiên, hồ sơ và vai trò; dữ liệu dùng `backend/src/repositories/users.repository.js`. |
 | `artisans` | Hồ sơ, chứng nhận, duyệt xưởng và vị trí nghệ nhân trên bản đồ. |
 | `products` | Danh mục, sản phẩm, giá và nội dung trưng bày. |
-| `traceability` | Lô sản phẩm, nhật ký công đoạn và tra cứu QR công khai/riêng tư. |
+| `traceability` | Lô sản phẩm, nhật ký công đoạn và mã QR theo quyền của người mua và xưởng. |
 | `retail` | Giỏ hàng, tồn kho, thanh toán và đơn bán lẻ B2C. |
 | `wholesale` | Yêu cầu báo giá, đấu thầu, phân bổ và sản xuất B2B. |
 | `reviews` | Đánh giá đã xác minh cho sản phẩm và nghệ nhân. |

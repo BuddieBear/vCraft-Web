@@ -8,7 +8,6 @@ const store = sitePaths.catalog + "?mua=1";
 const publicPages = new Map([
     [sitePaths.home, ["vCraft — Sổ tay làng lụa Nha Xá", "Triển lãm số vCraft về làng lụa Nha Xá, nghề dệt và sắc nhuộm tự nhiên bên sông Hồng."]],
     [sitePaths.about, ["Giới thiệu & Hỏi đáp", "Tìm hiểu làng lụa Nha Xá và giải đáp các câu hỏi về làng nghề."]],
-    [sitePaths.journal, ["Nhật ký lô", "Tra cứu mã lô và xem các công đoạn sản xuất lụa Nha Xá."]],
     [sitePaths.artisans, ["Hồ sơ xưởng", "Khám phá các xưởng dệt và cơ sở tham khảo ở Nha Xá."]],
     [sitePaths.catalog, ["Danh mục lụa", "Xem mẫu lụa tham khảo từ các cơ sở dệt ở Nha Xá."]],
     [store, ["Sản phẩm đang bán", "Tìm sản phẩm lụa đang bán tại các xưởng Nha Xá."]],
@@ -19,7 +18,7 @@ const publicPages = new Map([
 const restricted = [
     sitePaths.dashboard, sitePaths.administration, sitePaths.workshop, sitePaths.notifications,
     sitePaths.retailOrders, sitePaths.bidding, sitePaths.wholesale, signInPath,
-    quoteJournalRoot + "/", privateBatchTraceRoot + "/", "/api/",
+    sitePaths.journal, quoteJournalRoot + "/", privateBatchTraceRoot + "/", "/api/",
 ];
 
 export function pageInfo(path, query) {
