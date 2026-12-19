@@ -1,9 +1,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
-import { findMatchingProductIds } from "../database/postgresql/product-search.js";
+import { db } from "../database/adapter.js";
 import { recordProductHidden } from "./audit-log.repository.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
-import { lockTradingArtisan } from "../database/postgresql/row-locks.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 
 const publicProducts = {
@@ -21,6 +20,10 @@ function publicProductFilter(storefront) {
         },
     };
 }
+export function listStorefrontSlugs() {
+    return prisma.product.findMany({ where: publicProductFilter(true), select: { slug: true } });
+}
+
 export function listCategories() {
     return prisma.category.findMany({ select: { id: true, name: true, slug: true, description: true, thumbnailUrl: true }, orderBy: { name: "asc" } });
 }
@@ -29,6 +32,7 @@ const summaryFields = {
     id: true,
     slug: true,
     name: true,
+    description: true,
     price: true,
     pricingMode: true,
     saleUnit: true,
@@ -41,9 +45,9 @@ const summaryFields = {
     artisan: { select: { id: true, workshopName: true } },
 };
 
-async function searchPublicProducts({ skip, take, category, artisanId, q, sort, storefront }) {
+async function searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront }) {
     return prisma.$transaction(async tx => {
-        const matches = await findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, storefront });
+        const matches = await db.productSearch.findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
         if (!matches.length) return [];
         const products = await tx.product.findMany({
             where: { id: { in: matches.map(({ id }) => id) } },
@@ -54,15 +58,29 @@ async function searchPublicProducts({ skip, take, category, artisanId, q, sort, 
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
-export function listPublicProducts({ skip, take, category, artisanId, q, sort, storefront }) {
-    if (q) return searchPublicProducts({ skip, take, category, artisanId, q, sort, storefront });
+export function listPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock = false, storefront }) {
+    if (q) return searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
     const where = { ...publicProductFilter(storefront) };
     if (category) where.category = { slug: category };
     if (artisanId) where.artisanId = artisanId;
+    if (minPrice !== undefined || maxPrice !== undefined || inStock) {
+        where.price = {
+            ...(minPrice !== undefined || maxPrice !== undefined || inStock ? { not: null } : {}),
+            ...(minPrice !== undefined ? { gte: minPrice } : {}),
+            ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+        };
+    }
+    if (inStock) {
+        where.pricingMode = "FIXED";
+        where.stockQuantity = { gt: 0 };
+    }
+    const orderBy = sort === "newest"
+        ? [{ createdAt: "desc" }, { slug: "asc" }]
+        : sort ? [{ price: { sort, nulls: "last" } }, { slug: "asc" }] : { slug: "asc" };
     return prisma.product.findMany({
         where,
         select: summaryFields,
-        orderBy: sort ? [{ price: { sort, nulls: "last" } }, { slug: "asc" }] : { slug: "asc" },
+        orderBy,
         skip,
         take,
     });
@@ -73,7 +91,6 @@ export function findPublicProductBySlug(slug, { storefront = false, historical =
         where: { ...publicProductFilter(storefront), ...(historical ? { slugAliases: { some: { slug } } } : { slug }) },
         select: {
             ...summaryFields,
-            description: true,
             culturalStory: true,
             productionSteps: true,
             weaveType: true,
@@ -84,12 +101,14 @@ export function findPublicProductBySlug(slug, { storefront = false, historical =
     });
 }
 
-export function hideProductOwnedByUser(transaction, { productId, userId }) {
+export async function hideProductOwnedByUser(transaction, { productId, userId }) {
+    const [workshop] = await db.locks.lockTradingArtisan(transaction, userId);
+    if (!workshop) return { count: 0 };
     return transaction.product.updateMany({
         where: {
             id: productId,
             isPublished: true,
-            artisan: { userId, user: { isActive: true } },
+            artisanId: workshop.id,
         },
         data: { isPublished: false, revision: { increment: 1 } },
     });
@@ -106,7 +125,7 @@ export function hideProductWithAudit({ productId, userId }) {
 
 export async function createOwnedProduct(userId, data) {
     return prisma.$transaction(async (tx) => {
-        const [workshop] = await lockTradingArtisan(tx, userId);
+        const [workshop] = await db.locks.lockTradingArtisan(tx, userId);
         if (!workshop) return null;
         return tx.product.create({ data: { ...data, artisanId: workshop.id } });
     });
@@ -116,7 +135,7 @@ export function listOwnedProducts(userId, { skip, take }) {
 }
 export async function replaceOwnedProduct(userId, id, { expectedStockQuantity, expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {
-        const [workshop] = await lockTradingArtisan(tx, userId);
+        const [workshop] = await db.locks.lockTradingArtisan(tx, userId);
         if (!workshop) return null;
         const own = { id, artisanId: workshop.id };
         const result = await tx.product.updateMany({ where: { ...own, stockQuantity: expectedStockQuantity, revision: expectedRevision }, data: { ...data, revision: { increment: 1 } } });

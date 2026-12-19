@@ -1,21 +1,48 @@
 import { prisma } from "../database/prisma.js";
+import { db } from "../database/adapter.js";
 
-export function listNews({ skip = 0, take = 24, category } = {}) {
+const summaryFields = { id: true, slug: true, title: true, category: true, thumbnailUrl: true, isPinned: true, publishedAt: true };
+
+function searchPage(findIds, options, select) {
+    return prisma.$transaction(async tx => {
+        const ids = (await findIds(tx, options)).map(row => row.id);
+        if (!ids.length) return [];
+        const items = await tx.communityNews.findMany({ where: { id: { in: ids } }, select });
+        const byId = new Map(items.map(item => [item.id, item]));
+        return ids.map(id => byId.get(id));
+    }, { isolationLevel: "RepeatableRead" });
+}
+
+export function listNews({ skip = 0, take = 24, category, q } = {}) {
+    const now = new Date();
+    if (q) return searchPage(db.newsSearch.findMatchingPublicNewsIds, { skip, take, category, q, now }, summaryFields);
     return prisma.communityNews.findMany({
-        where: { publishedAt: { lte: new Date() }, ...(category ? { category } : {}) },
-        select: { id: true, slug: true, title: true, category: true, thumbnailUrl: true, isPinned: true, publishedAt: true },
+        where: { publishedAt: { lte: now }, category },
+        select: summaryFields,
         orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }, { id: "desc" }], skip, take,
     });
+}
+
+export function listPublishedSlugs() {
+    return prisma.communityNews.findMany({ where: { publishedAt: { lte: new Date() } }, select: { slug: true } });
 }
 
 export function findNewsBySlug(slug) {
     return prisma.communityNews.findUnique({
         where: { slug, publishedAt: { lte: new Date() } },
-        select: { id: true, slug: true, title: true, category: true, content: true, thumbnailUrl: true, isPinned: true, publishedAt: true },
+        select: { ...summaryFields, content: true },
     });
 }
 
-export function listAdminNews({ skip, take }) { return prisma.communityNews.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take }); }
+export function listAdminNews({ skip = 0, take = 24, category, status = "ALL", q } = {}) {
+    const now = new Date();
+    if (q) return searchPage(db.newsSearch.findMatchingAdminNewsIds, { skip, take, category, status, q, now });
+    const publishedAt = { PUBLISHED: { lte: now }, DRAFT: null, SCHEDULED: { gt: now } };
+    return prisma.communityNews.findMany({
+        where: { category, publishedAt: publishedAt[status] },
+        orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }, { id: "desc" }], skip, take,
+    });
+}
 export function createNews(adminId, data) {
     return prisma.$transaction(async (tx) => {
         const item = await tx.communityNews.create({ data: { ...data, authorAdminId: adminId } });

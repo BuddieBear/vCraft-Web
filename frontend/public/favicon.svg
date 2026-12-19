@@ -1,5 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <rect width="48" height="48" rx="3" fill="#173742"/>
-  <path d="M11 14c7-7 16 7 26 0M11 24c7-7 16 7 26 0M11 34c7-7 16 7 26 0" fill="none" stroke="#f3f4ef" stroke-width="2.2" stroke-linecap="round"/>
-  <path d="M21 10c-7 8 7 16 0 28" fill="none" stroke="#ed9a75" stroke-width="2.4" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#a33824">
+  <title>vCraft — Mái đình và dải lụa Nha Xá</title>
+  <path fill-rule="evenodd" d="
+    M1 13 Q9 19 18 13 Q28 7 32 2 Q36 7 46 13 Q55 19 63 13
+    Q61 25 47 25 H17 Q3 25 1 13 Z
+    M32 10 L25 16 32 21 39 16 Z"/>
+  <path d="
+    M8 28 Q13 29 17 29 C17 43 35 43 40 55 L32 62 C29 51 8 51 8 28 Z
+    M21 29 H30 C30 35 44 37 48 47 L43 52 C38 42 21 44 21 29 Z"/>
+  <path fill="#bf7728" d="
+    M34 29 H43 Q43 32 40 35 L34 32 Z
+    M47 29 Q51 29 56 28 Q56 38 50.5 44 Q48 40 43.5 37 Q47 33 47 29 Z"/>
 </svg>

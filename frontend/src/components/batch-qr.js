@@ -1,10 +1,10 @@
 import { requestPng } from "../api/http.js";
 
-export function batchQr(code, { initiallyOpen = false, private: privateQr = false, label } = {}) {
+export function batchQr(code, { label } = {}) {
   const details = document.createElement("details");
   details.className = "batch-qr";
   details.innerHTML = `<summary>Xem mã QR</summary>
-    <img width="180" height="180" alt="" hidden>
+    <img width="180" height="180" decoding="async" alt="" hidden>
     <div class="batch-actions">
       <button class="button button-outline" type="button" disabled>Tải PNG</button>
     </div>
@@ -13,9 +13,7 @@ export function batchQr(code, { initiallyOpen = false, private: privateQr = fals
   const button = details.querySelector("button");
   const status = details.querySelector("[role=status]");
   details.querySelector("summary").textContent = label || "Xem mã QR";
-  const path = privateQr
-    ? `/traceability/private/${encodeURIComponent(code)}/qr`
-    : `/traceability/${encodeURIComponent(code)}/qr`;
+  const path = `/traceability/private/${encodeURIComponent(code)}/qr`;
   image.alt = `Mã QR truy xuất lô ${code}`;
   let previewUrl;
   let loading = false;
@@ -32,7 +30,7 @@ export function batchQr(code, { initiallyOpen = false, private: privateQr = fals
     if (loading || image.hasAttribute("src")) return;
     status.textContent = "Đang tải mã QR…";
     loading = true;
-    requestPng(path, { auth: privateQr }).then(blob => {
+    requestPng(path, { auth: true }).then(blob => {
       if (details.open) {
         previewUrl = URL.createObjectURL(blob);
         image.src = previewUrl;
@@ -58,7 +56,7 @@ export function batchQr(code, { initiallyOpen = false, private: privateQr = fals
     button.disabled = true;
     status.textContent = "";
     try {
-      const url = URL.createObjectURL(await requestPng(path, { auth: privateQr }));
+      const url = URL.createObjectURL(await requestPng(path, { auth: true }));
       const link = document.createElement("a");
       link.href = url;
       link.download = `vcraft-${code}.png`;
@@ -70,6 +68,5 @@ export function batchQr(code, { initiallyOpen = false, private: privateQr = fals
       button.disabled = !image.hasAttribute("src");
     }
   });
-  details.open = initiallyOpen;
   return details;
 }

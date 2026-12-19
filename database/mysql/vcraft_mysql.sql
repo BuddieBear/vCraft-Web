@@ -1,488 +1,611 @@
--- =============================================================================
--- vCraft Database Schema for MySQL 8.0+
--- Topic: Nền tảng Triển lãm số & Điều phối đơn sỉ Làng lụa tơ tằm Vạn Phúc, Hà Đông
--- Character Set: utf8mb4, Collation: utf8mb4_unicode_ci
--- =============================================================================
+-- vCraft • MySQL 8.0.43 / InnoDB. Khởi tạo trong schema TRỐNG do người chạy chọn.
+-- Dùng mysql --database=<schema> và dừng ở lỗi đầu tiên. DDL tự commit.
+-- Không dùng --force. Nếu import dở, tạo schema trống khác để chạy lại.
+-- Nguồn đối chiếu: 17 migration đến 20261206000000_nullable_news_published_at.
+SET NAMES utf8mb4 COLLATE utf8mb4_0900_as_cs;
+SET SESSION time_zone = '+00:00';
+SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+SET SESSION foreign_key_checks = 1;
 
-CREATE DATABASE IF NOT EXISTS vcraft_db 
-  CHARACTER SET utf8mb4 
-  COLLATE utf8mb4_unicode_ci;
-
-USE vcraft_db;
-
-SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
-
--- Tắt kiểm tra khóa ngoại tạm thời để khởi tạo/reset sạch sẽ
-SET FOREIGN_KEY_CHECKS = 0;
-
-DROP TABLE IF EXISTS notifications;
-DROP TABLE IF EXISTS community_news;
-DROP TABLE IF EXISTS orders;
-DROP TABLE IF EXISTS quotes;
-DROP TABLE IF EXISTS quote_requests;
-DROP TABLE IF EXISTS log_images;
-DROP TABLE IF EXISTS batch_production_logs;
-DROP TABLE IF EXISTS product_batches;
-DROP TABLE IF EXISTS product_images;
-DROP TABLE IF EXISTS products;
-DROP TABLE IF EXISTS product_categories;
-DROP TABLE IF EXISTS artisan_profiles;
-DROP TABLE IF EXISTS users;
-
-SET FOREIGN_KEY_CHECKS = 1;
-
--- =============================================================================
--- 1. BẢNG USERS (Tài khoản người dùng toàn hệ thống)
--- =============================================================================
 CREATE TABLE users (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  email VARCHAR(255) NOT NULL,
-  password_hash TEXT NOT NULL,
-  role ENUM('ADMIN', 'ARTISAN', 'BUYER') NOT NULL,
-  status ENUM('PENDING', 'ACTIVE', 'BLOCKED') NOT NULL DEFAULT 'ACTIVE',
-  full_name VARCHAR(150) NOT NULL,
-  phone VARCHAR(20) NULL,
-  avatar_url TEXT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_users_email (email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `email` VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL,
+    `password_hash` VARCHAR(255) COLLATE utf8mb4_0900_bin NOT NULL,
+    `full_name` VARCHAR(120) NOT NULL,
+    `phone` VARCHAR(20) NULL,
+    `role` ENUM('ADMIN', 'ARTISAN', 'BUYER') NOT NULL DEFAULT 'BUYER',
+    `avatar_url` VARCHAR(500) NULL,
+    `is_active` BOOLEAN NOT NULL DEFAULT true,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    `username` VARCHAR(32) COLLATE utf8mb4_0900_bin NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY users_email_key (email),
+    CHECK (is_active IN (0, 1)),
+    CONSTRAINT chk_users_username_format CHECK (REGEXP_LIKE(username, '^[a-z0-9][a-z0-9_.-]{2,31}$', 'c') AND NOT REGEXP_LIKE(username, '[^a-z0-9_.-]', 'c')),
+    KEY idx_users_created_at (created_at DESC),
+    KEY idx_users_role (role),
+    UNIQUE KEY users_username_key (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 2. BẢNG ARTISAN_PROFILES (Hồ sơ xưởng dệt lụa Vạn Phúc)
--- =============================================================================
 CREATE TABLE artisan_profiles (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  user_id VARCHAR(36) NOT NULL UNIQUE,
-  workshop_name VARCHAR(255) NOT NULL,
-  artisan_title VARCHAR(150) NULL,
-  family_history TEXT NULL,
-  description TEXT NULL,
-  address TEXT NOT NULL,
-  latitude DECIMAL(10, 7) NULL,
-  longitude DECIMAL(10, 7) NULL,
-  open_for_visit BOOLEAN NOT NULL DEFAULT FALSE,
-  visit_schedule JSON NULL,
-  certifications JSON NULL,
-  status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_artisan_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
-  CONSTRAINT ck_artisan_latitude CHECK (latitude IS NULL OR (latitude >= -90 AND latitude <= 90)),
-  CONSTRAINT ck_artisan_longitude CHECK (longitude IS NULL OR (longitude >= -180 AND longitude <= 180)),
-  INDEX idx_artisan_map (open_for_visit, status, workshop_name)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `workshop_name` VARCHAR(200) NOT NULL,
+    `artisan_title` VARCHAR(150) NULL,
+    `family_history` LONGTEXT NULL,
+    `experience_years` SMALLINT NULL,
+    `address` VARCHAR(255) NOT NULL,
+    `latitude` DECIMAL(10,7) NOT NULL,
+    `longitude` DECIMAL(10,7) NOT NULL,
+    `opening_hours` VARCHAR(100) NOT NULL DEFAULT '08:00 - 18:00 (Hàng ngày)',
+    `is_open_for_visitors` BOOLEAN NOT NULL DEFAULT true,
+    `cover_image_url` VARCHAR(500) NULL,
+    `gallery_images` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `verification_status` ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+    `verified_at` DATETIME(3) NULL,
+    `average_rating` DECIMAL(3,2) NOT NULL DEFAULT 5.00,
+    `total_reviews` INTEGER NOT NULL DEFAULT 0,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    `is_suspended` BOOLEAN NOT NULL DEFAULT false,
+    `review_version` INTEGER NOT NULL DEFAULT 0,
+    `pending_identity` JSON NULL,
+    `rejection_reason` VARCHAR(2000) NULL,
+    rating_sum BIGINT NOT NULL DEFAULT 0 COMMENT 'Tổng điểm chính xác để cập nhật đồng thời',
+    PRIMARY KEY (id),
+    UNIQUE KEY artisan_profiles_user_id_key (user_id),
+    CHECK (is_open_for_visitors IN (0, 1)),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', gallery_images)),
+    CHECK (is_suspended IN (0, 1)),
+    CHECK (experience_years >= 0),
+    CHECK ((average_rating >= 1.00) AND (average_rating <= 5.00)),
+    CHECK (total_reviews >= 0),
+    CHECK (rating_sum BETWEEN total_reviews AND 5 * total_reviews),
+    CHECK (average_rating = COALESCE(ROUND(CAST(rating_sum AS DECIMAL(32, 14)) / NULLIF(total_reviews, 0), 2), 5.00)),
+    CONSTRAINT chk_artisan_suspension_requires_approval CHECK ((NOT is_suspended) OR (verification_status = 'APPROVED')),
+    KEY idx_artisan_name_search (workshop_name),
+    KEY idx_artisan_profiles_map (is_open_for_visitors, latitude, longitude),
+    KEY idx_artisan_profiles_status (verification_status),
+    CONSTRAINT artisan_profiles_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 3. BẢNG PRODUCT_CATEGORIES (Danh mục phân loại lụa)
--- =============================================================================
-CREATE TABLE product_categories (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  name VARCHAR(150) NOT NULL UNIQUE,
-  slug VARCHAR(180) NOT NULL UNIQUE,
-  description TEXT NULL,
-  cover_image_url TEXT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE artisan_certificates (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `title` VARCHAR(200) NOT NULL,
+    `issuing_authority` VARCHAR(200) NOT NULL,
+    `issued_year` SMALLINT NOT NULL,
+    `certificate_image_url` VARCHAR(500) NOT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_certificates_artisan (artisan_id),
+    CONSTRAINT artisan_certificates_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 4. BẢNG PRODUCTS (Sản phẩm lụa thủ công)
--- =============================================================================
+CREATE TABLE categories (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `name` VARCHAR(100) NOT NULL,
+    `slug` VARCHAR(120) COLLATE utf8mb4_0900_bin NOT NULL,
+    `description` LONGTEXT NULL,
+    `thumbnail_url` VARCHAR(500) NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY categories_name_key (name),
+    UNIQUE KEY categories_slug_key (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
+
 CREATE TABLE products (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  artisan_id VARCHAR(36) NOT NULL,
-  category_id VARCHAR(36) NULL,
-  name VARCHAR(255) NOT NULL,
-  slug VARCHAR(280) NOT NULL UNIQUE,
-  description TEXT NOT NULL,
-  reference_price DECIMAL(14, 2) NOT NULL DEFAULT 0.00,
-  silk_weave_type VARCHAR(150) NULL,
-  dimensions VARCHAR(100) NULL,
-  material VARCHAR(150) DEFAULT '100% Tơ tằm tự nhiên Vạn Phúc',
-  care_instructions TEXT NULL,
-  status ENUM('DRAFT', 'PUBLISHED', 'HIDDEN') NOT NULL DEFAULT 'DRAFT',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_product_artisan FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
-  CONSTRAINT fk_product_category FOREIGN KEY (category_id) REFERENCES product_categories(id) ON DELETE SET NULL,
-  CONSTRAINT ck_product_price CHECK (reference_price >= 0),
-  INDEX idx_products_listing (status, category_id, created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `category_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `name` VARCHAR(255) NOT NULL,
+    `slug` VARCHAR(280) COLLATE utf8mb4_0900_bin NOT NULL,
+    `weave_type` ENUM('LUA_VAN', 'LUA_GAM', 'LUA_SATIN', 'LUA_TWILL', 'LUA_TO_TAM_THO', 'PHU_KIEN_LUA') NOT NULL DEFAULT 'LUA_VAN',
+    `raw_material` VARCHAR(150) NOT NULL DEFAULT 'Tơ tằm',
+    `description` LONGTEXT NULL,
+    `cultural_story` LONGTEXT NULL,
+    `price` DECIMAL(12,2) NULL,
+    `stock_quantity` INTEGER NOT NULL DEFAULT 0,
+    `media_urls` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `is_unique_piece` BOOLEAN NOT NULL DEFAULT false,
+    `is_published` BOOLEAN NOT NULL DEFAULT true,
+    `average_rating` DECIMAL(3,2) NOT NULL DEFAULT 5.00,
+    `total_reviews` INTEGER NOT NULL DEFAULT 0,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    `pricing_mode` ENUM('FIXED', 'CONTACT') NOT NULL DEFAULT 'FIXED',
+    `sale_unit` ENUM('METER', 'PIECE', 'SET', 'BOX') NOT NULL DEFAULT 'PIECE',
+    `production_steps` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `revision` INTEGER NOT NULL DEFAULT 0,
+    rating_sum BIGINT NOT NULL DEFAULT 0 COMMENT 'Tổng điểm chính xác để cập nhật đồng thời',
+    PRIMARY KEY (id),
+    UNIQUE KEY products_slug_key (slug),
+    UNIQUE KEY uq_products_id_artisan (id, artisan_id),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', media_urls)),
+    CHECK (is_unique_piece IN (0, 1)),
+    CHECK (is_published IN (0, 1)),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', production_steps)),
+    CHECK (price >= 0),
+    CHECK (stock_quantity >= 0),
+    CHECK ((average_rating >= 1.00) AND (average_rating <= 5.00)),
+    CHECK (total_reviews >= 0),
+    CHECK (rating_sum BETWEEN total_reviews AND 5 * total_reviews),
+    CHECK (average_rating = COALESCE(ROUND(CAST(rating_sum AS DECIMAL(32, 14)) / NULLIF(total_reviews, 0), 2), 5.00)),
+    CONSTRAINT chk_products_pricing_mode CHECK (((pricing_mode = 'FIXED') AND (price IS NOT NULL)) OR ((pricing_mode = 'CONTACT') AND (price IS NULL))),
+    CONSTRAINT chk_product_production_steps CHECK (JSON_LENGTH(production_steps) <= 12),
+    KEY idx_products_artisan (artisan_id),
+    KEY idx_products_category (category_id),
+    KEY idx_products_name_search (name),
+    KEY idx_products_price (price),
+    KEY idx_products_published (is_published),
+    CONSTRAINT products_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
+    CONSTRAINT products_category_id_fkey FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 5. BẢNG PRODUCT_IMAGES (Thư viện hình ảnh sản phẩm)
--- =============================================================================
-CREATE TABLE product_images (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  product_id VARCHAR(36) NOT NULL,
-  image_url TEXT NOT NULL,
-  thumbnail_url TEXT NULL,
-  is_primary BOOLEAN NOT NULL DEFAULT FALSE,
-  sort_order INT NOT NULL DEFAULT 0,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_product_images_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
-  INDEX idx_product_images_order (product_id, sort_order)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE quotation_requests (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `buyer_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `target_artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `specifications` LONGTEXT NOT NULL,
+    `target_quantity` INTEGER NOT NULL,
+    `max_budget` DECIMAL(14,2) NULL,
+    `preferred_weave_type` ENUM('LUA_VAN', 'LUA_GAM', 'LUA_SATIN', 'LUA_TWILL', 'LUA_TO_TAM_THO', 'PHU_KIEN_LUA') NULL,
+    `deadline` DATE NOT NULL,
+    `attachment_urls` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `status` ENUM('DRAFT', 'PENDING_DISPATCH', 'SENT_TO_ARTISANS', 'ARTISANS_BIDDING', 'BUYER_ACCEPTED', 'IN_PRODUCTION', 'DELIVERED', 'CANCELLED') NOT NULL DEFAULT 'DRAFT',
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_quotes_id_buyer (id, buyer_id),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', attachment_urls)),
+    CHECK (target_quantity > 0),
+    CHECK ((max_budget IS NULL) OR (max_budget > 0)),
+    KEY idx_quotes_buyer (buyer_id),
+    KEY idx_quotes_deadline (deadline),
+    KEY idx_quotes_status (status),
+    KEY idx_quotes_target_artisan (target_artisan_id),
+    CONSTRAINT quotation_requests_buyer_id_fkey FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT quotation_requests_target_artisan_id_fkey FOREIGN KEY (target_artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 6. BẢNG PRODUCT_BATCHES (Lô sản xuất lụa & Mã QR) - Yêu cầu 4.1
--- =============================================================================
+CREATE TABLE bids (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `quotation_request_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `proposed_price` DECIMAL(12,2) NOT NULL,
+    `proposed_completion_days` INTEGER NOT NULL,
+    `note` LONGTEXT NULL,
+    `sample_images` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `status` ENUM('SUBMITTED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN') NOT NULL DEFAULT 'SUBMITTED',
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    `revision` INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_artisan_bid (quotation_request_id, artisan_id),
+    UNIQUE KEY uq_bids_id_quote_artisan (id, quotation_request_id, artisan_id),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', sample_images)),
+    CHECK (proposed_price > 0),
+    CHECK (proposed_completion_days > 0),
+    KEY idx_bids_artisan (artisan_id),
+    CONSTRAINT bids_quotation_request_id_fkey FOREIGN KEY (quotation_request_id) REFERENCES quotation_requests(id) ON DELETE CASCADE,
+    CONSTRAINT bids_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
+
+CREATE TABLE order_assignments (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `quotation_request_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `bid_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `allocated_quantity` INTEGER NOT NULL,
+    `agreed_price` DECIMAL(12,2) NOT NULL,
+    `status` ENUM('ASSIGNED', 'IN_PRODUCTION', 'READY_FOR_DELIVERY', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'ASSIGNED',
+    `started_at` DATETIME(3) NULL,
+    `completed_at` DATETIME(3) NULL,
+    `notes` LONGTEXT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY order_assignments_bid_id_key (bid_id),
+    UNIQUE KEY uq_assignments_id_artisan (id, artisan_id),
+    CHECK (allocated_quantity > 0),
+    CHECK (agreed_price > 0),
+    KEY idx_assignments_artisan (artisan_id),
+    KEY idx_assignments_quote (quotation_request_id),
+    CONSTRAINT order_assignments_quotation_request_id_fkey FOREIGN KEY (quotation_request_id) REFERENCES quotation_requests(id) ON DELETE RESTRICT,
+    CONSTRAINT order_assignments_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
+    CONSTRAINT order_assignments_bid_id_fkey FOREIGN KEY (bid_id) REFERENCES bids(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_assignment_bid_quote_artisan FOREIGN KEY (bid_id, quotation_request_id, artisan_id) REFERENCES bids(id, quotation_request_id, artisan_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
+
 CREATE TABLE product_batches (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  product_id VARCHAR(36) NOT NULL,
-  artisan_id VARCHAR(36) NOT NULL,
-  batch_code VARCHAR(100) NOT NULL UNIQUE,
-  trace_token VARCHAR(36) NOT NULL UNIQUE DEFAULT (UUID()),
-  qr_code_url TEXT NULL,
-  quantity INT NOT NULL DEFAULT 1,
-  production_date DATE NOT NULL,
-  status ENUM('IN_PROGRESS', 'COMPLETED', 'ARCHIVED') NOT NULL DEFAULT 'IN_PROGRESS',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_batches_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
-  CONSTRAINT fk_batches_artisan FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
-  CONSTRAINT ck_batch_quantity CHECK (quantity > 0),
-  INDEX idx_batches_product (product_id, status)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `product_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `order_assignment_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `batch_code` VARCHAR(50) COLLATE utf8mb4_0900_bin NOT NULL,
+    `qr_code_url` VARCHAR(500) NOT NULL,
+    `started_at` DATE NOT NULL DEFAULT (CURRENT_DATE),
+    `completed_at` DATE NULL,
+    `total_quantity` INTEGER NOT NULL,
+    `status` ENUM('PLANNING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'IN_PROGRESS',
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `production_steps` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    PRIMARY KEY (id),
+    UNIQUE KEY product_batches_batch_code_key (batch_code),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', production_steps)),
+    CHECK (total_quantity > 0),
+    CONSTRAINT chk_batch_production_steps CHECK (JSON_LENGTH(production_steps) <= 12),
+    CONSTRAINT product_batches_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+    CONSTRAINT product_batches_order_assignment_id_fkey FOREIGN KEY (order_assignment_id) REFERENCES order_assignments(id),
+    CONSTRAINT fk_batch_product_artisan FOREIGN KEY (product_id, artisan_id) REFERENCES products(id, artisan_id),
+    CONSTRAINT fk_batch_assignment_artisan FOREIGN KEY (order_assignment_id, artisan_id) REFERENCES order_assignments(id, artisan_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 7. BẢNG BATCH_PRODUCTION_LOGS (Nhật ký 5 công đoạn dệt lụa Vạn Phúc)
--- =============================================================================
-CREATE TABLE batch_production_logs (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  batch_id VARCHAR(36) NOT NULL,
-  stage_name ENUM('UOM_TO', 'MAC_CUI', 'DET_LUA', 'NHUOM_MAU', 'CAN_LANG') NOT NULL,
-  title VARCHAR(255) NOT NULL,
-  description TEXT NOT NULL,
-  occurred_at DATETIME NOT NULL,
-  step_number INT NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_logs_batch FOREIGN KEY (batch_id) REFERENCES product_batches(id) ON DELETE CASCADE,
-  CONSTRAINT uq_batch_step UNIQUE (batch_id, step_number),
-  CONSTRAINT ck_log_step CHECK (step_number BETWEEN 1 AND 10)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE batch_logs (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `batch_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `stage` ENUM('UOM_TO', 'MAC_CUI', 'DET_LUA', 'NHUOM_MAU', 'CAN_LANG', 'CUSTOM') NOT NULL,
+    `stage_title` VARCHAR(150) NOT NULL,
+    `description` LONGTEXT NOT NULL,
+    `evidence_image_urls` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `logged_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `step_order` INTEGER NOT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', evidence_image_urls)),
+    CONSTRAINT chk_batch_log_step_order CHECK ((step_order >= 1) AND (step_order <= 12)),
+    UNIQUE KEY uq_batch_log_step_order (batch_id, step_order),
+    CONSTRAINT batch_logs_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES product_batches(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 8. BẢNG LOG_IMAGES (Ảnh chứng minh từng bước làm lụa)
--- =============================================================================
-CREATE TABLE log_images (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  log_id VARCHAR(36) NOT NULL,
-  image_url TEXT NOT NULL,
-  thumbnail_url TEXT NULL,
-  sort_order INT NOT NULL DEFAULT 0,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_log_images_log FOREIGN KEY (log_id) REFERENCES batch_production_logs(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE cart_items (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `product_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `quantity` INTEGER NOT NULL DEFAULT 1,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_user_product_cart (user_id, product_id),
+    CHECK (quantity > 0),
+    CONSTRAINT cart_items_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT cart_items_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 9. BẢNG QUOTE_REQUESTS (Yêu cầu báo giá đơn hàng mua sỉ) - Yêu cầu 4.2
--- =============================================================================
-CREATE TABLE quote_requests (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  buyer_id VARCHAR(36) NOT NULL,
-  title VARCHAR(255) NOT NULL,
-  description TEXT NOT NULL,
-  quantity INT NOT NULL,
-  bidding_deadline DATETIME NOT NULL,
-  expected_delivery DATETIME NOT NULL,
-  delivery_address TEXT NOT NULL,
-  custom_requirements TEXT NULL,
-  status ENUM('DRAFT', 'OPEN_FOR_BIDDING', 'BUYER_ACCEPTED', 'IN_PRODUCTION', 'DELIVERED', 'CANCELLED') NOT NULL DEFAULT 'OPEN_FOR_BIDDING',
-  accepted_quote_id VARCHAR(36) NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_quote_req_buyer FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE RESTRICT,
-  CONSTRAINT ck_quote_req_qty CHECK (quantity >= 5),
-  CONSTRAINT ck_quote_req_dates CHECK (expected_delivery >= bidding_deadline),
-  INDEX idx_quote_req_buyer (buyer_id, created_at),
-  INDEX idx_quote_req_status (status, bidding_deadline)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE retail_orders (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `order_code` VARCHAR(30) COLLATE utf8mb4_0900_bin NOT NULL,
+    `buyer_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `recipient_name` VARCHAR(120) NOT NULL,
+    `recipient_phone` VARCHAR(20) NOT NULL,
+    `shipping_address` LONGTEXT NOT NULL,
+    `shipping_note` LONGTEXT NULL,
+    `total_amount` DECIMAL(12,2) NOT NULL,
+    `payment_method` ENUM('COD', 'BANK_TRANSFER', 'VNPAY', 'MOMO') NOT NULL DEFAULT 'COD',
+    `payment_status` ENUM('UNPAID', 'PAID', 'REFUNDED') NOT NULL DEFAULT 'UNPAID',
+    `status` ENUM('PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY retail_orders_order_code_key (order_code),
+    UNIQUE KEY uq_retail_orders_id_buyer (id, buyer_id),
+    CHECK (total_amount >= 0),
+    KEY idx_retail_orders_buyer (buyer_id),
+    KEY idx_retail_orders_created (created_at DESC),
+    KEY idx_retail_orders_status (status),
+    CONSTRAINT retail_orders_buyer_id_fkey FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 10. BẢNG QUOTES (Bản chào giá / Đấu thầu của các xưởng dệt)
--- =============================================================================
-CREATE TABLE quotes (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  request_id VARCHAR(36) NOT NULL,
-  artisan_id VARCHAR(36) NOT NULL,
-  unit_price DECIMAL(14, 2) NOT NULL,
-  total_amount DECIMAL(14, 2) NOT NULL,
-  estimated_days INT NOT NULL,
-  note TEXT NULL,
-  status ENUM('SUBMITTED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN') NOT NULL DEFAULT 'SUBMITTED',
-  submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_quotes_request FOREIGN KEY (request_id) REFERENCES quote_requests(id) ON DELETE CASCADE,
-  CONSTRAINT fk_quotes_artisan FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
-  CONSTRAINT ck_quote_unit_price CHECK (unit_price > 0),
-  CONSTRAINT ck_quote_total CHECK (total_amount > 0),
-  CONSTRAINT ck_quote_days CHECK (estimated_days > 0),
-  CONSTRAINT uq_request_artisan UNIQUE (request_id, artisan_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE retail_order_items (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `order_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `product_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `quantity` INTEGER NOT NULL,
+    `unit_price` DECIMAL(12,2) NOT NULL,
+    `subtotal` DECIMAL(12,2) NOT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    CHECK (quantity > 0),
+    CHECK (unit_price >= 0),
+    CHECK (subtotal >= 0),
+    KEY idx_retail_order_items_artisan (artisan_id),
+    KEY idx_retail_order_items_order (order_id),
+    CONSTRAINT retail_order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES retail_orders(id) ON DELETE CASCADE,
+    CONSTRAINT retail_order_items_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
+    CONSTRAINT retail_order_items_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_order_item_product_artisan FOREIGN KEY (product_id, artisan_id) REFERENCES products(id, artisan_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- Khóa ngoại từ quote_requests sang quotes cho báo giá được chọn
-ALTER TABLE quote_requests
-  ADD CONSTRAINT fk_quote_req_accepted_quote
-  FOREIGN KEY (accepted_quote_id) REFERENCES quotes(id) ON DELETE RESTRICT;
+CREATE TABLE reviews (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `buyer_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `target_type` ENUM('PRODUCT', 'ARTISAN') NOT NULL DEFAULT 'PRODUCT',
+    `product_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `retail_order_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `quotation_request_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `rating` SMALLINT NOT NULL,
+    `comment` LONGTEXT NOT NULL,
+    `media_urls` JSON NOT NULL DEFAULT (JSON_ARRAY()),
+    `is_verified_purchase` BOOLEAN NOT NULL DEFAULT false,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    reviewed_artisan_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (IF(target_type = 'ARTISAN', artisan_id, NULL)) VIRTUAL,
+    PRIMARY KEY (id),
+    CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', media_urls)),
+    CHECK (is_verified_purchase IN (0, 1)),
+    CHECK ((rating >= 1) AND (rating <= 5)),
+    CONSTRAINT chk_review_target CHECK (((target_type = 'PRODUCT') AND (product_id IS NOT NULL)) OR ((target_type = 'ARTISAN') AND (product_id IS NULL))),
+    CONSTRAINT chk_review_single_order CHECK ((retail_order_id IS NULL) OR (quotation_request_id IS NULL)),
+    CONSTRAINT chk_verified_review_order CHECK ((NOT is_verified_purchase) OR (retail_order_id IS NOT NULL) OR (quotation_request_id IS NOT NULL)),
+    KEY idx_reviews_artisan (artisan_id),
+    UNIQUE KEY uq_review_quote_artisan (buyer_id, quotation_request_id, reviewed_artisan_id),
+    UNIQUE KEY uq_review_quote_product (buyer_id, quotation_request_id, product_id),
+    UNIQUE KEY uq_review_retail_artisan (buyer_id, retail_order_id, reviewed_artisan_id),
+    UNIQUE KEY uq_review_retail_product (buyer_id, retail_order_id, product_id),
+    CONSTRAINT reviews_buyer_id_fkey FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT reviews_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    CONSTRAINT reviews_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE CASCADE,
+    CONSTRAINT reviews_retail_order_id_fkey FOREIGN KEY (retail_order_id) REFERENCES retail_orders(id),
+    CONSTRAINT reviews_quotation_request_id_fkey FOREIGN KEY (quotation_request_id) REFERENCES quotation_requests(id),
+    CONSTRAINT fk_review_product_artisan FOREIGN KEY (product_id, artisan_id) REFERENCES products(id, artisan_id) ON DELETE CASCADE,
+    CONSTRAINT fk_review_retail_buyer FOREIGN KEY (retail_order_id, buyer_id) REFERENCES retail_orders(id, buyer_id),
+    CONSTRAINT fk_review_quote_buyer FOREIGN KEY (quotation_request_id, buyer_id) REFERENCES quotation_requests(id, buyer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- 11. BẢNG ORDERS (Hợp đồng / Đơn hàng sau khi chốt báo giá)
--- =============================================================================
-CREATE TABLE orders (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  request_id VARCHAR(36) NOT NULL UNIQUE,
-  quote_id VARCHAR(36) NOT NULL UNIQUE,
-  buyer_id VARCHAR(36) NOT NULL,
-  artisan_id VARCHAR(36) NOT NULL,
-  final_amount DECIMAL(14, 2) NOT NULL,
-  deposit_amount DECIMAL(14, 2) DEFAULT 0.00,
-  status ENUM('CONFIRMED', 'IN_PRODUCTION', 'SHIPPED', 'COMPLETED', 'DISPUTED') NOT NULL DEFAULT 'CONFIRMED',
-  started_at DATETIME NULL,
-  delivered_at DATETIME NULL,
-  received_at DATETIME NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_orders_request FOREIGN KEY (request_id) REFERENCES quote_requests(id) ON DELETE RESTRICT,
-  CONSTRAINT fk_orders_quote FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE RESTRICT,
-  CONSTRAINT fk_orders_buyer FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE RESTRICT,
-  CONSTRAINT fk_orders_artisan FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
-  CONSTRAINT ck_orders_amount CHECK (final_amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- =============================================================================
--- 12. BẢNG COMMUNITY_NEWS (Bản tin Ban Quản lý làng nghề)
--- =============================================================================
-CREATE TABLE community_news (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  author_id VARCHAR(36) NOT NULL,
-  title VARCHAR(255) NOT NULL,
-  slug VARCHAR(280) NOT NULL UNIQUE,
-  content TEXT NOT NULL,
-  category ENUM('MATERIAL_PRICE', 'POWER_OUTAGE', 'POLICY', 'EVENT_FESTIVAL') NOT NULL,
-  cover_image_url TEXT NULL,
-  is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
-  status ENUM('DRAFT', 'PUBLISHED', 'ARCHIVED') NOT NULL DEFAULT 'PUBLISHED',
-  published_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  CONSTRAINT fk_news_author FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT,
-  INDEX idx_news_category (category, status, published_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- =============================================================================
--- 13. BẢNG NOTIFICATIONS (Hệ thống thông báo đẩy & trong ứng dụng)
--- =============================================================================
 CREATE TABLE notifications (
-  id VARCHAR(36) PRIMARY KEY DEFAULT (UUID()),
-  user_id VARCHAR(36) NOT NULL,
-  title VARCHAR(255) NOT NULL,
-  message TEXT NOT NULL,
-  target_url TEXT NULL,
-  is_read BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  CONSTRAINT fk_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  INDEX idx_notifications_user_read (user_id, is_read, created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `title` VARCHAR(200) NOT NULL,
+    `message` LONGTEXT NOT NULL,
+    `type` ENUM('SYSTEM', 'QUOTE_REQUEST', 'BID_RECEIVED', 'BID_ACCEPTED', 'ORDER_STATUS', 'COMMUNITY_NEWS') NOT NULL DEFAULT 'SYSTEM',
+    `link_url` VARCHAR(500) NULL,
+    `is_read` BOOLEAN NOT NULL DEFAULT false,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    CHECK (is_read IN (0, 1)),
+    KEY idx_notifications_user_unread (user_id, is_read, created_at DESC),
+    CONSTRAINT notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
--- =============================================================================
--- DỮ LIỆU KHỞI TẠO MẪU (SEED DATA LÀNG LỤA VẠN PHÚC)
--- Mật khẩu mặc định: Password123@ (Hash $2a$10$wE0vA9sPfxu.QY2h8u9PaeY9rXyYf4oV3X2H8fK6y3B4gZ.sL7yqW)
--- =============================================================================
+CREATE TABLE community_news (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `author_admin_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `title` VARCHAR(255) NOT NULL,
+    `slug` VARCHAR(280) COLLATE utf8mb4_0900_bin NOT NULL,
+    `category` ENUM('PRICE_ANNOUNCEMENT', 'POWER_OUTAGE', 'POLICY_SUPPORT', 'FESTIVAL_EVENT') NOT NULL,
+    `content` LONGTEXT NOT NULL,
+    `thumbnail_url` VARCHAR(500) NULL,
+    `is_pinned` BOOLEAN NOT NULL DEFAULT false,
+    `published_at` DATETIME(3) NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY community_news_slug_key (slug),
+    CHECK (is_pinned IN (0, 1)),
+    KEY idx_news_category (category),
+    KEY idx_news_pinned (is_pinned, published_at DESC),
+    CONSTRAINT community_news_author_admin_id_fkey FOREIGN KEY (author_admin_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO users (id, email, password_hash, role, status, full_name, phone)
-VALUES 
-  ('11111111-1111-1111-1111-111111111111', 'admin@vcraft.vn', '$2a$10$wE0vA9sPfxu.QY2h8u9PaeY9rXyYf4oV3X2H8fK6y3B4gZ.sL7yqW', 'ADMIN', 'ACTIVE', 'Ban Quản Lý Làng Lụa Vạn Phúc', '0912345678'),
-  ('22222222-2222-2222-2222-222222222221', 'trieuvanmao@vanphuc.vn', '$2a$10$wE0vA9sPfxu.QY2h8u9PaeY9rXyYf4oV3X2H8fK6y3B4gZ.sL7yqW', 'ARTISAN', 'ACTIVE', 'Nghệ nhân Triệu Văn Mão', '0961029298'),
-  ('22222222-2222-2222-2222-222222222222', 'dovanhien@vanphuc.vn', '$2a$10$wE0vA9sPfxu.QY2h8u9PaeY9rXyYf4oV3X2H8fK6y3B4gZ.sL7yqW', 'ARTISAN', 'ACTIVE', 'Nghệ nhân Đỗ Văn Hiển', '0987654321'),
-  ('22222222-2222-2222-2222-222222222223', 'donghuong@vanphuc.vn', '$2a$10$wE0vA9sPfxu.QY2h8u9PaeY9rXyYf4oV3X2H8fK6y3B4gZ.sL7yqW', 'ARTISAN', 'ACTIVE', 'Xưởng Lụa Đông Hương', '0901234567'),
-  ('33333333-3333-3333-3333-333333333333', 'buyer@uet.vnu.edu.vn', '$2a$10$wE0vA9sPfxu.QY2h8u9PaeY9rXyYf4oV3X2H8fK6y3B4gZ.sL7yqW', 'BUYER', 'ACTIVE', 'Phòng Hợp tác & Phát triển ĐHQGHN', '02437547461');
+CREATE TABLE audit_logs (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    `action` VARCHAR(100) NOT NULL,
+    `target_table` VARCHAR(100) NOT NULL,
+    `target_record_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    CHECK (REGEXP_LIKE(target_record_id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `metadata` JSON NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_audit_created (created_at DESC),
+    KEY idx_audit_user (user_id),
+    CONSTRAINT audit_logs_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO artisan_profiles (id, user_id, workshop_name, artisan_title, family_history, description, address, latitude, longitude, open_for_visit, visit_schedule, certifications, status)
-VALUES
-  (
-    'a1111111-aaaa-1111-aaaa-111111111111',
-    '22222222-2222-2222-2222-222222222221',
-    'Cơ sở Lụa Triệu Văn Mão',
-    'Nghệ nhân Ưu tú',
-    'Gia đình 4 đời gìn giữ nghề dệt lụa tơ tằm cổ truyền Vạn Phúc. Là xưởng đầu tiên phục dựng thành công dòng Lụa Vân cung đình thất truyền.',
-    'Chuyên sản xuất Lụa Vân hoa cúc, song hạc, thọ mai bằng tơ tằm 100% dệt thủ công trên khung cửi truyền thống.',
-    'Số 10 Phố Lụa, Phường Vạn Phúc, Quận Hà Đông, Hà Nội',
-    20.9768200,
-    105.7758100,
-    TRUE,
-    '{"monday_to_sunday": "08:00 - 18:00", "tour_experience": "Trải nghiệm quay tơ dệt vải trực tiếp"}',
-    '["OCOP 5 Sao", "Di sản Văn hóa Phi vật thể Quốc gia"]',
-    'APPROVED'
-  ),
-  (
-    'a2222222-aaaa-2222-aaaa-222222222222',
-    '22222222-2222-2222-2222-222222222222',
-    'Xưởng Lụa Tơ Tằm Đỗ Văn Hiển',
-    'Nghệ nhân Dân gian',
-    '3 đời dệt lụa satin và đũi tơ tằm tự nhiên. Tiên phong áp dụng kỹ thuật nhuộm màu từ thảo mộc thân thiện môi trường.',
-    'Chuyên dòng lụa đũi mộc và khăn choàng lụa tơ tằm nhuộm củ nâu, lá bàng già.',
-    'Số 18 Ngõ 8 Phố Lụa Vạn Phúc, Hà Đông, Hà Nội',
-    20.9761500,
-    105.7765200,
-    TRUE,
-    '{"monday_to_saturday": "08:30 - 17:30", "tour_experience": "Xem quy trình nấu nhuộm màu tự nhiên"}',
-    '["OCOP 4 Sao", "Chứng nhận Lụa tơ tằm nguyên chất 100%"]',
-    'APPROVED'
-  ),
-  (
-    'a3333333-aaaa-3333-aaaa-333333333333',
-    '22222222-2222-2222-2222-222222222223',
-    'Xưởng Dệt Lụa Đông Hương',
-    'Hộ sản xuất truyền thống',
-    'Chuyên nhận gia công đơn hàng lớn cho các nhà thiết kế thời trang và quà tặng đối ngoại.',
-    'Sở hữu 10 khung dệt liên hoàn, chuyên dệt khổ lụa rộng và gấm hoa văn hiện đại.',
-    'Số 25 Phố Lụa, Phường Vạn Phúc, Hà Đông, Hà Nội',
-    20.9772000,
-    105.7752000,
-    FALSE,
-    '{"note": "Xưởng chuyên sản xuất đơn lớn, không mở đón khách tham quan trải nghiệm"}',
-    '["Chứng nhận Hộ làng nghề tiêu biểu"]',
-    'APPROVED'
-  );
+CREATE TABLE quote_recipients (
+    `quotation_request_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (quotation_request_id, artisan_id),
+    KEY idx_quote_recipients_artisan (artisan_id),
+    CONSTRAINT quote_recipients_quotation_request_id_fkey FOREIGN KEY (quotation_request_id) REFERENCES quotation_requests(id) ON DELETE CASCADE,
+    CONSTRAINT quote_recipients_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO product_categories (id, name, slug, description, cover_image_url)
-VALUES
-  ('c1111111-cccc-1111-cccc-111111111111', 'Lụa Vân Cổ Truyền', 'lua-van-co-truyen', 'Đỉnh cao kỹ nghệ dệt lụa Vạn Phúc với hoa văn chìm nổi tinh tế, mịn mát mùa hè, ấm áp mùa đông.', 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?q=80&w=800'),
-  ('c2222222-cccc-2222-cccc-222222222222', 'Lụa Tơ Tằm Trơn & Satin', 'lua-to-tam-tron-satin', 'Bề mặt lụa óng ả, mềm rủ tự nhiên, chuyên dùng may áo dài truyền thống và dạ hội.', 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?q=80&w=800'),
-  ('c3333333-cccc-3333-cccc-333333333333', 'Khăn Choàng & Phụ Kiện Lụa', 'khan-choang-phu-kien', 'Khăn lụa tơ tằm dệt tay, nhuộm thảo mộc tự nhiên hoặc vẽ họa tiết tranh Đông Hồ, Phố cổ.', 'https://images.unsplash.com/photo-1601924994987-69e26d50dc26?q=80&w=800');
+CREATE TABLE auth_sessions (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `jti` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    CHECK (REGEXP_LIKE(jti, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `expires_at` DATETIME(3) NOT NULL,
+    `revoked_at` DATETIME(3) NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY auth_sessions_jti_key (jti),
+    KEY idx_auth_sessions_expires (expires_at),
+    KEY idx_auth_sessions_user_active (user_id, revoked_at),
+    CONSTRAINT auth_sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO products (id, artisan_id, category_id, name, slug, description, reference_price, silk_weave_type, dimensions, care_instructions, status)
-VALUES
-  (
-    'p1111111-pppp-1111-pppp-111111111111',
-    'a1111111-aaaa-1111-aaaa-111111111111',
-    'c1111111-cccc-1111-cccc-111111111111',
-    'Khăn Lụa Vân Song Hạc Cát Tường',
-    'khan-lua-van-song-hac-cat-tuong',
-    'Khăn lụa tơ tằm dệt hoa văn Lụa Vân Song Hạc cổ truyền. Tơ tằm tự nhiên 100%, dệt tay thủ công trên khung dệt cổ xưởng Triệu Văn Mão.',
-    850000.00,
-    'Lụa Vân hoa văn Song Hạc',
-    '0.7m x 1.9m',
-    'Giặt tay với dầu gội nhẹ hoặc sữa tắm. Không vắt mạnh, phơi nơi thoáng gió tránh nắng gắt.',
-    'PUBLISHED'
-  );
+CREATE TABLE password_reset_tokens (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
+    CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `token_hash` VARCHAR(128) COLLATE utf8mb4_0900_bin NOT NULL,
+    `expires_at` DATETIME(3) NOT NULL,
+    `used_at` DATETIME(3) NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    KEY idx_password_reset_user_expiry (user_id, expires_at),
+    UNIQUE KEY password_reset_tokens_token_hash_key (token_hash),
+    CONSTRAINT password_reset_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO product_images (product_id, image_url, thumbnail_url, is_primary, sort_order)
-VALUES
-  ('p1111111-pppp-1111-pppp-111111111111', 'https://images.unsplash.com/photo-1601924994987-69e26d50dc26?q=80&w=1200', 'https://images.unsplash.com/photo-1601924994987-69e26d50dc26?q=80&w=300', TRUE, 0);
+CREATE TABLE retail_fulfillments (
+    `order_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `status` ENUM('PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+    `payment_status` ENUM('UNPAID', 'PAID', 'REFUNDED') NOT NULL DEFAULT 'UNPAID',
+    PRIMARY KEY (order_id, artisan_id),
+    KEY idx_retail_fulfillments_artisan_status (artisan_id, status),
+    CONSTRAINT retail_fulfillments_order_id_fkey FOREIGN KEY (order_id) REFERENCES retail_orders(id) ON DELETE CASCADE,
+    CONSTRAINT retail_fulfillments_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO product_batches (id, product_id, artisan_id, batch_code, trace_token, qr_code_url, quantity, production_date, status)
-VALUES
-  (
-    'b1111111-bbbb-1111-bbbb-111111111111',
-    'p1111111-pppp-1111-pppp-111111111111',
-    'a1111111-aaaa-1111-aaaa-111111111111',
-    'VP-VAN-2026-L01',
-    'e5b72186-b482-4ef1-9871-332918817a10',
-    'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=https://vcraft.vn/trace/e5b72186-b482-4ef1-9871-332918817a10',
-    50,
-    '2026-10-01',
-    'COMPLETED'
-  );
+CREATE TABLE private_legacy_images (
+    `filename` VARCHAR(41) COLLATE utf8mb4_0900_bin NOT NULL,
+    PRIMARY KEY (filename)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO batch_production_logs (id, batch_id, stage_name, title, description, occurred_at, step_number)
-VALUES
-  (
-    'l1111111-1111-1111-1111-111111111111',
-    'b1111111-bbbb-1111-bbbb-111111111111',
-    'UOM_TO',
-    'Tuyển kén vàng & Kéo tơ tằm nguyên chất',
-    'Thu mua 45kg kén tằm giống dâu tằm tự nhiên. Luộc kén trong nồi đồng và kéo thành những nõn tơ vàng óng không pha sợi hóa học.',
-    '2026-10-02 08:30:00',
-    1
-  ),
-  (
-    'l2222222-2222-2222-2222-222222222222',
-    'b1111111-bbbb-1111-bbbb-111111111111',
-    'MAC_CUI',
-    'Mắc cửi & Cài go hoa văn Song Hạc',
-    'Nghệ nhân kỳ công xếp từng sợi tơ dọc dài 100m, cài go hoa dệt thủ công tạo mẫu hoa văn chìm nổi Song Hạc truyền thống.',
-    '2026-10-08 14:00:00',
-    2
-  ),
-  (
-    'l3333333-3333-3333-3333-333333333333',
-    'b1111111-bbbb-1111-bbbb-111111111111',
-    'DET_LUA',
-    'Dệt thủ công trên khung dệt gỗ cổ truyền',
-    'Thợ dệt điều khiển thoi đưa nhịp nhàng với tốc độ 4 mét/ngày. Từng đường dệt chắc chắn, đều đặn tạo độ mịn mượt.',
-    '2026-10-18 16:45:00',
-    3
-  ),
-  (
-    'l4444444-4444-4444-4444-444444444444',
-    'b1111111-bbbb-1111-bbbb-111111111111',
-    'NHUOM_MAU',
-    'Nấu tẩy keo tơ & Nhuộm thảo mộc tự nhiên',
-    'Nấu lụa bằng nước tro rơm nếp để tẩy sạch keo sericin. Nhuộm thủ công 3 lần bằng nước cốt lá bàng già và củ nâu cho màu vàng hổ phách trầm ấm.',
-    '2026-10-25 10:15:00',
-    4
-  ),
-  (
-    'l5555555-5555-5555-5555-555555555555',
-    'b1111111-bbbb-1111-bbbb-111111111111',
-    'CAN_LANG',
-    'Phơi nắng tự nhiên & Cán láng hoàn thiện',
-    'Phơi lụa trên bãi cỏ thoáng gió dưới nắng thu Vạn Phúc. Cán ép bề mặt bằng con lăn đá tạo độ óng ả đặc trưng. Đóng tem QR lô VP-VAN-2026-L01.',
-    '2026-10-30 15:00:00',
-    5
-  );
+CREATE TABLE product_slug_aliases (
+    `slug` VARCHAR(280) COLLATE utf8mb4_0900_bin NOT NULL,
+    `product_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    PRIMARY KEY (slug),
+    KEY product_slug_aliases_product_id_idx (product_id),
+    CONSTRAINT product_slug_aliases_product_id_fkey FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
-INSERT INTO quote_requests (id, buyer_id, title, description, quantity, bidding_deadline, expected_delivery, delivery_address, custom_requirements, status)
-VALUES
-  (
-    'r1111111-rrrr-1111-rrrr-111111111111',
-    '33333333-3333-3333-3333-333333333333',
-    'Đặt 1.000 khăn lụa tơ tằm thêu logo quà tặng kỷ niệm ĐHQGHN',
-    'Cần đặt 1.000 chiếc khăn lụa tơ tằm màu xanh navy hoặc vàng đồng, thêu logo kỷ niệm ở góc khăn, kèm hộp quà gấm cao cấp.',
-    1000,
-    DATE_ADD(NOW(), INTERVAL 7 DAY),
-    DATE_ADD(NOW(), INTERVAL 30 DAY),
-    'Nhà điều hành ĐHQGHN, Hòa Lạc, Thạch Thất, Hà Nội',
-    'Khăn tơ tằm 100%, có tem QR truy xuất nguồn gốc xưởng dệt Vạn Phúc gắn trên từng hộp.',
-    'OPEN_FOR_BIDDING'
-  );
+-- MySQL không hỗ trợ SET NULL cho riêng một cột trong khóa ngoại ghép.
+-- Bỏ liên kết trước khi xóa cha. CHECK trên reviews giữ bằng chứng đã xác minh.
+CREATE TRIGGER detach_assignment BEFORE DELETE ON order_assignments FOR EACH ROW
+    UPDATE product_batches SET order_assignment_id = NULL WHERE order_assignment_id = OLD.id;
 
-INSERT INTO quotes (id, request_id, artisan_id, unit_price, total_amount, estimated_days, note, status)
-VALUES
-  (
-    'q1111111-qqqq-1111-qqqq-111111111111',
-    'r1111111-rrrr-1111-rrrr-111111111111',
-    'a1111111-aaaa-1111-aaaa-111111111111',
-    380000.00,
-    380000000.00,
-    22,
-    'Xưởng Triệu Văn Mão cam kết lụa vân Song Hạc thượng hạng, tặng kèm túi thơm hoa hồi cho mỗi hộp khăn.',
-    'SUBMITTED'
-  ),
-  (
-    'q2222222-qqqq-2222-qqqq-222222222222',
-    'r1111111-rrrr-1111-rrrr-111111111111',
-    'a2222222-aaaa-2222-aaaa-222222222222',
-    350000.00,
-    350000000.00,
-    25,
-    'Xưởng Đỗ Văn Hiển cam kết nhuộm màu xanh thảo dược không phai, thêu chỉ tơ tằm óng ánh.',
-    'SUBMITTED'
-  );
+CREATE TRIGGER detach_retail BEFORE DELETE ON retail_orders FOR EACH ROW
+    UPDATE reviews SET retail_order_id = NULL WHERE retail_order_id = OLD.id;
 
-INSERT INTO community_news (id, author_id, title, slug, content, category, cover_image_url, is_pinned, status, published_at)
-VALUES
-  (
-    'n1111111-nnnn-1111-nnnn-111111111111',
-    '11111111-1111-1111-1111-111111111111',
-    'Thông báo biến động giá kén tơ vàng tháng 11/2026',
-    'thong-bao-gia-ken-to-vang-thang-11-2026',
-    'Ban Quản lý Làng lụa Vạn Phúc xin thông báo: Do ảnh hưởng thời tiết giao mùa, giá thu mua kén tằm vàng chất lượng loại 1 tại các vùng nguyên liệu tăng nhẹ khoảng 5%, dao động ở mức 210.000đ - 230.000đ/kg kén tươi. Đề nghị các hộ chủ động điều chỉnh dự toán chào thầu.',
-    'MATERIAL_PRICE',
-    'https://images.unsplash.com/photo-1544816155-12df9643f363?q=80&w=800',
-    TRUE,
-    'PUBLISHED',
-    DATE_SUB(NOW(), INTERVAL 2 DAY)
-  );
+CREATE TRIGGER detach_quote BEFORE DELETE ON quotation_requests FOR EACH ROW
+    UPDATE reviews SET quotation_request_id = NULL WHERE quotation_request_id = OLD.id;
+
+DELIMITER //
+CREATE TRIGGER batch_owner_insert BEFORE INSERT ON product_batches FOR EACH ROW
+BEGIN
+    SET NEW.artisan_id = (SELECT artisan_id FROM products WHERE id = NEW.product_id);
+END//
+
+CREATE TRIGGER batch_owner_update BEFORE UPDATE ON product_batches FOR EACH ROW
+BEGIN
+    IF NEW.product_id <> OLD.product_id THEN
+        SET NEW.artisan_id = (SELECT artisan_id FROM products WHERE id = NEW.product_id);
+    END IF;
+END//
+
+CREATE TRIGGER reserve_slug_insert AFTER INSERT ON products FOR EACH ROW
+BEGIN
+    INSERT INTO product_slug_aliases (slug, product_id) VALUES (NEW.slug, NEW.id);
+END//
+
+CREATE TRIGGER reserve_slug_update AFTER UPDATE ON products FOR EACH ROW
+BEGIN
+    IF NEW.slug <> OLD.slug THEN
+        INSERT INTO product_slug_aliases (slug, product_id) VALUES (NEW.slug, NEW.id)
+        ON DUPLICATE KEY UPDATE product_id = product_id;
+        IF NOT EXISTS (SELECT 1 FROM product_slug_aliases WHERE slug = NEW.slug AND product_id = NEW.id FOR SHARE) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Product slug is reserved';
+        END IF;
+    END IF;
+END//
+
+-- Cộng/trừ trực tiếp trên hàng đích đang khóa. Không suy ra tổng từ trung bình đã làm tròn.
+CREATE PROCEDURE adjust_rating(IN workshop CHAR(36) CHARACTER SET ascii, IN item CHAR(36) CHARACTER SET ascii,
+                               IN points BIGINT, IN amount INT)
+BEGIN
+    UPDATE artisan_profiles
+    SET average_rating = COALESCE(ROUND(CAST(rating_sum + points AS DECIMAL(32, 14)) / NULLIF(total_reviews + amount, 0), 2), 5.00),
+        rating_sum = rating_sum + points, total_reviews = total_reviews + amount
+    WHERE id = workshop;
+    IF item IS NOT NULL THEN
+        UPDATE products
+        SET average_rating = COALESCE(ROUND(CAST(rating_sum + points AS DECIMAL(32, 14)) / NULLIF(total_reviews + amount, 0), 2), 5.00),
+            rating_sum = rating_sum + points, total_reviews = total_reviews + amount
+        WHERE id = item;
+    END IF;
+END//
+
+CREATE TRIGGER review_added AFTER INSERT ON reviews FOR EACH ROW
+    CALL adjust_rating(NEW.artisan_id, NEW.product_id, NEW.rating, 1)//
+
+CREATE TRIGGER review_removed AFTER DELETE ON reviews FOR EACH ROW
+    CALL adjust_rating(OLD.artisan_id, OLD.product_id, -OLD.rating, -1)//
+
+CREATE TRIGGER review_changed AFTER UPDATE ON reviews FOR EACH ROW
+BEGIN
+    IF OLD.artisan_id <> NEW.artisan_id OR NOT (OLD.product_id <=> NEW.product_id) THEN
+        CALL adjust_rating(OLD.artisan_id, OLD.product_id, -OLD.rating, -1);
+        CALL adjust_rating(NEW.artisan_id, NEW.product_id, NEW.rating, 1);
+    ELSEIF OLD.rating <> NEW.rating THEN
+        CALL adjust_rating(NEW.artisan_id, NEW.product_id, NEW.rating - OLD.rating, 0);
+    END IF;
+END//
+
+-- InnoDB không chạy trigger của bảng con khi CASCADE.
+CREATE TRIGGER remove_buyer_reviews BEFORE DELETE ON users FOR EACH ROW
+    DELETE FROM reviews WHERE buyer_id = OLD.id//
+
+CREATE TRIGGER remove_product_ratings BEFORE DELETE ON products FOR EACH ROW
+BEGIN
+    IF OLD.total_reviews > 0 THEN
+        CALL adjust_rating(OLD.artisan_id, NULL, -OLD.rating_sum, -OLD.total_reviews);
+    END IF;
+END//
+DELIMITER ;
+
+-- Dữ liệu minh họa tổng hợp, tài khoản không có mật khẩu đăng nhập.
+START TRANSACTION;
+SET @buyer = UUID(), @seller = UUID(), @admin = UUID(), @workshop = UUID(), @category = UUID();
+SET @product = UUID(), @batch = UUID(), @quote = UUID(), @bid = UUID(), @retail = UUID();
+
+INSERT INTO users (id, email, username, password_hash, full_name, role) VALUES
+    (@buyer, 'buyer@example.invalid', 'demo.buyer', '!', 'Khách mẫu', 'BUYER'),
+    (@seller, 'seller@example.invalid', 'demo.seller', '!', 'Nghệ nhân mẫu', 'ARTISAN'),
+    (@admin, 'admin@example.invalid', 'demo.admin', '!', 'Quản trị mẫu', 'ADMIN');
+
+INSERT INTO artisan_profiles (id, user_id, workshop_name, address, latitude, longitude, verification_status)
+VALUES (@workshop, @seller, 'Xưởng minh họa', 'Nha Xá', 20.631, 105.957, 'APPROVED');
+INSERT INTO categories (id, name, slug) VALUES (@category, 'Lụa tơ tằm', 'lua-to-tam');
+INSERT INTO products (id, artisan_id, category_id, name, slug, price, stock_quantity, production_steps)
+VALUES (@product, @workshop, @category, 'Lụa hồng đất', 'hong-dat', 690000, 8, JSON_ARRAY('Dệt lụa', 'Nhuộm màu'));
+INSERT INTO products (artisan_id, category_id, name, slug, pricing_mode)
+VALUES (@workshop, @category, 'Hộp nắng', 'hop-nang', 'CONTACT');
+INSERT INTO product_batches (id, product_id, artisan_id, batch_code, qr_code_url, total_quantity, production_steps)
+VALUES (@batch, @product, @workshop, 'DEMO-93', '/nhat-ky-lo', 10, JSON_ARRAY('Dệt lụa', 'Nhuộm màu'));
+INSERT INTO batch_logs (batch_id, stage, stage_title, description, step_order)
+VALUES (@batch, 'DET_LUA', 'Dệt lụa', 'Dệt thử trên khung', 1);
+
+INSERT INTO quotation_requests (id, buyer_id, title, specifications, target_quantity, deadline, status, target_artisan_id)
+VALUES (@quote, @buyer, 'Đặt lụa', 'Lụa trơn', 20, CURRENT_DATE + INTERVAL 30 DAY, 'ARTISANS_BIDDING', @workshop);
+INSERT INTO quote_recipients (quotation_request_id, artisan_id) VALUES (@quote, @workshop);
+INSERT INTO bids (id, quotation_request_id, artisan_id, proposed_price, proposed_completion_days)
+VALUES (@bid, @quote, @workshop, 12000000, 14);
+INSERT INTO retail_orders (id, order_code, buyer_id, recipient_name, recipient_phone, shipping_address, total_amount, status)
+VALUES (@retail, 'DEMO-ORDER', @buyer, 'Người nhận mẫu', '0000000000', 'Địa chỉ minh họa', 690000, 'DELIVERED');
+INSERT INTO retail_fulfillments (order_id, artisan_id, status) VALUES (@retail, @workshop, 'DELIVERED');
+INSERT INTO retail_order_items (order_id, product_id, artisan_id, quantity, unit_price, subtotal)
+VALUES (@retail, @product, @workshop, 1, 690000, 690000);
+INSERT INTO community_news (author_admin_id, title, slug, category, content, published_at) VALUES
+    (@admin, 'Ngày hội lụa', 'ngay-hoi-lua', 'FESTIVAL_EVENT', 'Giới thiệu nghề dệt lụa.', CURRENT_TIMESTAMP),
+    (@admin, 'Bản nháp', 'ban-nhap', 'POLICY_SUPPORT', 'Đang biên tập.', NULL),
+    (@admin, 'Tin hẹn giờ', 'tin-hen-gio', 'FESTIVAL_EVENT', 'Lịch dự kiến.', CURRENT_TIMESTAMP + INTERVAL 1 DAY);
+COMMIT;

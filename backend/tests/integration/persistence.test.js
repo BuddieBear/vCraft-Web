@@ -1,14 +1,79 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { createDatabaseAdapter, db } from "../../src/database/adapter.js";
 import { prisma } from "../../src/database/prisma.js";
 import { toProductDetailJson } from "../../src/presenters/product.presenter.js";
+import { pingDatabase } from "../../src/repositories/health.repository.js";
 import { recordProductHidden } from "../../src/repositories/audit-log.repository.js";
 import { hideProductOwnedByUser } from "../../src/repositories/products.repository.js";
-import { findPublicTimelineByBatchCode } from "../../src/repositories/traceability.repository.js";
+import { addOwnedLog, completeOwnedBatch, createOwnedBatch, findPrivateTimelineByBatchCode } from "../../src/repositories/traceability.repository.js";
 import { findActiveCredentialsByEmail, findActiveUserProfile } from "../../src/repositories/users.repository.js";
 import { getCatalogProduct, hideCatalogProduct } from "../../src/services/products.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+
+test("batch start and completion use Vietnam dates just after local midnight", async t => {
+    assertIsolatedTestDatabase();
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2032-01-01T17:05:00Z") });
+    let batch;
+    try {
+        const product = await prisma.product.findFirstOrThrow({
+            where: { pricingMode: "FIXED", isPublished: true, artisan: { verificationStatus: "APPROVED", isSuspended: false } },
+            select: { id: true, artisan: { select: { userId: true } } },
+        });
+        const { userId } = product.artisan;
+        batch = await createOwnedBatch(userId, {
+            productId: product.id, batchCode: randomUUID(), qrCodeUrl: "/qa", totalQuantity: 1,
+        });
+        assert.equal(batch.startedAt.toISOString().slice(0, 10), "2032-01-02");
+        for (const title of batch.productionSteps) {
+            await addOwnedLog(userId, batch.id, { stageTitle: title, description: "QA", evidenceImageUrls: [] });
+        }
+        t.mock.timers.setTime(Date.parse("2032-01-02T17:05:00Z"));
+        const completed = await completeOwnedBatch(userId, batch.id);
+        assert.equal(completed.completedAt.toISOString().slice(0, 10), "2032-01-03");
+    } finally {
+        if (batch) {
+            await prisma.batchLog.deleteMany({ where: { batchId: batch.id } });
+            await prisma.productBatch.delete({ where: { id: batch.id } });
+        }
+        await prisma.$disconnect();
+    }
+});
+
+test("portable reads match PostgreSQL and workshop locks are scoped to their transaction", async () => {
+    assertIsolatedTestDatabase();
+    const portable = createDatabaseAdapter({ dialect: "portable" });
+    try {
+        await pingDatabase(portable);
+        const workshop = await prisma.artisanProfile.findFirstOrThrow({
+            where: { verificationStatus: "APPROVED", isSuspended: false, user: { isActive: true, role: "ARTISAN" } },
+            select: { id: true, userId: true },
+        });
+        await prisma.$transaction(async tx => {
+            for (const options of [
+                { q: "lụa", sort: "asc" },
+                { q: "LUA", sort: "desc", minPrice: 0, inStock: true },
+                { q: "lụa".normalize("NFD"), sort: "newest", storefront: true },
+                { q: "tơ    tằm", skip: 1, take: 2 },
+            ]) {
+                const filters = { skip: 0, take: 20, ...options };
+                const expected = await db.productSearch.findMatchingProductIds(tx, filters);
+                if (options.q === "lụa") assert.ok(expected.length > 0);
+                assert.deepEqual(await portable.productSearch.findMatchingProductIds(tx, filters), expected);
+            }
+        }, { isolationLevel: "RepeatableRead" });
+
+        const tryLock = client => client.$queryRaw`SELECT id FROM artisan_profiles WHERE id = ${workshop.id}::uuid FOR UPDATE NOWAIT`;
+        await prisma.$transaction(async tx => {
+            assert.deepEqual(await db.locks.lockWorkshopForUser(tx, workshop.userId), [{ id: workshop.id }]);
+            await assert.rejects(tryLock(prisma), error => error.code === "P2010" && error.meta?.code === "55P03");
+        });
+        assert.deepEqual(await tryLock(prisma), [{ id: workshop.id }]);
+    } finally {
+        await prisma.$disconnect();
+    }
+});
 
 test("repositories, public DTO and product audit transaction", async () => {
     assertIsolatedTestDatabase();
@@ -26,11 +91,7 @@ test("repositories, public DTO and product audit transaction", async () => {
         assert.equal(profile.id, credentials.id);
         assert.ok(!Object.hasOwn(profile, "passwordHash"));
 
-        const timeline = await findPublicTimelineByBatchCode("NX-004");
-        assert.equal(timeline.product.slug, "hong-dat");
-        assert.deepEqual(timeline.logs.map(({ stepOrder }) => stepOrder), [1, 2, 3, 4, 5]);
-        assert.ok(!Object.hasOwn(timeline, "orderAssignmentId"));
-        assert.equal(await findPublicTimelineByBatchCode(slug), null);
+        assert.equal(await findPrivateTimelineByBatchCode("NX-004", { id: credentials.id, role: "BUYER" }), null);
         assert.equal(toProductDetailJson(await getCatalogProduct("hong-dat")).data.price, "690000");
         assert.equal(toProductDetailJson(await getCatalogProduct("hop-nang")).data.price, null);
 
@@ -39,10 +100,16 @@ test("repositories, public DTO and product audit transaction", async () => {
             select: { artisanId: true, artisan: { select: { userId: true } } },
         });
         const owner = { productId: id, userId: reference.artisan.userId };
+        const actor = { id: owner.userId, role: "ARTISAN" };
+        const timeline = await findPrivateTimelineByBatchCode("NX-004", actor);
+        assert.equal(timeline.product.slug, "hong-dat");
+        assert.deepEqual(timeline.logs.map(({ stepOrder }) => stepOrder), [1, 2, 3, 4, 5]);
+        assert.ok(!Object.hasOwn(timeline, "orderAssignmentId"));
+        assert.equal(await findPrivateTimelineByBatchCode(slug, actor), null);
         try {
             await prisma.user.update({ where: { id: owner.userId }, data: { isActive: false } });
             assert.equal(await getCatalogProduct("hong-dat"), null);
-            assert.equal(await findPublicTimelineByBatchCode("NX-004"), null);
+            assert.equal(await findPrivateTimelineByBatchCode("NX-004", actor), null);
         } finally {
             await prisma.user.update({ where: { id: owner.userId }, data: { isActive: true } });
         }

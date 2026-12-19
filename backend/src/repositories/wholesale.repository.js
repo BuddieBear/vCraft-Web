@@ -1,10 +1,14 @@
 import { prisma } from "../database/prisma.js";
-import { lockQuotation, lockArtisanAssignment, lockTradingArtisan } from "../database/postgresql/row-locks.js";
+import { db } from "../database/adapter.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
+import { sitePaths } from "../../../frontend/src/site-paths.js";
+import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
+import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 
 const biddingStates = ["SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
+const repeatableRead = { isolationLevel: "RepeatableRead" };
 const expiredQuote = () => new ApiError(409, "QUOTE_EXPIRED", "Yêu cầu báo giá đã hết hạn.");
 const noMatchingWorkshops = () => new ApiError(409, "NO_MATCHING_WORKSHOPS", "Không tìm thấy xưởng phù hợp có sản phẩm đã công bố cùng loại lụa. Hãy chọn xưởng cụ thể hoặc gửi Ban quản lý điều phối.");
 export function findBuyerQuote(quoteId, buyerId) {
@@ -23,20 +27,36 @@ export function findBuyerQuote(quoteId, buyerId) {
     });
 }
 
-export function findBuyerJournal(quoteId, buyerId) {
-    return prisma.quotationRequest.findFirst({
-        where: { id: quoteId, buyerId, buyer: { isActive: true, role: "BUYER" }, status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"] } },
+const journalScope = buyerId => ({
+    buyerId,
+    buyer: { isActive: true, role: "BUYER" },
+    status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"] },
+});
+
+const journalBatches = {
+    where: { status: { in: ["IN_PROGRESS", "COMPLETED"] } },
+    orderBy: [{ startedAt: "asc" }, { batchCode: "asc" }],
+    select: { id: true, batchCode: true, status: true, totalQuantity: true },
+};
+
+export function listBuyerJournals(buyerId, { skip, take }) {
+    return prisma.quotationRequest.findMany({
+        where: journalScope(buyerId),
+        orderBy: [{ status: "asc" }, { deadline: "asc" }, { id: "asc" }],
+        skip, take,
         select: {
             id: true, title: true, status: true, targetQuantity: true, deadline: true,
             assignments: {
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
                 select: {
-                    id: true, status: true, allocatedQuantity: true, agreedPrice: true,
                     artisan: { select: { workshopName: true } },
                     batches: {
-                        where: { status: { in: ["IN_PROGRESS", "COMPLETED"] } },
-                        orderBy: [{ startedAt: "asc" }, { batchCode: "asc" }],
-                        select: { id: true, batchCode: true, status: true, totalQuantity: true },
+                        ...journalBatches,
+                        select: {
+                            ...journalBatches.select, productionSteps: true,
+                            _count: { select: { logs: true } },
+                            logs: { orderBy: { stepOrder: "desc" }, take: 1, select: { stageTitle: true, loggedAt: true } },
+                        },
                     },
                 },
             },
@@ -44,16 +64,33 @@ export function findBuyerJournal(quoteId, buyerId) {
     });
 }
 
-export async function lockQuote(tx, id) {
-        const rows = await lockQuotation(tx, id);
+export function findBuyerJournal(quoteId, buyerId) {
+    return prisma.quotationRequest.findFirst({
+        where: { id: quoteId, ...journalScope(buyerId) },
+        select: {
+            id: true, title: true, status: true, targetQuantity: true, deadline: true,
+            assignments: {
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                select: {
+                    id: true, status: true, allocatedQuantity: true, agreedPrice: true,
+                    artisan: { select: { workshopName: true } },
+                    batches: journalBatches,
+                },
+            },
+        },
+    });
+}
+
+async function lockQuote(tx, id) {
+        const rows = await db.locks.lockQuotation(tx, id);
         return rows.length ? tx.quotationRequest.findUnique({ where: { id } }) : null;
 }
 
-export function activeUser(tx, id, role) {
+function activeUser(tx, id, role) {
         return tx.user.findFirst({ where: { id, role, isActive: true }, select: { id: true } });
 }
 
-export function approvedArtisan(tx, userId) {
+function approvedArtisan(tx, userId) {
         return tx.artisanProfile.findFirst({ where: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } }, select: { id: true, userId: true, isSuspended: true } });
 }
 export function findApprovedArtisan(userId) { return approvedArtisan(prisma, userId); }
@@ -71,15 +108,8 @@ function artisanQuoteFields(artisanId) {
     return {
         id: true, title: true, specifications: true, targetQuantity: true, deadline: true, maxBudget: true,
         preferredWeaveType: true, attachmentUrls: true, status: true,
-        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, revision: true } },
+        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, sampleImages: true, revision: true } },
     };
-}
-export function listOpenQuotes(artisanId, { skip, take, today, view }) {
-    const scope = view === "mine" ? { bids: { some: { artisanId } } } : openToArtisan(artisanId, today);
-    return prisma.quotationRequest.findMany({
-        where: { buyer: { isActive: true, role: "BUYER" }, ...scope }, select: artisanQuoteFields(artisanId),
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
-    });
 }
 export function findArtisanQuote(artisanId, quoteId, today, isSuspended) {
     const ownBid = { bids: { some: { artisanId } } };
@@ -88,33 +118,62 @@ export function findArtisanQuote(artisanId, quoteId, today, isSuspended) {
         select: artisanQuoteFields(artisanId),
     });
 }
-export function listArtisanAssignments(artisanId, { skip, take }) {
-    return prisma.$transaction(async (tx) => {
-        const assignments = await tx.orderAssignment.findMany({ where: { artisanId }, include: { quotationRequest: { select: { title: true, deadline: true } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
-        if (!assignments.length) return assignments;
-        const totals = await tx.productBatch.groupBy({
-            by: ["orderAssignmentId", "status"],
-            where: { orderAssignmentId: { in: assignments.map(({ id }) => id) }, status: { not: "CANCELLED" } },
-            _sum: { totalQuantity: true },
-        });
-        const progress = new Map(assignments.map(({ id }) => [id, { batchedQuantity: 0, completedQuantity: 0 }]));
-        for (const row of totals) {
-            const quantity = row._sum.totalQuantity ?? 0;
-            const entry = progress.get(row.orderAssignmentId);
-            entry.batchedQuantity += quantity;
-            if (row.status === "COMPLETED") entry.completedQuantity += quantity;
-        }
-        return assignments.map((assignment) => ({ ...assignment, ...progress.get(assignment.id) }));
-    }, { isolationLevel: "RepeatableRead" });
+async function withBatchProgress(tx, assignments) {
+    if (!assignments.length) return assignments;
+    const totals = await tx.productBatch.groupBy({
+        by: ["orderAssignmentId", "status"],
+        where: { orderAssignmentId: { in: assignments.map(({ id }) => id) }, status: { not: "CANCELLED" } },
+        _sum: { totalQuantity: true },
+    });
+    const progress = new Map(assignments.map(({ id }) => [id, { batchedQuantity: 0, completedQuantity: 0 }]));
+    for (const row of totals) {
+        const quantity = row._sum.totalQuantity ?? 0;
+        const entry = progress.get(row.orderAssignmentId);
+        entry.batchedQuantity += quantity;
+        if (row.status === "COMPLETED") entry.completedQuantity += quantity;
+    }
+    return assignments.map(assignment => ({ ...assignment, ...progress.get(assignment.id) }));
 }
-export function listBuyerQuotes(userId, { skip, take }) {
-        return prisma.quotationRequest.findMany({ where: { buyerId: userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+const workshopName = { select: { workshopName: true } };
+const adminQuoteRelations = {
+    targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
+    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, artisan: workshopName } },
+    recipients: { select: { artisanId: true } },
+    assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan: workshopName } },
+};
+
+function pageWithCounts(options, findIds, count, load) {
+    return prisma.$transaction(async tx => {
+        const ids = (await findIds(tx, options)).map(({ id }) => id);
+        const records = ids.length ? await load(tx, { in: ids }) : [];
+        const byId = new Map(records.map(record => [record.id, record]));
+        return { rows: ids.map(id => byId.get(id)), counts: await count(tx, options) };
+    }, repeatableRead);
 }
-export function listAcceptedQuotes({ skip, take, status = "BUYER_ACCEPTED" }) {
-        const artisan = { select: { workshopName: true } };
-        return prisma.quotationRequest.findMany({ where: {
-            status: { not: "DRAFT", ...(status !== "ALL" && { equals: status }) },
-        }, include: { targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } }, bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, artisan } }, recipients: { select: { artisanId: true } }, assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+
+export function listBuyerQuotesWithCounts(buyerId, options) {
+    return pageWithCounts({ ...options, buyerId }, db.wholesaleSearch.findMatchingBuyerQuoteIds, db.wholesaleSearch.countBuyerQuotesByStatus,
+        (tx, id) => tx.quotationRequest.findMany({ where: { id, buyerId } }));
+}
+
+export function listAdminQuotesWithCounts(options) {
+    return pageWithCounts(options, db.wholesaleSearch.findMatchingAdminQuoteIds, db.wholesaleSearch.countAdminQuotesByStatus,
+        (tx, id) => tx.quotationRequest.findMany({
+            where: { id, status: { not: "DRAFT" } }, include: adminQuoteRelations,
+        }));
+}
+
+export function listOpenQuotesWithCounts(artisanId, options) {
+    return pageWithCounts({ ...options, artisanId }, db.wholesaleSearch.findMatchingArtisanQuoteIds, db.wholesaleSearch.countArtisanQuotesByStatus,
+        (tx, id) => tx.quotationRequest.findMany({ where: { id }, select: artisanQuoteFields(artisanId) }));
+}
+
+export function listArtisanAssignmentsWithCounts(artisanId, options) {
+    return pageWithCounts({ ...options, artisanId }, db.wholesaleSearch.findMatchingArtisanAssignmentIds, db.wholesaleSearch.countArtisanAssignmentsByStatus,
+        async (tx, id) => withBatchProgress(tx, await tx.orderAssignment.findMany({
+            where: { id, artisanId },
+            include: { quotationRequest: { select: { title: true, deadline: true, preferredWeaveType: true } } },
+        })));
 }
 
 async function requireAvailableWorkshops(tx, artisanIds) {
@@ -141,8 +200,10 @@ async function quoteWorkshops(tx, { targetArtisanId, artisanIds, preferredWeaveT
     };
 }
 
-export function createQuote(data) {
-    return prisma.$transaction(async (tx) => {
+export async function createQuote(data) {
+    let createdNotifications = [];
+    const quote = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, data.userId, "BUYER")) throw new Error("Buyer is not active");
         const selected = data.targetArtisanId ? [data.targetArtisanId] : data.artisanIds;
         let artisans = [];
@@ -163,10 +224,29 @@ export function createQuote(data) {
         } });
         if (data.submitMode === "SEND" && artisans.length) {
             const linkUrl = data.linkForQuote ? data.linkForQuote(quote.id) : null;
-            await tx.notification.createMany({ data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })) });
+            createdNotifications = await tx.notification.createManyAndReturn({
+                data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })),
+                select: notificationSelect,
+            });
+        } else if (data.submitMode === "DISPATCH") {
+            const admins = await findActiveAdminUserIds(tx);
+            if (admins.length) {
+                createdNotifications = await tx.notification.createManyAndReturn({
+                    data: admins.map(({ id: recipient }) => ({
+                        userId: recipient,
+                        title: "Yêu cầu điều phối đặt sỉ mới",
+                        message: quote.title,
+                        type: "QUOTE_REQUEST",
+                        linkUrl: sitePaths.wholesale,
+                    })),
+                    select: notificationSelect,
+                });
+            }
         }
         return quote;
     });
+    publishNotificationsCreated(createdNotifications);
+    return quote;
 }
 
 export function replaceDraftWorkshops(userId, quoteId, artisanIds) {
@@ -181,19 +261,39 @@ export function replaceDraftWorkshops(userId, quoteId, artisanIds) {
     });
 }
 
-export function submitForDispatch(userId, quoteId, deadlinePassed) {
-    return prisma.$transaction(async (tx) => {
+export async function submitForDispatch(userId, quoteId, deadlinePassed) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (quote.targetArtisanId || await tx.quoteRecipient.count({ where: { quotationRequestId: quoteId } })) throw new Error("Quote not found or invalid state");
-        return tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "PENDING_DISPATCH" } });
+        const updated = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "PENDING_DISPATCH" } });
+        const admins = await findActiveAdminUserIds(tx);
+        if (admins.length) {
+            createdNotifications = await tx.notification.createManyAndReturn({
+                data: admins.map(({ id: recipient }) => ({
+                    userId: recipient,
+                    title: "Yêu cầu điều phối đặt sỉ mới",
+                    message: quote.title,
+                    type: "QUOTE_REQUEST",
+                    linkUrl: sitePaths.wholesale,
+                })),
+                select: notificationSelect,
+            });
+        }
+        return updated;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
-    return prisma.$transaction(async (tx) => {
+export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
@@ -209,13 +309,20 @@ export function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
             data: routed.recipientIds.map(artisanId => ({ quotationRequestId: quoteId, artisanId })),
         });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "SENT_TO_ARTISANS" } });
-        await tx.notification.createMany({ data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })) });
+        createdNotifications = await tx.notification.createManyAndReturn({
+            data: artisans.map(({ userId: recipient }) => ({ userId: recipient, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })),
+            select: notificationSelect,
+        });
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed, linkUrl) {
-    return prisma.$transaction(async (tx) => {
+export async function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed, linkUrl) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "PENDING_DISPATCH") throw new Error("Quote not found or invalid state");
@@ -226,31 +333,45 @@ export function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed, linkU
         if (artisans.length !== artisanIds.length) throw new Error("Artisan is unavailable");
         await tx.quoteRecipient.createMany({ data: artisans.map((artisan) => ({ quotationRequestId: quoteId, artisanId: artisan.id })) });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "SENT_TO_ARTISANS" } });
-        await tx.notification.createMany({ data: artisans.map((artisan) => ({ userId: artisan.userId, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })) });
+        createdNotifications = await tx.notification.createManyAndReturn({
+            data: artisans.map((artisan) => ({ userId: artisan.userId, title: "Yêu cầu báo giá mới", message: quote.title, type: "QUOTE_REQUEST", linkUrl })),
+            select: notificationSelect,
+        });
         await tx.auditLog.create({ data: { userId, action: "QUOTE_DISPATCHED", targetTable: "quotation_requests", targetRecordId: quoteId, metadata: { artisanIds } } });
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function closeExpiredDispatch(userId, quoteId, deadlinePassed, linkUrl) {
-    return prisma.$transaction(async tx => {
+export async function closeExpiredDispatch(userId, quoteId, deadlinePassed, linkUrl) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async tx => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "PENDING_DISPATCH" || !deadlinePassed(quote.deadline)) throw new Error("Quote not found or invalid state");
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "CANCELLED" } });
         await tx.auditLog.create({ data: { userId, action: "QUOTE_EXPIRED_CLOSED", targetTable: "quotation_requests", targetRecordId: quoteId } });
-        await tx.notification.create({ data: { userId: quote.buyerId, title: "Yêu cầu điều phối đã hết hạn", message: quote.title, type: "ORDER_STATUS", linkUrl } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title: "Yêu cầu điều phối đã hết hạn", message: quote.title, type: "ORDER_STATUS", linkUrl },
+            select: notificationSelect,
+        }));
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function submitBid(data, deadlinePassed, linkUrl, action = "create") {
-    return prisma.$transaction(async (tx) => {
+export async function submitBid(data, deadlinePassed, linkUrl, action = "create") {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         const quote = await lockQuote(tx, data.quoteId);
         if (!quote || !biddingStates.includes(quote.status)) throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (!await activeUser(tx, quote.buyerId, "BUYER")) throw new Error("Quote buyer is unavailable");
-        const [artisan] = await lockTradingArtisan(tx, data.userId);
+        const [artisan] = await db.locks.lockTradingArtisan(tx, data.userId);
         if (!artisan || (quote.targetArtisanId && quote.targetArtisanId !== artisan.id)) throw new Error("Artisan cannot bid on quote");
         const recipients = await tx.quoteRecipient.count({ where: { quotationRequestId: data.quoteId } });
         if (recipients && !await tx.quoteRecipient.findUnique({ where: { quotationRequestId_artisanId: { quotationRequestId: data.quoteId, artisanId: artisan.id } } })) throw new Error("Artisan cannot bid on quote");
@@ -268,13 +389,20 @@ export function submitBid(data, deadlinePassed, linkUrl, action = "create") {
         const hasBids = !withdrawing || await tx.bid.count({ where: { quotationRequestId: data.quoteId, status: "SUBMITTED" } });
         await tx.quotationRequest.update({ where: { id: data.quoteId }, data: { status: hasBids ? "ARTISANS_BIDDING" : "SENT_TO_ARTISANS" } });
         const title = { create: "Có báo giá mới", edit: "Báo giá đã được cập nhật", withdraw: "Xưởng đã rút báo giá" }[action];
-        await tx.notification.create({ data: { userId: quote.buyerId, title, message: quote.title, type: "BID_RECEIVED", linkUrl } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title, message: quote.title, type: "BID_RECEIVED", linkUrl },
+            select: notificationSelect,
+        }));
         return bid;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions) {
-    return prisma.$transaction(async (tx) => {
+export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "ARTISANS_BIDDING") throw new Error("Quote not found or invalid state");
@@ -293,9 +421,14 @@ export function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, all
         await tx.bid.updateMany({ where: { quotationRequestId: quoteId, status: "SUBMITTED", id: { notIn: bidIds } }, data: { status: "REJECTED" } });
         await tx.bid.updateMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, data: { status: "ACCEPTED" } });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "BUYER_ACCEPTED" } });
-        await tx.notification.createMany({ data: bids.map((bid) => ({ userId: bid.artisan.userId, title: "Báo giá được chấp nhận", message: quote.title, type: "BID_ACCEPTED", linkUrl })) });
+        createdNotifications = await tx.notification.createManyAndReturn({
+            data: bids.map((bid) => ({ userId: bid.artisan.userId, title: "Báo giá được chấp nhận", message: quote.title, type: "BID_ACCEPTED", linkUrl })),
+            select: notificationSelect,
+        });
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
 async function createAssignments(tx, quote, bids, allocations) {
@@ -320,17 +453,22 @@ export function assignBids(userId, quoteId, allocations) {
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "BUYER_ACCEPTED") throw new Error("Quote not found or invalid state");
+        const existingCount = await tx.orderAssignment.count({ where: { quotationRequestId: quoteId } });
+        if (existingCount > 0) throw new ApiError(409, "ALREADY_ASSIGNED", "Yêu cầu này đã được phân công cho các xưởng.");
         const bids = await tx.bid.findMany({
             where: { quotationRequestId: quoteId, status: "ACCEPTED" },
             include: { artisan: { select: { verificationStatus: true, user: { select: { isActive: true, role: true } } } } },
         });
+        if (!bids.length) throw new Error("Quote not found or invalid state");
         if (bids.some(({ artisan }) => artisan.verificationStatus !== "APPROVED" || !artisan.user.isActive || artisan.user.role !== "ARTISAN")) throw new Error("Artisan is unavailable");
         return createAssignments(tx, quote, bids, allocations);
     });
 }
 
-export function advanceAssignment(userId, assignmentId, status, linkForQuote) {
-    return prisma.$transaction(async (tx) => {
+export async function advanceAssignment(userId, assignmentId, status, linkForQuote) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         const initial = await tx.orderAssignment.findUnique({ where: { id: assignmentId }, select: { quotationRequestId: true } });
         if (!initial) throw new Error("Assignment not found");
         const quote = await lockQuote(tx, initial.quotationRequestId);
@@ -339,7 +477,7 @@ export function advanceAssignment(userId, assignmentId, status, linkForQuote) {
         if (!artisan) throw new Error("Artisan is not active");
         const previous = { IN_PRODUCTION: "ASSIGNED", READY_FOR_DELIVERY: "IN_PRODUCTION", COMPLETED: "READY_FOR_DELIVERY" }[status];
         if (status === "READY_FOR_DELIVERY") {
-            const [assignment] = await lockArtisanAssignment(tx, assignmentId, artisan.id);
+            const [assignment] = await db.locks.lockArtisanAssignment(tx, assignmentId, artisan.id);
             if (!assignment) throw new Error("Assignment not found or invalid state");
             const unfinished = await tx.productBatch.findFirst({ where: { orderAssignmentId: assignmentId, orderAssignment: { artisanId: artisan.id }, status: { in: ["PLANNING", "IN_PROGRESS"] } }, select: { id: true } });
             if (unfinished) throw new Error("Assignment has unfinished batches");
@@ -355,7 +493,12 @@ export function advanceAssignment(userId, assignmentId, status, linkForQuote) {
         if (updated.count !== 1) throw new Error("Assignment not found or invalid state");
         const remaining = await tx.orderAssignment.count({ where: { quotationRequestId: quote.id, status: { not: "COMPLETED" } } });
         await tx.quotationRequest.update({ where: { id: quote.id }, data: { status: remaining === 0 ? "DELIVERED" : "IN_PRODUCTION" } });
-        await tx.notification.create({ data: { userId: quote.buyerId, title: "Tiến độ đơn hàng", message: quote.title, type: "ORDER_STATUS", linkUrl: linkForQuote(quote.id) } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title: "Tiến độ đơn hàng", message: quote.title, type: "ORDER_STATUS", linkUrl: linkForQuote(quote.id) },
+            select: notificationSelect,
+        }));
         return tx.orderAssignment.findUnique({ where: { id: assignmentId } });
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }

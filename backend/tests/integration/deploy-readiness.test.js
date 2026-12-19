@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import express from "express";
 import { parseHost, parsePort, parseTrustProxy } from "../../src/config/network.js";
-import { batchLandingUrl } from "../../src/config/trace-url.js";
+import { privateBatchLandingUrl } from "../../src/config/trace-url.js";
 import { createHealthRouter } from "../../src/routes/health.routes.js";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
@@ -42,9 +42,9 @@ test("parseTrustProxy, parsePort, parseHost, and QR default port enforce strict 
         assert.equal(parseHost(), "127.0.0.1");
 
         process.env.PORT = "";
-        assert.equal(batchLandingUrl("NX-001"), "http://127.0.0.1:5000/trace/NX-001");
+        assert.equal(privateBatchLandingUrl("NX-001"), "http://127.0.0.1:5000/trace/private/NX-001");
         process.env.PORT = " 5050 ";
-        assert.equal(batchLandingUrl("NX-001"), "http://127.0.0.1:5050/trace/NX-001");
+        assert.equal(privateBatchLandingUrl("NX-001"), "http://127.0.0.1:5050/trace/private/NX-001");
     } finally {
         if (previousTrustProxy === undefined) delete process.env.TRUST_PROXY;
         else process.env.TRUST_PROXY = previousTrustProxy;
@@ -252,6 +252,9 @@ test("startup fails fast on invalid TRUST_PROXY/PORT and enforces rate limiting 
                     } else {
                         assert.equal(response.status, 429, "21st request should return 429");
                         assert.equal(payload.error?.code, "RATE_LIMITED");
+                        assert.ok(Number(response.headers.get("retry-after")) > 0);
+                        assert.match(response.headers.get("cache-control"), /no-store/);
+                        assert.equal(response.headers.get("x-frame-options"), "DENY");
                     }
                 }
 

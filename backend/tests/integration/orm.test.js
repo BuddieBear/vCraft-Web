@@ -8,7 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { assertSeparateTestDatabase, testDatabase } from "../test-env.js";
-import { artisans, batches, products } from "../../../frontend/src/data/demo-data.js";
+import { artisans, batches, products } from "../../../prisma/demo-data.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -22,8 +22,25 @@ const authUsernameTest = fileURLToPath(new URL("./auth-username.test.js", import
 const privateTraceabilityTest = fileURLToPath(new URL("./traceability-private-qr.test.js", import.meta.url));
 const workshopMatchingTest = fileURLToPath(new URL("./workshop-matching.test.js", import.meta.url));
 const deployReadinessTest = fileURLToPath(new URL("./deploy-readiness.test.js", import.meta.url));
+const adminAnalyticsSseTest = fileURLToPath(new URL("./admin-analytics-and-sse.test.js", import.meta.url));
+const wholesaleBatchE2eTest = fileURLToPath(new URL("./wholesale-batch-e2e.test.js", import.meta.url));
+const edgeCasesSection15Test = fileURLToPath(new URL("./edge-cases-section-1-5.test.js", import.meta.url));
+const specAuditFixesTest = fileURLToPath(new URL("./spec-audit-fixes.test.js", import.meta.url));
+const batchLookup11Test = fileURLToPath(new URL("./batch-lookup-1-1.test.js", import.meta.url));
+const guestPublicAccess12Test = fileURLToPath(new URL("./guest-public-access-1-2.test.js", import.meta.url));
+const catalogFilter14Test = fileURLToPath(new URL("./catalog-filter-1-4.test.js", import.meta.url));
+const adminArtisanFilter15Test = fileURLToPath(new URL("./admin-artisan-filter-1-5.test.js", import.meta.url));
+const retailOrderFilter16Test = fileURLToPath(new URL("./retail-order-filter-1-6.test.js", import.meta.url));
+const wholesaleFilter17Test = fileURLToPath(new URL("./wholesale-filter-1-7.test.js", import.meta.url));
+const accountLifecycle18Test = fileURLToPath(new URL("./account-lifecycle-1-8.test.js", import.meta.url));
+const retailCheckout19Test = fileURLToPath(new URL("./retail-checkout-1-9.test.js", import.meta.url));
+const artisanWorkshop110Test = fileURLToPath(new URL("./artisan-workshop-1-10.test.js", import.meta.url));
+const adminDashboardNews111Test = fileURLToPath(new URL("./admin-dashboard-news-1-11.test.js", import.meta.url));
+const artisanMap112Test = fileURLToPath(new URL("./artisan-map-1-12.test.js", import.meta.url));
+const verifiedReviews113Test = fileURLToPath(new URL("./verified-reviews-1-13.test.js", import.meta.url));
+const inputValidation61Test = fileURLToPath(new URL("./input-validation-6-1.test.js", import.meta.url));
 
-test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 240_000 }, async () => {
+test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeout: 480_000 }, async () => {
     const { url, name } = testDatabase();
     assertSeparateTestDatabase(name);
 
@@ -142,6 +159,24 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("private-qr-traceability", privateTraceabilityTest);
         runTestSuite("workshop-matching", workshopMatchingTest);
         runTestSuite("deploy-readiness", deployReadinessTest);
+        runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
+        runTestSuite("wholesale-batch-e2e", wholesaleBatchE2eTest);
+        runTestSuite("edge-cases-section-1-5", edgeCasesSection15Test);
+        runTestSuite("spec-audit-fixes", specAuditFixesTest);
+        runTestSuite("batch-lookup-1-1", batchLookup11Test);
+        runTestSuite("guest-public-access-1-2", guestPublicAccess12Test);
+        runTestSuite("catalog-filter-1-4", catalogFilter14Test);
+        runTestSuite("admin-artisan-filter-1-5", adminArtisanFilter15Test);
+        runTestSuite("retail-order-filter-1-6", retailOrderFilter16Test);
+        runTestSuite("wholesale-filter-1-7", wholesaleFilter17Test);
+        runTestSuite("account-lifecycle-1-8", accountLifecycle18Test);
+        runTestSuite("retail-checkout-1-9", retailCheckout19Test);
+        runTestSuite("artisan-workshop-1-10", artisanWorkshop110Test);
+        runTestSuite("admin-dashboard-news-1-11", adminDashboardNews111Test);
+        runTestSuite("artisan-map-1-12", artisanMap112Test);
+        runTestSuite("verified-reviews-1-13", verifiedReviews113Test);
+        runTestSuite("input-validation-6-1", inputValidation61Test);
+        runTestSuite("seo-8-2", fileURLToPath(new URL("./seo.test.js", import.meta.url)));
     } finally {
         await prisma.$disconnect();
     }

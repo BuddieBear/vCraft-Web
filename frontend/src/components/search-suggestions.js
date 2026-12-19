@@ -1,3 +1,6 @@
+import { highlightParts, suggestionValue } from "../data/search-highlight.js";
+import { foldVietnamese } from "../data/formatters.js";
+
 export function mountSearchSuggestions(input, select) {
   const wrapper = document.createElement("div");
   wrapper.className = "search-suggestions";
@@ -18,6 +21,7 @@ export function mountSearchSuggestions(input, select) {
   let options = [];
   let active = -1;
   let dismissed = false;
+  let composing = false;
 
   function setActive(index) {
     active = index;
@@ -39,26 +43,47 @@ export function mountSearchSuggestions(input, select) {
 
   function choose(index) {
     const product = options[index];
-    if (!product) return;
-    input.value = product.name.slice(0, input.maxLength);
+    if (!product || list.hidden) return;
+    input.value = suggestionValue(product.name, input.maxLength);
+    clear();
     dismissed = true;
-    show(false);
     select();
   }
 
-  input.addEventListener("input", () => {
+  function clear() {
     dismissed = false;
     options = [];
+    list.replaceChildren();
     show(false);
+  }
+  function dismiss() {
+    dismissed = true;
+    show(false);
+  }
+  function outside(event) {
+    if (!wrapper.contains(event.target)) dismiss();
+  }
+  input.addEventListener("compositionstart", () => { composing = true; clear(); });
+  input.addEventListener("compositionend", () => { composing = false; });
+  input.addEventListener("input", clear);
+  input.addEventListener("click", () => {
+    if (composing || !list.hidden || !options.length) return;
+    dismissed = false;
+    show(true);
   });
-  input.addEventListener("blur", () => show(false));
-  input.addEventListener("focus", () => show(options.length > 0 && !dismissed));
+  input.addEventListener("blur", () => {
+    document.removeEventListener("pointerdown", outside, true);
+    dismiss();
+  });
+  input.addEventListener("focus", () => {
+    document.addEventListener("pointerdown", outside, true);
+    show(options.length > 0 && !dismissed);
+  });
   input.addEventListener("keydown", event => {
-    if (event.isComposing) return;
-    if (event.key === "Escape" && !list.hidden) {
+    if (composing || event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && (input.value || !list.hidden)) {
       event.preventDefault();
-      dismissed = true;
-      show(false);
+      dismiss();
     } else if (options.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
       dismissed = false;
@@ -71,17 +96,30 @@ export function mountSearchSuggestions(input, select) {
     }
   });
 
-  return function showMatches(matches) {
-    options = input.value.trim().length >= 2 ? matches.slice(0, 5) : [];
+  return function showMatches(matches, expectedQuery) {
+    if (expectedQuery !== undefined && expectedQuery !== input.value.trim()) return;
+    const query = input.value.trim();
+    options = !composing && [...foldVietnamese(query)].length >= 2 ? matches.slice(0, 5) : [];
     list.replaceChildren(...options.map((product, index) => {
       const option = document.createElement("li");
       option.id = list.id + "-" + index;
       option.role = "option";
-      option.textContent = product.name;
+      for (const { text, match } of highlightParts(product.name, query)) {
+        if (!match) option.append(text);
+        else {
+          const mark = document.createElement("mark");
+          mark.textContent = text;
+          option.append(mark);
+        }
+      }
+      option.addEventListener("pointerdown", event => event.preventDefault());
       option.addEventListener("mousedown", event => event.preventDefault());
-      option.addEventListener("click", () => choose(index));
+      option.addEventListener("click", () => {
+        if (list.children[index] === option) choose(index);
+      });
       return option;
     }));
+    list.scrollTop = 0;
     setActive(-1);
     show(document.activeElement === input && Boolean(options.length) && !dismissed);
   };

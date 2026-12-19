@@ -14,8 +14,8 @@ Mở [localhost:5000](http://localhost:5000/) hoặc cổng `PORT` đã cấu h�
 
 ## Dữ liệu và ảnh minh họa
 
-- [Dữ liệu mẫu](src/data/demo-data.js) gồm 24 sản phẩm, 5 xưởng giả lập và 4 lô dệt mã NX-001 đến NX-004. Mở mục Nhật ký lô hoặc chọn lô từ chi tiết sản phẩm để lấy QR của lô. Lô NX-004 minh họa một mẻ nhuộm củ nâu.
-- [Hướng dẫn theo sản phẩm](src/data/product-production.js) dùng chung trong chi tiết sản phẩm, trang quy trình mở từ QR và trang truy xuất lô. Ảnh minh họa thao tác được tạo bằng ImageGen và có chú thích. Các mẫu của Nhaxasilk và Vũ Việt Silk dùng ảnh thành phẩm do cơ sở công bố. Phần hướng dẫn tham khảo [quy trình dệt lụa Nha Xá](https://nhaxa.vn/blog/quy-trinh-san-xuat-lua-to-tam-truyen-thong) và [thông tin mẫu lụa của Nhaxasilk](https://nhaxasilk.com/lua-hoa-tiet-tho-roi-tr38).
+- [Dữ liệu mẫu](../prisma/demo-data.js) dùng để khởi tạo CSDL. Lô tạo riêng trong xưởng chỉ xưởng đó xem được. Người mua mở Nhật ký lô để xem tiến độ các đơn đặt sỉ đã chốt của mình.
+- [Hướng dẫn theo sản phẩm](src/data/product-production.js) dùng chung trong chi tiết sản phẩm, trang quy trình mở từ QR sản phẩm. Ảnh minh họa thao tác được tạo bằng ImageGen và có chú thích. Các mẫu của Nhaxasilk và Vũ Việt Silk dùng ảnh thành phẩm do cơ sở công bố. Phần hướng dẫn tham khảo [quy trình dệt lụa Nha Xá](https://nhaxa.vn/blog/quy-trinh-san-xuat-lua-to-tam-truyen-thong) và [thông tin mẫu lụa của Nhaxasilk](https://nhaxasilk.com/lua-hoa-tiet-tho-roi-tr38).
 - QR dùng đường dẫn từ `QR_BASE_URL`. Khi demo bằng điện thoại, đặt URL này về máy chủ mà điện thoại có thể truy cập, giữ phần đường dẫn `/trace`.
 - [Ảnh WebP](public/images/) được tạo bằng ImageGen tích hợp. Ảnh đầu trang minh họa xưởng nhuộm lụa Nha Xá. Ảnh con thoi, sản phẩm và chân dung giả lập minh họa nghề dệt.
 - Địa danh và thông tin về nghề nhuộm tham khảo từ [Sở Du lịch Ninh Bình](https://sodulich.ninhbinh.gov.vn/vi/du-lich-lang-nghe/nghe-det-lua-nha-xa-hon-lua-gan-nghin-nam-ben-bo-song-hong-2408.html).

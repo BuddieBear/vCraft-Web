@@ -1,8 +1,11 @@
 import { prisma } from "../database/prisma.js";
-import { lockActiveUserPassword, lockWorkshopForUser } from "../database/postgresql/row-locks.js";
+import { db } from "../database/adapter.js";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../middlewares/api-error.js";
+import { sitePaths } from "../../../frontend/src/site-paths.js";
+import { notificationSelect } from "./notifications.repository.js";
+import { publishNotificationsCreated } from "../realtime/notification-stream.js";
 
 export function createBuyer({ email, username = null, fullName, passwordHash }) {
     return prisma.user.create({ data: { email, username, fullName, passwordHash, role: "BUYER" }, select: { id: true, email: true, username: true, fullName: true, role: true } });
@@ -14,20 +17,66 @@ export function createArtisanAccount(userId, account, profile) {
         return user;
     });
 }
-export function listAdminArtisans({ skip, take, status }) {
+const adminArtisanSelect = {
+    id: true,
+    userId: true,
+    workshopName: true,
+    address: true,
+    createdAt: true,
+    rejectionReason: true,
+    reviewVersion: true,
+    verificationStatus: true,
+    isSuspended: true,
+    pendingIdentity: true,
+    user: { select: { email: true, username: true, fullName: true, isActive: true } },
+};
+
+function adminArtisanWhere(status) {
     const identity = status === "IDENTITY_REVIEW";
     const approved = identity || status === "APPROVED" || status === "SUSPENDED";
-    return prisma.artisanProfile.findMany({
-        where: {
+    return {
+        user: { role: "ARTISAN" },
+        ...(status !== "ALL" && {
             verificationStatus: approved ? "APPROVED" : status,
-            ...(identity ? { pendingIdentity: { not: Prisma.DbNull } } : approved && { isSuspended: status === "SUSPENDED" }),
-        },
-        select: { id: true, userId: true, workshopName: true, address: true, createdAt: true, rejectionReason: true, user: { select: { email: true, username: true, fullName: true, isActive: true } } },
+            ...(identity ? { pendingIdentity: { not: Prisma.DbNull } } : approved ? { isSuspended: status === "SUSPENDED" } : {}),
+        }),
+    };
+}
+
+export function listAdminArtisans({ skip, take, status = "PENDING", q }) {
+    if (q) return listAdminArtisansWithCounts({ skip, take, status, q }).then(({ rows }) => rows);
+    return prisma.artisanProfile.findMany({
+        where: adminArtisanWhere(status),
+        select: adminArtisanSelect,
         orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take,
     });
 }
-export function decideArtisan(adminId, id, { status, expectedVersion, reason }) {
+
+export async function listAdminArtisansWithCounts({ skip, take, status = "PENDING", q }) {
     return prisma.$transaction(async (tx) => {
+        const counts = await db.artisanSearch.countAdminArtisansByStatus(tx, { q });
+        let rows;
+        if (q) {
+            const matches = await db.artisanSearch.findMatchingAdminArtisanIds(tx, { skip, take, status, q });
+            const byId = new Map((matches.length ? await tx.artisanProfile.findMany({
+                where: { id: { in: matches.map(({ id }) => id) } },
+                select: adminArtisanSelect,
+            }) : []).map((row) => [row.id, row]));
+            rows = matches.map(({ id }) => byId.get(id)).filter(Boolean);
+        } else {
+            rows = await tx.artisanProfile.findMany({
+                where: adminArtisanWhere(status),
+                select: adminArtisanSelect,
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip, take,
+            });
+        }
+        return { rows, counts };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+}
+export async function decideArtisan(adminId, id, { status, expectedVersion, reason }) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         const workshop = await tx.artisanProfile.findFirst({ where: { id, user: { isActive: true, role: "ARTISAN" } } });
         const identity = workshop?.verificationStatus === "APPROVED" && workshop.pendingIdentity;
         if (!identity && workshop?.verificationStatus !== "PENDING") return { count: 0 };
@@ -43,15 +92,35 @@ export function decideArtisan(adminId, id, { status, expectedVersion, reason }) 
             userId: adminId, action: `ARTISAN_${identity ? "IDENTITY_" : ""}${status}`, targetTable: "artisan_profiles", targetRecordId: id,
             metadata: { expectedVersion, ...(reason && { reason }), ...(identity && { proposedIdentity: workshop.pendingIdentity }) },
         } });
+        createdNotifications.push(await tx.notification.create({
+            data: {
+                userId: workshop.userId,
+                title: accepted
+                    ? (identity ? "Thay đổi định danh xưởng đã được duyệt" : "Hồ sơ xưởng đã được duyệt")
+                    : (identity ? "Thay đổi định danh xưởng bị từ chối" : "Hồ sơ xưởng cần bổ sung"),
+                message: accepted ? workshop.workshopName : `${workshop.workshopName} · ${reason}`,
+                type: "SYSTEM",
+                linkUrl: sitePaths.workshop,
+            },
+            select: notificationSelect,
+        }));
         return result;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
-export function setArtisanSuspension(adminId, id, isSuspended) {
+export function setArtisanSuspension(adminId, id, isSuspended, expectedVersion) {
     return prisma.$transaction(async (tx) => {
         const result = await tx.artisanProfile.updateMany({
-            where: { id, verificationStatus: "APPROVED", isSuspended: !isSuspended, user: { isActive: true, role: "ARTISAN" } },
-            data: { isSuspended },
+            where: {
+                id,
+                verificationStatus: "APPROVED",
+                isSuspended: !isSuspended,
+                ...(expectedVersion !== undefined ? { reviewVersion: expectedVersion } : {}),
+                user: { isActive: true, role: "ARTISAN" },
+            },
+            data: { isSuspended, reviewVersion: { increment: 1 } },
         });
         if (result.count) await tx.auditLog.create({ data: {
             userId: adminId, action: isSuspended ? "ARTISAN_SUSPENDED" : "ARTISAN_REOPENED",
@@ -77,12 +146,15 @@ export function findActiveCredentialsByIdentifier(identifier) {
     });
 }
 
-const profileFields = { id: true, fullName: true, email: true, username: true, phone: true, avatarUrl: true, role: true, artisanProfile: { select: { isSuspended: true } } };
+const profileFields = {
+    id: true, fullName: true, email: true, username: true, phone: true, avatarUrl: true, role: true,
+    artisanProfile: { select: { isSuspended: true, verificationStatus: true, rejectionReason: true } },
+};
 const hashToken = (token) => createHash("sha256").update(token).digest("hex");
 export function findUserById(id) { return prisma.user.findUnique({ where: { id, isActive: true }, select: profileFields }); }
 export function updateUserProfile(id, data) {
     return prisma.$transaction(async tx => {
-        const [workshop] = data.fullName !== undefined || data.phone !== undefined ? await lockWorkshopForUser(tx, id) : [];
+        const [workshop] = data.fullName !== undefined || data.phone !== undefined ? await db.locks.lockWorkshopForUser(tx, id) : [];
         const profile = await tx.user.update({ where: { id, isActive: true }, data, select: profileFields });
         if (workshop) await tx.artisanProfile.update({ where: { id: workshop.id }, data: { reviewVersion: { increment: 1 } } });
         return profile;
@@ -90,7 +162,7 @@ export function updateUserProfile(id, data) {
 }
 export function findPasswordHashById(id) { return prisma.user.findUnique({ where: { id, isActive: true }, select: { passwordHash: true } }); }
 async function lockActiveUser(tx, id) {
-    const [user] = await lockActiveUserPassword(tx, id);
+    const [user] = await db.locks.lockActiveUserPassword(tx, id);
     return user;
 }
 

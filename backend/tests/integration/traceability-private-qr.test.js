@@ -6,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import QRCode from "qrcode";
 import { app } from "../../src/app.js";
-import { batchLandingUrl, privateBatchLandingUrl } from "../../src/config/trace-url.js";
+import { privateBatchLandingUrl } from "../../src/config/trace-url.js";
 import { prisma } from "../../src/database/prisma.js";
 import { batchImageParts } from "../../../frontend/src/data/batch-media.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
@@ -44,14 +44,15 @@ test("assigned lot QR links resolve one private timeline for authorized particip
         const artisanUser = await prisma.user.findUniqueOrThrow({ where: { email: "nep-van@nhaxa.example" }, select: { id: true } });
         const workshop = await prisma.artisanProfile.findUniqueOrThrow({ where: { userId: artisanUser.id } });
         const product = await prisma.product.findFirstOrThrow({ where: { artisanId: workshop.id, isPublished: true }, select: { id: true } });
-        const publicBatch = await request("/traceability/batches", { method: "POST", token: artisan, body: {
+        const workshopBatch = await request("/traceability/batches", { method: "POST", token: artisan, body: {
             productId: product.id, batchCode: "private", totalQuantity: 1,
         } });
-        assert.equal(publicBatch.status, 201);
-        assert.equal(publicBatch.json.data.qrCodeUrl, batchLandingUrl("private"));
+        assert.equal(workshopBatch.status, 201);
+        assert.equal(workshopBatch.json.data.qrCodeUrl, privateBatchLandingUrl("private"));
         const publicQr = await fetch(`${base}/api/traceability/private/qr`);
-        assert.equal(publicQr.status, 200);
-        assert.deepEqual(Buffer.from(await publicQr.arrayBuffer()), await QRCode.toBuffer(batchLandingUrl("private"), { type: "png", width: 320, margin: 2 }));
+        assert.equal(publicQr.status, 404);
+        assert.equal((await request("/traceability/private/private/timeline", { token: buyer })).status, 404);
+        assert.equal((await request("/traceability/private/private/timeline", { token: artisan })).status, 200);
 
         const title = `Private lot QR ${runId}`;
         const quote = await request("/wholesale/quotes", { method: "POST", token: buyer, body: {
@@ -67,6 +68,40 @@ test("assigned lot QR links resolve one private timeline for authorized particip
         assert.equal(allocation.status, 201);
         const assignmentId = allocation.json.data[0].id;
         assert.equal((await request(`/wholesale/assignments/${assignmentId}`, { method: "PATCH", token: artisan, body: { status: "IN_PRODUCTION" } })).status, 200);
+
+        const buyerMe = await request("/auth/me", { method: "GET", token: buyer });
+        assert.equal(buyerMe.status, 200);
+        const buyerUserId = buyerMe.json.data.id;
+
+        const syntheticNotification = await prisma.notification.create({
+            data: {
+                userId: buyerUserId,
+                title: `Private Isolation Test ${runId}`,
+                message: "Synthetic notification for isolation verification",
+                linkUrl: null,
+                isRead: false,
+            },
+        });
+
+        try {
+            const viewerNotifications = await request(`/notifications?limit=100`, { method: "GET", token: viewer });
+            assert.equal(viewerNotifications.status, 200);
+            const foundInViewerList = viewerNotifications.json.data.some(n => n.id === syntheticNotification.id);
+            assert.equal(foundInViewerList, false, "Viewer must not see buyer's private notification");
+
+            const viewerMarkRead = await request(`/notifications/${syntheticNotification.id}/read`, { method: "PATCH", token: viewer });
+            assert.equal(viewerMarkRead.status, 200);
+            assert.equal(viewerMarkRead.json.data.updated, false, "Viewer marking non-owned notification must report updated=false");
+
+            const dbCheckAfterViewer = await prisma.notification.findUnique({ where: { id: syntheticNotification.id }, select: { isRead: true } });
+            assert.equal(dbCheckAfterViewer.isRead, false, "Notification must remain unread in DB after viewer attempt");
+
+            const buyerMarkRead = await request(`/notifications/${syntheticNotification.id}/read`, { method: "PATCH", token: buyer });
+            assert.equal(buyerMarkRead.status, 200);
+            assert.equal(buyerMarkRead.json.data.updated, true, "Buyer marking own notification must report updated=true");
+        } finally {
+            await prisma.notification.deleteMany({ where: { id: syntheticNotification.id } });
+        }
 
         const image = await sharp({ create: { width: 8, height: 8, channels: 3, background: "red" } }).png().toBuffer();
         const batches = [];
@@ -84,7 +119,7 @@ test("assigned lot QR links resolve one private timeline for authorized particip
                 assert.deepEqual(emptyTimeline.json.data.logs, []);
             }
             if (index === 1) {
-                const legacyJournalUrl = new URL(quoteJournalPath(quote.json.data.id), batchLandingUrl(batchCode)).href;
+                const legacyJournalUrl = new URL(quoteJournalPath(quote.json.data.id), privateBatchLandingUrl(batchCode)).href;
                 await prisma.productBatch.update({ where: { id: created.json.data.id }, data: { qrCodeUrl: legacyJournalUrl } });
                 const mine = await request(`/traceability/mine?assignmentId=${assignmentId}`, { token: artisan });
                 assert.equal(mine.status, 200);

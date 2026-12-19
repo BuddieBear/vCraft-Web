@@ -1,125 +1,66 @@
-import { request } from "../api/http.js";
-import { batchQr } from "../components/batch-qr.js";
-import { sitePaths } from "../site-paths.js";
+import { quoteJournalPath, sitePaths } from "../site-paths.js";
+import { wholesaleStatusLabel } from "../data/display-labels.js";
+import { formatUtcDateVN } from "../data/formatters.js";
+import { batchProgress } from "./traceability.page.js";
+import { paragraph } from "./wholesale/view.js";
 
-export function mountExhibition(container) {
-  container.innerHTML = `
-    <div class="exhibition-grid section-shell">
-      <div class="exhibition-copy">
-        <h1 id="exhibition-title" class="page-title">Nhật ký lô</h1>
-        <p>Chọn lô rồi quét mã QR hoặc mở trực tiếp để xem ảnh và mô tả từng công đoạn.</p>
-        <a class="text-link" href="${sitePaths.wholesale}">Theo dõi nhật ký đơn đặt sỉ của bạn</a>
-      </div>
-      <div class="exhibition-controls">
-        <label class="batch-field">Lô sản xuất <select id="batch-select" disabled><option value="" disabled selected>Chọn lô sản xuất</option></select></label>
-        <form class="batch-search">
-          <label class="search-field"><span class="sr-only">Mã lô</span>
-            <input name="code" placeholder="Nhập mã lô, ví dụ NX-004" required maxlength="50" pattern="[A-Za-z0-9_\\-]+">
-          </label>
-          <button type="submit" class="button button-outline">Tìm mã lô</button>
-        </form>
-        <p class="exhibition-status" role="status"></p>
-        <button type="button" class="text-button" data-retry hidden>Thử lại</button>
-      </div>
-      <div class="journal-qr"></div>
-    </div>`;
+function orderCard(order) {
+  const card = document.createElement("article");
+  card.className = "journal-order";
+  const header = document.createElement("header");
+  const status = document.createElement("span");
+  status.textContent = wholesaleStatusLabel(order.status);
+  const heading = document.createElement("h2");
+  const link = document.createElement("a");
+  link.href = quoteJournalPath(order.id);
+  link.textContent = order.title;
+  heading.append(link);
+  header.append(heading, status);
+  card.append(header, paragraph(`${order.targetQuantity} sản phẩm · Ngày cần hàng ${formatUtcDateVN(order.deadline)}`));
 
-  const select = container.querySelector("#batch-select");
-  const target = container.querySelector(".journal-qr");
-  const status = container.querySelector("[role=status]");
-  const retry = container.querySelector("[data-retry]");
-  const search = container.querySelector("form");
-  const find = search.querySelector("button");
-  let revision = 0;
-  const url = new URL(location.href);
-
-  async function loadBatches() {
-    const current = revision;
-    let errorMessage;
-    retry.hidden = true;
-    status.textContent = "Đang tải danh sách lô…";
-    try {
-      const { data } = await request("/traceability/public/recent");
-      for (const { batchCode, product } of data) {
-        const label = batchCode + " · " + product.name;
-        const option = [...select.options].find(item => item.value === batchCode);
-        if (option) option.textContent = label;
-        else select.add(new Option(label, batchCode));
-      }
-      select.disabled = select.options.length < 2;
-    } catch (error) {
-      errorMessage = error.message;
-      retry.hidden = false;
+  if (!order.assignments.length) card.append(paragraph("Đã chốt báo giá, đang chờ phân công xưởng."));
+  for (const assignment of order.assignments) {
+    const workshop = document.createElement("section");
+    const title = document.createElement("h3");
+    title.textContent = assignment.artisan.workshopName;
+    workshop.append(title);
+    if (!assignment.batches.length) workshop.append(paragraph("Xưởng chưa tạo lô sản xuất."));
+    for (const batch of assignment.batches) {
+      const row = document.createElement("div");
+      row.className = "journal-lot";
+      const name = document.createElement("a");
+      name.className = "text-link";
+      name.href = link.href + "#lo-" + batch.id;
+      name.textContent = "Lô " + batch.batchCode;
+      const info = document.createElement("div");
+      info.append(name, paragraph(batch.totalQuantity + " sản phẩm"));
+      row.append(info, batchProgress(batch));
+      workshop.append(row);
     }
-    if (current !== revision) return;
-    const requestedCode = url.searchParams.get("lo");
-    if (select.value) {
-      status.textContent = errorMessage || "";
-    } else if (requestedCode) {
-      if (!/^[a-zA-Z0-9_-]{1,50}$/.test(requestedCode)) {
-        status.textContent = "Mã lô trong đường dẫn không hợp lệ.";
-      } else if ([...select.options].some(option => option.value === requestedCode)) {
-        showCode(requestedCode, false);
-        status.textContent = "";
-      } else {
-        await lookupCode(requestedCode, current);
-      }
-    } else if (select.options.length > 1) {
-      showCode(select.options[1].value, false);
-      status.textContent = "";
-    } else {
-      status.textContent = errorMessage || "Chưa có lô công khai.";
-    }
+    card.append(workshop);
   }
+  const details = document.createElement("a");
+  details.className = "text-link";
+  details.href = link.href;
+  details.textContent = "Xem nhật ký đơn →";
+  card.append(details);
+  return card;
+}
 
-  function showCode(code, updateUrl = true) {
-    if (![...select.options].some(option => option.value === code)) select.add(new Option(code, code));
-    select.value = code;
-    select.disabled = false;
-    const link = document.createElement("a");
-    link.className = "button button-primary journal-open";
-    link.href = "/trace/" + encodeURIComponent(code);
-    link.textContent = "Xem nhật ký lô";
-    target.replaceChildren(batchQr(code, { initiallyOpen: true }), link);
-    if (updateUrl) setCodeQuery(code);
-  }
-
-  function setCodeQuery(code) {
-    if (url.searchParams.get("lo") === code) return;
-    url.searchParams.set("lo", code);
-    history.replaceState(null, "", url);
-  }
-
-  async function lookupCode(code, current) {
-    find.disabled = true;
-    status.textContent = "Đang tra mã lô…";
-    try {
-      await request("/traceability/by-code/" + encodeURIComponent(code), { method: "HEAD" });
-      if (current === revision) {
-        showCode(code);
-        status.textContent = "";
-      }
-    } catch (error) {
-      if (current === revision) status.textContent = error.status === 404 ? "Không tìm thấy lô công khai với mã này." : error.message;
-    } finally {
-      find.disabled = false;
-    }
-  }
-
-  select.addEventListener("change", () => {
-    revision++;
-    status.textContent = "";
-    showCode(select.value);
+export function mountJournalList(root, { list }) {
+  const section = document.createElement("section");
+  section.className = "journal-orders";
+  section.setAttribute("aria-label", "Đơn đặt sỉ của tôi");
+  root.append(section);
+  list(section, {
+    key: "buyer-journals", path: "/wholesale/journals", label: "nhật ký đơn đặt sỉ",
+    empty: "Bạn chưa có đơn đặt sỉ đã chốt",
+    emptyAction: {
+      description: "Khi bạn chấp nhận báo giá, đơn hàng sẽ xuất hiện tại đây. Xưởng sẽ cập nhật từng công đoạn sau khi tạo lô.",
+      label: "Xem yêu cầu đặt sỉ", href: sitePaths.wholesale,
+    },
+    render(orders, target) {
+      for (const order of orders) target.append(orderCard(order));
+    },
   });
-  search.addEventListener("submit", event => {
-    event.preventDefault();
-    if (find.disabled) return;
-    const code = search.elements.namedItem("code").value.trim();
-    select.value = "";
-    target.replaceChildren();
-    setCodeQuery(code);
-    lookupCode(code, ++revision);
-  });
-  retry.addEventListener("click", loadBatches);
-  loadBatches();
 }

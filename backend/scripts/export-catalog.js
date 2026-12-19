@@ -19,7 +19,7 @@ async function readCatalogJson(args) {
 
 try {
     const result = await readCatalogJson(process.argv.slice(2));
-    if (result) console.log(JSON.stringify(result, null, 2));
+    if (result) process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     else process.exitCode = 1;
 } catch {
     console.error("Không thể đọc dữ liệu danh mục.");

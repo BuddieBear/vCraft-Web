@@ -1,21 +1,45 @@
+import { readFileSync } from "node:fs";
+import { getSitemapEntries } from "../services/sitemap.service.js";
+import { detailInfo, metadata, pageInfo, robots, sitemap, validSlug } from "../presenters/seo.js";
+import { ApiError } from "../middlewares/api-error.js";
 import { Router } from "express";
-import { productPageRoots, productTraceSegment, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, signInPath, sitePaths } from "../../../frontend/src/site-paths.js";
+import { privateBatchTraceRoot, productPageRoots, productTraceSegment, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, signInPath, sitePaths } from "../../../frontend/src/site-paths.js";
+import { isPublicTrace } from "../config/browser-policy.js";
 import { byId } from "./schemas.js";
 import { getCatalogProduct } from "../services/products.service.js";
 import { findReferenceProduct, findReferenceWorkshop } from "../data/workshop-references.js";
-import { batchPage, productionPage } from "../controllers/traceability.controller.js";
+import { productionPage } from "../controllers/traceability.controller.js";
 import { getPublicProductionProduct } from "../services/traceability.service.js";
 import { getNews } from "../services/news.service.js";
-import { frontendDirectory, sendNotFound } from "../config/site-pages.js";
+import { frontendDirectory, publicOrigin, sendNotFound, traceSecurityHeaders } from "../config/site-pages.js";
 
 const router = Router();
-const sendIndex = (_request, response) => response.sendFile("index.html", { root: frontendDirectory });
+const template = readFileSync(new URL("../../../frontend/index.html", import.meta.url), "utf8");
+function sendIndex(request, response, info = pageInfo(request.path, new URLSearchParams(originalQuery(request)))) {
+    const head = metadata(publicOrigin(request.socket.localPort), info);
+    const html = template.replace(/<meta name="description"[^>]*>\s*/, "").replace(/<title>.*?<\/title>/, () => head);
+    if (!response.hasHeader("Cache-Control")) response.set("Cache-Control", "no-cache");
+    return response.type("html").send(html);
+}
 
-function publicSlugPage(findRecord, { demoRedirect = false } = {}) {
+router.get("/robots.txt", (request, response) => {
+    response.set("Cache-Control", "no-cache").type("text/plain").send(robots(publicOrigin(request.socket.localPort)));
+});
+
+router.get("/sitemap.xml", async (request, response) => {
+    const origin = publicOrigin(request.socket.localPort);
+    response.set("Cache-Control", "no-cache");
+    if (!origin) throw new ApiError(503, "SITEMAP_UNAVAILABLE", "Chưa cấu hình địa chỉ công khai.");
+    const entries = await getSitemapEntries();
+    response.type("application/xml").send(sitemap(origin, entries));
+});
+
+function publicSlugPage(kind, findRecord, { demoRedirect = false } = {}) {
     return async (request, response) => {
         const { slug } = request.params;
-        if (slug.length > 280 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return sendNotFound(response);
-        if (await findRecord(slug)) return sendIndex(request, response);
+        if (!validSlug(slug)) return sendNotFound(response);
+        const item = await findRecord(slug);
+        if (item) return sendIndex(request, response, detailInfo(kind, item));
         if (demoRedirect && await getPublicProductionProduct(slug, false)) {
             return response.redirect(302, "/trace/product/" + productTraceSegment(slug));
         }
@@ -23,15 +47,45 @@ function publicSlugPage(findRecord, { demoRedirect = false } = {}) {
     };
 }
 
-router.get(signInPath, (_request, response) => response.sendFile("login.html", { root: frontendDirectory }));
-router.get("/login.html", (request, response) => {
-    const query = new URL(request.originalUrl, "http://localhost").search;
-    response.redirect(302, signInPath + query);
+const pages = new Set([...Object.values(sitePaths), signInPath]);
+const detailRoots = new Set([
+    ...Object.values(productPageRoots), referenceWorkshopRoot, sitePaths.news,
+    quotePageRoot, quoteJournalRoot, sitePaths.bidding, privateBatchTraceRoot,
+    "/trace", "/trace/product", "/trace/product/reference",
+]);
+
+function originalQuery(request) {
+    const start = request.originalUrl.indexOf("?");
+    return start < 0 ? "" : request.originalUrl.slice(start);
+}
+
+router.use((request, response, next) => {
+    if (request.method !== "GET" && request.method !== "HEAD") return next();
+    const path = request.path.replace(/\/+$/, "");
+    if (!path || path.startsWith("//")) return next();
+    const split = path.lastIndexOf("/");
+    const root = path.slice(0, split).toLowerCase();
+    const leaf = path.slice(split + 1);
+    if (!root && leaf.toLowerCase() === "login.html") {
+        return response.redirect(302, signInPath + originalQuery(request));
+    }
+    // Only fixed route segments are case-insensitive. Preserve encoded identifiers verbatim.
+    let target;
+    if (detailRoots.has(root) && leaf) {
+        target = root + "/" + leaf;
+    } else if (!root && pages.has("/" + leaf.toLowerCase())) {
+        target = "/" + leaf.toLowerCase();
+    }
+    if (!target || target === request.path) return next();
+    try { decodeURIComponent(leaf); } catch { return next(); }
+    return response.redirect(308, target + originalQuery(request));
 });
-router.get(productPageRoots.retail + "/:slug", publicSlugPage(slug => getCatalogProduct(slug, { storefront: true }), { demoRedirect: true }));
-router.get(productPageRoots.reference + "/:slug", publicSlugPage(findReferenceProduct));
-router.get(referenceWorkshopRoot + "/:slug", publicSlugPage(findReferenceWorkshop));
-router.get(sitePaths.news + "/:slug", publicSlugPage(getNews));
+
+router.get(signInPath, (_request, response) => response.set("Cache-Control", "no-cache").sendFile("login.html", { root: frontendDirectory }));
+router.get(productPageRoots.retail + "/:slug", publicSlugPage("product", slug => getCatalogProduct(slug, { storefront: true }), { demoRedirect: true }));
+router.get(productPageRoots.reference + "/:slug", publicSlugPage("reference", findReferenceProduct));
+router.get(referenceWorkshopRoot + "/:slug", publicSlugPage("workshop", findReferenceWorkshop));
+router.get(sitePaths.news + "/:slug", publicSlugPage("news", getNews));
 router.get([quotePageRoot + "/:id", quoteJournalRoot + "/:id", sitePaths.bidding + "/:id"], (request, response) => {
     if (!byId.safeParse(request.params).success) return sendNotFound(response);
     // The document contains public markup. The API checks access before sending quote data.
@@ -39,16 +93,25 @@ router.get([quotePageRoot + "/:id", quoteJournalRoot + "/:id", sitePaths.bidding
 });
 router.get("/trace/product/reference/:slug", productionPage(true));
 router.get("/trace/product/:slug", productionPage(false));
-router.get("/trace/private/:code", (request, response) => {
+router.get(privateBatchTraceRoot + "/:code", (request, response) => {
     if (!/^[a-zA-Z0-9_-]{1,50}$/.test(request.params.code)) return sendNotFound(response);
-    return response.set("Cache-Control", "private, no-store").sendFile("index.html", { root: frontendDirectory });
+    response.set("Cache-Control", "private, no-store");
+    return sendIndex(request, response);
 });
-router.get("/trace/:code", batchPage);
-router.get(Object.values(sitePaths), sendIndex);
+// Retired batch links always return the same HTML 404, without looking up the code.
+router.get("/trace/:code", (_request, response) => sendNotFound(response, traceSecurityHeaders));
+router.get(sitePaths.home, (_request, response) => {
+    response.set(
+        "Link",
+        '</public/images/nha-xa-weaver.webp>; rel=preload; as=image; imagesrcset="/public/images/nha-xa-weaver-small.webp 720w, /public/images/nha-xa-weaver.webp 1600w"; imagesizes="100vw"',
+    );
+    return sendIndex(_request, response);
+});
+router.get(Object.values(sitePaths), (request, response) => sendIndex(request, response));
 
 export function siteNotFound(request, response) {
-    if (request.method === "GET" && request.get("accept")?.includes("text/html") && request.accepts("html") && !request.path.includes(".")) {
-        return sendNotFound(response);
+    if (["GET", "HEAD"].includes(request.method) && request.get("accept")?.includes("text/html") && request.accepts("html") && !request.path.includes(".")) {
+        return sendNotFound(response, isPublicTrace(request.path) ? traceSecurityHeaders : {});
     }
     return response.status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy đường dẫn." } });
 }

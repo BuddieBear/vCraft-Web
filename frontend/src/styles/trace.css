@@ -1,4 +1,5 @@
 .trace-header { background: var(--indigo); color: var(--white); }
+.trace-header .brand img { filter: brightness(0) invert(1); }
 .trace-header::after { content: ""; display: block; height: 3px; background: var(--woven-band); }
 .trace-header .text-link { color: var(--gold); }
 .trace-header :focus-visible { outline-color: var(--gold); }

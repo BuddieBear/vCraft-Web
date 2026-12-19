@@ -1,11 +1,7 @@
 import { Router } from "express";
-import { prisma } from "../database/prisma.js";
+import { checkDatabaseHealth } from "../services/health.service.js";
 
-async function defaultDatabaseCheck() {
-    await prisma.$queryRaw`SELECT 1`;
-}
-
-export function createHealthRouter(checkDatabase = defaultDatabaseCheck) {
+export function createHealthRouter(checkDatabase = checkDatabaseHealth) {
     const router = Router();
     let inFlightCheck = null;
 

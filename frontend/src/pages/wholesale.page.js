@@ -1,27 +1,64 @@
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
+import { bindPageLifecycle } from "../components/async-control.js";
+import { createSubmitGuard } from "../components/submit-guard.js";
+import { preserveScroll, refreshLists, restoreScroll } from "../components/partial-updates.js";
 import { mountPageList, paragraph } from "./wholesale/view.js";
-import { quotePagePath, sitePaths } from "../site-paths.js";
-import { keepFocus } from "../components/ui.js";
+import { sitePaths } from "../site-paths.js";
+import { asset, confirmAction, keepFocus } from "../components/ui.js";
+import { createBreadcrumb } from "../components/breadcrumb.js";
+import { createErrorState, createSkeleton } from "../components/ui-states.js";
 
-export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode }) {
-  const title = privateBatchCode ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
+export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode, openRetailHistory }) {
+  const journalIndex = journal && !quoteId && !privateBatchCode;
+  const title = privateBatchCode || journalIndex ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
     : bidding ? "Đấu thầu đặt sỉ" : journal ? "Nhật ký đơn đặt sỉ" : quoteId ? "Chi tiết yêu cầu đặt sỉ" : "Đặt hàng sỉ";
+  const breadcrumbLabel = journal ? "Nhật ký lô" : title;
+  const description = document.querySelector('meta[name="description"]');
+  const originalTitle = document.title;
+  const originalDescription = description?.content;
+
+  function updateMetadata(code) {
+    if (!quoteId && !bidQuoteId && !privateBatchCode) return;
+    document.title = code ? title + " · " + code + " · vCraft" : originalTitle;
+    if (description) description.content = code ? title + " · " + code : originalDescription;
+  }
   container.innerHTML = `
-    ${quoteId ? `<a class="text-link product-back" href="${journal ? quotePagePath(quoteId) : sitePaths.wholesale}">${journal ? "Về chi tiết yêu cầu" : "Tất cả yêu cầu"}</a>` : ""}
-    ${bidQuoteId ? `<a class="text-link product-back" href="${sitePaths.bidding}">Về bảng đấu thầu</a>` : ""}
-    <div class="section-heading"><h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
+    <div class="${journalIndex ? "village-intro journal-intro" : "section-heading"}">
+      <div>
+        <p class="eyebrow"><span></span><b data-area>${workshop || bidding ? "Không gian nghệ nhân" : journal ? "Tiến độ sản xuất" : "Kết nối với xưởng"}</b></p>
+        <h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
+      </div>
+      ${journalIndex ? `<p>Theo dõi từng lô của đơn đặt sỉ đã chốt. Xem công đoạn mới nhất, ngày cập nhật và ảnh từ xưởng.</p>
+      <button class="text-button text-link" type="button" data-retail-history aria-haspopup="dialog" hidden>Theo dõi đơn bán lẻ</button>` : ""}
       ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
     <div class="trade-toolbar">
       <button class="button button-outline" type="button" data-refresh>Tải lại</button>
       <p role="status"></p>
     </div>
+    <div data-wholesale-error></div>
     <div class="trade-content"></div>`;
+  let breadcrumb;
+  if (quoteId || bidQuoteId || privateBatchCode) {
+    const trail = [{ label: "Trang chủ", href: sitePaths.home }];
+    if (journal) trail.push({ label: "Nhật ký lô", href: sitePaths.journal });
+    else if (bidQuoteId) trail.push({ label: "Đấu thầu", href: sitePaths.bidding });
+    else trail.push({ label: "Đặt sỉ", href: sitePaths.wholesale });
+    breadcrumb = createBreadcrumb([...trail, { label: breadcrumbLabel }]);
+    container.prepend(breadcrumb.element);
+  }
   const content = container.querySelector(".trade-content");
   const status = container.querySelector("[role=status]");
   const refresh = container.querySelector("[data-refresh]");
+  const retailHistory = container.querySelector("[data-retail-history]");
+  if (retailHistory && openRetailHistory) retailHistory.addEventListener("click", openRetailHistory);
+  const errorSlot = container.querySelector("[data-wholesale-error]");
+  const requiredRole = privateBatchCode ? "Người mua hoặc Nghệ nhân phụ trách lô"
+    : bidding || workshop ? "Nghệ nhân" : journal || quoteId ? "Người mua đã tạo yêu cầu" : "Người mua hoặc Ban quản lý";
   let activeLoad;
   let visibleView;
   let busy = false;
+  let confirming = false;
+  const mutations = createSubmitGuard();
   let loading = false;
   let focusAssignments = bidding && location.hash === "#don-phan-cong";
   const pages = new Map();
@@ -30,20 +67,33 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   let restoreFocus;
 
   function syncControls() {
-    if (busy || loading) restoreFocus ??= keepFocus(status);
-    refresh.disabled = content.inert = busy || loading;
-    if (!(busy || loading)) {
+    const locked = busy || loading || mutations.pending;
+    if (locked) restoreFocus ??= keepFocus(status);
+    refresh.disabled = content.inert = locked;
+    if (!locked) {
       restoreFocus?.();
       restoreFocus = undefined;
     }
   }
 
-  function button(label, action, type = "button") {
+  function button(label, action, type = "button", options = {}) {
     const control = document.createElement("button");
-    control.className = "button button-outline";
+    control.className = "button button-" + (options.variant ?? "outline");
     control.type = type;
     control.textContent = label;
-    if (action) control.addEventListener("click", () => act(control, action));
+    if (action) control.addEventListener("click", async () => {
+      if (busy || confirming || loading || mutations.pending) return;
+      if (options.confirm) {
+        const profile = account.profile;
+        confirming = true;
+        let confirmed;
+        try {
+          confirmed = await confirmAction({ ...options.confirm, trigger: control, signal: visibleView?.controller.signal });
+        } finally { confirming = false; }
+        if (!confirmed || busy || loading || profile !== account.profile || !control.isConnected) return;
+      }
+      await act(control, action);
+    });
     return control;
   }
 
@@ -69,6 +119,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     bindFormErrors(node);
     node.addEventListener("submit", event => {
       event.preventDefault();
+      if (busy || confirming || loading || mutations.pending) return;
       clearFormErrors(node);
       const activeControl = event.submitter?.closest("button") || control;
       act(activeControl, () => submit(new FormData(node), activeControl.dataset.submitMode));
@@ -77,114 +128,216 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   }
 
   async function act(control, action) {
-    if (busy || loading) return;
+    if (busy || confirming || loading || mutations.pending) return;
     const profile = account.profile;
     const fields = control.closest("form");
     const feedback = fields?.querySelector(".trade-feedback") || status;
+    const listKey = control.closest("[data-refresh-list]")?.dataset.refreshList;
+    const savedScrollY = window.scrollY;
     let failure;
+    let conflictReload = false;
+    let saved = false;
     restoreFocus ??= keepFocus(status);
-    busy = control.disabled = true;
+    busy = true;
     syncControls();
     status.textContent = "";
-    feedback.textContent = "Đang lưu…";
     try {
-      const nextPage = await action();
-      if (profile === account.profile) {
-        if (typeof nextPage === "string") {
-          location.assign(nextPage);
+      await mutations.run(control, async ({ keepLocked }) => {
+        const result = await action();
+        if (result === false) {
+          feedback.textContent = "";
           return;
         }
-        feedback.textContent = "Đã lưu.";
-        await load("Đã lưu.");
-      }
+        if (profile === account.profile) {
+          if (typeof result === "string") {
+            keepLocked();
+            location.assign(result);
+            return;
+          }
+          const message = result?.message || "Đã lưu.";
+          feedback.textContent = message;
+          const refreshed = result?.refresh && refreshLists(visibleView?.reloadLists, result.refresh);
+          if (refreshed) {
+            const view = visibleView;
+            await refreshed;
+            if (profile === account.profile && view === visibleView) status.textContent = message;
+          } else await load(message, savedScrollY);
+          saved = true;
+        }
+      }, { lockControls: fields?.querySelectorAll('button[type="submit"]'),
+        statusEl: feedback, pendingLabel: fields ? "Đang lưu…" : "Đang xử lý…", onUnlock: syncControls });
     } catch (error) {
-      if (profile === account.profile) failure = error;
+      if (profile === account.profile) {
+        failure = error;
+        conflictReload = error.status === 409 && [
+          "BID_STATE_CHANGED",
+          "STALE_STOCK",
+          "STALE_PRODUCT",
+          "ALREADY_ASSIGNED",
+          "QUOTE_EXPIRED",
+        ].includes(error.code);
+      }
     } finally {
-      busy = control.disabled = false;
+      busy = false;
       syncControls();
+      if (saved && profile === account.profile) restoreScroll(savedScrollY);
       if (failure) {
-        feedback.textContent = fields && showFormErrors(fields, failure.fields) ? "" : failure.message;
+        if (conflictReload) {
+          const refreshed = listKey && refreshLists(visibleView?.reloadLists, [listKey]);
+          if (refreshed) {
+            status.textContent = failure.message;
+            await refreshed;
+          } else await load(failure.message, savedScrollY);
+        } else {
+          feedback.textContent = fields && showFormErrors(fields, failure.fields) ? "" : failure.message;
+        }
       }
     }
   }
   function discardView() {
+    updateMetadata();
     visibleView?.controller.abort();
     visibleView = undefined;
     content.replaceChildren();
+    breadcrumb?.setCurrent(breadcrumbLabel);
   }
 
-  async function load(message) {
+  function showLoadError(options) {
+    errorSlot.replaceChildren(createErrorState({ requiredRole, live: "assertive", ...options }));
+  }
+
+  let paused = false;
+  async function load(message, savedScrollY = window.scrollY) {
+    if (paused) return;
     if (activeLoad !== visibleView?.controller) activeLoad?.abort();
     const controller = activeLoad = new AbortController();
     const { signal } = controller;
     const root = document.createDocumentFragment();
+    errorSlot.replaceChildren();
     loading = true;
     syncControls();
+    const skeleton = !content.childElementCount && createSkeleton("card-list", { count: 2 });
+    if (skeleton) {
+      content.append(skeleton);
+      signal.addEventListener("abort", () => skeleton.remove(), { once: true });
+    }
     refresh.hidden = true;
     status.textContent = "Đang xác minh tài khoản…";
     let profile;
     try {
-      profile = await account.resolveProfile();
+      profile = account.profile ?? await account.resolveProfile();
     } catch (error) {
       if (signal.aborted) return;
       discardView();
-      const retry = button("Tải lại hồ sơ");
-      retry.addEventListener("click", () => load());
-      content.replaceChildren(retry);
-      status.textContent = "Chưa tải được hồ sơ tài khoản. " + error.message;
+      status.textContent = "";
+      showLoadError({ error, onRetry: () => load() });
       loading = false;
       syncControls();
       return;
     }
     if (signal.aborted) return;
+    if (query && !quoteId) {
+      const heading = profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : title;
+      container.querySelector("[data-area]").textContent =
+        profile?.role === "ADMIN" ? "Ban quản lý làng nghề" : profile?.role === "ARTISAN" ? "Không gian nghệ nhân" : "Kết nối với xưởng";
+      container.querySelector("h1").textContent = heading;
+      document.title = heading + " · vCraft";
+    }
     loading = Boolean(profile);
     syncControls();
     refresh.hidden = !profile;
+    if (retailHistory) retailHistory.hidden = profile?.role !== "BUYER" || !openRetailHistory;
     if (!profile) {
       discardView();
-      if (quoteId && !journal) {
-        account.requireSignIn("quote");
-        return;
+      if (journal || quoteId) {
+        account.requireSignIn(journal ? "journal" : "quote");
+      } else if (!workshop && !bidding) {
+        const signIn = button("Đăng nhập để đặt sỉ");
+        signIn.addEventListener("click", account.open);
+        const welcome = document.createElement("div");
+        welcome.className = "wholesale-welcome";
+        welcome.innerHTML = `
+          <div>
+            <h2>Đặt dệt theo yêu cầu</h2>
+            <ol class="order-steps">
+              <li><strong>Gửi yêu cầu</strong>Chọn mẫu lụa, số lượng và ngày cần hàng.</li>
+              <li><strong>Chọn xưởng</strong>Chỉ định xưởng hoặc nhờ ban quản lý kết nối.</li>
+              <li><strong>Xác nhận đơn</strong>So sánh báo giá rồi theo dõi tiến độ dệt qua nhật ký lô.</li>
+            </ol>
+            <div class="trade-toolbar"><a class="text-link" href="${sitePaths.catalog}">Xem mẫu lụa</a></div>
+          </div>
+          <img src="${asset("weaving-detail.webp")}" alt="Con thoi trên khung cửi">`;
+        signIn.className = "button button-primary";
+        welcome.querySelector(".trade-toolbar").prepend(signIn);
+        content.replaceChildren(welcome);
+      } else {
+        showLoadError({ kind: "auth", title: "Đăng nhập để xem " + title.toLowerCase() });
       }
-      const signIn = button(privateBatchCode ? "Đăng nhập để xem nhật ký lô" : bidding || workshop ? "Đăng nhập tài khoản nghệ nhân" : quoteId ? "Đăng nhập để xem yêu cầu" : "Đăng nhập để đặt sỉ");
-      signIn.addEventListener("click", account.open);
-      content.replaceChildren(signIn);
       status.textContent = "";
       loading = false;
       syncControls();
       return;
     }
-    status.textContent = workshop ? "Đang tải hồ sơ xưởng…" : "Đang tải yêu cầu…";
+    status.textContent = journal ? "Đang tải nhật ký lô…" : workshop ? "Đang tải hồ sơ xưởng…" : "Đang tải yêu cầu…";
     try {
-      const reloadLists = [];
+      const reloadLists = new Map();
+      const initialLists = visibleView ? [] : null;
+      let currentLabel;
+      let detailCode;
       const tools = {
-        button, form, query, quoteId, bidQuoteId, signal, isSuspended: profile.artisanProfile?.isSuspended,
+        button, form, query, quoteId, bidQuoteId, signal,
+        setBreadcrumbLabel(label, code) { currentLabel = label; detailCode = code; },
+        isSuspended: profile.artisanProfile?.isSuspended,
+        verificationStatus: profile.artisanProfile?.verificationStatus,
+        rejectionReason: profile.artisanProfile?.rejectionReason,
         list(target, options, parentSignal = signal) {
           const reload = mountPageList(target, { ...options, state: pages, signal: parentSignal });
-          if (parentSignal === signal) reloadLists.push(reload);
+          if (parentSignal === signal) {
+            target.dataset.refreshList = options.key;
+            reloadLists.set(options.key, reload);
+            initialLists?.push(reload.ready);
+          }
         },
         expand: (target, options, parentSignal = signal) => expandable(target, { ...options, openSections, signal: parentSignal }),
       };
+      if (journalIndex && profile.role !== "BUYER") {
+        discardView();
+        status.textContent = "";
+        const artisan = profile.role === "ARTISAN";
+        const link = document.createElement("a");
+        link.className = "button button-primary";
+        link.href = artisan ? sitePaths.bidding + "#don-phan-cong" : sitePaths.wholesale;
+        link.textContent = artisan ? "Xem đơn được phân công" : "Điều phối đặt sỉ";
+        content.append(paragraph("Nhật ký đơn đặt sỉ dành cho tài khoản người mua."), link);
+        refresh.hidden = true;
+        return;
+      }
       if (quoteId && profile.role !== "BUYER") {
-        content.replaceChildren();
-        status.textContent = "Trang này dành cho tài khoản người mua đã tạo yêu cầu.";
+        discardView();
+        status.textContent = "";
+        showLoadError({ kind: "forbidden" });
         return;
       }
       if (privateBatchCode && !["BUYER", "ARTISAN"].includes(profile.role)) {
         discardView();
-        status.textContent = "Không tìm thấy nhật ký lô.";
+        status.textContent = "";
+        showLoadError({ kind: "not-found", actions: [{ label: "Về nhật ký lô", href: sitePaths.journal }] });
         return;
       }
       if ((bidding || workshop) && profile.role !== "ARTISAN") {
         discardView();
-        status.textContent = "Trang này dành cho tài khoản nghệ nhân.";
+        status.textContent = "";
+        showLoadError({ kind: "forbidden" });
         return;
       }
       if (privateBatchCode) {
         const { privateBatchView } = await import("./wholesale/journal.js");
-        if (!signal.aborted) await privateBatchView(root, { batchCode: privateBatchCode, signal });
+        if (!signal.aborted) await privateBatchView(root, { ...tools, batchCode: privateBatchCode });
       } else if (profile.role === "BUYER") {
-        if (journal) {
+        if (journalIndex) {
+          const { mountJournalList } = await import("./exhibition.page.js");
+          if (!signal.aborted) mountJournalList(root, tools);
+        } else if (journal) {
           const { buyerJournalView } = await import("./wholesale/journal.js");
           if (!signal.aborted) await buyerJournalView(root, tools);
         } else {
@@ -206,11 +359,17 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         if (signal.aborted) return;
         adminView(root, tools);
       }
-      if (signal.aborted) return;
+      // Keep the current layout until its replacement has real list rows.
+      if (initialLists?.length) await Promise.all(initialLists);
+      if (signal.aborted || profile !== account.profile || !container.isConnected) return;
+      updateMetadata(detailCode);
       visibleView?.controller.abort();
-      visibleView = { controller, reloadLists: workshop ? [] : reloadLists };
-      content.replaceChildren(root);
-      status.textContent = message || "";
+      visibleView = { controller, reloadLists };
+      preserveScroll(() => {
+        content.replaceChildren(root);
+        breadcrumb?.setCurrent(currentLabel ?? breadcrumbLabel);
+        status.textContent = message || "";
+      }, savedScrollY);
       if (focusAssignments) {
         content.querySelector("#don-phan-cong")?.scrollIntoView();
         focusAssignments = false;
@@ -218,10 +377,16 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     } catch (error) {
       if (!signal.aborted) {
         controller.abort();
-        if (message || error.status === 404 || error.status === 403) discardView();
-        status.textContent = message ? "Đã lưu. Chưa tải lại được dữ liệu. " + error.message : error.message;
+        if ([401, 403, 404].includes(error.status)) discardView();
+        status.textContent = message ? message + " Chưa tải lại được dữ liệu." : "";
+        showLoadError({
+          error, onRetry: () => load(), actions: error.status === 404
+            ? [{ label: "Về danh sách", href: privateBatchCode || journal ? sitePaths.journal : bidding ? sitePaths.bidding : sitePaths.wholesale }]
+            : [],
+        });
       }
     } finally {
+      if (skeleton) skeleton.remove();
       if (controller === activeLoad) {
         loading = false;
         syncControls();
@@ -229,16 +394,42 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     }
   }
 
+  bindPageLifecycle(() => {
+    paused = true;
+    updateMetadata();
+    activeLoad?.abort();
+    visibleView?.controller.abort();
+  }, () => { paused = false; load(); });
   account.onChange(() => { pages.clear(); openSections.clear(); discardView(); load(); });
-  refresh.addEventListener("click", () => {
-    if (busy || loading) return;
-    const reloadLists = visibleView?.reloadLists;
-    if (quoteId || !reloadLists?.length) {
+  const edited = new WeakSet();
+  function markEdited(event) {
+    if (event.target.form) edited.add(event.target.form);
+  }
+  content.addEventListener("input", markEdited);
+  content.addEventListener("change", markEdited);
+  refresh.addEventListener("click", async () => {
+    if (busy || confirming || loading || mutations.pending) return;
+    const view = visibleView;
+    const listsOnly = !quoteId && !workshop && view?.reloadLists.size;
+    // Refreshing the buyer's lists leaves the creation form intact.
+    const replaced = content.querySelectorAll(listsOnly ? "[data-refresh-list] form" : "form");
+    if ([...replaced].some(node => edited.has(node))) {
+      confirming = true;
+      try {
+        const discard = await confirmAction({
+          title: "Tải lại và bỏ thay đổi?", message: "Thông tin chưa lưu trên biểu mẫu sẽ bị mất.",
+          confirmLabel: "Bỏ thay đổi và tải lại", cancelLabel: "Tiếp tục nhập",
+          tone: "warning", trigger: refresh, signal: view?.controller.signal,
+        });
+        if (!discard || view !== visibleView || view?.controller.signal.aborted) return;
+      } finally { confirming = false; }
+    }
+    const refreshed = listsOnly && refreshLists(view.reloadLists);
+    if (!refreshed) {
       load();
       return;
     }
     status.textContent = "";
-    for (const reload of reloadLists) reload();
   });
   load();
 }

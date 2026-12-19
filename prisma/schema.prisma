@@ -606,7 +606,7 @@ model CommunityNews {
   content       String       @db.Text
   thumbnailUrl  String?      @map("thumbnail_url") @db.VarChar(500)
   isPinned      Boolean      @default(false) @map("is_pinned")
-  publishedAt   DateTime     @default(now()) @map("published_at") @db.Timestamptz()
+  publishedAt   DateTime?    @default(now()) @map("published_at") @db.Timestamptz()
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 

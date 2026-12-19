@@ -4,20 +4,26 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Triển lãm số vCraft về làng lụa Nha Xá, nghề dệt và sắc nhuộm tự nhiên bên sông Hồng.">
-  <meta name="theme-color" content="#192736">
+  <meta name="theme-color" content="#fbf8f1">
   <title>vCraft — Sổ tay làng lụa Nha Xá</title>
   <link rel="icon" href="/public/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/public/fonts/lora-normal-vi.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/public/fonts/lora-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/public/fonts/lora-italic-vi.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/public/fonts/lora-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/src/styles/main.css">
+  <link rel="stylesheet" href="/src/styles/pages.css">
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
   <header id="header"></header>
-  <main id="main-content"></main>
+  <main id="main-content" tabindex="-1"></main>
   <footer id="footer"></footer>
-  <dialog id="cart-dialog" class="dialog cart-dialog" aria-labelledby="cart-title"></dialog>
-  <dialog id="account-dialog" class="dialog cart-dialog" aria-labelledby="account-title"></dialog>
-  <p id="notice" class="notice" role="status"></p>
-  <noscript>Hãy bật JavaScript để khám phá bản demo vCraft.</noscript>
+  <dialog id="cart-dialog" class="dialog cart-dialog" aria-labelledby="cart-title" aria-modal="true"></dialog>
+  <dialog id="account-dialog" class="dialog cart-dialog" aria-labelledby="account-title" aria-modal="true"></dialog>
+  <dialog id="notification-dialog" class="dialog cart-dialog" aria-labelledby="notification-drawer-title" aria-modal="true"></dialog>
+  <div id="notice" class="notice toast-stack" popover="manual" aria-label="Thông báo hệ thống"></div>
+  <noscript>Hãy bật JavaScript để khám phá vCraft.</noscript>
 </body>
 </html>

@@ -3,11 +3,187 @@ import test from "node:test";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
+import { MemoryStore } from "express-rate-limit";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { quoteBudgetError, slugError, vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, newsArticlePath, quoteJournalPath, quotePagePath, referenceWorkshopPath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+
+function assertSecurityHeaders(headers) {
+    assert.equal(headers.get("x-frame-options"), "DENY");
+    assert.equal(headers.get("cross-origin-opener-policy"), "same-origin");
+    assert.equal(headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.equal(headers.get("x-content-type-options"), "nosniff");
+    assert.equal(headers.get("strict-transport-security"), null);
+    assert.equal(headers.get("x-powered-by"), null);
+}
+
+function assertSensitive(headers) {
+    const directives = (headers.get("cache-control") || "").toLowerCase().split(",").map(value => value.trim());
+    assert.ok(directives.includes("no-store"));
+    assert.ok(!directives.includes("public") && !directives.includes("immutable"));
+}
+
+test("security headers cover early exits and preserve public caching", async t => {
+    assertIsolatedTestDatabase();
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await new Promise(resolve => server.once("listening", resolve));
+    async function check(path, status, options) {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, options);
+        await response.arrayBuffer();
+        assert.equal(response.status, status, path);
+        assertSecurityHeaders(response.headers);
+        return response.headers;
+    }
+    const post = body => ({ method: "POST", headers: { "Content-Type": "application/json" }, body });
+    for (const group of ["auth", "admin", "notifications", "traceability/private"]) {
+        const path = "/api/" + group + "/?test=1";
+        assertSensitive(await check(path, 400, post("{")));
+        assertSensitive(await check(path, 413, post(JSON.stringify("a".repeat(65536)))));
+        const preflight = await check(path, 204, {
+            method: "OPTIONS",
+            headers: { Origin: "http://127.0.0.1:5189", "Access-Control-Request-Method": "GET" },
+        });
+        assertSensitive(preflight);
+        assert.equal(preflight.get("access-control-allow-origin"), "http://127.0.0.1:5189");
+    }
+    assertSensitive(await check("/api/auth/login", 400, post("{}")));
+    assertSensitive(await check("/api/auth/missing", 404));
+    for (const path of ["/api/admin/analytics", "/api/notifications/stream", "/api/traceability/private/qa/qr"]) {
+        assertSensitive(await check(path, 401));
+        assertSensitive(await check(path, 401, { method: "HEAD" }));
+    }
+    assert.equal((await check("/api/authors", 404)).has("cache-control"), false);
+    assert.equal((await check("/api/categories", 200)).get("cache-control"), "public, max-age=60");
+    const script = await check("/src/main.js", 200);
+    assert.match(script.get("cache-control"), /must-revalidate/);
+    assert.ok(script.get("etag"));
+    await check("/src/main.js", 304, { headers: { "If-None-Match": script.get("etag"), "Cache-Control": "max-age=0" } });
+    await check("/vendor/leaflet/leaflet.js", 200);
+    await check("/dang-nhap", 200);
+    await check("/missing-page-71", 404);
+});
+
+test("exhausted account quotas stop writes before validation, persistence and image processing", async t => {
+    assertIsolatedTestDatabase();
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}/api`;
+    async function session(email) {
+        const response = await fetch(base + "/auth/login", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password: process.env.SEED_DEMO_PASSWORD }),
+        });
+        assert.equal(response.status, 200);
+        const { data } = await response.json();
+        return { Authorization: "Bearer " + data.accessToken };
+    }
+    const buyer = await session("buyer@nhaxa.example");
+    const admin = await session("admin@nhaxa.example");
+    const { artisan } = await prisma.product.findUniqueOrThrow({
+        where: { slug: "hong-dat" }, select: { artisan: { select: { user: { select: { email: true } } } } },
+    });
+    const workshop = await session(artisan.user.email);
+    const accounts = new Set();
+    for (const headers of [buyer, admin, workshop]) {
+        const profile = await fetch(base + "/auth/me", { headers });
+        accounts.add((await profile.json()).data.id);
+    }
+    // Simulate a full window for the three fixture users only. IP counters stay real.
+    const increment = MemoryStore.prototype.increment;
+    t.mock.method(MemoryStore.prototype, "increment", async function (key) {
+        if (!accounts.has(key)) return increment.call(this, key);
+        return { totalHits: 100, resetTime: new Date(Date.now() + 30_000) };
+    });
+    const counts = () => Promise.all([prisma.retailOrder, prisma.quotationRequest, prisma.bid,
+        prisma.orderAssignment, prisma.review, prisma.notification].map(model => model.count()));
+    const before = await counts();
+    const image = new FormData();
+    image.append("images", new Blob(["fixture"], { type: "image/png" }), "fixture.png");
+    const password = { currentPassword: process.env.SEED_DEMO_PASSWORD, newPassword: process.env.SEED_DEMO_PASSWORD };
+    for (const [path, policy, identity, body, method = "POST"] of [
+        ["/auth/password/change", "password", buyer, password],
+        ["/media/images", "upload", buyer, image],
+        ["/retail/checkout", "checkout", buyer],
+        ["/wholesale/quotes", "quote", buyer],
+        ["/wholesale/quotes/fixture/send", "wholesale", buyer],
+        ["/wholesale/quotes/fixture/bids", "wholesale", workshop],
+        ["/wholesale/quotes/fixture/assignments", "wholesale", admin],
+        ["/wholesale/assignments/fixture", "wholesale", workshop, {}, "PATCH"],
+        ["/reviews", "review", buyer],
+    ]) {
+        const response = await fetch(base + path, {
+            method, headers: body === image ? identity : { ...identity, "Content-Type": "application/json" },
+            body: body === image ? image : JSON.stringify(body ?? {}),
+        });
+        assert.equal(response.status, 429, path);
+        assertSecurityHeaders(response.headers);
+        assertSensitive(response.headers);
+        const policies = response.headers.get("ratelimit-policy");
+        assert.ok(policies.includes('"api"') && policies.includes('"' + policy + '"'));
+        assert.ok(Number(response.headers.get("retry-after")) > 0);
+        assert.equal((await response.json()).error.code, "RATE_LIMITED");
+    }
+    assert.deepEqual(await counts(), before);
+    for (const path of ["/auth/me", "/retail/orders?page=1&limit=20", "/wholesale/quotes", "/reviews/products/hong-dat"]) {
+        const response = await fetch(base + path, { headers: buyer });
+        await response.arrayBuffer();
+        assert.equal(response.status, 200, path);
+        assert.equal(response.headers.get("ratelimit-policy").split(",").length, 1);
+    }
+});
+
+async function checkPageRoutes(base) {
+    const query = "?mua=1&xuong=ab%2fCd&xuong=xyz+123&empty=";
+    const id = "4A156D5A-0556-4E52-9CB9-B3C1D7C96C12";
+    for (const method of ["GET", "HEAD"]) {
+        async function check(path, status, type = "text/html") {
+            assert.equal(new URL(base + path).pathname, path.split("?")[0]);
+            const response = await fetch(base + path, { method, redirect: "manual", headers: { Accept: "text/html" } });
+            assert.equal(response.status, status, path);
+            assert.equal(response.headers.get("content-type").split(";")[0], type, path);
+            const body = await response.text();
+            if (method === "HEAD") assert.equal(body, "", path);
+            if (type === "text/html" && status === 404) {
+                assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/, path);
+                if (method === "GET") assert.match(body, /Không tìm thấy trang/, path);
+            }
+            if (method === "GET" && type === "application/json") {
+                assert.equal(JSON.parse(body).error.code, status === 400 ? "INVALID_PATH" : "NOT_FOUND");
+            }
+            return response.headers;
+        }
+        for (const [variant, target, status = 308] of [
+            ["/Danh-Muc", "/danh-muc"], ["/danh-muc/", "/danh-muc"], ["/Danh-Muc///", "/danh-muc"],
+            ["/Mau-Lua/lua-hoa-sen-shd21/", "/mau-lua/lua-hoa-sen-shd21"],
+            ["/TRACE/Product/Reference/lua-hoa-sen-shd21/", "/trace/product/reference/lua-hoa-sen-shd21"],
+            ["/Trace/PRIVATE/Ab%43-1/", "/trace/private/Ab%43-1"],
+            ["/DAT-SI/Yeu-Cau/" + id, "/dat-si/yeu-cau/" + id],
+            ["/login.html", "/dang-nhap", 302],
+        ]) {
+            const suffix = status === 302 ? "?next=%2Fdanh-muc&x=1&x=2" : query;
+            const headers = await check(variant + suffix, status);
+            assert.equal(headers.get("location"), target + suffix);
+            const final = await check(target + suffix, 200);
+            if (target.startsWith("/trace/private/")) assert.match(final.get("cache-control"), /private, no-store/);
+        }
+        for (const path of ["/san-pham/khong-ton-tai", "/dat-si/yeu-cau/not-a-uuid", "/trace/private/!!!",
+            "/danh-muc/thua", "/trace/product/reference/thua/phan", "/mau-lua/LUA-hoa-sen-shd21"]) {
+            await check(path, 404);
+        }
+        for (const path of ["/san-pham/%E0%A4%A", "/tin-tuc/%ZZ", "/tin-tuc/%"]) {
+            await check(path, 400, "application/json");
+        }
+        for (const path of ["/api/missing-81", "/src/missing.js", "/src/missing.css", "/public/missing.webp", "/public/missing.woff2"]) {
+            await check(path, 404, "application/json");
+        }
+    }
+    const post = await fetch(base + "/Danh-Muc/", { method: "POST", redirect: "manual" });
+    assert.equal(post.status, 404);
+}
 
 test("artisan, production, administration, media and retail APIs", async () => {
     assertIsolatedTestDatabase();
@@ -19,6 +195,8 @@ test("artisan, production, administration, media and retail APIs", async () => {
         if (token) headers.Authorization = `Bearer ${token}`;
         if (body !== undefined) headers["Content-Type"] = "application/json";
         const response = await fetch(base + "/api" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+        assertSecurityHeaders(response.headers);
+        if (/^\/(auth|admin|notifications|traceability\/private)(?:[/?]|$)/.test(path)) assertSensitive(response.headers);
         return { status: response.status, headers: response.headers, json: response.status === 204 ? null : await response.json() };
     }
     const login = async (email, password = process.env.SEED_DEMO_PASSWORD) => {
@@ -27,8 +205,10 @@ test("artisan, production, administration, media and retail APIs", async () => {
         return result.json.data.accessToken;
     };
     let uploaded;
+    const imageUrls = [];
     try {
         assert.equal(vietnamToday(new Date("2026-11-18T17:00:00Z")), "2026-11-19");
+        await checkPageRoutes(base);
         const oldLogin = await fetch(base + "/login.html?returnTo=%2Fdanh-muc", { redirect: "manual" });
         assert.equal(oldLogin.status, 302);
         assert.equal(oldLogin.headers.get("location"), "/dang-nhap?returnTo=%2Fdanh-muc");
@@ -148,7 +328,10 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await fetch(base + "/api/media/images", { method: "POST", headers: { Authorization: `Bearer ${artisan}` }, body: invalidForm })).status, 400);
         const certificate = await request("/artisans/me/certificates", { method: "POST", token: artisan, body: { title: "Certificate", issuingAuthority: "Test", issuedYear: 2020, certificateImageUrl: uploaded } });
         assert.equal(certificate.status, 201);
+        const persistedCertificates = (await request("/artisans/me", { token: artisan })).json.data.certificates;
+        assert.ok(persistedCertificates.some(item => item.id === certificate.json.data.id && item.title === "Certificate" && item.certificateImageUrl === uploaded));
         assert.equal((await request(`/artisans/me/certificates/${certificate.json.data.id}`, { method: "DELETE", token: artisan })).status, 204);
+        assert.equal((await request("/artisans/me", { token: artisan })).json.data.certificates.some(item => item.id === certificate.json.data.id), false);
         const newArtisan = await request("/admin/artisans", { method: "POST", token: admin, body: { email: "feature-artisan@example.test", username: "feature_artisan", password: "Strong-test-password", fullName: "New Artisan", workshopName: "New Workshop", address: "Test", latitude: 20, longitude: 106 } });
         assert.equal(newArtisan.status, 201);
         assert.equal(newArtisan.json.data.username, "feature_artisan");
@@ -161,9 +344,42 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request("/artisans/" + workshopId)).status, 404);
         assert.equal((await request(proofPath)).status, 401);
         assert.equal((await request(proofPath, { token: other })).status, 403);
-        assert.equal((await request("/artisans/me", { method: "PATCH", token: other, body: {
-            experienceYears: 10, familyHistory: "Workshop history", galleryImages: [uploaded], openingHours: "",
-        } })).status, 200);
+        for (let index = 0; index < 5; index++) {
+            const imageForm = new FormData();
+            imageForm.append("images", new Blob([image], { type: "image/png" }), `profile-${index}.png`);
+            const imageUpload = await fetch(base + "/api/media/images", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${other}` },
+                body: imageForm,
+            });
+            assert.equal(imageUpload.status, 201);
+            imageUrls.push((await imageUpload.json()).data.urls[0]);
+        }
+        const profileUpdate = await request("/artisans/me", { method: "PATCH", token: other, body: {
+            artisanTitle: "Nghệ nhân kiểm thử",
+            experienceYears: 10,
+            familyHistory: "Workshop history",
+            coverImageUrl: imageUrls[0],
+            galleryImages: imageUrls.slice(1, 5),
+            openingHours: "08:00–17:00",
+            isOpenForVisitors: true,
+        } });
+        assert.equal(profileUpdate.status, 200);
+        assert.equal(profileUpdate.json.data.familyHistory, "Workshop history");
+        assert.equal(profileUpdate.json.data.coverImageUrl, imageUrls[0]);
+        assert.deepEqual(profileUpdate.json.data.galleryImages, imageUrls.slice(1, 5));
+        assert.equal(profileUpdate.json.data.galleryImages.length, 4);
+        const persistedProfile = (await request("/artisans/me", { token: other })).json.data;
+        assert.equal(persistedProfile.coverImageUrl, imageUrls[0]);
+        assert.deepEqual(persistedProfile.galleryImages, imageUrls.slice(1, 5));
+        assert.equal(persistedProfile.isOpenForVisitors, true);
+        assert.equal(persistedProfile.openingHours, "08:00–17:00");
+        const tooManyGalleryImages = await request("/artisans/me", {
+            method: "PATCH",
+            token: other,
+            body: { galleryImages: [...imageUrls.slice(1, 5), uploaded] },
+        });
+        assert.equal(tooManyGalleryImages.status, 400);
         assert.equal((await request("/artisans/me/certificates", { method: "POST", token: other, body: {
             title: "Pending workshop certificate", issuedYear: 2025, issuingAuthority: "Test", certificateImageUrl: uploaded,
         } })).status, 201);
@@ -172,7 +388,8 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.match(proof.headers.get("cache-control"), /no-store/);
         assert.equal(proof.json.data.verificationStatus, "PENDING");
         assert.equal(proof.json.data.familyHistory, "Workshop history");
-        assert.equal(proof.json.data.galleryImages[0], uploaded);
+        assert.equal(proof.json.data.coverImageUrl, imageUrls[0]);
+        assert.deepEqual(proof.json.data.galleryImages, imageUrls.slice(1, 5));
         assert.equal(proof.json.data.certificates[0].title, "Pending workshop certificate");
         assert.equal(proof.json.data.user.username, "feature_artisan");
         assert.equal(proof.json.data.user.passwordHash, undefined);
@@ -200,6 +417,19 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal(newProof.pendingIdentity.address, "New verified address");
         assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: newProof.reviewVersion })).status, 204);
         assert.equal((await request(publicWorkshopPath)).json.data.address, "New verified address");
+        const openWorkshopList = await request("/artisans?storefront=true");
+        assert.equal(openWorkshopList.status, 200);
+        const openWorkshop = openWorkshopList.json.data.find(workshop => workshop.id === workshopId);
+        assert.ok(openWorkshop);
+        assert.equal(openWorkshop.isOpenForVisitors, true);
+        assert.equal(openWorkshop.openingHours, "08:00–17:00");
+        assert.equal((await request("/artisans/me", { method: "PATCH", token: other, body: { isOpenForVisitors: false } })).status, 200);
+        const closedWorkshopList = await request("/artisans?storefront=true");
+        assert.equal(closedWorkshopList.status, 200);
+        const closedWorkshop = closedWorkshopList.json.data.find(workshop => workshop.id === workshopId);
+        assert.ok(closedWorkshop);
+        assert.equal(closedWorkshop.isOpenForVisitors, false);
+        assert.equal(closedWorkshop.openingHours, "08:00–17:00");
         const direct = await request("/wholesale/quotes", { method: "POST", token: buyer, body: { title: "Gửi riêng", specifications: "Test", targetQuantity: 1, deadline: "2099-01-01", targetArtisanId: newArtisan.json.data.artisanProfile.id, maxBudget: "2500000.25" } });
         assert.equal(direct.status, 201);
         assert.equal(direct.json.data.maxBudget, "2500000.25");
@@ -308,7 +538,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         const productQr = base + "/api/traceability/product-guide/" + newProduct.slug + "/qr";
         const traceWithoutBatch = await fetch(productTrace);
         assert.equal(traceWithoutBatch.status, 200);
-        assert.match(await traceWithoutBatch.text(), /chưa công bố lô sản xuất/);
+        assert.doesNotMatch(await traceWithoutBatch.text(), /product-batches-title|Nhật ký lô sản xuất/);
         const qr = await fetch(productQr);
         assert.equal(qr.status, 200);
         assert.equal(qr.headers.get("content-type"), "image/png");
@@ -335,24 +565,53 @@ test("artisan, production, administration, media and retail APIs", async () => {
             const log = await request(`/traceability/batches/${batch.json.data.id}/logs`, { method: "POST", token: other, body: { stage, stageTitle: stage, description: "Example" } });
             assert.equal(log.status, 201);
             if (stage === "UOM_TO") {
-                const change = { stageTitle: stage, description: "A < B & C", evidenceImageUrls: [uploaded] };
+                const change = { stageTitle: stage, description: "A < B & C", evidenceImageUrls: [] };
+                assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs/${log.json.data.id}`, { method: "PUT", token: other, body: { ...change, evidenceImageUrls: [uploaded] } })).status, 400);
                 assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs/${log.json.data.id}`, { method: "PUT", token: artisan, body: change })).status, 404);
                 assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs/${log.json.data.id}`, { method: "PUT", token: other, body: change })).status, 200);
             }
         }
         assert.equal((await request(`/traceability/batches/${batch.json.data.id}/complete`, { method: "POST", token: other })).status, 200);
-        assert.equal((await request("/traceability/FEATURE-001")).json.data.logs.length, 5);
-        assert.match(await (await fetch(productTrace)).text(), /href="\/trace\/FEATURE-001"/);
-        assert.equal((await request("/traceability/by-code/FEATURE-001")).json.data.logs.length, 5);
-        assert.equal((await fetch(base + "/api/traceability/FEATURE-001/qr")).headers.get("content-type"), "image/png");
-        const landing = await fetch(base + "/trace/FEATURE-001");
-        assert.equal(landing.status, 200);
-        assert.match(landing.headers.get("content-type"), /^text\/html/);
-        assert.match(landing.headers.get("content-security-policy"), /default-src 'none'/);
-        const landingHtml = await landing.text();
-        assert.match(landingHtml, /A &lt; B &amp; C/);
-        assert.ok(landingHtml.includes(uploaded));
+        assert.equal((await request("/traceability/FEATURE-001")).status, 404);
+        assert.equal((await request("/traceability/by-code/FEATURE-001")).status, 404);
+        assert.equal((await fetch(base + "/api/traceability/FEATURE-001/qr")).status, 404);
+        assert.equal((await fetch(base + "/trace/FEATURE-001")).status, 404);
+        const workshopLog = await request("/traceability/private/FEATURE-001/timeline", { token: other });
+        assert.equal(workshopLog.json.data.logs.length, 5);
+        assert.equal(workshopLog.json.data.logs[0].description, "A < B & C");
+        assert.doesNotMatch(await (await fetch(productTrace)).text(), /FEATURE-001/);
         const stagesForProduct = ["Cắt vải", "May viền"];
+        const matrixStages = ["Sợi", "Nhuộm", "Dệt", "Cắt", "May", "Hoàn thiện"];
+        for (const [slug, pricingMode, price, photoCount] of [
+            ["matrix-fixed", "FIXED", "125", 4],
+            ["matrix-contact", "CONTACT", null, 3],
+        ]) {
+            const matrixProduct = await request("/products", {
+                method: "POST",
+                token: other,
+                body: {
+                    ...newProduct,
+                    slug,
+                    productionSteps: matrixStages,
+                    mediaUrls: imageUrls.slice(0, photoCount),
+                    pricingMode,
+                    price,
+                    isUniquePiece: true,
+                    stockQuantity: 1,
+                    isPublished: true,
+                },
+            });
+            assert.equal(matrixProduct.status, 201);
+            const visible = await request(`/products/by-slug/${slug}?storefront=true`);
+            assert.equal(visible.status, 200);
+            assert.deepEqual(visible.json.data.productionSteps, matrixStages);
+            assert.deepEqual(visible.json.data.mediaUrls, imageUrls.slice(0, photoCount));
+            assert.equal(visible.json.data.isUniquePiece, true);
+            assert.equal(visible.json.data.pricingMode, pricingMode);
+            assert.equal(visible.json.data.price, price);
+            assert.equal((await request(`/products/${matrixProduct.json.data.id}`, { method: "DELETE", token: other })).status, 204);
+            assert.equal((await request(`/products/by-slug/${slug}`)).status, 404);
+        }
         let revision = replacement.expectedRevision + 1;
         const editProduct = async body => {
             const result = await request("/products/" + created.json.data.id, { method: "PUT", token: other, body: { ...replacement, expectedRevision: revision, ...body } });
@@ -361,7 +620,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         };
         assert.equal((await editProduct({ slug: "feature-test-silk-renamed" })).status, 200);
         assert.equal((await fetch(productTrace)).status, 200);
-        assert.match(await (await fetch(productTrace)).text(), /href="\/trace\/FEATURE-001"/);
+        assert.doesNotMatch(await (await fetch(productTrace)).text(), /FEATURE-001/);
         assert.equal((await fetch(productQr)).status, 200);
         assert.equal((await request("/products", { method: "POST", token: artisan, body: newProduct })).status, 409);
         assert.equal((await editProduct({ productionSteps: ["May viền", "  MAY   VIỀN  "] })).status, 400);
@@ -381,7 +640,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.deepEqual(initial.map(result => result.status).sort(), [201, 409]);
         const firstLog = initial.find(result => result.status === 201).json.data;
         const editLog = (token, loggedOn) => request(customPath + "/logs/" + firstLog.id, { method: "PUT", token, body: {
-            stageTitle: "Cắt theo rập", description: "Đã kiểm tra kích thước", loggedOn, evidenceImageUrls: [uploaded],
+            stageTitle: "Cắt theo rập", description: "Đã kiểm tra kích thước", loggedOn, evidenceImageUrls: [],
         } });
         assert.equal((await editLog(artisan, "2025-11-20")).status, 404);
         assert.equal((await editLog(other, "2099-11-20")).status, 400);
@@ -392,11 +651,11 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await editLog(other, "2025-11-22")).json.error.code, "LOG_DATE_ORDER");
         assert.equal((await request(customPath + "/complete", { method: "POST", token: other })).status, 200);
         assert.equal((await editLog(other, "2025-11-20")).status, 404);
-        const timeline = (await request("/traceability/FEATURE-CUSTOM")).json.data;
+        const timeline = (await request("/traceability/private/FEATURE-CUSTOM/timeline", { token: other })).json.data;
         assert.deepEqual(timeline.productionSteps, stagesForProduct);
         assert.deepEqual(timeline.logs.map(log => log.stageTitle), ["Cắt theo rập", "May viền"]);
         assert.equal(vietnamToday(new Date(timeline.logs[0].loggedAt)), "2025-11-20");
-        assert.deepEqual(timeline.logs[0].evidenceImageUrls, [uploaded]);
+        assert.deepEqual(timeline.logs[0].evidenceImageUrls, []);
         // Later wholesale checks exercise the original five-step API.
         assert.equal((await editProduct({ productionSteps: ["Ươm tơ", "Mắc cửi", "Dệt lụa", "Nhuộm màu", "Cán láng"] })).status, 200);
         const outsider = await login("nep-van@nhaxa.example");
@@ -521,7 +780,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.ok(!(await request("/products?q=Test%20silk")).json.data.some(item => item.id === created.json.data.id));
         assert.equal((await request(`/artisans/${workshopId}?storefront=true`)).status, 404);
         assert.equal((await request("/products/by-slug/" + product.slug, { token: other })).status, 200);
-        assert.equal((await fetch(base + "/trace/FEATURE-001")).status, 200);
+        assert.equal((await fetch(base + "/trace/FEATURE-001")).status, 404);
         assert.equal((await request("/retail/cart", { token: buyer })).json.data[0].product.isAvailable, false);
         assert.equal((await putCart(2)).status, 409);
         assert.equal((await request("/retail/checkout", { method: "POST", token: buyer, body: { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street" } })).status, 409);
@@ -594,6 +853,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request(`/retail/orders/${mixed.json.data.id}/status`, { method: "PATCH", token: admin, body: { status: "CANCELLED" } })).status, 409);
         assert.equal((await request(`/retail/cart/${product.id}`, { method: "PUT", token: buyer, body: { quantity: 1 } })).status, 200);
         assert.equal((await putCart(2)).status, 200);
+        const createdStock = (await prisma.product.findUniqueOrThrow({ where: { id: created.json.data.id } })).stockQuantity;
         const split = await checkoutCart({ recipientName: "Recipient", shippingNote: "Call before delivery" });
         assert.equal(split.status, 201);
         const splitPath = "/retail/orders/" + split.json.data.id;
@@ -621,10 +881,12 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal(partial.status, "PENDING");
         assert.equal(partial.paymentStatus, "UNPAID");
         assert.equal(partial.fulfillments.find(part => part.artisanId === workshopId).status, "DELIVERED");
+        assert.equal(partial.fulfillments.find(part => part.artisanId === workshopId).paymentStatus, "PAID");
         assert.equal((await request(splitPath + "/status", { method: "PATCH", token: admin, body: { status: "CANCELLED" } })).status, 409);
-        assert.equal((await advancePart(admin, product.artisanId, "CANCELLED")).status, 200);
-        assert.equal((await advancePart(admin, product.artisanId, "CANCELLED")).status, 409);
+        assert.equal((await advancePart(artisan, product.artisanId.toUpperCase(), "CANCELLED")).status, 200);
+        assert.equal((await advancePart(artisan, product.artisanId, "CANCELLED")).status, 409);
         assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: product.id } })).stockQuantity, firstStock);
+        assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: created.json.data.id } })).stockQuantity, createdStock - 2);
         const completed = (await request(splitPath, { token: buyer })).json.data;
         assert.equal(completed.status, "DELIVERED");
         assert.equal(completed.paymentStatus, "PAID");
@@ -659,6 +921,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request("/auth/me", { token: viewer })).status, 200);
     } finally {
         if (uploaded) await unlink(join(process.env.UPLOAD_DIR, uploaded.split("/").pop()));
+        for (const imageUrl of imageUrls) await unlink(join(process.env.UPLOAD_DIR, imageUrl.split("/").pop()));
         server.closeAllConnections?.();
         server.closeIdleConnections?.();
         await new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
