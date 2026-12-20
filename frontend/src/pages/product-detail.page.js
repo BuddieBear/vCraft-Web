@@ -1,6 +1,7 @@
 import { formatPrice, icon } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
-import { mediaUrl } from "../api/http.js";
+import { renderProductLots } from "../components/public-lots.js";
+import { mediaUrl, request } from "../api/http.js";
 import { normalizeGallery } from "../data/media-url.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, referenceWorkshopPath, sitePaths } from "../site-paths.js";
@@ -102,7 +103,23 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     document.title = product.name + " · vCraft";
     price.textContent = reference ? referenceProductPrice(product) : formatPrice(product.price, saleUnitLabel(product.saleUnit));
     status.textContent = "";
-    grid.insertAdjacentHTML("beforeend", renderProductionGuide(product, { cover: src, reference, showTraceLink: true }));
+    if (!reference) {
+      const journal = document.createElement("div");
+      journal.className = "detail-journal";
+      journal.textContent = "Đang tải nhật ký sản xuất…";
+      grid.append(journal);
+      request("/traceability/product-guide/" + encodeURIComponent(product.slug) + "/lots")
+        .then(async ({ data: lots }) => {
+          journal.innerHTML = renderProductLots(lots);
+          const latest = lots.find(lot => lot._count.logs);
+          if (!latest) return;
+          const { data } = await request("/traceability/batches/" + encodeURIComponent(latest.batchCode) + "/timeline");
+          journal.innerHTML = renderProductLots(lots, data);
+        }).catch(() => {
+          if (!journal.children.length) journal.textContent = "Chưa tải được nhật ký. Mở trang quy trình để xem lại.";
+        });
+    }
+    grid.insertAdjacentHTML("beforeend", renderProductionGuide(product, { cover: src, reference, showTraceLink: true, showQr: true }));
     const description = section.querySelector(".product-description");
     const specs = section.querySelector(".detail-specs");
     const actions = section.querySelector(".detail-actions");

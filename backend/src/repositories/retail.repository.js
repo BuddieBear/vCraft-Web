@@ -17,7 +17,7 @@ function findCheckoutBuyer(tx, userId) {
 function findCheckoutItems(tx, userId) {
         return tx.cartItem.findMany({
                 where: { userId }, orderBy: { productId: "asc" },
-                select: { id: true, quantity: true, product: { select: { id: true, artisanId: true, price: true, pricingMode: true } } },
+                select: { id: true, quantity: true, product: { select: { id: true, artisanId: true, name: true, saleUnit: true, price: true, pricingMode: true } } },
         });
 }
 
@@ -25,14 +25,41 @@ function reserveStock(tx, product, quantity) {
         return tx.product.updateMany({
                 where: {
                         id: product.id, artisanId: product.artisanId, isPublished: true,
-                        pricingMode: "FIXED", price: product.price, stockQuantity: { gte: quantity },
+                        pricingMode: "FIXED", price: product.price, saleUnit: product.saleUnit, name: product.name, stockQuantity: { gte: quantity },
                         artisan: tradingWorkshop,
                 },
                 data: { stockQuantity: { decrement: quantity } },
         });
 }
 
-function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: true, fulfillments: fulfillmentWithWorkshop } }); }
+const lotDetails = { select: { quantity: true, batch: { select: { batchCode: true } } }, orderBy: { batch: { batchCode: "asc" } } };
+
+// Called after reserving product stock in the same serializable transaction.
+// Untracked stock remains sellable, but is never attributed to a made-up lot.
+async function allocateRetailLots(tx, productId, quantity) {
+    const batches = await tx.productBatch.findMany({
+        where: { productId, orderAssignmentId: null, status: "COMPLETED" },
+        orderBy: [{ completedAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+        select: { id: true, totalQuantity: true },
+    });
+    if (!batches.length) return [];
+    const allocations = await tx.retailItemLot.groupBy({
+        by: ["batchId"], where: { batchId: { in: batches.map(batch => batch.id) } },
+        _sum: { quantity: true },
+    });
+    const used = new Map(allocations.map(row => [row.batchId, row._sum.quantity]));
+    const lots = [];
+    for (const batch of batches) {
+        const take = Math.min(quantity, batch.totalQuantity - (used.get(batch.id) ?? 0));
+        if (take <= 0) continue;
+        lots.push({ batchId: batch.id, quantity: take });
+        quantity -= take;
+        if (!quantity) break;
+    }
+    return lots;
+}
+
+function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: { include: { lots: lotDetails } }, fulfillments: fulfillmentWithWorkshop } }); }
 function removePurchasedItem(tx, userId, item) {
         return tx.cartItem.deleteMany({ where: { id: item.id, userId, quantity: item.quantity } });
 }
@@ -60,8 +87,8 @@ export async function checkoutOrder(userId, details, confirmedItems) {
             const confirmed = new Map(confirmedItems.map(item => [item.productId, item]));
             if (confirmed.size !== items.length || confirmedItems.length !== items.length || items.some(({ product, quantity }) => {
                 const previous = confirmed.get(product.id);
-                return !previous || previous.quantity !== quantity || !product.price?.equals(previous.unitPrice);
-            })) throw new ApiError(409, "CART_CHANGED", "Giỏ hàng hoặc giá đã đổi. Hãy kiểm tra lại trước khi đặt hàng.");
+                return !previous || previous.saleUnit !== product.saleUnit || previous.quantity !== quantity || !product.price?.equals(previous.unitPrice);
+            })) throw new ApiError(409, "CART_CHANGED", "Giỏ hàng, đơn vị bán hoặc giá đã đổi. Hãy kiểm tra lại trước khi đặt hàng.");
         }
         let total = new Prisma.Decimal(0);
         const lines = [];
@@ -71,7 +98,8 @@ export async function checkoutOrder(userId, details, confirmedItems) {
             const subtotal = product.price.mul(item.quantity);
             total = total.add(subtotal);
             if (total.gt("9999999999.99")) throw new Error("ORDER_TOTAL_TOO_LARGE");
-            lines.push({ productId: product.id, artisanId: product.artisanId, quantity: item.quantity, unitPrice: product.price, subtotal });
+            const lots = await allocateRetailLots(tx, product.id, item.quantity);
+            lines.push({ ...(lots.length && { lots: { create: lots } }), productNameAtPurchase: product.name, saleUnitAtPurchase: product.saleUnit, productId: product.id, artisanId: product.artisanId, quantity: item.quantity, unitPrice: product.price, subtotal });
         }
         const artisanIds = new Set(lines.map(({ artisanId }) => artisanId));
         const order = await createRetailOrder(tx, {
@@ -132,11 +160,19 @@ export async function listBuyerCart(userId) {
 }
 
 const fulfillmentWithWorkshop = { include: { artisan: { select: { workshopName: true } } }, orderBy: { artisanId: "asc" } };
-const lineWithName = { product: { select: { name: true } }, artisan: { select: { workshopName: true } } };
+const lineWithName = { lots: lotDetails, product: { select: { name: true, slug: true } }, artisan: { select: { workshopName: true } } };
 const assignedArtisan = userId => ({ userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } });
 
-export function listBuyerOrders(userId, { skip = 0, take = 24 } = {}) {
-        return prisma.retailOrder.findMany({
+function orderHistory(order) {
+    if (!order) return order;
+    for (const line of order.items) {
+        if (line.productNameAtPurchase) line.product.name = line.productNameAtPurchase;
+    }
+    return order;
+}
+
+export async function listBuyerOrders(userId, { skip = 0, take = 24 } = {}) {
+        const orders = await prisma.retailOrder.findMany({
             where: { buyerId: userId, buyer: { isActive: true, role: "BUYER" } },
             include: {
                 items: { include: lineWithName },
@@ -145,9 +181,10 @@ export function listBuyerOrders(userId, { skip = 0, take = 24 } = {}) {
             },
             orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
         });
+        return orders.map(orderHistory);
 }
-export function findBuyerOrder(userId, id) {
-        return prisma.retailOrder.findFirst({ where: { id, buyerId: userId, buyer: { isActive: true, role: "BUYER" } }, include: { items: { include: lineWithName }, fulfillments: fulfillmentWithWorkshop, reviews: { select: { targetType: true, productId: true, artisanId: true } } } });
+export async function findBuyerOrder(userId, id) {
+        return orderHistory(await prisma.retailOrder.findFirst({ where: { id, buyerId: userId, buyer: { isActive: true, role: "BUYER" } }, include: { items: { include: lineWithName }, fulfillments: fulfillmentWithWorkshop, reviews: { select: { targetType: true, productId: true, artisanId: true } } } }));
 }
 const recentOrders = [{ createdAt: "desc" }, { id: "desc" }];
 const orderRelations = { fulfillments: fulfillmentWithWorkshop, items: { include: lineWithName } };
@@ -168,7 +205,7 @@ async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest
             id: true, orderCode: true, recipientName: true, recipientPhone: true, shippingAddress: true,
             shippingNote: true, paymentMethod: true, createdAt: true,
             fulfillments: { where: own, select: { artisanId: true, status: true, paymentStatus: true } },
-            items: { where: own, select: { id: true, productId: true, quantity: true, unitPrice: true, subtotal: true, product: lineWithName.product } },
+            items: { where: own, select: { id: true, productId: true, productNameAtPurchase: true, saleUnitAtPurchase: true, quantity: true, unitPrice: true, subtotal: true, lots: lotDetails, product: lineWithName.product } },
         },
         ...(!ids && { orderBy: recentOrders, skip, take }),
     });
@@ -190,14 +227,14 @@ async function adminOrders(tx, { skip, take, status, q, sort = "newest" }) {
 
 export function listArtisanOrdersWithCounts(userId, options) {
     return prisma.$transaction(async tx => ({
-        rows: await artisanOrders(tx, userId, options),
+        rows: (await artisanOrders(tx, userId, options)).map(orderHistory),
         counts: await db.retailOrderSearch.countArtisanOrdersByStatus(tx, { userId, q: options.q }),
     }), repeatableRead);
 }
 
 export function listAdminOrdersWithCounts(options) {
     return prisma.$transaction(async tx => ({
-        rows: await adminOrders(tx, options),
+        rows: (await adminOrders(tx, options)).map(orderHistory),
         counts: await db.retailOrderSearch.countAdminOrdersByStatus(tx, { q: options.q }),
     }), repeatableRead);
 }
@@ -205,6 +242,7 @@ const progress = ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED"];
 const cancellable = part => ["PENDING", "CONFIRMED"].includes(part.status) && part.paymentStatus === "UNPAID";
 
 async function restoreStock(tx, items) {
+    await tx.retailItemLot.deleteMany({ where: { itemId: { in: items.map(item => item.id) } } });
     for (const item of items) {
         const restored = await tx.product.updateMany({
             where: { id: item.productId, stockQuantity: { lte: 2147483647 - item.quantity } },
@@ -280,7 +318,7 @@ export async function transitionOrder(actor, orderId, status, paymentCollected) 
         await db.locks.lockRetailOrder(tx, orderId);
         const order = await tx.retailOrder.findUnique({ where: { id: orderId }, include: {
             fulfillments: true,
-            items: { orderBy: { productId: "asc" }, select: { productId: true, quantity: true, artisanId: true } },
+            items: { orderBy: { productId: "asc" }, select: { id: true, productId: true, quantity: true, artisanId: true } },
         } });
         if (!order) return null;
         if (actor.role === "BUYER") {

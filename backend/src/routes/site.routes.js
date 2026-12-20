@@ -8,7 +8,7 @@ import { isPublicTrace } from "../config/browser-policy.js";
 import { byId } from "./schemas.js";
 import { getCatalogProduct } from "../services/products.service.js";
 import { findReferenceProduct, findReferenceWorkshop } from "../data/workshop-references.js";
-import { productionPage } from "../controllers/traceability.controller.js";
+import { productionPage, batchPage } from "../controllers/traceability.controller.js";
 import { getPublicProductionProduct } from "../services/traceability.service.js";
 import { getNews } from "../services/news.service.js";
 import { frontendDirectory, publicOrigin, sendNotFound, traceSecurityHeaders } from "../config/site-pages.js";
@@ -51,7 +51,7 @@ const pages = new Set([...Object.values(sitePaths), signInPath]);
 const detailRoots = new Set([
     ...Object.values(productPageRoots), referenceWorkshopRoot, sitePaths.news,
     quotePageRoot, quoteJournalRoot, sitePaths.bidding, privateBatchTraceRoot,
-    "/trace", "/trace/product", "/trace/product/reference",
+    "/trace", "/trace/batch", "/trace/product", "/trace/product/reference",
 ]);
 
 function originalQuery(request) {
@@ -93,10 +93,10 @@ router.get([quotePageRoot + "/:id", quoteJournalRoot + "/:id", sitePaths.bidding
 });
 router.get("/trace/product/reference/:slug", productionPage(true));
 router.get("/trace/product/:slug", productionPage(false));
+router.get("/trace/batch/:code", batchPage);
 router.get(privateBatchTraceRoot + "/:code", (request, response) => {
-    if (!/^[a-zA-Z0-9_-]{1,50}$/.test(request.params.code)) return sendNotFound(response);
     response.set("Cache-Control", "private, no-store");
-    return sendIndex(request, response);
+    return batchPage(request, response);
 });
 // Retired batch links always return the same HTML 404, without looking up the code.
 router.get("/trace/:code", (_request, response) => sendNotFound(response, traceSecurityHeaders));

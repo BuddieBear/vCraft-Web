@@ -80,7 +80,7 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
             },
         }), "longitude", "Kinh độ phải nằm trong phạm vi Việt Nam (102–117,5).");
         assertValidation(await request("/artisans/me", {
-            method: "PATCH", token: artisan, body: { latitude: 48.85, longitude: 2.35 },
+            method: "PATCH", token: artisan, body: { expectedVersion: 0, latitude: 48.85, longitude: 2.35 },
         }), "latitude");
 
         const quoteBody = {

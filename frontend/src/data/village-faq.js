@@ -68,7 +68,7 @@ export const faqItems = Object.freeze([
     category: "traceability",
     question: "Khi nào tôi xem được tiến độ dệt của đơn đã đặt?",
     answer:
-      "Sau khi bạn chốt báo giá đặt sỉ, đơn sẽ xuất hiện trong Nhật ký lô. Khi xưởng tạo lô, bạn có thể xem từng công đoạn, ngày cập nhật và ảnh xưởng gửi. Với hàng mua sẵn, hãy theo dõi giao hàng trong Đơn bán lẻ.",
+      "Sau khi bạn chốt báo giá đặt sỉ, đơn sẽ xuất hiện trong Nhật ký lô. Khi xưởng tạo lô, bạn có thể xem từng công đoạn, ngày cập nhật và ảnh xưởng gửi. Với hàng mua sẵn, mở chi tiết đơn để xem mã lô và số lượng tương ứng.",
     linkLabel: "Xem nhật ký lô của tôi",
     linkHref: sitePaths.journal,
   },
@@ -77,8 +77,8 @@ export const faqItems = Object.freeze([
     category: "traceability",
     question: "Ai được xem nhật ký khi quét mã QR trên lô hàng?",
     answer:
-      "Chỉ người mua đã đặt đơn và xưởng phụ trách lô đó mới xem được nhật ký và ảnh tiến độ. Sau khi quét mã, hãy đăng nhập bằng tài khoản đã đặt hàng.",
-    linkLabel: "Theo dõi lô đã đặt",
+      "Bất kỳ ai cũng có thể quét QR hoặc nhập mã lô để xem ngày sản xuất, ghi chú và ảnh minh chứng. Bạn chỉ cần đăng nhập để xem đơn hàng của mình.",
+    linkLabel: "Tra cứu mã lô",
     linkHref: sitePaths.journal,
   },
   {

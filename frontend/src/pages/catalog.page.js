@@ -1,3 +1,4 @@
+import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
 import { formatPrice, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { normalizeGallery } from "../data/media-url.js";
@@ -342,17 +343,32 @@ export function mountCatalog(container) {
   }
 
   function loadFilters() {
+    container.querySelector("[data-retry-workshops]")?.remove();
     const { signal, isCurrent } = filterRequests.next();
     const id = workshopId;
     if (id) request("/artisans/" + encodeURIComponent(id) + "?storefront=true", { signal }).then(({ data }) => {
-      if (isCurrent() && workshopId === id) updateWorkshopHeading(data.workshopName);
+      if (!isCurrent() || workshopId !== id) return;
+      updateWorkshopHeading(data.workshopName);
+      if (!workshopSelect.value) {
+        workshopSelect.add(new Option(data.workshopName, id));
+        workshopSelect.value = id;
+      }
     }).catch(() => {});
-    request("/artisans?storefront=true&limit=100", { signal }).then(({ data }) => {
+    loadRegisteredWorkshops(signal).then(data => {
       if (!isCurrent()) return;
       workshopSelect.replaceChildren(new Option("Tất cả xưởng", ""), ...data.map(item => new Option(item.workshopName, item.id)));
       if (workshopId) workshopSelect.value = workshopId;
       if (workshopId && workshopSelect.selectedOptions[0]?.textContent) updateWorkshopHeading(workshopSelect.selectedOptions[0].textContent);
-    }).catch(() => {});
+    }).catch(() => {
+      if (!isCurrent()) return;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "text-link";
+      retry.textContent = "Tải lại danh sách xưởng";
+      retry.dataset.retryWorkshops = "";
+      retry.addEventListener("click", loadFilters, { once: true });
+      workshopSelect.parentElement.after(retry);
+    });
     request("/categories", { signal }).then(({ data }) => {
       if (!isCurrent()) return;
       chips.replaceChildren();

@@ -28,7 +28,7 @@ const sections = {
 const countSources = {
   ADMIN: [
     ["administration", "/admin/artisans?limit=1", ["PENDING", "IDENTITY_REVIEW"]],
-    ["wholesale", "/wholesale/admin/quotes?limit=1", ["PENDING_DISPATCH", "BUYER_ACCEPTED"]],
+    ["wholesale", "/wholesale/admin/quotes?limit=1", ["PENDING_DISPATCH", "AWAITING_ALLOCATION"]],
     ["retailOrders", "/retail/admin/orders?limit=1", ["PENDING"]],
   ],
   ARTISAN: [

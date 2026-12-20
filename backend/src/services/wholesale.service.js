@@ -116,14 +116,14 @@ export function createQuote({ userId, title, specifications, targetQuantity, dea
     return createQuoteRecord({ ...data, artisanIds, submitMode, linkForQuote: biddingPagePath });
 }
 
-export function updateQuoteWorkshops({ userId, quoteId, artisanIds }) {
+export function updateQuoteWorkshops({ userId, quoteId, artisanIds, expectedVersion }) {
     validateWorkshops(artisanIds, 0);
-    return replaceDraftWorkshops(id(userId), id(quoteId), artisanIds);
+    return replaceDraftWorkshops(id(userId), id(quoteId), artisanIds, expectedVersion);
 }
 
-export function sendQuote({ userId, quoteId }) {
+export function sendQuote({ userId, quoteId, expectedVersion }) {
     id(userId); id(quoteId);
-    return sendQuoteRecord(userId, quoteId, deadlinePassed, biddingPagePath(quoteId));
+    return sendQuoteRecord(userId, quoteId, deadlinePassed, biddingPagePath(quoteId), expectedVersion);
 }
 
 export function requestDispatch({ userId, quoteId }) {

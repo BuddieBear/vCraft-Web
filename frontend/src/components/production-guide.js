@@ -9,12 +9,13 @@ export { escapeHtml };
 export function renderProductionGuide(product, { reference = false, cover, heading = "h2", headingId = "production-guide-title", showTraceLink = false, showQr = false } = {}) {
   const configured = !reference && !usesDefaultProductionSteps(product.productionSteps);
   const steps = configured ? [] : productProduction(product, { reference, cover });
+  const showPlanned = configured || (!reference && !steps.length && product.productionSteps?.length > 0);
   const esc = escapeHtml;
   const segment = productTraceSegment(product.slug, reference);
   return `
     <section class="production-guide" aria-labelledby="${esc(headingId)}">
       <${heading} id="${esc(headingId)}">Sản phẩm được làm thế nào?</${heading}>
-      ${configured ? `
+      ${showPlanned ? `
         <p class="production-note">Thứ tự công đoạn do xưởng thiết lập. Nhật ký của từng lô có ngày, ghi chú và ảnh quá trình thực tế.</p>
         <ol class="production-planned">${product.productionSteps.map(title => `<li>${esc(title)}</li>`).join("")}</ol>
       ` : steps.length ? `

@@ -143,7 +143,7 @@ test("admin artisan search, status tabs, counters, pagination, and mutations", a
         const identityToken = await login(identity.email, identity.password);
         assert.equal((await request("/artisans/me", {
             method: "PATCH", token: identityToken,
-            body: { workshopName: `Xưởng Định Danh Mới ${suffix}` },
+            body: { expectedVersion: (await request("/artisans/me", { token: identityToken })).json.data.reviewVersion, workshopName: `Xưởng Định Danh Mới ${suffix}` },
         })).status, 200);
 
         const after = await list("status=ALL");

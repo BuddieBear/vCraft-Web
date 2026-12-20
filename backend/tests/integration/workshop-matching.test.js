@@ -59,7 +59,7 @@ test("typed quotes snapshot matching workshops and preserve explicit routing", a
 
         const noMatchDraft = await request("/wholesale/quotes", { method: "POST", token: buyer, body: { ...quoteBody, submitMode: "DRAFT" } });
         assert.equal(noMatchDraft.status, 201);
-        assert.equal((await request(`/wholesale/quotes/${noMatchDraft.json.data.id}/send`, { method: "POST", token: buyer })).json.error.code, "NO_MATCHING_WORKSHOPS");
+        assert.equal((await request(`/wholesale/quotes/${noMatchDraft.json.data.id}/send`, { method: "POST", body: { expectedVersion: 0 }, token: buyer })).json.error.code, "NO_MATCHING_WORKSHOPS");
         assert.equal((await request(`/wholesale/quotes/${noMatchDraft.json.data.id}`, { token: buyer })).json.data.status, "DRAFT");
         assert.deepEqual(await recipients(noMatchDraft.json.data.id), []);
         assert.equal(await prisma.notification.count({ where: { type: "QUOTE_REQUEST" } }), beforeNotices);
@@ -101,7 +101,7 @@ test("typed quotes snapshot matching workshops and preserve explicit routing", a
         const draft = await request("/wholesale/quotes", { method: "POST", token: buyer, body: { ...quoteBody, submitMode: "DRAFT" } });
         assert.equal(draft.status, 201);
         assert.deepEqual(await recipients(draft.json.data.id), []);
-        assert.equal((await request(`/wholesale/quotes/${draft.json.data.id}/send`, { method: "POST", token: buyer })).json.data.status, "SENT_TO_ARTISANS");
+        assert.equal((await request(`/wholesale/quotes/${draft.json.data.id}/send`, { method: "POST", body: { expectedVersion: 0 }, token: buyer })).json.data.status, "SENT_TO_ARTISANS");
         assert.deepEqual(await recipients(draft.json.data.id), [matching.profile.id]);
         const draftLink = biddingPagePath(draft.json.data.id);
         assert.equal(await prisma.notification.count({ where: { type: "QUOTE_REQUEST", linkUrl: draftLink } }), 1);

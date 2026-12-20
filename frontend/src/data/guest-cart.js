@@ -45,6 +45,9 @@ function sanitizeItem(entry) {
       ...(hasWorkshop && { artisan: { id: artisan.id.trim(), workshopName: artisan.workshopName.trim() } }),
     },
     quantity,
+    ...(typeof entry.mergeTarget?.buyer === "string" && Number.isSafeInteger(entry.mergeTarget.quantity)
+      && entry.mergeTarget.quantity > 0 && entry.mergeTarget.quantity <= 2147483647
+      && { mergeTarget: { buyer: entry.mergeTarget.buyer, quantity: entry.mergeTarget.quantity } }),
   };
 }
 
@@ -119,6 +122,7 @@ export function addGuestCartItem(product, storage) {
     throw new Error(`Sản phẩm chỉ còn ${stock} trong kho.`);
   }
   if (existing) {
+    delete existing.mergeTarget;
     existing.quantity = nextQuantity;
     existing.product = sanitizeItem({ product, quantity: nextQuantity }).product;
   } else {
@@ -142,6 +146,7 @@ export function setGuestCartItemQuantity(productId, quantity, storage) {
   }
 
   const item = items[index];
+  delete item.mergeTarget;
   assertRetailAddable(item.product);
   const stock = Number(item.product.stockQuantity);
   if (nextQuantity > stock) {

@@ -52,10 +52,16 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       continue;
     }
     if (quote.status !== "BUYER_ACCEPTED") {
-      panel.append(paragraph(`${quote.bids.length} báo giá`));
+      const available = quote.bids.filter(bid => bid.status === "SUBMITTED" && bid.available !== false);
+      const withdrawn = quote.bids.filter(bid => bid.status === "WITHDRAWN");
+      panel.append(paragraph(`${available.length} báo giá đang gửi` + (withdrawn.length ? ` · ${withdrawn.length} đã rút` : "")));
       continue;
     }
     const bids = quote.bids.filter(bid => bid.status === "ACCEPTED");
+    if (bids.some(bid => bid.available === false)) {
+      panel.append(paragraph("Chưa thể phân công vì có xưởng không còn nhận đơn mới."));
+      continue;
+    }
     let sumErrorField;
     const allocate = form("", "Lưu phân công", async values => {
       const allocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(values.get(bid.id)) }));

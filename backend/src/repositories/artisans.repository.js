@@ -1,3 +1,5 @@
+import { withPublicRatings } from "./public-ratings.js";
+import { ApiError } from "../middlewares/api-error.js";
 import { prisma } from "../database/prisma.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
 import { Prisma } from "@prisma/client";
@@ -13,25 +15,26 @@ const fields = {
     id: true, workshopName: true, artisanTitle: true, familyHistory: true, experienceYears: true,
     address: true, latitude: true, longitude: true, openingHours: true,
     isOpenForVisitors: true, coverImageUrl: true, galleryImages: true,
-    averageRating: true, totalReviews: true,
 };
 const certificates = {
     select: { id: true, title: true, issuingAuthority: true, issuedYear: true, certificateImageUrl: true },
     orderBy: [{ issuedYear: "desc" }, { id: "asc" }],
 };
 
-export function listPublicArtisans({ skip = 0, take = 24, visitorsOnly = false, storefront = false } = {}) {
-    return prisma.artisanProfile.findMany({
+export async function listPublicArtisans({ skip = 0, take = 24, visitorsOnly = false, storefront = false } = {}) {
+    const workshops = await prisma.artisanProfile.findMany({
         where: { ...(storefront ? publicStorefront : publicWorkshop), ...(visitorsOnly ? { isOpenForVisitors: true } : {}) },
         select: fields, orderBy: [{ workshopName: "asc" }, { id: "asc" }], skip, take,
     });
+    return withPublicRatings(workshops);
 }
 
-export function findPublicArtisan(id, storefront = false) {
-    return prisma.artisanProfile.findUnique({
+export async function findPublicArtisan(id, storefront = false) {
+    const workshop = await prisma.artisanProfile.findUnique({
         where: { id, ...(storefront ? publicStorefront : publicWorkshop) },
         select: { ...fields, certificates },
     });
+    return workshop ? (await withPublicRatings([workshop]))[0] : null;
 }
 
 /**
@@ -42,7 +45,7 @@ export function findArtisanForReview(id) {
     return prisma.artisanProfile.findUnique({
         where: { id, user: { role: "ARTISAN" } },
         select: {
-            ...fields, certificates, verificationStatus: true, isSuspended: true, createdAt: true,
+            ...fields, certificates, averageRating: true, totalReviews: true, verificationStatus: true, isSuspended: true, createdAt: true,
             reviewVersion: true, pendingIdentity: true, rejectionReason: true,
             user: { select: { fullName: true, email: true, username: true, phone: true, isActive: true } },
         },
@@ -54,13 +57,14 @@ export function findOwnWorkshop(userId) {
 }
 
 /** Cập nhật hồ sơ trong giao dịch có khóa hàng và tăng reviewVersion sau mỗi thay đổi. */
-export async function updateOwnWorkshop(userId, { workshopName, address, latitude, longitude, ...profile }) {
+export async function updateOwnWorkshop(userId, { expectedVersion, workshopName, address, latitude, longitude, ...profile }) {
     let createdNotifications = [];
     const updated = await prisma.$transaction(async tx => {
         createdNotifications = [];
         const [row] = await db.locks.lockWorkshopForUser(tx, userId);
         if (!row) return null;
         const workshop = await tx.artisanProfile.findUniqueOrThrow({ where: { id: row.id } });
+        if (workshop.reviewVersion !== expectedVersion) throw new ApiError(409, "WORKSHOP_CHANGED", "Hồ sơ xưởng đã đổi. Hãy tải lại để xem đề xuất đang chờ duyệt trước khi lưu.");
         const changes = { workshopName, address, latitude, longitude };
         const data = { ...profile, reviewVersion: { increment: 1 } };
         const normalizeIdentity = identity => identity && identity !== Prisma.DbNull ? {

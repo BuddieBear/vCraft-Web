@@ -76,7 +76,12 @@ function quoteIds(tx, scope, options) {
 }
 
 async function quoteCounts(tx, scope, options) {
+    const allocation = scope === adminScope ? Prisma.sql`
+        COUNT(*) FILTER (WHERE qr.status = 'BUYER_ACCEPTED' AND NOT EXISTS (
+            SELECT 1 FROM order_assignments oa WHERE oa.quotation_request_id = qr.id
+        ))::int AS "AWAITING_ALLOCATION",` : Prisma.empty;
     const [result] = await tx.$queryRaw`SELECT COUNT(*)::int AS "ALL",
+        ${allocation}
         COUNT(*) FILTER (WHERE ${expired(options.today)})::int AS "EXPIRED",
         COUNT(*) FILTER (WHERE qr.status = 'DRAFT')::int AS "DRAFT",
         COUNT(*) FILTER (WHERE qr.status = 'PENDING_DISPATCH')::int AS "PENDING_DISPATCH",

@@ -22,6 +22,7 @@ export const homeContactId = "lien-he-bql";
 export const productPageRoots = Object.freeze({ retail: "/san-pham", reference: "/mau-lua" });
 export const quotePageRoot = sitePaths.wholesale + "/yeu-cau";
 export const quoteJournalRoot = sitePaths.journal + "/don-si";
+export const batchTraceRoot = "/trace/batch";
 export const privateBatchTraceRoot = "/trace/private";
 export const referenceWorkshopRoot = sitePaths.artisans + "/co-so";
 
@@ -66,6 +67,8 @@ export function quotePagePath(id) {
 export function quoteJournalPath(id) {
   return quoteJournalRoot + "/" + encodeURIComponent(id);
 }
+
+export function batchTracePath(code) { return batchTraceRoot + "/" + encodeURIComponent(code); }
 
 export function privateBatchTracePath(code) {
   return privateBatchTraceRoot + "/" + encodeURIComponent(code);

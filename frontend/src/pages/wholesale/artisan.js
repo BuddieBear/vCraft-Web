@@ -5,7 +5,8 @@ import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
 import { bidPriceError, bidPriceMax, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { createAttachmentUploader } from "../../api/media.js";
-import { biddingPagePath, privateBatchTracePath, sitePaths } from "../../site-paths.js";
+import { batchPath } from "../../components/public-lots.js";
+import { biddingPagePath, sitePaths } from "../../site-paths.js";
 import { card, get, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
 import { formatDateVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { productionStepTitles } from "../../data/production-steps.js";
@@ -192,7 +193,7 @@ function renderAssignment(root, assignment, tools, pageSignal) {
     panel.append(button(next === "COMPLETED" ? "Xác nhận đã giao" : next === "IN_PRODUCTION" ? "Bắt đầu sản xuất" : wholesaleStatusLabel(next),
       async () => {
         await write("/wholesale/assignments/" + assignment.id, { status: next }, "PATCH");
-        return { refresh: ["assignments"] };
+        return { refresh: ["assignments", "artisan-bids"] };
       }));
   }
   if (next === "READY_FOR_DELIVERY" && !canShip) panel.append(paragraph("Hoàn thành đủ số lượng theo lô để sẵn sàng giao."));
@@ -275,11 +276,12 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   const stages = productionStepTitles(batch.productionSteps);
   const step = batch.logs.length;
   block.append(paragraph(`Lô ${batch.batchCode} · ${batch.totalQuantity} sản phẩm · ${step}/${stages.length} công đoạn`));
+  if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
     const link = document.createElement("a");
     link.className = "text-link";
-    link.href = privateBatchTracePath(batch.batchCode);
+    link.href = batchPath(batch.batchCode);
     link.textContent = "Xem nhật ký lô";
     block.append(link);
   }
@@ -348,7 +350,7 @@ function logForm(form, batchId, title, submit, entry) {
     <label>Ngày công đoạn<input name="loggedOn" type="date" required></label>
     <label>Tên công đoạn<input name="stageTitle" maxlength="150" required></label>
     <label>Ghi chú công đoạn<textarea name="description" required maxlength="10000"></textarea></label>
-    <label>Ảnh minh chứng mới (tối đa 4 ảnh)<input name="evidence" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>`,
+    <label>Ảnh minh chứng mới (tối đa 4 ảnh) · Nội dung và ảnh đã lưu sẽ hiển thị công khai<input name="evidence" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>`,
   entry ? "Lưu công đoạn" : "Ghi công đoạn " + title, async values => {
     const description = values.get("description").trim();
     const stageTitle = values.get("stageTitle").trim();
@@ -364,7 +366,7 @@ function logForm(form, batchId, title, submit, entry) {
     }
     const imageUrls = await uploadEvidence(files);
     try {
-      await submit({ stageTitle, description, loggedOn: values.get("loggedOn"), evidenceImageUrls: [...retained, ...imageUrls] });
+      await submit({ ...(entry && { expectedRevision: entry.revision }), stageTitle, description, loggedOn: values.get("loggedOn"), evidenceImageUrls: [...retained, ...imageUrls] });
     } catch (error) {
       if (Array.isArray(error.fields)) {
         error.fields = error.fields.map(field => field.name === "evidenceImageUrls" || field.name.startsWith("evidenceImageUrls.") ? { ...field, name: "evidence" } : field);

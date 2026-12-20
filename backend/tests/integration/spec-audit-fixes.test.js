@@ -218,7 +218,7 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
         // A-01: period-scoped metrics differ, while actionRequired is a live snapshot.
         const product = await prisma.product.findFirstOrThrow({
             where: { isPublished: true, stockQuantity: { gt: 1 } },
-            select: { id: true, price: true },
+            select: { id: true, price: true, saleUnit: true },
         });
 
         async function createRetailOrder() {
@@ -239,7 +239,7 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
                     paymentMethod: "COD",
                     confirmedItems: [{
                         productId: product.id,
-                        unitPrice: String(product.price),
+                        saleUnit: product.saleUnit, unitPrice: String(product.price),
                         quantity: 1,
                     }],
                 },

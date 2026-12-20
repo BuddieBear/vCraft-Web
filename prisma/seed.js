@@ -1,7 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { env, readDatabaseUrl } from "../backend/src/config/env.js";
-import { privateBatchLandingUrl } from "../backend/src/config/trace-url.js";
+import { batchLandingUrl } from "../backend/src/config/trace-url.js";
 import { artisans, batches, products, productionStages } from "./demo-data.js";
 import { demoWorkshopDomain } from "../backend/src/data/demo-workshop.js";
 
@@ -157,7 +157,7 @@ async function seed() {
                 create: {
                     batchCode: batch.code,
                     productId,
-                    qrCodeUrl: privateBatchLandingUrl(batch.code),
+                    qrCodeUrl: batchLandingUrl(batch.code),
                     totalQuantity: 12,
                     status: "COMPLETED",
                     startedAt: batchDate,

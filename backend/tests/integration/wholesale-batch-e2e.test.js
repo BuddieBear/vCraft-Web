@@ -256,10 +256,14 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
         await assertStatus(`/wholesale/quotes/${draftId}/workshops`, 204, {
             method: "PATCH",
             token: buyerToken,
-            body: { artisanIds: [artisan1.id, artisan2.id] },
+            body: { expectedVersion: 0, artisanIds: [artisan1.id, artisan2.id] },
         });
 
+        await assertStatus(`/wholesale/quotes/${draftId}/send`, 409, {
+            method: "POST", token: buyerToken, body: { expectedVersion: 0 },
+        });
         const sentDraft = await assertStatus(`/wholesale/quotes/${draftId}/send`, 200, {
+            body: { expectedVersion: 1 },
             method: "POST",
             token: buyerToken,
         });
@@ -547,7 +551,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
                 method: "PUT",
                 token: artisan1Token,
                 body: {
-                    stageTitle: "Edited stage 1",
+                    expectedRevision: 0, stageTitle: "Edited stage 1",
                     description: editedDescription,
                     loggedOn: vietnamToday(),
                     evidenceImageUrls: [privateImage],
@@ -655,7 +659,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
         });
         assert.equal(delivered.status, "DELIVERED");
 
-        // Private QR and media authorization.
+        // Public QR and attached evidence.
         const imageParts = batchImageParts(privateImage);
         assert.ok(imageParts);
         const privateImagePath = `/media/batches/${batch40.id}/${imageParts.filename}`;
@@ -664,9 +668,9 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             "/traceability/private/E2E-W1-40/timeline",
             "/traceability/private/E2E-W1-40/qr",
         ]) {
-            await assertStatus(path, 401);
+            await assertStatus(path, 200, { raw: path.endsWith("/qr") });
         }
-        await assertStatus(privateImagePath, 401);
+        await assertStatus(privateImagePath, 200, { raw: true });
 
         const otherBuyerCredentials = {
             email: `e2e-other-buyer-${Date.now()}@example.test`,
@@ -686,9 +690,9 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
         );
 
         for (const token of [otherBuyerToken, artisan3Token]) {
-            await assertStatus("/traceability/private/E2E-W1-40/timeline", 404, { token });
-            await assertStatus("/traceability/private/E2E-W1-40/qr", 404, { token });
-            await assertStatus(privateImagePath, 404, { token });
+            await assertStatus("/traceability/private/E2E-W1-40/timeline", 200, { token });
+            await assertStatus("/traceability/private/E2E-W1-40/qr", 200, { token, raw: true });
+            await assertStatus(privateImagePath, 200, { token, raw: true });
         }
 
         const timeline = await assertStatus(

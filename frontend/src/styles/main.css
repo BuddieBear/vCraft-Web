@@ -2311,3 +2311,15 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
   .menu-toggle { grid-area: 1 / 3; }
   .header-actions { grid-area: 1 / 2; }
 }
+
+.detail-journal { grid-column: 1 / -1; min-width: 0; }
+.product-lots, .lot-timeline { margin-block: 1.5rem; overflow-wrap: anywhere; }
+.product-lots ul { padding-left: 1.25rem; line-height: 2; }
+.lot-timeline ol { padding-left: 1.5rem; }
+.lot-timeline li { border-left: 2px solid var(--line); padding: .4rem 1rem 1.2rem; }
+.lot-timeline time { font-size: .9rem; color: var(--indigo); }
+.lot-timeline h3 { margin-block: .4rem; }
+.lot-timeline p { white-space: pre-line; }
+.lot-timeline li div { display: flex; gap: .75rem; flex-wrap: wrap; }
+.lot-timeline img { width: min(100%, 24rem); height: auto; object-fit: contain; border-radius: .5rem; }
+.order-lot { display: block; margin-top: .35rem; overflow-wrap: anywhere; }

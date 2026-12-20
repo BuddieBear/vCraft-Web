@@ -31,7 +31,7 @@ function collectJsFiles(dir) {
   return results;
 }
 
-test("formatPrice formats VND, handles missing or invalid inputs safely, and appends meter unit", () => {
+test("formatPrice formats VND, handles missing or invalid inputs safely, and appends the sale unit", () => {
   for (const blank of [null, undefined, "", "   ", "abc", NaN, Infinity, -Infinity, true, false]) {
     assert.equal(formatPrice(blank), "Liên hệ");
     assert.equal(formatPrice(blank, "mét"), "Liên hệ");
@@ -40,7 +40,9 @@ test("formatPrice formats VND, handles missing or invalid inputs safely, and app
   assert.equal(formatPrice(890000), viCurrencyFormat.format(890000));
   assert.equal(formatPrice(" 500000.5 "), viCurrencyFormat.format(500000.5));
   assert.equal(formatPrice(500000, "mét"), `${viCurrencyFormat.format(500000)} / mét`);
-  assert.equal(formatPrice(500000, "chiếc"), viCurrencyFormat.format(500000));
+  for (const unit of ["chiếc", "hộp", "bộ", "sản phẩm"]) {
+    assert.equal(formatPrice(500000, unit), viCurrencyFormat.format(500000) + " / " + unit);
+  }
 });
 
 test("formatNumberVN formats Vietnamese integers, decimals, and rejects non-numeric or invalid precision safely", () => {

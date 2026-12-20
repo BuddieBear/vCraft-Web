@@ -35,7 +35,7 @@ function toFiniteNumber(value) {
 export function formatPrice(price, unit) {
   const amount = toFiniteNumber(price);
   if (amount === null) return "Liên hệ";
-  return unit === "mét" ? `${viCurrencyFormat.format(amount)} / mét` : viCurrencyFormat.format(amount);
+  return unit ? `${viCurrencyFormat.format(amount)} / ${unit}` : viCurrencyFormat.format(amount);
 }
 
 /** @param {number|string|null} value @param {object} [options] @returns {string} Số theo locale vi-VN. */

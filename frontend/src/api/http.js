@@ -186,28 +186,10 @@ export async function requestPng(path, { auth = false } = {}) {
 export { mediaUrl };
 
 export function setEvidenceImage(image, path) {
-  if (!batchImageParts(path)) {
-    const src = mediaUrl(path);
-    if (!src) return false;
-    image.src = src;
-    image.loading = "lazy";
-    return true;
-  }
-  const session = token;
-  if (!session) return false;
-  fetch(path, { headers: { Authorization: "Bearer " + session }, cache: "no-store", redirect: "error" })
-    .then(response => {
-      if (!response.ok || response.headers.get("Content-Type") !== "image/webp") throw new Error("Image unavailable");
-      return response.blob();
-    })
-    .then(blob => {
-      if (session !== token || !image.isConnected) return;
-      const source = URL.createObjectURL(blob);
-      const release = () => URL.revokeObjectURL(source);
-      image.addEventListener("load", release, { once: true });
-      image.addEventListener("error", release, { once: true });
-      image.src = source;
-    })
-    .catch(() => { image.hidden = true; });
+  const src = batchImageParts(path) ? path : mediaUrl(path);
+  if (!src) return false;
+  image.src = src;
+  image.loading = "lazy";
+  image.addEventListener("error", () => { image.hidden = true; }, { once: true });
   return true;
 }

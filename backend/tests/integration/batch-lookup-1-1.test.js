@@ -3,11 +3,11 @@ import test from "node:test";
 import { randomBytes } from "node:crypto";
 import QRCode from "qrcode";
 import { app } from "../../src/app.js";
-import { privateBatchLandingUrl } from "../../src/config/trace-url.js";
+import { batchLandingUrl } from "../../src/config/trace-url.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
-test("Task 1.1: batch lookup supports authorized case-insensitive codes and rejects invalid/XSS inputs", async () => {
+test("Task 1.1: public batch lookup supports case-insensitive codes and rejects invalid/XSS inputs", async () => {
     assertIsolatedTestDatabase();
     const runId = randomBytes(5).toString("hex");
     const server = app.listen(0, "127.0.0.1");
@@ -93,9 +93,9 @@ test("Task 1.1: batch lookup supports authorized case-insensitive codes and reje
 
         for (const variant of [workshopCode, workshopCode.toLowerCase(), workshopCode.toUpperCase(), `  ${workshopCode.toLowerCase()}  `]) {
             const path = "/traceability/private/" + encodeURIComponent(variant) + "/timeline";
-            assert.equal((await api(path)).status, 401);
-            assert.equal((await api(path, { token: buyer })).status, 404);
-            assert.equal((await api(path, { token: otherArtisan })).status, 404);
+            assert.equal((await api(path)).status, 200);
+            assert.equal((await api(path, { token: buyer })).status, 200);
+            assert.equal((await api(path, { token: otherArtisan })).status, 200);
             const own = await api(path, { token: artisan });
             assert.equal(own.status, 200);
             assert.equal(own.json.data.batchCode, workshopCode);
@@ -122,7 +122,7 @@ test("Task 1.1: batch lookup supports authorized case-insensitive codes and reje
         const missing = await api(`/traceability/by-code/${encodeURIComponent(`NX-Missing-${runId}`)}`);
         assert.equal(missing.status, 404);
 
-        // 4. Create private wholesale batch and verify case-insensitive lookup + strict IDOR/guest protection
+        // 4. Create a wholesale batch and verify case-insensitive public lookup
         const quote = await api("/wholesale/quotes", {
             method: "POST",
             token: buyer,
@@ -161,7 +161,7 @@ test("Task 1.1: batch lookup supports authorized case-insensitive codes and reje
         });
         assert.equal(createdPrivate.status, 201);
 
-        // Public API must NOT expose the private batch
+        // The retired by-code endpoint is not an alias for the timeline API
         assert.equal((await api(`/traceability/by-code/${encodeURIComponent(privateCode.toLowerCase())}`)).status, 404);
 
         // Owning BUYER & ARTISAN resolve lowercase and uppercase to canonical code with Cache-Control: no-store
@@ -175,7 +175,7 @@ test("Task 1.1: batch lookup supports authorized case-insensitive codes and reje
         }
 
         const privateQr = await QRCode.toBuffer(
-            privateBatchLandingUrl(privateCode),
+            batchLandingUrl(privateCode),
             { type: "png", width: 320, margin: 2 },
         );
         for (const token of [buyer, artisan]) {
@@ -186,15 +186,13 @@ test("Task 1.1: batch lookup supports authorized case-insensitive codes and reje
             assert.deepEqual(res.bytes, privateQr);
         }
 
-        // Non-owning BUYER & ARTISAN receive 404; admin receives 403; Guest receives 401
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token: otherBuyer })).status, 404);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token: otherArtisan })).status, 404);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token: otherBuyer })).status, 404);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token: otherArtisan })).status, 404);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`, { token: admin })).status, 403);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`, { token: admin })).status, 403);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/timeline`)).status, 401);
-        assert.equal((await api(`/traceability/private/${encodeURIComponent(privateCode.toLowerCase())}/qr`)).status, 401);
+        // The same public journal is available to every reader, including guests.
+        for (const token of [otherBuyer, otherArtisan, admin, undefined]) {
+            for (const suffix of ["timeline", "qr"]) {
+                const response = await api("/traceability/batches/" + privateCode.toLowerCase() + "/" + suffix, { token });
+                assert.equal(response.status, 200);
+            }
+        }
 
         assert.equal(
             (await api(`/traceability/batches/${createdPrivate.json.data.id}/cancel`, {

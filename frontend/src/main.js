@@ -10,7 +10,7 @@ import { mountKeyboardShortcuts } from "./components/keyboard-shortcuts.js";
 import { mountMobileMenu } from "./components/mobile-menu.js";
 import { createErrorState } from "./components/ui-states.js";
 import { mountStickyHeader } from "./components/sticky-header.js";
-import { homeFaqId, homeMapId, matchProductPage, pageSegment, privateBatchTraceRoot, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
+import { homeFaqId, homeMapId, matchProductPage, pageSegment, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, sitePaths } from "./site-paths.js";
 
 const pages = new Map([
   [sitePaths.home, { id: "trang-chu", titleId: "hero-title" }],
@@ -32,12 +32,10 @@ const requestedPath = location.pathname.replace(/\/+$/, "");
 const productPage = matchProductPage(requestedPath);
 const quoteId = pageSegment(requestedPath, quotePageRoot);
 const journalQuoteId = pageSegment(requestedPath, quoteJournalRoot);
-const rawPrivateBatchCode = pageSegment(requestedPath, privateBatchTraceRoot);
-const privateBatchCode = /^[a-zA-Z0-9_-]{1,50}$/.test(rawPrivateBatchCode || "") ? rawPrivateBatchCode : null;
 const bidQuoteId = pageSegment(requestedPath, sitePaths.bidding);
 const articleSlug = pageSegment(requestedPath, sitePaths.news);
 const referenceWorkshopSlug = pageSegment(requestedPath, referenceWorkshopRoot);
-const path = productPage ? sitePaths.catalog : quoteId ? sitePaths.wholesale : journalQuoteId || privateBatchCode ? sitePaths.journal : bidQuoteId ? sitePaths.bidding : articleSlug ? sitePaths.news
+const path = productPage ? sitePaths.catalog : quoteId ? sitePaths.wholesale : journalQuoteId ? sitePaths.journal : bidQuoteId ? sitePaths.bidding : articleSlug ? sitePaths.news
   : referenceWorkshopSlug ? sitePaths.artisans : pages.has(requestedPath) ? requestedPath : sitePaths.home;
 function redirectLegacyHash() {
   if (path !== sitePaths.home) return false;
@@ -178,7 +176,7 @@ function renderPage() {
     const artisan = role === "ARTISAN";
     const admin = role === "ADMIN";
     header.dataset.role = role;
-    header.querySelector('a[href="' + sitePaths.journal + '"]').hidden = artisan || admin;
+    header.querySelector('a[href="' + sitePaths.journal + '"]').hidden = false;
     retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
     workshopLink.hidden = !artisan;
@@ -243,7 +241,7 @@ async function mountContent(section, account, cart, notify) {
       return (await import("./pages/about.page.js")).renderAboutPage(section);
     case sitePaths.journal:
       return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, {
-        quoteId: journalQuoteId, journal: true, privateBatchCode,
+        quoteId: journalQuoteId, journal: true,
         openRetailHistory: event => cart.open(event, { showHistory: true }),
       });
     case sitePaths.artisans:

@@ -94,7 +94,7 @@ if ($LASTEXITCODE -ne 0) { throw "Import MySQL thất bại" }
 mysql --login-path=vcraft_qa --database=vcraft_qa93 -e "SHOW TABLES; SHOW TRIGGERS"
 ```
 
-Script dùng schema đã chọn và tạo 23 bảng. Chạy lại trên schema đã dựng sẽ dừng ở bảng đầu tiên đã tồn tại. DDL tự commit, vì vậy hãy dùng schema trống khác nếu lần chạy trước dở dang. Tránh tùy chọn `--force`. Đây là bản khởi tạo, việc nâng cấp dữ liệu cũ cần migration riêng. Seed chạy trong một giao dịch, gồm tài khoản minh họa có hash vô hiệu, sản phẩm, lô, đơn lẻ, yêu cầu sỉ và ba trạng thái tin.
+Script dùng schema đã chọn và tạo 24 bảng. Chạy lại trên schema đã dựng sẽ dừng ở bảng đầu tiên đã tồn tại. DDL tự commit, vì vậy hãy dùng schema trống khác nếu lần chạy trước dở dang. Tránh tùy chọn `--force`. Đây là bản khởi tạo, việc nâng cấp dữ liệu cũ cần migration riêng. Seed chạy trong một giao dịch, gồm tài khoản minh họa có hash vô hiệu, sản phẩm, lô, đơn lẻ, yêu cầu sỉ và ba trạng thái tin.
 
 | PostgreSQL | MySQL và lý do |
 |---|---|

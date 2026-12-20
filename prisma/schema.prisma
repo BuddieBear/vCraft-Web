@@ -363,6 +363,7 @@ model ProductBatch {
   product         Product          @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   orderAssignment OrderAssignment? @relation(fields: [orderAssignmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   logs            BatchLog[]
+  retailLots      RetailItemLot[]
 
   @@index([orderAssignmentId], map: "idx_batches_assignment")
   @@index([batchCode], map: "idx_batches_code")
@@ -371,6 +372,7 @@ model ProductBatch {
 }
 
 model BatchLog {
+  revision            Int           @default(0)
   id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   batchId           String              @map("batch_id") @db.Uuid
   stage             SilkProductionStage
@@ -449,7 +451,22 @@ model RetailFulfillment {
   @@map("retail_fulfillments")
 }
 
+model RetailItemLot {
+  itemId String @map("item_id") @db.Uuid
+  batchId String @map("batch_id") @db.Uuid
+  quantity Int
+  item RetailOrderItem @relation(fields: [itemId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  batch ProductBatch @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([itemId, batchId])
+  @@index([batchId], map: "idx_retail_item_lots_batch")
+  @@map("retail_item_lots")
+}
+
 model RetailOrderItem {
+  lots RetailItemLot[]
+  productNameAtPurchase String?   @map("product_name_at_purchase") @db.VarChar(255)
+  saleUnitAtPurchase    SaleUnit? @map("sale_unit_at_purchase")
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   orderId   String   @map("order_id") @db.Uuid
   productId String   @map("product_id") @db.Uuid
@@ -469,6 +486,7 @@ model RetailOrderItem {
 }
 
 model QuotationRequest {
+  revision            Int           @default(0)
   id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   buyerId             String        @map("buyer_id") @db.Uuid
   targetArtisanId     String?       @map("target_artisan_id") @db.Uuid
@@ -598,6 +616,7 @@ model Notification {
 }
 
 model CommunityNews {
+  revision            Int           @default(0)
   id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   authorAdminId String       @map("author_admin_id") @db.Uuid
   title         String       @db.VarChar(255)

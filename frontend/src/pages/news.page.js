@@ -479,7 +479,7 @@ export function mountNews(section, account) {
     formStatus.textContent = "";
     const { id } = editing || {};
     const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
-    const body = { ...values, title: values.title.trim(), slug: resolveSlug(values.title, values.slug, editing?.slug), content: values.content.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
+    const body = { ...values, ...(id && { expectedVersion: editing.revision }), title: values.title.trim(), slug: resolveSlug(values.title, values.slug, editing?.slug), content: values.content.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
     const fieldErrors = [];
     if (!body.title) fieldErrors.push({ name: "title", message: "Vui lòng điền mục này." });
     if (!body.content) fieldErrors.push({ name: "content", message: "Vui lòng điền mục này." });

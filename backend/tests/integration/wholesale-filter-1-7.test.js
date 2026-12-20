@@ -66,6 +66,12 @@ test("wholesale search, weave filters, expiry and counters remain scoped to each
             quoteIds.push(row.id);
             return row;
         }
+        const snapshot = async () => {
+            const response = await fetch(base + "/admin/analytics?days=7", { headers: { Authorization: "Bearer " + admin } });
+            assert.equal(response.status, 200);
+            return (await response.json()).data;
+        };
+        const before = await snapshot();
         const draft = await quote("DRAFT", 5, "LUA_VAN", "Mẫu riêng");
         const draftExpired = await quote("DRAFT", -5, "LUA_VAN", "Mẫu riêng cũ");
         const urgent = await quote("PENDING_DISPATCH", 0, "LUA_GAM", "Khăn lụa");
@@ -93,6 +99,11 @@ test("wholesale search, weave filters, expiry and counters remain scoped to each
             quotationRequestId: accepted.id, artisanId: workshopA.id, bidId: bids[3].id,
             allocatedQuantity: 100, agreedPrice: 100000, status: "ASSIGNED",
         } });
+
+        const after = await snapshot();
+        assert.equal(after.platform.draftCount - before.platform.draftCount, 2);
+        assert.equal(after.platform.actionRequired.awaitingAllocation, before.platform.actionRequired.awaitingAllocation);
+        assert.equal(after.wholesale.activePipeline - before.wholesale.activePipeline, 6);
 
         const endpoints = [[buyerQuotes, buyerToken], [adminQuotes, admin], [artisanQuotes, artisan], [assignments, artisan]];
         for (const [path, token] of endpoints) {
@@ -140,6 +151,8 @@ test("wholesale search, weave filters, expiry and counters remain scoped to each
         const allAdmin = await adminList({ q: marker, status: "ALL" });
         assert.equal(allAdmin.counts.ALL, 10);
         assert.equal(allAdmin.counts.DRAFT, 0);
+        assert.equal(allAdmin.counts.BUYER_ACCEPTED, 1);
+        assert.equal(allAdmin.counts.AWAITING_ALLOCATION, 0);
         assert.ok(!ids(allAdmin).includes(draft.id) && !ids(allAdmin).includes(draftExpired.id));
         assert.deepEqual(ids(await adminList({ q: marker, status: "EXPIRED" })), [expiredBidQuote.id, expired.id]);
         assert.deepEqual(ids(await adminList({ q: marker, status: "DRAFT" })), []);

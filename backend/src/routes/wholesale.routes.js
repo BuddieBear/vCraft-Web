@@ -33,8 +33,8 @@ router.post("/quotes", authorize("BUYER"), quoteLimit, validate({ body: z.object
 router.get("/journals", authorize("BUYER"), validate({ query: pageQuery }), actions.journalList);
 router.get("/quotes/:id/journal", authorize("BUYER"), validate({ params: byId }), actions.buyerJournal);
 router.get("/quotes/:id", authorize("BUYER"), validate({ params: byId }), actions.buyerQuote);
-router.patch("/quotes/:id/workshops", authorize("BUYER"), wholesaleLimit, validate({ params: byId, body: z.object({ artisanIds: workshopIds }).strict() }), actions.updateDraftWorkshops);
-router.post("/quotes/:id/send", authorize("BUYER"), wholesaleLimit, validate({ params: byId }), actions.sendDraft);
+router.patch("/quotes/:id/workshops", authorize("BUYER"), wholesaleLimit, validate({ params: byId, body: z.object({ artisanIds: workshopIds, expectedVersion: revision }).strict() }), actions.updateDraftWorkshops);
+router.post("/quotes/:id/send", authorize("BUYER"), wholesaleLimit, validate({ params: byId, body: z.object({ expectedVersion: revision }).strict() }), actions.sendDraft);
 router.post("/quotes/:id/request-dispatch", authorize("BUYER"), wholesaleLimit, validate({ params: byId }), actions.submitDispatch);
 router.post("/quotes/:id/dispatch", authorize("ADMIN"), wholesaleLimit, validate({ params: byId, body: z.object({ artisanIds: workshopIds.min(1) }).strict() }), actions.dispatch);
 router.post("/quotes/:id/close-dispatch", authorize("ADMIN"), wholesaleLimit, validate({ params: byId }), actions.closeDispatch);

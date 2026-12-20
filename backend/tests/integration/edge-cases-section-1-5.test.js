@@ -294,7 +294,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         const cartRes = await assertStatus("/retail/cart", 200, { token: buyerToken });
         const cartItems = Array.isArray(cartRes.body.data) ? cartRes.body.data : cartRes.body.data.items;
         const confirmedItems = cartItems.map((item) => ({
-            productId: item.productId ?? item.product.id,
+            productId: item.productId ?? item.product.id, saleUnit: item.product.saleUnit,
             quantity: item.quantity,
             unitPrice: String(item.product.price),
         }));

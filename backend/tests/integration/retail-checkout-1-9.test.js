@@ -50,7 +50,7 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
 
     const cart = token => call("/retail/cart", { token });
     const set = (token, item, quantity) => call("/retail/cart/" + item.id, { token, method: "PUT", body: { quantity } });
-    const checked = (item, quantity = 1) => ({ productId: item.id, quantity, unitPrice: item.price.toString() });
+    const checked = (item, quantity = 1) => ({ productId: item.id, saleUnit: item.saleUnit, quantity, unitPrice: item.price.toString() });
     const checkout = (token, confirmedItems, paymentMethod = "COD") => call("/retail/checkout", {
         token, body: { ...recipient, confirmedItems, paymentMethod },
     });
@@ -75,6 +75,28 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         ]);
         const a = await product(workshopA, "Khăn lụa QA", "101.25", 5);
         const b = await product(workshopB, "Hộp lụa QA", "202.10", 5);
+        const traced = await product(workshopA, "Lụa truy xuất", "10", 4);
+        for (const number of [1, 2]) {
+            const batch = expectStatus(await call("/traceability/batches", {
+                token: artisanA, body: { productId: traced.id, batchCode: "LOT-" + suffix + number, totalQuantity: 1 },
+            }), 201);
+            for (let stepOrder = 1; stepOrder <= batch.productionSteps.length; stepOrder++) {
+                expectStatus(await call("/traceability/batches/" + batch.id + "/logs", {
+                    token: artisanA, body: { stepOrder, stageTitle: "Bước " + stepOrder, description: "Lô " + number },
+                }), 201);
+            }
+            expectStatus(await call("/traceability/batches/" + batch.id + "/complete", { token: artisanA, method: "POST" }), 200);
+        }
+        const lotBuyer = await buyer("lots");
+        expectStatus(await set(lotBuyer, traced, 3), 200);
+        const split = expectStatus(await checkout(lotBuyer, [checked(traced, 3)]), 201);
+        const lotPath = "/traceability/purchased/LOT-" + suffix + "1";
+        assert.deepEqual(split.items[0].lots.map(lot => lot.quantity), [1, 1]);
+        expectStatus(await call(lotPath, { token: lotBuyer }), 200);
+        expectStatus(await call(lotPath, { token: buyer2 }), 404);
+        expectStatus(await status(lotBuyer, split, "CANCELLED"), 200);
+        expectStatus(await call(lotPath, { token: lotBuyer }), 404);
+        assert.equal(await prisma.retailItemLot.count({ where: { itemId: split.items[0].id } }), 0);
         const last = await product(workshopB, "Lụa cuối kho QA", "11.99", 1);
         for (const token of [artisanA, admin]) {
             expectStatus(await cart(token), 403, "FORBIDDEN");
@@ -104,6 +126,11 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         for (const method of ["VNPAY", "MOMO"]) {
             expectStatus(await checkout(buyer1, [checked(a, 2), checked(b)], method), 422, "PAYMENT_METHOD_UNAVAILABLE");
         }
+        const previousStock = await stock(a);
+        await prisma.product.update({ where: { id: a.id }, data: { saleUnit: "BOX" } });
+        expectStatus(await checkout(buyer1, [checked(a, 2), checked(b)]), 409, "CART_CHANGED");
+        assert.equal(await stock(a), previousStock);
+        await prisma.product.update({ where: { id: a.id }, data: { saleUnit: a.saleUnit } });
         const placed = await checkout(buyer1, [checked(a, 2), checked(b)], "BANK_TRANSFER");
         assertPrivate(placed);
         const transfer = expectStatus(placed, 201);
@@ -116,7 +143,12 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         assertPrivate(list);
         assert.equal(expectStatus(list, 200)[0].id, transfer.id);
         const getOrder = token => call("/retail/orders/" + transfer.id, { token });
+        await prisma.product.update({ where: { id: a.id }, data: { name: "Renamed", saleUnit: "BOX" } });
         const detail = await getOrder(buyer1);
+        const originalLine = detail.json.data.items.find(line => line.productId === a.id);
+        assert.equal(originalLine.product.name, a.name);
+        assert.equal(originalLine.saleUnitAtPurchase, a.saleUnit);
+        await prisma.product.update({ where: { id: a.id }, data: { name: a.name, saleUnit: a.saleUnit } });
         assertPrivate(detail);
         assert.equal(expectStatus(detail, 200).items.length, 2);
         assert.deepEqual(new Set(detail.json.data.fulfillments.map(part => part.artisanId)), new Set([workshopA.id, workshopB.id]));
@@ -147,9 +179,12 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
             expectStatus(await review("PRODUCT"), 409);
         }
         expectStatus(await status(artisanA, transfer, "DELIVERED", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
+        const paid = async () => Number(expectStatus(await call("/admin/analytics", { token: admin }), 200).retail.paidRevenue);
+        const beforePayment = await paid();
         const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA, true);
         assertPrivate(deliveredA);
         expectStatus(deliveredA, 200);
+        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 20250);
         assert.equal((await getOrder(buyer1)).json.data.paymentStatus, "UNPAID");
         const deliveredB = await status(admin, transfer, "DELIVERED", workshopB, true);
         assertPrivate(deliveredB);
@@ -229,6 +264,7 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
             await prisma.review.deleteMany({ where: { buyerId: { in: buyers } } });
             await prisma.retailOrder.deleteMany({ where: { buyerId: { in: buyers } } });
             await prisma.user.deleteMany({ where: { id: { in: buyers } } });
+            await prisma.productBatch.deleteMany({ where: { productId: { in: fixtures } } });
             await prisma.product.deleteMany({ where: { id: { in: fixtures } } });
         } finally {
             await prisma.$disconnect();

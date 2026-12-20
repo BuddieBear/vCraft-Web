@@ -64,7 +64,7 @@ if (reason === "password-changed") {
 } else if (journalSignIn) {
   status.textContent = "Đăng nhập để theo dõi tiến độ các lô hàng bạn đã đặt.";
 } else if (privateBatchSignIn) {
-  status.textContent = "Vui lòng đăng nhập đúng tài khoản mua hàng hoặc xưởng dệt để xem nhật ký lô riêng tư.";
+  status.textContent = "Nhật ký lô đã công khai. Bạn có thể tra mã lô mà không cần đăng nhập.";
 } else if (checkoutSignIn) {
   status.textContent = "Vui lòng đăng nhập tài khoản người mua để hoàn tất thanh toán. Giỏ hàng của bạn sẽ được giữ nguyên.";
 }

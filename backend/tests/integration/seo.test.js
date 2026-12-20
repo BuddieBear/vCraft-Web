@@ -58,7 +58,7 @@ test("SEO documents follow publication, storefront and private access rules", as
         assert.match(html, /Lụa &amp; &quot;gấm&quot;/);
         assert.ok(html.includes("Tin &lt;mới&gt; $&amp;"));
         const secret = "PRIVATE-QA82";
-        const privateHtml = await read("/trace/private/" + secret);
+        const privateHtml = await read("/trace/private/" + secret, "text/html", "GET", 404);
         assert.ok(!privateHtml.includes(secret));
         for (const body of [privateHtml, await read("/dang-nhap"), await read("/quan-tri"), await read("/san-pham/missing-82", "text/html", "GET", 404)]) {
             assert.match(body, /name="robots" content="noindex"/);

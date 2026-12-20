@@ -7,7 +7,7 @@ import { toProductDetailJson } from "../../src/presenters/product.presenter.js";
 import { pingDatabase } from "../../src/repositories/health.repository.js";
 import { recordProductHidden } from "../../src/repositories/audit-log.repository.js";
 import { hideProductOwnedByUser } from "../../src/repositories/products.repository.js";
-import { addOwnedLog, completeOwnedBatch, createOwnedBatch, findPrivateTimelineByBatchCode } from "../../src/repositories/traceability.repository.js";
+import { addOwnedLog, completeOwnedBatch, createOwnedBatch, findBatchTimeline } from "../../src/repositories/traceability.repository.js";
 import { findActiveCredentialsByEmail, findActiveUserProfile } from "../../src/repositories/users.repository.js";
 import { getCatalogProduct, hideCatalogProduct } from "../../src/services/products.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
@@ -91,7 +91,7 @@ test("repositories, public DTO and product audit transaction", async () => {
         assert.equal(profile.id, credentials.id);
         assert.ok(!Object.hasOwn(profile, "passwordHash"));
 
-        assert.equal(await findPrivateTimelineByBatchCode("NX-004", { id: credentials.id, role: "BUYER" }), null);
+        assert.equal(await findBatchTimeline("NX-004", credentials.id), null);
         assert.equal(toProductDetailJson(await getCatalogProduct("hong-dat")).data.price, "690000");
         assert.equal(toProductDetailJson(await getCatalogProduct("hop-nang")).data.price, null);
 
@@ -100,16 +100,15 @@ test("repositories, public DTO and product audit transaction", async () => {
             select: { artisanId: true, artisan: { select: { userId: true } } },
         });
         const owner = { productId: id, userId: reference.artisan.userId };
-        const actor = { id: owner.userId, role: "ARTISAN" };
-        const timeline = await findPrivateTimelineByBatchCode("NX-004", actor);
+        const timeline = await findBatchTimeline("NX-004");
         assert.equal(timeline.product.slug, "hong-dat");
         assert.deepEqual(timeline.logs.map(({ stepOrder }) => stepOrder), [1, 2, 3, 4, 5]);
         assert.ok(!Object.hasOwn(timeline, "orderAssignmentId"));
-        assert.equal(await findPrivateTimelineByBatchCode(slug, actor), null);
+        assert.equal(await findBatchTimeline(slug), null);
         try {
             await prisma.user.update({ where: { id: owner.userId }, data: { isActive: false } });
             assert.equal(await getCatalogProduct("hong-dat"), null);
-            assert.equal(await findPrivateTimelineByBatchCode("NX-004", actor), null);
+            assert.equal((await findBatchTimeline("NX-004")).batchCode, "NX-004");
         } finally {
             await prisma.user.update({ where: { id: owner.userId }, data: { isActive: true } });
         }

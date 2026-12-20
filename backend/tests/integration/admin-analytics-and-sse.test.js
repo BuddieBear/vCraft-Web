@@ -283,7 +283,7 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
                 recipientPhone: "0912345678",
                 shippingAddress: "Số 10 Hàng Đào, Hoàn Kiếm, Hà Nội",
                 paymentMethod: "COD",
-                confirmedItems: [{ productId: formulaProduct.id, unitPrice: "1500000.00", quantity: 2 }],
+                confirmedItems: [{ productId: formulaProduct.id, saleUnit: formulaProduct.saleUnit, unitPrice: "1500000.00", quantity: 2 }],
             },
         });
         assert.equal(checkout.status, 201);

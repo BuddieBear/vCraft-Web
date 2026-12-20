@@ -17,6 +17,7 @@ export function listRetailTotalsByWorkshop(client, startUtc) {
         SELECT
             roi.artisan_id AS artisan_id,
             COALESCE(SUM(roi.subtotal), 0) AS retail_revenue,
+            COALESCE(SUM(roi.subtotal) FILTER (WHERE rf.payment_status = 'PAID'), 0) AS paid_revenue,
             COUNT(*)::int AS retail_item_count
         FROM retail_order_items roi
         JOIN retail_orders ro

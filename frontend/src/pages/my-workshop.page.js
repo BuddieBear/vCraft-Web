@@ -205,7 +205,10 @@ function profileForm(form, workshop) {
     const removedCover = workshop.coverImageUrl && !values.has("keepCover");
     const changedGallery = retainedGallery.length !== workshop.galleryImages.length || gallery.length > 0;
     return write("/artisans/me", {
-      workshopName, address, artisanTitle: values.get("artisanTitle").trim() || null,
+      expectedVersion: workshop.reviewVersion,
+      ...(workshopName !== (workshop.pendingIdentity?.workshopName ?? workshop.workshopName) && { workshopName }),
+      ...(address !== (workshop.pendingIdentity?.address ?? workshop.address) && { address }),
+      artisanTitle: values.get("artisanTitle").trim() || null,
       experienceYears: years,
       ...(changedLatitude && { latitude }),
       ...(changedLongitude && { longitude }),

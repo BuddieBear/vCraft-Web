@@ -149,6 +149,7 @@ CREATE TABLE products (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE quotation_requests (
+    `revision` INTEGER NOT NULL DEFAULT 0,
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
     `buyer_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -254,6 +255,7 @@ CREATE TABLE product_batches (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE batch_logs (
+    `revision` INTEGER NOT NULL DEFAULT 0,
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
     `batch_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -312,6 +314,8 @@ CREATE TABLE retail_orders (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE retail_order_items (
+    `product_name_at_purchase` VARCHAR(255) NULL,
+    `sale_unit_at_purchase` ENUM('METER','PIECE','SET','BOX') NULL,
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
     `order_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -332,6 +336,16 @@ CREATE TABLE retail_order_items (
     CONSTRAINT retail_order_items_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE RESTRICT,
     CONSTRAINT fk_order_item_product_artisan FOREIGN KEY (product_id, artisan_id) REFERENCES products(id, artisan_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
+
+CREATE TABLE retail_item_lots (
+    `item_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `batch_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `quantity` INT NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (item_id, batch_id),
+    KEY idx_retail_item_lots_batch (batch_id),
+    FOREIGN KEY (item_id) REFERENCES retail_order_items(id) ON DELETE CASCADE,
+    FOREIGN KEY (batch_id) REFERENCES product_batches(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
 
 CREATE TABLE reviews (
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
@@ -388,6 +402,7 @@ CREATE TABLE notifications (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE community_news (
+    `revision` INTEGER NOT NULL DEFAULT 0,
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
     `author_admin_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

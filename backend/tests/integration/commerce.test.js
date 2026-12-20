@@ -72,13 +72,13 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         await assert.rejects(async () => createQuote({ userId: buyer.id, title: "Order", specifications: "Silk", targetQuantity: 10, deadline: "2099-02-30" }));
         await assert.rejects(async () => createQuote({ userId: buyer.id, title: "Order", specifications: "Silk", targetQuantity: 10, deadline: "2099-01-01", maxBudget: "NaN" }));
         const smallQuote = await createQuote({ userId: buyer.id, title: "Single item", specifications: "Silk", targetQuantity: 1, deadline: "2099-01-01" });
-        await sendQuote({ userId: buyer.id, quoteId: smallQuote.id });
+        await sendQuote({ expectedVersion: 0, userId: buyer.id, quoteId: smallQuote.id });
         const small1 = await submitBid({ userId: a1.id, quoteId: smallQuote.id, proposedPrice: 20, proposedCompletionDays: 5 });
         const small2 = await submitBid({ userId: a2.id, quoteId: smallQuote.id, proposedPrice: 30, proposedCompletionDays: 7 });
         await assert.rejects(acceptBids({ userId: buyer.id, quoteId: smallQuote.id, bidIds: [small1.id, small2.id] }));
         assert.equal((await prisma.quotationRequest.findUniqueOrThrow({ where: { id: smallQuote.id } })).status, "ARTISANS_BIDDING");
         const quote = await createQuote({ userId: buyer.id, title: "Order", specifications: "Silk", targetQuantity: 10, deadline: "2099-01-01" });
-        await sendQuote({ userId: buyer.id, quoteId: quote.id });
+        await sendQuote({ expectedVersion: 0, userId: buyer.id, quoteId: quote.id });
         await assert.rejects(async () => submitBid({ userId: a1.id, quoteId: quote.id, proposedPrice: "NaN", proposedCompletionDays: 5 }));
         await assert.rejects(async () => submitBid({ userId: a1.id, quoteId: quote.id, proposedPrice: "0.001", proposedCompletionDays: 5 }));
         const bid1 = await submitBid({ userId: a1.id, quoteId: quote.id, proposedPrice: 20, proposedCompletionDays: 5 });
@@ -95,6 +95,10 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         assert.equal(accepted.length, 2);
         const allocations = [{ bidId: bid1.id, quantity: 4 }, { bidId: bid2.id, quantity: 6 }];
         await assert.rejects(assignBids({ userId: buyer.id, quoteId: quote.id, allocations }));
+        await prisma.artisanProfile.update({ where: { id: w2.id }, data: { isSuspended: true } });
+        await assert.rejects(assignBids({ userId: admin.id, quoteId: quote.id, allocations }), { code: "ARTISAN_UNAVAILABLE" });
+        assert.equal(await prisma.orderAssignment.count({ where: { quotationRequestId: quote.id } }), 0);
+        await prisma.artisanProfile.update({ where: { id: w2.id }, data: { isSuspended: false } });
         const assignments = await assignBids({ userId: admin.id, quoteId: quote.id, allocations });
         assert.equal(assignments.find(item => item.bidId === bid1.id).agreedPrice.toString(), "8");
         assert.equal(assignments.find(item => item.bidId === bid2.id).agreedPrice.toString(), "18");
