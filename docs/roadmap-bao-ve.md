@@ -68,9 +68,10 @@ Giữ PostgreSQL làm chuẩn. MySQL là lựa chọn thử nghiệm vì repo c�
 Ở cấu hình mặc định, [dịch vụ bán lẻ](../backend/src/services/retail.service.js) chỉ cho phép COD và chuyển khoản xác nhận thủ công. Giữ hai phương thức này hoạt động xuyên suốt. Thử một nhà cung cấp trước, dự kiến VNPay nếu có tài khoản sandbox.
 
 - [x] Chốt quy tắc thu tiền đơn nhiều xưởng, hủy từng phần, hoàn tiền, thời hạn giữ kho và thời điểm ghi nhận doanh thu. Kiểm thử lại chuyển khoản thủ công ngay trong giai đoạn 1.
-- [x] Lưu từng lần thanh toán với mã tham chiếu duy nhất, số tiền do máy chủ tính và trạng thái riêng. Tạo phiên thanh toán ở backend. Chỉ bật lựa chọn trên giao diện khi đã cấu hình nhà cung cấp.
-- [x] Kiểm tra chữ ký thông báo máy chủ, mã đơn, số tiền, tiền tệ và trạng thái. Cập nhật giao dịch một lần kể cả khi nhận thông báo lặp. Trang quay lại chỉ đọc kết quả từ backend.
-- [x] Thử thành công, hủy, quá hạn, sai số tiền, chữ ký không hợp lệ, phản hồi trễ, thông báo lặp, mất kết nối, hoàn một phần và đối soát cuối ngày.
+- [x] Lưu từng lần thanh toán với mã tham chiếu duy nhất, số tiền do máy chủ tính và trạng thái riêng. Tạo phiên giả lập ở backend. Giữ giao diện công khai ở COD và chuyển khoản.
+- [x] Kiểm tra chữ ký thông báo máy chủ giả lập, mã đơn, số tiền, tiền tệ và trạng thái. Cập nhật giao dịch một lần kể cả khi nhận thông báo lặp. API đọc kết quả bỏ qua trạng thái do trình duyệt truyền lên.
+- [x] Thử thành công, hủy, quá hạn, sai số tiền, chữ ký không hợp lệ, phản hồi trễ, thông báo lặp, mô phỏng mất xác nhận, hoàn một phần và đối soát cuối ngày.
+- [ ] Khi có cấu hình thử nghiệm, kết nối VNPay sandbox, bật lựa chọn thanh toán theo cấu hình và kiểm tra chuyển hướng, IPN, trang quay lại chỉ đọc và hoàn tiền.
 - [ ] **Đạt sandbox khi** không thu hoặc hoàn trùng, không ghi doanh thu cho giao dịch lỗi, trạng thái đơn và kho nhất quán. Nếu thiếu cấu hình, chỉ chạy giả lập, giữ cổng tắt và ghi rõ sandbox chưa chạy. Giao dịch thật nằm ngoài phạm vi.
 
 ## Quy trình nghiệm thu
