@@ -1,6 +1,6 @@
 # Phase 3 · Hiệu năng danh mục bán
 
-Ở 500 sản phẩm, cả bốn mục tiêu nhóm đề xuất đều đạt. LCP trung vị khi mở lần đầu là **1,204 giây**, CLS **0,0086**, p95 API trang đầu với 10 người đồng thời **47,86 ms**, không có phản hồi 5xx. Đây là phép đo cục bộ với sản phẩm mô phỏng.
+Ở 500 sản phẩm, cả bốn mục tiêu nhóm đề xuất đều đạt. LCP trung vị khi mở lần đầu là **1,204 giây**, CLS **0,0086**, p95 API trang đầu với 10 người đồng thời **76,13 ms**, không có phản hồi 5xx. Đây là phép đo cục bộ với sản phẩm mô phỏng.
 
 [Dữ liệu trước](p3-results/before.json) và [dữ liệu sau](p3-results/after.json) chứa năm lượt trình duyệt, p50, p95, số mẫu và số câu SQL theo từng ca. [Nghiên cứu](research-phase3-performance.md) mô tả đường gọi. Hai báo cáo [API](swarm-phase3-api.md) và [trình duyệt](swarm-phase3-frontend.md) là ghi chú khảo sát trước triển khai. Các lệnh dưới đây dùng công cụ chính thức của đợt đo.
 
@@ -18,17 +18,29 @@ Thời gian tính bằng ms. Mỗi ô thể hiện trước → sau. LCP đo đ�
 
 | Sản phẩm | Trang đầu | Tìm Lụa Vân | Không khớp | Còn hàng, giá tăng | Trang cuối | Chi tiết |
 |---:|---:|---:|---:|---:|---:|---:|
-| 100 | 58,91 → 62,25 | 64,68 → 83,56 | 41,30 → 30,70 | 57,26 → 49,64 | 37,76 → 33,00 | 29,38 → 49,60 |
-| 500 | 56,58 → 47,86 | 110,08 → 57,72 | 81,87 → 67,43 | 42,08 → 51,81 | 56,78 → 36,29 | 29,16 → 27,55 |
-| 1.000 | 69,57 → 52,83 | 138,86 → 64,81 | 142,32 → 87,54 | 54,02 → 68,51 | 140,51 → 42,68 | 177,34 → 43,01 |
+| 100 | 58,91 → 63,48 | 64,68 → 51,89 | 41,30 → 29,00 | 57,26 → 64,60 | 37,76 → 38,65 | 29,38 → 38,48 |
+| 500 | 56,58 → 76,13 | 110,08 → 1274,43 | 81,87 → 70,60 | 42,08 → 57,31 | 56,78 → 44,00 | 29,16 → 357,16 |
+| 1.000 | 69,57 → 57,10 | 138,86 → 70,82 | 142,32 → 153,38 | 54,02 → 40,45 | 140,51 → 60,88 | 177,34 → 32,71 |
+
+### Kiểm tra độ ổn định ở 500 sản phẩm
+
+Ba lượt trên cùng commit sạch `8960c20` với 10 người đồng thời. Lượt 1 là số liệu đã ghi trong bảng chính. [Dữ liệu cả ba lượt](p3-results/500-repeats.json) gồm từng mẫu tìm kiếm và thống kê các API.
+
+| p95 (ms) | Lượt 1 | Lượt 2 | Lượt 3 |
+|---|---:|---:|---:|
+| Trang đầu | 76,13 | 55,09 | 411,68 |
+| Tìm Lụa Vân | 1.274,43 | 58,19 | 73,93 |
+| Chi tiết | 357,16 | 22,64 | 35,86 |
+
+Tìm kiếm lượt 1 có 13 yêu cầu liên tiếp vượt 600 ms. Hai lần đo bổ sung không lặp lại đợt chậm đó, nhưng trang đầu lượt 3 cũng chậm hơn rõ rệt. Chưa xác định nguyên nhân. Không thể kết luận tốc độ tìm kiếm ổn định ở 500 sản phẩm. Ngưỡng p95 500 ms trong roadmap áp dụng cho trang đầu, đạt ở cả ba lượt. Hai lượt bổ sung có 2.400 mẫu, không có lỗi HTTP, được báo riêng ngoài 7.200 mẫu chính.
 
 ### P95 API với một người
 
 | Sản phẩm | Trang đầu | Tìm Lụa Vân | Không khớp | Còn hàng, giá tăng | Trang cuối | Chi tiết |
 |---:|---:|---:|---:|---:|---:|---:|
-| 100 | 20,15 → 21,60 | 34,11 → 30,35 | 23,71 → 20,68 | 23,56 → 20,36 | 23,42 → 20,46 | 23,45 → 19,92 |
-| 500 | 21,90 → 21,93 | 50,26 → 23,44 | 45,53 → 33,06 | 21,45 → 20,67 | 20,97 → 23,14 | 24,21 → 18,67 |
-| 1.000 | 24,18 → 21,99 | 73,56 → 45,85 | 64,57 → 44,63 | 21,21 → 25,38 | 39,46 → 21,92 | 40,18 → 26,03 |
+| 100 | 20,15 → 22,24 | 34,11 → 23,73 | 23,71 → 19,55 | 23,56 → 25,56 | 23,42 → 20,72 | 23,45 → 23,07 |
+| 500 | 21,90 → 34,34 | 50,26 → 23,29 | 45,53 → 30,26 | 21,45 → 23,38 | 20,97 → 24,50 | 24,21 → 19,53 |
+| 1.000 | 24,18 → 24,50 | 73,56 → 32,91 | 64,57 → 42,30 | 21,21 → 20,26 | 39,46 → 26,77 | 40,18 → 22,61 |
 
 ### Thời gian thao tác trung vị trên Chrome
 
@@ -38,7 +50,7 @@ Thời gian tính bằng ms. Mỗi ô thể hiện trước → sau. LCP đo đ�
 | 500 | 362 → 382 | 128 → 162 | 151 → 227 | 1.312 → 1.397 | 184 → 182 |
 | 1.000 | 356 → 365 | 123 → 146 | 113 → 130 | 1.004 → 1.403 | 179 → 190 |
 
-Các lượt bao gồm thời gian chờ nhập liệu, tự động hóa và dựng giao diện. Ở 500 sản phẩm, p95 API tìm kiếm giảm khoảng 48% nhưng thao tác tìm trên Chrome tăng 20 ms. LCP khi có cache tăng ở cả ba mức. Năm lượt mỗi mức chưa đủ để quy mọi biến động cho mã mới. Cần theo dõi thêm LCP và tốc độ mở chi tiết trên máy khác.
+Các lượt bao gồm thời gian chờ nhập liệu, tự động hóa và dựng giao diện. Ở 500 sản phẩm, p95 tìm kiếm có đợt tăng mạnh. Thời gian thao tác tìm trên Chrome tăng 20 ms. LCP khi có cache tăng ở cả ba mức. Năm lượt mỗi mức chưa đủ để quy mọi biến động cho mã mới. Cần theo dõi thêm LCP và tốc độ mở chi tiết trên máy khác.
 
 ## Bằng chứng và quyết định
 
@@ -51,7 +63,7 @@ Các lượt bao gồm thời gian chờ nhập liệu, tự động hóa và d�
 
 Máy Windows 10.0.26300, Intel i3-1005G1, 4 luồng, khoảng 11,8 GiB RAM, Node 26.5.0, PostgreSQL 18.7, Chrome 159.0.8154.60 và playwright-core 1.66.1. Dùng loopback 127.0.0.1 cổng 5193, không giới hạn băng thông, cửa sổ 1365 × 900, cấu hình pool mặc định. Mỗi lượt mở phiên mới rồi truy cập lại cùng URL trong phiên. Thu LCP và CLS sau khi có ảnh trong khung và phông chữ, chờ thêm 300 ms. Dùng trung vị năm lượt.
 
-Mỗi kịch bản API có 20 yêu cầu khởi động rồi 100 mẫu ở từng mức đồng thời. P95 là mẫu thứ 95 sau khi sắp tăng. [Công cụ](../scripts/perf/measure.js) khởi chạy ứng dụng trên loopback, chỉ đặt lại bộ đếm giới hạn của tiến trình thử giữa các kịch bản. Chạy riêng đợt API trước, rồi mới chạy trình duyệt. Mã ứng dụng trước tối ưu ở `5069be6`, bộ công cụ ở `24ca746`. Đợt API sau chạy khi HEAD là `73d763b` và có thay đổi SQL chưa commit, đã lưu trong `e2f99e2`. Trình duyệt sau dùng `e2f99e2`. Để đo lại bản trước với công cụ đã lưu, dùng `24ca746`.
+Mỗi kịch bản API có 20 yêu cầu khởi động rồi 100 mẫu ở từng mức đồng thời. P95 là mẫu thứ 95 sau khi sắp tăng. [Công cụ](../scripts/perf/measure.js) khởi chạy ứng dụng trên loopback, chỉ đặt lại bộ đếm giới hạn của tiến trình thử giữa các kịch bản. Chạy riêng đợt API trước, rồi mới chạy trình duyệt. Mã ứng dụng trước tối ưu ở `5069be6`, bộ công cụ ở `24ca746`. Sau rà soát, đã đo lại đủ 3.600 mẫu API sau trên bản sạch `8960c20` thay cho số đo lúc SQL chưa commit. Các lượt trình duyệt sau dùng `e2f99e2`. Git xác nhận hai commit này có mã ứng dụng và công cụ giống nhau, chỉ khác tài liệu. Để đo lại bản trước với công cụ đã lưu, dùng `24ca746`.
 
 Tạo một PostgreSQL rỗng trên máy local tên `vcraft_perf_p3r01`, đặt DATABASE_URL tới đúng CSDL này và JWT_SECRET ngẫu nhiên dài tối thiểu 32 byte. Dùng thư mục ảnh tách riêng. Cài Chrome, chỉ định CHROME_PATH tới tệp thực thi tương ứng. Chạy PowerShell từ gốc vCraft-Web.
 
@@ -79,3 +91,7 @@ foreach ($mode in 'api','browser') {
 ```
 
 Dùng thư mục đầu ra riêng cho từng phiên bản. Nếu bị gián đoạn, chạy `node scripts/perf/dataset.js clean p3r01`. [Script dữ liệu](../scripts/perf/dataset.js) giới hạn theo mã lần chạy và CSDL local. Sau đợt đo, đã kiểm tra 0 tài khoản, xưởng, danh mục, sản phẩm và bí danh sản phẩm trong CSDL thử.
+
+## Hồi quy
+
+Chạy `npm run check:syntax` (256 tệp), `npm run test:unit` (226/226) và `npm test` (35/35 ca tích hợp, gồm catalog-filter-1-4) từ thư mục gốc dự án. Dùng DATABASE_URL hợp lệ cho unit test. Với tích hợp, đặt ORM_TEST_DATABASE_URL tới một PostgreSQL rỗng riêng tên `vcraft_orm_test_*`, khác cả DATABASE_URL và MIGRATION_DATABASE_URL. [Bộ chạy ORM](../backend/tests/integration/orm.test.js) tự migrate, seed và thiết lập môi trường.
