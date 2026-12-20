@@ -38,13 +38,15 @@ test.afterEach(() => {
 });
 
 test("retail changes reach only admins and affected workshop sessions without exposing order data", () => {
-    function listen(userId, role, jti = userId) {
+    function listen(userId, role, jti = userId, retail = true) {
         const { req, res } = createFakeStream();
         req.user = { role };
+        req.query = retail ? { retail: "1" } : {};
         subscribeNotificationStream({ userId, jti, request: req, response: res, unreadCount: 0 });
         res.chunks.length = 0;
         return res.chunks;
     }
+    const legacy = listen("admin", "ADMIN", "legacy", false);
     const admin = listen("admin", "ADMIN");
     const seller = listen("seller", "ARTISAN");
     const source = listen("seller", "ARTISAN", "source");
@@ -52,13 +54,14 @@ test("retail changes reach only admins and affected workshop sessions without ex
     const buyer = listen("buyer", "BUYER");
     publishRetailChange(["seller"], "source");
     const event = "event: retail-change\ndata: {}\n\n";
-    assert.deepEqual(admin, []);
+    assert.deepEqual(admin, [event]);
     assert.deepEqual(seller, [event]);
     assert.deepEqual(source, []);
     assert.deepEqual(unrelated, []);
     assert.deepEqual(buyer, []);
     publishRetailChange();
-    assert.deepEqual(admin, []);
+    assert.deepEqual(admin, [event, event]);
+    assert.deepEqual(legacy, []);
     assert.deepEqual(seller, [event]);
 });
 

@@ -393,7 +393,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
     let revoked = false;
 
     try {
-      await openStream("/notifications/stream", {
+      await openStream("/notifications/stream?retail=1", {
         signal: controller.signal,
         onEvent(eventName, payload) {
           if (destroyed || controller.signal.aborted || streamController !== controller) return;

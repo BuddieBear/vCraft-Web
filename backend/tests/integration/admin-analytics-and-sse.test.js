@@ -9,9 +9,9 @@ import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
-async function openSseClient(base, token) {
+async function openSseClient(base, token, query = "") {
     const controller = new AbortController();
-    const response = await fetch(base + "/api/notifications/stream", {
+    const response = await fetch(base + "/api/notifications/stream" + query, {
         headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" },
         signal: controller.signal,
     });
@@ -268,6 +268,9 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         const formulaProduct = formulaProductRes.body.data;
 
         // 5. Buyer adds to cart and checks out -> Artisan receives live SSE notification without polling
+        const retailAdmin = await openSseClient(base, adminToken, "?retail=1");
+        sseClients.push(retailAdmin);
+        assert.equal((await retailAdmin.nextEvent()).event, "connected");
         const addCart = await request(`/retail/cart/${formulaProduct.id}`, {
             method: "PUT",
             token: buyerToken,
@@ -289,6 +292,9 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         assert.equal(checkout.status, 201);
         const order = checkout.body.data;
 
+        const change = await retailAdmin.nextEvent();
+        assert.equal(change.event, "retail-change");
+        assert.deepEqual(change.data, {});
         const artisanLiveNote = await formulaStream.nextEvent();
         assert.equal(artisanLiveNote.event, "notification");
         assert.equal(artisanLiveNote.data.title, "Đơn bán lẻ mới");

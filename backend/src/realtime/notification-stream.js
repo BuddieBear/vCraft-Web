@@ -2,7 +2,7 @@
 const MAX_STREAMS_PER_USER = 5;
 const HEARTBEAT_MS = 25_000;
 
-/** @type {Map<string, Set<{ response: any, role: string, jti: string, heartbeat: any, close: () => void }>>} */
+/** @type {Map<string, Set<{ response: any, retailRole?: string, jti: string, heartbeat: any, close: () => void }>>} */
 const clientsByUser = new Map();
 
 function writeEvent(response, event, payload) {
@@ -51,7 +51,8 @@ export function subscribeNotificationStream({ userId, jti, request, response, un
 
     client = {
         response,
-        role: request.user?.role,
+        // Preserve the event sequence for notification-only clients.
+        retailRole: request.query?.retail === "1" ? request.user?.role : undefined,
         jti,
         heartbeat: null,
         close(reasonEvent) {
@@ -130,7 +131,7 @@ export function publishRetailChange(workshopUsers = [], sourceJti) {
     for (const [userId, clients] of clientsByUser) {
         for (const client of clients) {
             if (sourceJti && client.jti === sourceJti) continue;
-            if (client.role !== "ARTISAN" || !recipients.has(userId)) continue;
+            if (client.retailRole !== "ADMIN" && !(client.retailRole === "ARTISAN" && recipients.has(userId))) continue;
             if (!writeEvent(client.response, "retail-change", {})) client.close();
         }
     }
