@@ -129,6 +129,8 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
     } else {
       return;
     }
+    // A count requested before the successful write is no longer authoritative.
+    fallbackController?.abort();
     readVersion++;
     if (dialog.open) renderDrawerBody();
   }, listenerOptions);
@@ -421,15 +423,18 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
             dispatch("vcraft:retail-change", {});
           } else if (eventName === "notification" && payload) {
             liveRevision++;
-            fallbackController?.abort();
-            setUnreadCount(unreadCount + 1);
             if (!drawerItems.some(entry => entry.id === payload.id)) {
               drawerItems = [payload, ...drawerItems].slice(0, 12);
+              if (!payload.isRead) setUnreadCount(unreadCount + 1);
             }
+            // A preceding count can already include this event, even with the drawer closed.
+            // Replace any older request so only the latest count can be applied.
+            fetchUnreadFallback();
             if (dialog.open) renderDrawerBody();
             notify?.("Thông báo mới · " + payload.title, "info");
             dispatch("vcraft:notification", payload);
           } else if (eventName === "unread-count") {
+            fallbackController?.abort();
             const count = Number(payload?.unreadCount ?? 0);
             setUnreadCount(count);
             if (count === 0) {

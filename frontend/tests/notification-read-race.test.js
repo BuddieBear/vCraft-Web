@@ -32,7 +32,8 @@ class Element extends EventTarget {
   click() { this.dispatchEvent(new Event("click")); }
 }
 
-for (const origin of ["page", "bell"]) for (const timing of ["before commit", "after commit", "without SSE"]) {
+const timings = ["before commit", "after commit", "without SSE", "late SSE", "late SSE while closed", "stale count"];
+for (const origin of ["page", "bell"]) for (const timing of timings) {
   test(origin + " read-all reconciles notifications " + timing, async t => {
     const win = new EventTarget();
     const doc = Object.assign(new EventTarget(), { createElement: () => new Element() });
@@ -45,6 +46,7 @@ for (const origin of ["page", "bell"]) for (const timing of ["before commit", "a
     let rows = [old], emit;
     const patch = Promise.withResolvers();
     const started = Promise.withResolvers();
+    let staleCount;
     const api = async path => ({ data: path.endsWith("/unread-count")
       ? { unreadCount: rows.filter(row => !row.isRead).length }
       : structuredClone(rows) });
@@ -61,7 +63,8 @@ for (const origin of ["page", "bell"]) for (const timing of ["before commit", "a
       t.after(() => before ? Object.defineProperty(globalThis, key, before) : delete globalThis[key]);
     }
     const bell = mountNotificationBell(dialog, trigger, badge, account, null, {
-      win, doc, isSignedIn: () => true, getToken: () => "session", onSession() {}, fetchApi: api,
+      win, doc, isSignedIn: () => true, getToken: () => "session", onSession() {},
+      fetchApi: path => staleCount && path.endsWith("/unread-count") ? staleCount.promise : api(path),
       openStream: (_, { onEvent, signal }) => new Promise(resolve => {
         emit = onEvent;
         signal.addEventListener("abort", resolve);
@@ -72,18 +75,40 @@ for (const origin of ["page", "bell"]) for (const timing of ["before commit", "a
       emit("connected", { unreadCount: 1 });
       trigger.click();
       await flush();
+      if (timing === "stale count") {
+        staleCount = Promise.withResolvers();
+        emit("notification", structuredClone(fresh));
+      }
       (origin === "page" ? page : dialog).querySelector("[data-mark-all]").click();
       await started.promise;
-      const staysUnread = timing === "after commit";
+      const late = timing.startsWith("late SSE");
+      const staysUnread = timing === "after commit" || late;
       rows = [{ ...old, isRead: true }];
-      if (timing !== "without SSE") {
+      if (late) {
+        if (timing.endsWith("closed")) dialog.open = false;
+        rows.unshift(fresh);
+        emit("unread-count", { unreadCount: 1 });
+      } else if (timing !== "without SSE" && !staleCount) {
         rows.unshift({ ...fresh, isRead: !staysUnread });
         if (staysUnread) emit("unread-count", { unreadCount: 0 });
         emit("notification", structuredClone(fresh));
         assert.equal(bell.getState().unreadCount, staysUnread ? 1 : 2);
       }
-      patch.resolve(Response.json({ data: { updatedCount: 1, unreadCount: 0 } }));
+      patch.resolve(Response.json({ data: { updatedCount: 1, unreadCount: late ? 1 : 0 } }));
       await flush();
+      if (staleCount) {
+        staleCount.resolve({ data: { unreadCount: 2 } });
+        await flush();
+      }
+      if (late) {
+        emit("notification", structuredClone(fresh));
+        await flush();
+        assert.equal(bell.getState().unreadCount, 1);
+        if (!dialog.open) {
+          trigger.click();
+          await flush();
+        }
+      }
       const unread = list => list.childNodes.filter(node => node.classList.contains("is-unread")).map(node => node.dataset.id);
       assert.deepEqual({
         count: bell.getState().unreadCount,

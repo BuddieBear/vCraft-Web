@@ -10,13 +10,13 @@ Giữ phản hồi PATCH `/notifications/read-all` sau khi máy chủ ghi nhận
 
 [Trang thông báo](../frontend/src/pages/notifications.page.js#L226-L255) và [chuông](../frontend/src/components/notification-bell.js#L289-L310) theo dõi số lần nhận tin mới. Khi có tin xen giữa hoặc phản hồi còn báo tin chưa đọc, cả hai đồng bộ lại danh sách và số đếm thay vì áp dụng số 0 cũ. Trang tải lại từ trang đầu khi đồng bộ. Chuông chỉ tải danh sách khi đang mở.
 
-[Sáu ca](../frontend/tests/notification-read-race.test.js#L35-L99) thử cả hai nút với ba tình huống. Tin trước khi máy chủ ghi nhận thao tác nằm trong nhóm đã đọc. Tin sau thời điểm ghi vẫn chưa đọc ở cả hai nơi và số đếm là 1. Khi không có tin mới, số đếm về 0.
+[Mười hai ca](../frontend/tests/notification-read-race.test.js#L35-L125) thử cả hai nút với sáu tình huống, gồm tin đến muộn khi bảng đóng và phản hồi đếm cũ về sau. Tin sau thời điểm ghi vẫn chưa đọc ở cả hai nơi và số đếm là 1. Khi không có tin mới, số đếm về 0.
 
 ```sh
 node --test frontend/tests/notification-read-race.test.js frontend/tests/sse-lifecycle.test.js frontend/tests/partial-updates.test.js frontend/tests/submit-guard.test.js
 ```
 
-Kết quả 23/23 đạt, gồm 6 ca mới và 17 ca liên quan. Không có ca bỏ qua.
+Kết quả 29/29 đạt, gồm 12 ca mới và 17 ca liên quan. Không có ca bỏ qua.
 
 ## BLOCKED · nghiệm thu trực tiếp
 
