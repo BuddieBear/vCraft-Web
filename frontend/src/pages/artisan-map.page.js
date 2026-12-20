@@ -22,6 +22,17 @@ export function filterMapWorkshops(workshops, query, visitsOnly = false) {
   );
 }
 
+export function revealWorkshopMatches(map, points) {
+  if (!points.length) return;
+  const size = map.getSize();
+  // The 36 px icon is anchored 18 px from the left and 34 px from the top.
+  const visible = points.some(point => {
+    const { x, y } = map.latLngToContainerPoint(point);
+    return x >= 18 && x <= size.x - 18 && y >= 34 && y <= size.y - 2;
+  });
+  if (!visible) map.fitBounds(points, { padding: [28, 38], maxZoom: 18, animate: false });
+}
+
 export function workshopPoint(workshop) {
   const { latitude, longitude } = workshop ?? {};
   const coordinates = [latitude, longitude];
@@ -114,24 +125,33 @@ function addLandmarks(L, map, headingTag) {
   }
 }
 
-async function addBuildingOutlines(L, map) {
-  const response = await fetch("/public/maps/nha-xa-buildings.geojson");
+async function addBuildingOutlines(L, map, signal, isActive) {
+  const response = await fetch("/public/maps/nha-xa-buildings.geojson", { signal });
+  if (!isActive()) return;
   if (!response.ok) throw new Error("Không tải được dữ liệu công trình.");
-  const layer = L.geoJSON(await response.json(), {
+  const data = await response.json();
+  if (!isActive()) return;
+  const layer = L.geoJSON(data, {
     attribution: buildingAttribution,
     interactive: false,
     renderer: L.canvas(),
     style: { color: "#8b7764", weight: 0.55, opacity: 0.65, fillColor: "#a8937e", fillOpacity: 0.56 },
   });
   function updateVisibility() {
+    if (!isActive()) return;
     if (map.getZoom() >= 15 && map.getBounds().intersects(layer.getBounds())) layer.addTo(map);
     else layer.removeFrom(map);
   }
   map.on("moveend", updateVisibility);
+  signal.addEventListener("abort", () => map.off("moveend", updateVisibility), { once: true });
   updateVisibility();
 }
 
+const mountedMaps = new WeakMap();
+
 export function mountArtisanMap(section, { embedded = false } = {}) {
+  mountedMaps.get(section)?.();
+  if (!section.isConnected) return () => {};
   const headingTag = embedded ? "h2" : "h1";
   const titleId = embedded ? "home-map-title" : "map-title";
   const directoryTag = embedded ? "h3" : "h2";
@@ -197,6 +217,30 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   let fittingVillage = false;
   let incomplete = false;
 
+  const lifecycle = new AbortController();
+  const { signal } = lifecycle;
+  const isActive = () => !signal.aborted && mapNode.isConnected;
+  function cleanup() {
+    if (signal.aborted) return;
+    mountedMaps.delete(section);
+    observer.disconnect();
+    lifecycle.abort();
+    workshopsController?.abort();
+    map?.remove();
+    map = markers = undefined;
+  }
+  mountedMaps.set(section, cleanup);
+  // Observe the ancestor chain without watching Leaflet's own DOM mutations.
+  const ancestors = new Set([mapNode]);
+  const observer = new MutationObserver(records => {
+    // A removed section can already be reattached by the time this runs.
+    if (records.some(record => [...record.removedNodes].some(node => ancestors.has(node)))) cleanup();
+  });
+  for (let node = mapNode.parentNode; node; node = node.parentNode) {
+    ancestors.add(node);
+    observer.observe(node, { childList: true });
+  }
+
   function showVillage() {
     const wide = map.getSize().x >= 650;
     const nearby = L.latLngBounds(villageBounds);
@@ -260,6 +304,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
           show.textContent = "Xem ghim";
           show.setAttribute("aria-label", "Xem ghim " + workshop.workshopName);
           show.addEventListener("click", () => {
+            if (!isActive()) return;
             viewChanged = true;
             map.setView(point, Math.max(map.getZoom(), 18), { animate: false });
             mapNode.scrollIntoView({ block: "nearest" });
@@ -270,6 +315,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         }
       }
       if (!viewChanged) showVillage();
+      if (search.value.trim() || visitsOnly.checked) revealWorkshopMatches(map, workshopPoints);
     }
     return { visible: workshops.length, total: all.length, pinned: pinned.length, open };
   }
@@ -298,6 +344,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         reset.type = "button";
         reset.textContent = "Hiển thị tất cả cơ sở";
         reset.addEventListener("click", () => {
+          if (!isActive()) return;
           search.value = "";
           visitsOnly.checked = false;
           applyVisitFilter();
@@ -327,6 +374,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     mapStatus.textContent = "Đang tải bản đồ…";
     try {
       L = await loadLeaflet();
+      if (!isActive()) return;
       mapNode.hidden = false;
       map = L.map(mapNode, { dragging: !touchDevice, scrollWheelZoom: false, zoomSnap: 0.25, maxZoom: 20, worldCopyJump: true }).setView(village, 16);
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Thư viện bản đồ tương tác Leaflet">Leaflet</a>');
@@ -347,10 +395,11 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       addBasemap(L, map, section.querySelector("[data-tile-feedback]"));
       mapStatus.textContent = "";
       mapReset.hidden = legend.hidden = false;
-      addBuildingOutlines(L, map).catch(() => {
-        section.querySelector("[data-building-status]").textContent = "Chưa tải được lớp công trình.";
+      addBuildingOutlines(L, map, signal, isActive).catch(() => {
+        if (isActive()) section.querySelector("[data-building-status]").textContent = "Chưa tải được lớp công trình.";
       });
     } catch {
+      if (!isActive()) return;
       map?.remove();
       map = markers = undefined;
       mapNode.hidden = true;
@@ -371,7 +420,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       loadRegisteredWorkshops(signal),
       request("/artisans/reference", { signal }),
     ]);
-    if (signal.aborted) return;
+    if (signal.aborted || !isActive()) return;
     if (accounts.status === "fulfilled") registered = accounts.value.map(workshop => ({
       ...workshop,
       hours: "Giờ mở cửa · " + (workshop.openingHours?.trim() || "Chưa công bố"),
@@ -397,19 +446,20 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     refreshDirectory();
   }
 
-  mapRetry.addEventListener("click", loadMap);
+  mapRetry.addEventListener("click", loadMap, { signal });
   mapReset.addEventListener("click", () => {
     viewChanged = false;
     showVillage();
-  });
-  workshopRetry.addEventListener("click", loadWorkshops);
-  visitsOnly.addEventListener("change", applyVisitFilter);
-  search.addEventListener("input", refreshDirectory);
+  }, { signal });
+  workshopRetry.addEventListener("click", loadWorkshops, { signal });
+  visitsOnly.addEventListener("change", applyVisitFilter, { signal });
+  search.addEventListener("input", refreshDirectory, { signal });
   clearSearch.addEventListener("click", () => {
     search.value = "";
     refreshDirectory();
     search.focus();
-  });
+  }, { signal });
   loadWorkshops();
   loadMap();
+  return cleanup;
 }

@@ -4,13 +4,29 @@ const detailedAttribution = '<a href="https://openfreemap.org/">OpenFreeMap</a> 
 let leafletReady;
 let maplibreReady;
 
-function loadAsset(element) {
+const libraryTimeout = 10000;
+
+function loadAsset(element, signal) {
   return new Promise((resolve, reject) => {
-    element.addEventListener("load", resolve, { once: true });
-    element.addEventListener("error", () => {
+    const timer = signal ? undefined : setTimeout(fail, libraryTimeout);
+    function cleanup() {
+      clearTimeout(timer);
+      element.removeEventListener("load", loaded);
+      element.removeEventListener("error", fail);
+      signal?.removeEventListener("abort", fail);
+    }
+    function loaded() {
+      cleanup();
+      resolve();
+    }
+    function fail() {
+      cleanup();
       element.remove();
       reject(new Error("Chưa tải được thư viện bản đồ."));
-    }, { once: true });
+    }
+    element.addEventListener("load", loaded);
+    element.addEventListener("error", fail);
+    signal?.addEventListener("abort", fail);
     if (!element.isConnected) document.head.append(element);
   });
 }
@@ -43,11 +59,25 @@ export function loadLeaflet() {
 
 function loadMaplibre(L) {
   maplibreReady ??= (async () => {
-    window.maplibregl = await import("/vendor/maplibre/maplibre-gl.mjs");
-    if (!L.maplibreGL) {
-      const script = document.createElement("script");
-      script.src = "/vendor/maplibre-leaflet.js";
-      await loadAsset(script);
+    // Share one deadline across the import and bridge, independent of any one map's lifetime.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), libraryTimeout);
+    try {
+      window.maplibregl = await Promise.race([
+        import("/vendor/maplibre/maplibre-gl.mjs"),
+        new Promise((_, reject) => controller.signal.addEventListener("abort", () => reject(controller.signal.reason))),
+      ]);
+      if (!L.maplibreGL) {
+        const script = document.createElement("script");
+        script.src = "/vendor/maplibre-leaflet.js";
+        await loadAsset(script, controller.signal);
+        if (!L.maplibreGL) {
+          script.remove();
+          throw new Error("Chưa tải được thư viện bản đồ.");
+        }
+      }
+    } finally {
+      clearTimeout(timer);
     }
   })().catch(error => {
     maplibreReady = undefined;
@@ -63,7 +93,8 @@ async function loadDetailedStyle(L, signal) {
   // Dynamic imports and the Leaflet bridge cannot be cancelled by fetch's signal.
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const timer = setTimeout(cancel, 10000);
+  const library = loadMaplibre(L);
+  const timer = setTimeout(cancel, libraryTimeout);
   signal.addEventListener("abort", cancel, { once: true });
   let style;
   try {
@@ -72,7 +103,7 @@ async function loadDetailedStyle(L, signal) {
         if (!response.ok) throw new Error("Không tải được cấu hình bản đồ.");
         return response.json();
       }),
-      loadMaplibre(L),
+      library,
     ]);
     [style] = await Promise.race([
       preparation,
@@ -91,7 +122,7 @@ async function loadDetailedStyle(L, signal) {
   return style;
 }
 
-function rasterBasemap(L, message, retry, signal) {
+function rasterBasemap(L, map, message, retry, signal) {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   const url = local
     ? "https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png"
@@ -99,47 +130,82 @@ function rasterBasemap(L, message, retry, signal) {
   const attribution = local
     ? '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' + osmAttribution
     : osmAttribution;
-  const layer = L.tileLayer(url, { maxZoom: 20, maxNativeZoom: local ? 20 : 19, attribution });
+  const maxNativeZoom = local ? 20 : 19;
+  const layer = L.tileLayer(url, { maxZoom: 20, maxNativeZoom, attribution });
+  const tiles = new Map();
   let failed = false;
   let loaded = false;
+  let timedOut = false;
   let timer;
   let active = false;
   function pause() {
     active = false;
+    tiles.clear();
     clearTimeout(timer);
   }
   signal.addEventListener("abort", pause, { once: true });
   function begin() {
     if (!active) return;
-    failed = loaded = false;
+    failed = loaded = timedOut = false;
     clearTimeout(timer);
     // Leaflet may never emit load if a single tile remains pending.
-    timer = setTimeout(() => report(true), 12000);
+    timer = setTimeout(() => {
+      timedOut = true;
+      report();
+    }, 12000);
   }
   layer.on("loading", begin);
-  layer.on("tileerror", () => { failed = true; });
-  layer.on("tileload", () => { loaded = true; });
-  function report(timedOut = false) {
+  function record(event, ok) {
     if (!active) return;
-    retry.textContent = !loaded ? "Thử tải lại" : "Thử tải nền chi tiết";
-    message.textContent = !failed && !timedOut && loaded
+    if (event?.tile) tiles.set(event.tile, { ok, zoom: event.coords.z });
+    else if (ok) loaded = true;
+    else failed = true;
+    if (timedOut) report();
+  }
+  layer.on("tileerror", event => record(event, false));
+  layer.on("tileload", event => record(event, true));
+  layer.on("tileunload", event => tiles.delete(event.tile));
+  function report() {
+    if (!active) return;
+    let hasSuccess = loaded;
+    let hasError = failed;
+    // Leaflet retains tiles outside the viewport and across loading batches.
+    if (tiles.size) {
+      const view = map.getContainer().getBoundingClientRect();
+      const currentZoom = Math.min(maxNativeZoom, Math.round(map.getZoom()));
+      for (const [tile, { ok, zoom }] of tiles) {
+        if (zoom !== currentZoom) continue;
+        const rect = tile.getBoundingClientRect();
+        if (rect.right <= view.left || rect.left >= view.right ||
+            rect.bottom <= view.top || rect.top >= view.bottom) continue;
+        if (ok) hasSuccess = true;
+        else hasError = true;
+      }
+    }
+    retry.textContent = !hasSuccess ? "Thử tải lại" : "Thử tải nền chi tiết";
+    message.textContent = !hasError && !timedOut && hasSuccess
       ? "Đang dùng bản đồ tiêu chuẩn."
-      : loaded
+      : hasSuccess
       ? "Một phần nền bản đồ chưa tải được."
       : "Chưa tải được nền bản đồ. Ghim và danh sách xưởng kèm tọa độ vẫn có thể sử dụng.";
   }
   layer.on("load", () => {
     clearTimeout(timer);
+    timer = undefined;
+    timedOut = false;
     report();
   });
-  function show(map) {
+  map.on("moveend", () => {
+    if (!timer || timedOut) report();
+  });
+  function show() {
     active = true;
     // Redraw can reuse an unfinished batch without a new loading event.
     begin();
     if (map.hasLayer(layer)) layer.redraw();
     else layer.addTo(map);
   }
-  return { show, pause, remove: map => layer.removeFrom(map) };
+  return { show, pause, remove: () => layer.removeFrom(map) };
 }
 
 function waitForVector(gl, signal) {
@@ -175,7 +241,7 @@ export function addBasemap(L, map, feedback) {
   const retry = feedback.querySelector("button");
   const message = feedback.querySelector("span");
   const listenerController = new AbortController();
-  const raster = rasterBasemap(L, message, retry, listenerController.signal);
+  const raster = rasterBasemap(L, map, message, retry, listenerController.signal);
   map.once("unload", () => listenerController.abort());
   let pending = false;
 
@@ -188,7 +254,7 @@ export function addBasemap(L, map, feedback) {
     feedback.hidden = false;
     message.textContent = "Chưa tải được nền chi tiết. Đang tải bản đồ tiêu chuẩn…";
     retry.textContent = "Thử tải nền chi tiết";
-    raster.show(map);
+    raster.show();
   }
 
   async function tryDetailed() {
@@ -214,7 +280,7 @@ export function addBasemap(L, map, feedback) {
       }
       gl.once("error", onFailure);
       gl.once("webglcontextlost", onFailure);
-      raster.remove(map);
+      raster.remove();
       feedback.hidden = true;
     } catch {
       if (!listenerController.signal.aborted && map._container) useRaster(vector);
