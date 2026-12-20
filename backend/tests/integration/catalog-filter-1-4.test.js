@@ -113,6 +113,12 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
         }
         const names = result => result.data.map(product => product.slug);
 
+        // A shared name can match even when neither the product nor the material does.
+        for (const term of [category.name, "xuong lua 1.4 " + runId]) {
+            const query = "&q=" + encodeURIComponent(term);
+            assert.deepEqual(sorted(names(await list(query))), expected("low", "middle", "high", "contact"));
+            assert.deepEqual(names(await list(query + "&inStock=true&sort=asc")), [slugs.low, slugs.middle]);
+        }
         assert.deepEqual(sorted(names(await list())), expected("low", "middle", "high", "contact"));
         assert.deepEqual(sorted(names(await list("&minPrice=450000"))), expected("low", "middle", "high"));
         assert.deepEqual(sorted(names(await list("&maxPrice=1200000"))), expected("low", "middle"));

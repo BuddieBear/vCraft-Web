@@ -682,7 +682,8 @@ h2 em { color: var(--rust); font-weight: inherit; }
 }
 
 .catalog, .artisans { padding-block: 58px 70px; }
-.catalog { min-height: calc(100dvh - 132px); }
+/* Reserve the first screen until the catalog module mounts its loading state. */
+.catalog:empty { min-height: 100svh; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 25px; margin-bottom: 24px; }
 h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.12; letter-spacing: -.045em; }
 .page-title { margin: 7px 0 0; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.12; letter-spacing: -.045em; }
