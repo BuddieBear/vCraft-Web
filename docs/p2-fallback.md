@@ -13,4 +13,4 @@ Tại SHA `65bc602c9a30123f75285e3e2d52e6be1556b89e` trên Windows, Node.js 26.5
 | F5 | Rời trang khi vector chưa xong, phát `load` muộn và bấm thử lại | Không thêm lớp mới | PASS |
 | F6 | Rời trang khi đang tải ảnh, phát `tileerror` và `load` muộn | Giữ nguyên thông báo sau khi rời trang | ISSUES · Thông báo vẫn thay đổi |
 
-Các ca này chỉ đo lớp nền và thông báo. Kiểm tra ảnh thực, ghim, popup và cảm ứng thuộc [ma trận trình duyệt](research-phase2-map.md#ma-trận-nghiệm-thu).
+Sau rà soát, bổ sung F7 cho thư viện MapLibre treo quá 10 giây và F8 cho đợt ảnh lỗi một phần, tiếp đến là đợt ảnh hoàn tất sau 12 giây. Cả **8/8** ca đạt. Xem [kết quả trình duyệt và ảnh thực](p2-results.md).

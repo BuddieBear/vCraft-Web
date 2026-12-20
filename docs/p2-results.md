@@ -3,7 +3,7 @@
 ## Phạm vi
 
 - Tìm xưởng không phân biệt dấu tiếng Việt, kết hợp với bộ lọc đang đón khách.
-- Nền vector OpenFreeMap có nền ảnh Stadia Maps dự phòng.
+- Bước chuẩn bị nền OpenFreeMap có giới hạn 10 giây, kể cả khi thư viện MapLibre bị treo. Nền ảnh dự phòng dùng Stadia Maps trên localhost và OpenStreetMap trên tên miền triển khai.
 - Nền ảnh hết thời gian chờ sau 12 giây, báo lỗi rõ ràng và có nút thử lại.
 - Thử lại không nhân đôi lớp nền hoặc ghim. Sự kiện muộn sau khi rời trang bị bỏ qua.
 - Popup nhóm và popup điện thoại chừa chỗ cho nút phóng to, nút đóng và nội dung dài.
@@ -11,13 +11,31 @@
 ## Kiểm thử
 
 - Kiểm thử bản đồ và tìm kiếm: **11/11 đạt**.
-- Kiểm thử frontend toàn bộ: **218/218 đạt**.
+- Bộ kiểm thử đơn vị frontend và backend đạt **218/218**, gồm 11 ca bản đồ.
 - Kiểm tra cú pháp: **253 tệp đạt**.
-- Tích hợp ORM PostgreSQL: **đạt** trên CSDL kiểm thử riêng `vcraft_orm_test_*`.
+- Tích hợp ORM PostgreSQL đạt **35/35** trên CSDL kiểm thử riêng `vcraft_orm_test_*`.
 - Ma trận trình duyệt dùng `agent-browser` đã chạy 6 ca 390/1366 px với nền bình thường, chặn vector và chặn cả hai nguồn. Các ca đều tìm được xưởng, mở popup nhóm, mở hồ sơ đúng, và ca chặn nền khôi phục được nền vector sau thử lại.
 
-Ảnh bằng chứng nằm trong thư mục thử nghiệm cục bộ `C:\Users\Hp\AppData\Local\vcraft-demo-51\phase2`.
+## Bằng chứng trình duyệt
+
+Chạy tại `http://127.0.0.1:5177/ban-do` với dữ liệu riêng `vcraft_phase2map`. Mỗi ca dùng phiên Chrome mới, giữ API nội bộ hoạt động.
+
+| Mạng | 390 px cảm ứng giả lập | 1366 px | Quan sát |
+|---|---|---|---|
+| Bình thường | [M1](p2-map/M1.webp) | [D1](p2-map/D1.webp) | OpenFreeMap hiển thị đường, sông và ghi nguồn. |
+| Chặn tiles.openfreemap.org | [M2](p2-map/M2.webp) | [D2](p2-map/D2.webp) | Stadia Maps tải được 4 ô ảnh trên di động và 15 ô trên máy tính tại lúc đo. |
+| Chặn thêm tiles.stadiamaps.com | [M3](p2-map/M3.webp) | [D3](p2-map/D3.webp) | Hiện cảnh báo và nút thử lại. Ghim, viền công trình và danh sách vẫn hoạt động. |
+
+Mỗi ca bắt đầu với 8 cơ sở, 6 cơ sở có tọa độ và 4 ghim xưởng. Thử nút phóng to, thu nhỏ và [ghim nhóm](p2-map/M3-group.webp). Tìm `nep van` còn một ghim, mở đúng hồ sơ Nếp Vân. Trong cả 4 ca bị chặn, bỏ chặn và bấm thử lại cho [một nền vector, một ghim và không còn ô ảnh](p2-map/M3-retry.webp).
+
+Kiểm tra bổ sung với `Nếp Vân` cho cùng một kết quả. Xóa tìm kiếm giữ `?don-khach=1`. Tìm `soi moc` khi đang lọc đón khách cho 0/8. Bấm “Hiển thị tất cả cơ sở” trả lại 8/8 và xóa tham số lọc.
+
+| Xưởng thử | Tọa độ | Giờ | Hồ sơ theo dữ liệu thử |
+|---|---|---|---|
+| Nếp Vân | 20.66309, 106.01553 | 08:00–17:30 | `/ho-so-xuong?xuong=4fde46bf-8f9f-425e-a97a-798fef9e668e` |
+| Sợi Mộc | 20.66309, 106.01553 | 09:00–18:00 | `/ho-so-xuong?xuong=b6d6d95a-9dc9-4084-b1a7-841227314d58` |
+| Lượm Tơ | 20.66750, 106.02620 | 07:00–16:00 | `/ho-so-xuong?xuong=a6b5666b-ac2a-420d-9f87-3a74d89da74f` |
 
 ## Giới hạn
 
-Nền bản đồ trực tuyến được xác minh từ môi trường thử nghiệm hiện tại. Chưa kiểm tra với mọi nhà cung cấp tile hoặc mạng doanh nghiệp có proxy riêng.
+Chưa thử thao tác hai ngón trên điện thoại thật hoặc nền ảnh của tên miền triển khai. Kiểm thử lỗi tải một phần và quá hạn sử dụng đồng hồ và sự kiện giả lập, xem [chi tiết](p2-fallback.md).
