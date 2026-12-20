@@ -331,7 +331,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     actions.className = "trade-toolbar";
     const sendLabel = workshops.length ? "Gửi xưởng đã chọn"
       : quote.preferredWeaveType ? "Gửi xưởng có sản phẩm cùng loại lụa" : "Gửi rộng tới các xưởng";
-    const send = button(sendLabel, () => write(path + "/send"), "button", {
+    const send = button(sendLabel, () => write(path + "/send", { expectedVersion: quote.revision }), "button", {
       confirm: !workshops.length && !quote.preferredWeaveType && broadcastConfirmation,
     });
     const dispatch = !workshops.length && button("Gửi Ban quản lý điều phối", () => write(path + "/request-dispatch"));
@@ -351,7 +351,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       key: "workshops-" + quoteId, label: "Đổi xưởng nhận yêu cầu",
       mount(details) {
         const picker = form(workshopFields, "Lưu danh sách xưởng", () =>
-          write(path + "/workshops", { artisanIds: selectedWorkshopIds(selected) }, "PATCH"));
+          write(path + "/workshops", { expectedVersion: quote.revision, artisanIds: selectedWorkshopIds(selected) }, "PATCH"));
         mountWorkshopPicker(picker, list, "draft-workshops-" + quoteId, selected, () => {
           const changed = selected.size !== savedWorkshops.length || savedWorkshops.some(id => !selected.has(id));
           if (send) send.disabled = changed;
@@ -366,7 +366,9 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   if (quote.status === "SENT_TO_ARTISANS" && !quoteExpired(quote)) {
     panel.append(paragraph("Đang chờ xưởng chào giá. Mở lại yêu cầu này để so sánh và chọn báo giá."));
   }
-  const options = quote.bids.filter(bid => bid.status === "SUBMITTED");
+  const options = quote.bids.filter(bid => bid.status === "SUBMITTED" && bid.available !== false);
+  const unavailable = quote.bids.filter(bid => bid.status === "SUBMITTED" && bid.available === false);
+  for (const bid of unavailable) panel.append(paragraph(bidText(bid) + " · Xưởng không còn nhận đơn mới."));
   if (options.length && quote.status === "ARTISANS_BIDDING" && !quoteExpired(quote)) {
     const due = new Date(quote.deadline).getTime();
     const today = new Date(vietnamToday() + "T00:00:00Z").getTime();
@@ -441,6 +443,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     panel.append(bids);
   } else {
     for (const bid of quote.bids) {
+      if (unavailable.includes(bid)) continue;
       const block = document.createElement("div");
       block.append(paragraph(bidText(bid) + " · " + wholesaleStatusLabel(bid.status)));
       if (bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));

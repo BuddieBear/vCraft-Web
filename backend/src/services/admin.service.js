@@ -116,7 +116,7 @@ export async function exportAnalyticsReport({ days = 30, format = "csv" } = {}) 
             workshop.retailRevenue,
             workshop.wholesaleValue,
             workshop.totalValue,
-            workshop.averageRating,
+            workshop.totalReviews ? workshop.averageRating : "Chưa có đánh giá",
         ])),
     ];
 

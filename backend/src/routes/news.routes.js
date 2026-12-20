@@ -23,7 +23,7 @@ router.get("/admin/list", ...admin, validate({ query: adminQuery }), async (req,
     res.json(await listPage(req.validatedQuery, options => getAdminNews({ ...options, category, q, status })));
 });
 router.post("/", ...admin, validate({ body: newsBody }), async (req, res) => res.status(201).json({ data: await publishNews(req.user.id, req.validatedBody) }));
-router.put("/:id", ...admin, validate({ params: byId, body: newsBody }), async (req, res) => res.json({ data: await editNews(req.user.id, req.validatedParams.id, req.validatedBody) }));
+router.put("/:id", ...admin, validate({ params: byId, body: newsBody.extend({ expectedVersion: z.number().int().nonnegative().max(2147483647) }) }), async (req, res) => res.json({ data: await editNews(req.user.id, req.validatedParams.id, req.validatedBody) }));
 router.delete("/:id", ...admin, validate({ params: byId }), async (req, res) => { await removeNews(req.user.id, req.validatedParams.id); res.status(204).end(); });
 router.get("/", validate({ query: searchQuery }), async (req, res) => {
     const { category, q } = req.validatedQuery;

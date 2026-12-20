@@ -45,7 +45,9 @@ test("workshop review, editing, certificates and product publishing respect arti
         return result(await call("/auth/login", { body: { identifier, password: secret } }), 200).accessToken;
     }
     const getOwn = token => call("/artisans/me", { token });
-    const patch = (token, body) => call("/artisans/me", { token, method: "PATCH", body });
+    const patch = async (token, body) => call("/artisans/me", {
+        token, method: "PATCH", body: { expectedVersion: (await getOwn(token)).json.data?.reviewVersion ?? 0, ...body },
+    });
     const submit = token => call("/artisans/me/resubmit", { token, method: "POST" });
     const add = (token, body) => call("/products", { token, body });
     const put = (token, id, body) => call("/products/" + id, { token, method: "PUT", body });
@@ -221,6 +223,8 @@ test("workshop review, editing, certificates and product publishing respect arti
         for (const [key, value] of Object.entries(immediate)) assert.deepEqual(current[key], value);
         const requested = result(await patch(artisan, changed), 200);
         assert.equal(requested.pendingIdentity.workshopName, changed.workshopName);
+        result(await patch(artisan, { ...identity, openingHours: "08–15", expectedVersion: requested.reviewVersion - 1 }), 409, "WORKSHOP_CHANGED");
+        assert.equal(result(await getOwn(artisan), 200).pendingIdentity.workshopName, changed.workshopName);
         assert.equal(requested.pendingIdentity.address, changed.address);
         assert.equal(Number(requested.pendingIdentity.latitude), changed.latitude);
         const stillPublic = result(await publicWorkshop(), 200);

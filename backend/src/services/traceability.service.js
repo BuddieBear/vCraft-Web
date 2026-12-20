@@ -1,7 +1,5 @@
 import {
-    findBuyerTimelineByBatchCode,
-    findPrivateImageBatch,
-    findPrivateTimelineByBatchCode,
+    findBatchTimeline, findUploadBatch, findPublishedImage, listProductLots,
     createOwnedBatch,
     listOwnedBatches,
     addOwnedLog,
@@ -10,7 +8,7 @@ import {
     cancelOwnedAssignmentBatch,
 } from "../repositories/traceability.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { privateBatchLandingUrl } from "../config/trace-url.js";
+import { batchLandingUrl } from "../config/trace-url.js";
 import { findPublicProductBySlug } from "../repositories/products.repository.js";
 import { findReferenceProduct } from "../data/workshop-references.js";
 import { productProduction } from "../../../frontend/src/data/product-production.js";
@@ -22,24 +20,19 @@ export async function getPublicProductionProduct(slug, reference) {
     const product = findReferenceProduct(slug);
     return product && { ...product, mediaUrls: [product.image], artisan: { workshopName: product.workshopName } };
 }
-export function getBuyerPurchasedBatch(code, buyerId) { return findBuyerTimelineByBatchCode(code, buyerId); }
+export function getBuyerPurchasedBatch(code, buyerId) { return findBatchTimeline(code, buyerId); }
+export function getPublicBatch(code) { return findBatchTimeline(code); }
+export function getProductLots(productId) { return listProductLots(productId); }
+export function canUploadEvidence(userId, id) { return findUploadBatch(userId, id); }
+export function isPublishedEvidence(id, filename, legacy) { return findPublishedImage(id, filename, legacy); }
 
-/**
- * Chỉ Buyer sở hữu đơn hoặc Artisan chủ xưởng được xem timeline/ảnh QR riêng tư;
- * route gửi các tài nguyên này với Cache-Control: private, no-store.
- * @param {string} code @param {object} user @returns {Promise<object|null>} Timeline được phân quyền.
- */
-export function getPrivateBatchTimeline(code, user) { return findPrivateTimelineByBatchCode(code, user); }
-
-/** @param {object} user @param {string} batchId @param {object} [options] @returns {Promise<object|null>} Bản ghi ảnh đã được kiểm tra quyền. */
-export function canAccessPrivateBatchImage(user, batchId, options) { return findPrivateImageBatch(user, batchId, options); }
 export async function getMyBatches(userId, options) {
     return (await listOwnedBatches(userId, options)).map(batch => ({
-        ...batch, qrCodeUrl: privateBatchLandingUrl(batch.batchCode),
+        ...batch, qrCodeUrl: batchLandingUrl(batch.batchCode),
     }));
 }
 export async function createBatch(userId, data) {
-    const result = await createOwnedBatch(userId, { ...data, qrCodeUrl: privateBatchLandingUrl(data.batchCode) });
+    const result = await createOwnedBatch(userId, { ...data, qrCodeUrl: batchLandingUrl(data.batchCode) });
     if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy sản phẩm hoặc phân công hợp lệ.");
     return result;
 }

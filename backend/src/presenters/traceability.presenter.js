@@ -3,6 +3,8 @@ import { metadata } from "./seo.js";
 import { productPagePath, productTraceSegment, sitePaths } from "../../../frontend/src/site-paths.js";
 import { icon } from "../../../frontend/src/components/ui.js";
 import { escapeHtml as html, renderProductionGuide } from "../../../frontend/src/components/production-guide.js";
+import { batchPath, renderProductLots, renderPublicTimeline } from "../../../frontend/src/components/public-lots.js";
+
 function renderPage(product, { origin, path, title, eyebrow, attribution, cover, back, backLabel, body }) {
     const story = product.culturalStory || product.description;
     return `<!doctype html>
@@ -41,7 +43,7 @@ function renderPage(product, { origin, path, title, eyebrow, attribution, cover,
 </html>`;
 }
 
-export function renderProductProductionPage(product, reference, origin) {
+export function renderProductProductionPage(product, reference, origin, lots = [], timeline) {
     const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     return renderPage(product, {
         origin, path: "/trace/product/" + productTraceSegment(product.slug, reference),
@@ -51,6 +53,18 @@ export function renderProductProductionPage(product, reference, origin) {
         cover,
         back: productPagePath(product.slug, reference),
         backLabel: "Về chi tiết sản phẩm",
-        body: renderProductionGuide(product, { reference, cover, showQr: true }),
+        body: (reference ? "" : renderProductLots(lots, timeline)) + renderProductionGuide(product, { reference, cover, showQr: true }),
+    });
+}
+
+export function renderBatchPage(batch, origin) {
+    const { product, batchCode } = batch;
+    return renderPage(product, {
+        origin, path: batchPath(batchCode), title: "Nhật ký lô " + batchCode + " · " + product.name,
+        eyebrow: "Truy xuất nguồn gốc", attribution: product.artisan.workshopName,
+        cover: normalizeGallery(product.mediaUrls, imageUrl)[0],
+        back: "/trace/product/" + productTraceSegment(product.slug), backLabel: "Các lô cùng sản phẩm",
+        body: renderPublicTimeline(batch) + `<details class="production-qr" open><summary>QR lô ${html(batchCode)}</summary>
+            <img width="180" height="180" alt="QR truy xuất lô" src="/api/traceability/batches/${encodeURIComponent(batchCode)}/qr"></details>`,
     });
 }

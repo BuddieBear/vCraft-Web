@@ -6,7 +6,8 @@ import QRCode from "qrcode";
 import {
     getPublicProductionProduct,
     getBuyerPurchasedBatch,
-    getPrivateBatchTimeline,
+    getPublicBatch,
+    getProductLots,
     getMyBatches,
     createBatch,
     createBatchLog,
@@ -14,7 +15,7 @@ import {
     finishBatch,
     cancelBatch,
 } from "../services/traceability.service.js";
-import { privateBatchLandingUrl, productLandingUrl } from "../config/trace-url.js";
+import { batchLandingUrl, productLandingUrl } from "../config/trace-url.js";
 import { authenticate } from "../middlewares/authenticate.js";
 import { authorize } from "../middlewares/authorize.js";
 import { byId, uuid, mediaUrl, listPage, pageQuery } from "./schemas.js";
@@ -42,15 +43,20 @@ router.get("/purchased/:code", authenticate, authorize("BUYER"), validate({ para
     if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô trong đơn của bạn.");
     res.set("Cache-Control", "private, no-store").json({ data: batch });
 });
-router.get("/private/:code/qr", authenticate, authorize("BUYER", "ARTISAN"), validate({ params: codeParams }), async (req, res) => {
-    const batch = await getPrivateBatchTimeline(req.validatedParams.code, req.user);
-    if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô được phép xem.");
-    res.set("Cache-Control", "private, no-store").type("png").send(await QRCode.toBuffer(privateBatchLandingUrl(batch.batchCode), { type: "png", width: 320, margin: 2 }));
+router.get(["/batches/:code/qr", "/private/:code/qr"], validate({ params: codeParams }), async (req, res) => {
+    const batch = await getPublicBatch(req.validatedParams.code);
+    if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô.");
+    res.set("Cache-Control", "private, no-store").type("png").send(await QRCode.toBuffer(batchLandingUrl(batch.batchCode), { type: "png", width: 320, margin: 2 }));
 });
-router.get("/private/:code/timeline", authenticate, authorize("BUYER", "ARTISAN"), validate({ params: codeParams }), async (req, res) => {
-    const batch = await getPrivateBatchTimeline(req.validatedParams.code, req.user);
-    if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô được phép xem.");
+router.get(["/batches/:code/timeline", "/private/:code/timeline"], validate({ params: codeParams }), async (req, res) => {
+    const batch = await getPublicBatch(req.validatedParams.code);
+    if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô.");
     res.set("Cache-Control", "private, no-store").json({ data: batch });
+});
+router.get("/product-guide/:slug/lots", validate({ params: productParams }), async (req, res) => {
+    const product = await getPublicProductionProduct(req.validatedParams.slug, false);
+    if (!product) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy sản phẩm.");
+    res.json({ data: await getProductLots(product.id) });
 });
 router.get("/product-guide/reference/:slug/qr", validate({ params: productParams }), productQr(true));
 router.get("/product-guide/:slug/qr", validate({ params: productParams }), productQr(false));
@@ -68,7 +74,7 @@ const newLog = logContent.extend({
     evidenceImageUrls: evidenceUrls.optional(),
 }).refine(log => log.stepOrder !== undefined || log.stage !== undefined, { path: ["stepOrder"], message: "Chọn công đoạn." });
 router.post("/batches/:id/logs", ...own, validate({ params: byId, body: newLog }), async (req, res) => res.status(201).json({ data: await createBatchLog(req.user.id, req.validatedParams.id, req.validatedBody) }));
-router.put("/batches/:id/logs/:logId", ...own, validate({ params: z.object({ id: uuid, logId: uuid }), body: logContent }), async (req, res) => res.json({ data: await updateBatchLog(req.user.id, req.validatedParams.id, req.validatedParams.logId, req.validatedBody) }));
+router.put("/batches/:id/logs/:logId", ...own, validate({ params: z.object({ id: uuid, logId: uuid }), body: logContent.extend({ expectedRevision: z.number().int().nonnegative().max(2147483647) }) }), async (req, res) => res.json({ data: await updateBatchLog(req.user.id, req.validatedParams.id, req.validatedParams.logId, req.validatedBody) }));
 router.post("/batches/:id/complete", ...own, validate({ params: byId }), async (req, res) => res.json({ data: await finishBatch(req.user.id, req.validatedParams.id) }));
 router.post("/batches/:id/cancel", ...own, validate({ params: byId }), async (req, res) => res.json({ data: await cancelBatch(req.user.id, req.validatedParams.id) }));
 export default router;

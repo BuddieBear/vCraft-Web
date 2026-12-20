@@ -1,3 +1,4 @@
+import { ApiError } from "../middlewares/api-error.js";
 import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
 
@@ -50,10 +51,15 @@ export function createNews(adminId, data) {
         return item;
     });
 }
-export function updateNews(adminId, id, data) {
+export function updateNews(adminId, id, { expectedVersion, ...data }) {
     return prisma.$transaction(async (tx) => {
-        const result = await tx.communityNews.updateMany({ where: { id }, data });
-        if (!result.count) return null;
+        const result = await tx.communityNews.updateMany({
+            where: { id, revision: expectedVersion }, data: { ...data, revision: { increment: 1 } },
+        });
+        if (!result.count) {
+            if (!await tx.communityNews.count({ where: { id } })) return null;
+            throw new ApiError(409, "NEWS_CHANGED", "Bài viết đã thay đổi. Hãy tải lại và kiểm tra nội dung, thời điểm đăng trước khi lưu.");
+        }
         await tx.auditLog.create({ data: { userId: adminId, action: "NEWS_UPDATED", targetTable: "community_news", targetRecordId: id } });
         return tx.communityNews.findUnique({ where: { id } });
     });

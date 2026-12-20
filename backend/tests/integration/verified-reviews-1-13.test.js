@@ -232,6 +232,14 @@ test("verified reviews enforce completed purchases and keep rating summaries ind
         const workshopRollup = await prisma.artisanProfile.findUniqueOrThrow({ where: { id: workshopId }, select: rollups });
         assert.deepEqual([Number(productRollup.averageRating), productRollup.totalReviews], [4, 2]);
         assert.deepEqual([Number(workshopRollup.averageRating), workshopRollup.totalReviews], [3, 5]);
+        for (const isPublished of [false, true]) {
+            await prisma.product.update({ where: { id: item.id }, data: { isPublished } });
+            const { summary } = (await call(workshopPage)).json;
+            const profile = result(await call("/artisans/" + workshopId), 200);
+            assert.equal(profile.totalReviews, isPublished ? 5 : 3);
+            assert.equal(profile.totalReviews, summary.totalReviews);
+            assert.equal(Number(profile.averageRating), Number(summary.averageRating.toFixed(2)));
+        }
     } finally {
         await Promise.allSettled(tokens.map(token => call("/auth/logout", { token, method: "POST" })));
         server.closeAllConnections();

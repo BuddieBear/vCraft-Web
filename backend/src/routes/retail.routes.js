@@ -10,7 +10,7 @@ import { shippingAddressMin } from "../../../frontend/src/data/input-values.js";
 
 const router = Router();
 const fulfillmentStatus = z.enum(["CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"]);
-const confirmedItem = z.object({ productId: uuid, quantity: z.number().int().positive().max(2147483647), unitPrice: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/) }).strict();
+const confirmedItem = z.object({ productId: uuid, saleUnit: z.enum(["METER", "PIECE", "SET", "BOX"]).optional(), quantity: z.number().int().positive().max(2147483647), unitPrice: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/) }).strict();
 const salesQuery = pageQuery.extend({
     status: z.enum(["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"]).optional(),
     q: z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional(),

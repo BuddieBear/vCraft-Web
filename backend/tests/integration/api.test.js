@@ -77,8 +77,8 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal(quote.status, 201);
         assert.equal(quote.json.data.buyerId, me.json.data.id);
         assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}`, { token: otherToken })).status, 404);
-        assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}/send`, { method: "POST", token: otherToken })).status, 409);
-        assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}/send`, { method: "POST", token })).status, 200);
+        assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}/send`, { method: "POST", body: { expectedVersion: 0 }, token: otherToken })).status, 409);
+        assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}/send`, { method: "POST", body: { expectedVersion: 0 }, token })).status, 200);
         const product = await prisma.product.findUniqueOrThrow({ where: { slug: "hong-dat" } });
         assert.equal((await request(`/products?artisanId=${product.artisanId}`)).json.data.every((p) => p.artisan.id === product.artisanId), true);
         const artisanProfile = await prisma.artisanProfile.findUniqueOrThrow({ where: { id: product.artisanId }, include: { user: true } });
@@ -161,7 +161,7 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal((await setQuantity(1)).status, 200);
         await prisma.product.update({ where: { id: product.id }, data: { isPublished: true, stockQuantity: product.stockQuantity } });
         assert.equal((await request("/retail/cart", { token })).json.data[0].product.isAvailable, true);
-        const checkoutBody = { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street", confirmedItems: [{ productId: product.id, quantity: 1, unitPrice: product.price.toString() }] };
+        const checkoutBody = { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street", confirmedItems: [{ productId: product.id, saleUnit: product.saleUnit, quantity: 1, unitPrice: product.price.toString() }] };
         const invalidPhone = await request("/retail/checkout", { method: "POST", token, body: { ...checkoutBody, recipientPhone: "abc" } });
         assert.equal(invalidPhone.status, 400);
         assert.equal(invalidPhone.json.error.code, "INVALID_PHONE");

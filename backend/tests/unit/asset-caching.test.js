@@ -59,9 +59,9 @@ test("static assets, HTML routes, and public/private APIs enforce tiered Cache-C
     assert.match(homeRes.headers.link ?? "", /nha-xa-weaver\.webp>;\s*rel=preload;\s*as=image/);
     assert.equal(homeRes.headers["content-encoding"], "gzip");
 
-    // 5. Private batch HTML: private, no-store and NO gzip (BREACH protection)
-    const privateRes = await requestRaw(baseUrl, "/trace/private/TEST-01", { "Accept-Encoding": "gzip" });
-    assert.equal(privateRes.status, 200);
+    // 5. Malformed legacy batch URL: no-store without a database lookup
+    const privateRes = await requestRaw(baseUrl, "/trace/private/bad!", { "Accept-Encoding": "gzip" });
+    assert.equal(privateRes.status, 404);
     assert.equal(privateRes.headers["cache-control"], "private, no-store");
     assert.equal(privateRes.headers["content-encoding"], undefined);
 

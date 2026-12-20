@@ -28,6 +28,9 @@ export function cartChangeMessage(before, after, fallback) {
       if (old.product.price != null && product.price != null && moneyCents(old.product.price) !== moneyCents(product.price)) {
         details.push(`giá từ ${formatPrice(old.product.price)} thành ${formatPrice(product.price)}`);
       }
+      if (old.product.saleUnit !== product.saleUnit) {
+        details.push(`đơn vị từ ${saleUnitLabel(old.product.saleUnit)} thành ${saleUnitLabel(product.saleUnit)}`);
+      }
       if (old.quantity !== quantity) details.push(`số lượng từ ${old.quantity} thành ${quantity}`);
     }
     if (!available(product)) details.push("không thể đặt");
@@ -50,7 +53,6 @@ function renderCartItem({ product, quantity }, subtotal) {
   const price = document.createElement("p");
   const unit = saleUnitLabel(product.saleUnit);
   price.textContent = formatPrice(product.price ?? null, unit);
-  if (subtotal !== null && unit && unit !== "mét") price.textContent += " / " + unit;
   const sum = document.createElement("p");
   sum.className = "cart-line-subtotal";
   sum.textContent = subtotal === null ? "" : "Thành tiền · " + formatPrice(decimalFromCents(subtotal));

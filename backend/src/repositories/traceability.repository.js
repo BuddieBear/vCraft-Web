@@ -31,27 +31,36 @@ function privateLog(batchId, log) {
     }) };
 }
 
-export async function findPrivateTimelineByBatchCode(batchCode, actor) {
-    if (!["BUYER", "ARTISAN"].includes(actor.role)) return null;
-    const normalized = typeof batchCode === "string" ? batchCode.trim() : "";
-    if (!normalized) return null;
-    const privateBatch = {
-        status: { in: ["IN_PROGRESS", "COMPLETED"] },
-        ...(actor.role === "BUYER"
-            ? { orderAssignment: buyerBatchScope(actor.id) }
-            : editableOwner(actor.id)),
-    };
+const activeBatch = { status: { in: ["IN_PROGRESS", "COMPLETED"] } };
+
+export function listProductLots(productId) {
+    return prisma.productBatch.findMany({
+        where: { productId, ...activeBatch },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        select: { batchCode: true, status: true, _count: { select: { logs: true } } },
+    });
+}
+
+export async function findBatchTimeline(batchCode, buyerId) {
+    const normalized = batchCode.trim();
+    const scope = buyerId ? {
+        OR: [
+            { orderAssignment: buyerBatchScope(buyerId) },
+            { retailLots: { some: { item: { order: { buyerId } } } } },
+        ],
+    } : {};
+    const filter = { ...activeBatch, ...scope };
     const select = {
         ...timelineFields,
         id: true,
         product: { select: { ...timelineFields.product.select, mediaUrls: true } },
     };
     const exact = await prisma.productBatch.findFirst({
-        where: { batchCode: normalized, ...privateBatch },
+        where: { batchCode: normalized, ...filter },
         select,
     });
     const batch = exact || await prisma.productBatch.findFirst({
-        where: { batchCode: { equals: normalized, mode: "insensitive" }, ...privateBatch },
+        where: { batchCode: { equals: normalized, mode: "insensitive" }, ...filter },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select,
     });
@@ -60,25 +69,22 @@ export async function findPrivateTimelineByBatchCode(batchCode, actor) {
     return { ...timeline, logs: timeline.logs.map(log => privateLog(id, log)) };
 }
 
-export function findBuyerTimelineByBatchCode(batchCode, buyerId) {
-    return findPrivateTimelineByBatchCode(batchCode, { id: buyerId, role: "BUYER" });
-}
-
 export function isLegacyPrivateImage(filename) {
     return prisma.privateLegacyImage.findUnique({ where: { filename }, select: { filename: true } });
 }
 
-export function findPrivateImageBatch(actor, id, { filename, legacy = false } = {}) {
-    const active = { in: ["IN_PROGRESS", "COMPLETED"] };
-    if (!["BUYER", "ARTISAN"].includes(actor.role)) return null;
-    const artisan = actor.role === "ARTISAN";
-    const imageUrl = legacy ? `/uploads/${filename}` : batchImagePath(id, filename);
+export function findUploadBatch(userId, id) {
     return prisma.productBatch.findFirst({
-        where: {
-            id, status: filename ? active : "IN_PROGRESS",
-            ...(artisan ? editableOwner(actor.id) : { orderAssignment: buyerBatchScope(actor.id) }),
-            ...(filename && (!artisan || legacy) && { logs: { some: { evidenceImageUrls: { has: imageUrl } } } }),
-        },
+        where: { id, status: "IN_PROGRESS", ...editableOwner(userId) },
+        select: { id: true },
+    });
+}
+
+// An uploaded file becomes public only once attached to a visible log.
+export function findPublishedImage(id, filename, legacy) {
+    const url = legacy ? `/uploads/${filename}` : batchImagePath(id, filename);
+    return prisma.productBatch.findFirst({
+        where: { id, ...activeBatch, logs: { some: { evidenceImageUrls: { has: url } } } },
         select: { id: true },
     });
 }
@@ -185,15 +191,16 @@ export function completeOwnedBatch(userId, batchId) {
         return tx.productBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", completedAt: productionDate() } });
     });
 }
-export function editOwnedLog(userId, batchId, logId, data) {
+export function editOwnedLog(userId, batchId, logId, { expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {
         await db.locks.lockProductBatch(tx, batchId);
         const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true } } } });
         if (!record) return null;
+        if (record.revision !== expectedRevision) throw new ApiError(409, "LOG_CHANGED", "Công đoạn đã được sửa. Hãy tải lại nhật ký và đối chiếu trước khi lưu.");
         const neighbors = await tx.batchLog.findMany({ where: { batchId, stepOrder: { in: [record.stepOrder - 1, record.stepOrder + 1] } }, select: { loggedAt: true, stepOrder: true } });
         checkLogOrder(data.loggedAt ?? record.loggedAt, neighbors.find(log => log.stepOrder < record.stepOrder), neighbors.find(log => log.stepOrder > record.stepOrder));
         const evidenceImageUrls = await logImages(record.batch, data.evidenceImageUrls, record.evidenceImageUrls);
-        const log = await tx.batchLog.update({ where: { id: logId }, data: { ...data, evidenceImageUrls } });
+        const log = await tx.batchLog.update({ where: { id: logId }, data: { ...data, evidenceImageUrls, revision: { increment: 1 } } });
         return privateLog(batchId, log);
     });
 }

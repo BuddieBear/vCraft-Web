@@ -11,11 +11,26 @@ const biddingStates = ["SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
 const repeatableRead = { isolationLevel: "RepeatableRead" };
 const expiredQuote = () => new ApiError(409, "QUOTE_EXPIRED", "Yêu cầu báo giá đã hết hạn.");
 const noMatchingWorkshops = () => new ApiError(409, "NO_MATCHING_WORKSHOPS", "Không tìm thấy xưởng phù hợp có sản phẩm đã công bố cùng loại lụa. Hãy chọn xưởng cụ thể hoặc gửi Ban quản lý điều phối.");
-export function findBuyerQuote(quoteId, buyerId) {
-    return prisma.quotationRequest.findFirst({
+const bidWorkshop = { select: {
+    workshopName: true, verificationStatus: true, isSuspended: true,
+    user: { select: { isActive: true, role: true } },
+} };
+
+function withBidAvailability(quote) {
+    if (!quote) return quote;
+    quote.bids = quote.bids.map(({ artisan, ...bid }) => ({
+        ...bid, artisan: { workshopName: artisan.workshopName },
+        available: artisan.verificationStatus === "APPROVED" && !artisan.isSuspended
+            && artisan.user.isActive && artisan.user.role === "ARTISAN",
+    }));
+    return quote;
+}
+
+export async function findBuyerQuote(quoteId, buyerId) {
+    return withBidAvailability(await prisma.quotationRequest.findFirst({
         where: { id: quoteId, buyerId, buyer: { isActive: true, role: "BUYER" } },
         include: {
-            bids: { include: { artisan: { select: { workshopName: true } } } },
+            bids: { include: { artisan: bidWorkshop } },
             targetArtisan: { select: { id: true, workshopName: true } },
             recipients: { select: { artisanId: true, artisan: { select: { workshopName: true } } } },
             assignments: { include: {
@@ -24,7 +39,7 @@ export function findBuyerQuote(quoteId, buyerId) {
             } },
             reviews: { select: { targetType: true, productId: true, artisanId: true } },
         },
-    });
+    }));
 }
 
 const journalScope = buyerId => ({
@@ -137,7 +152,7 @@ async function withBatchProgress(tx, assignments) {
 const workshopName = { select: { workshopName: true } };
 const adminQuoteRelations = {
     targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
-    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, artisan: workshopName } },
+    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, artisan: bidWorkshop } },
     recipients: { select: { artisanId: true } },
     assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan: workshopName } },
 };
@@ -160,7 +175,7 @@ export function listAdminQuotesWithCounts(options) {
     return pageWithCounts(options, db.wholesaleSearch.findMatchingAdminQuoteIds, db.wholesaleSearch.countAdminQuotesByStatus,
         (tx, id) => tx.quotationRequest.findMany({
             where: { id, status: { not: "DRAFT" } }, include: adminQuoteRelations,
-        }));
+        }).then(rows => rows.map(withBidAvailability)));
 }
 
 export function listOpenQuotesWithCounts(artisanId, options) {
@@ -249,15 +264,16 @@ export async function createQuote(data) {
     return quote;
 }
 
-export function replaceDraftWorkshops(userId, quoteId, artisanIds) {
+export function replaceDraftWorkshops(userId, quoteId, artisanIds, expectedVersion) {
     return prisma.$transaction(async (tx) => {
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
+        checkDraftVersion(quote, expectedVersion);
         await requireAvailableWorkshops(tx, artisanIds);
         await tx.quoteRecipient.deleteMany({ where: { quotationRequestId: quoteId } });
         if (artisanIds.length) await tx.quoteRecipient.createMany({ data: artisanIds.map(artisanId => ({ quotationRequestId: quoteId, artisanId })) });
-        return tx.quotationRequest.update({ where: { id: quoteId }, data: { targetArtisanId: null } });
+        return tx.quotationRequest.update({ where: { id: quoteId }, data: { targetArtisanId: null, revision: { increment: 1 } } });
     });
 }
 
@@ -290,7 +306,11 @@ export async function submitForDispatch(userId, quoteId, deadlinePassed) {
     return result;
 }
 
-export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
+function checkDraftVersion(quote, expectedVersion) {
+    if (quote.revision !== expectedVersion) throw new ApiError(409, "DRAFT_CHANGED", "Danh sách xưởng đã đổi. Hãy tải lại và kiểm tra nơi nhận trước khi gửi.");
+}
+
+export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl, expectedVersion) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
@@ -298,6 +318,7 @@ export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl) {
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
+        checkDraftVersion(quote, expectedVersion);
         const recipients = await tx.quoteRecipient.findMany({ where: { quotationRequestId: quoteId }, select: { artisanId: true } });
         const routed = await quoteWorkshops(tx, {
             targetArtisanId: quote.targetArtisanId,
@@ -408,8 +429,9 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
         if (!quote || quote.buyerId !== userId || quote.status !== "ARTISANS_BIDDING") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (bidIds.length > quote.targetQuantity) throw new Error("Too many bids for the requested quantity");
-        const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED", artisan: tradingWorkshop }, include: { artisan: { select: { userId: true } } } });
+        const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, include: { artisan: { select: { userId: true } } } });
         if (bids.length !== bidIds.length) throw new Error("Invalid or unavailable bids");
+        await lockBidWorkshops(tx, bids);
         if (bids.some(bid => bid.revision !== (bidVersions ? bidVersions[bid.id] : 0))) {
             throw new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
         }
@@ -429,6 +451,12 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
     });
     publishNotificationsCreated(createdNotifications);
     return result;
+}
+
+async function lockBidWorkshops(tx, bids) {
+    const ids = [...new Set(bids.map(bid => bid.artisanId))];
+    const active = await db.locks.lockBidWorkshops(tx, ids);
+    if (active.length !== ids.length) throw new ApiError(409, "ARTISAN_UNAVAILABLE", "Xưởng không còn nhận đơn mới. Hãy kiểm tra lại báo giá.");
 }
 
 async function createAssignments(tx, quote, bids, allocations) {
@@ -457,10 +485,9 @@ export function assignBids(userId, quoteId, allocations) {
         if (existingCount > 0) throw new ApiError(409, "ALREADY_ASSIGNED", "Yêu cầu này đã được phân công cho các xưởng.");
         const bids = await tx.bid.findMany({
             where: { quotationRequestId: quoteId, status: "ACCEPTED" },
-            include: { artisan: { select: { verificationStatus: true, user: { select: { isActive: true, role: true } } } } },
         });
         if (!bids.length) throw new Error("Quote not found or invalid state");
-        if (bids.some(({ artisan }) => artisan.verificationStatus !== "APPROVED" || !artisan.user.isActive || artisan.user.role !== "ARTISAN")) throw new Error("Artisan is unavailable");
+        await lockBidWorkshops(tx, bids);
         return createAssignments(tx, quote, bids, allocations);
     });
 }

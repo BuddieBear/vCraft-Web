@@ -476,6 +476,18 @@ export function mountAccount(dialog, trigger) {
     requireSignIn(reason) { location.replace(signInUrl(reason)); },
     get profile() { return profile; },
     get revokingSelf() { return logoutWrite.pending || passwordWrite.pending; },
+    async refreshWorkshop() {
+      const previous = profile;
+      if (previous?.role !== "ARTISAN") return;
+      const { data } = await request("/auth/me", { auth: true });
+      if (previous !== profile || previous.id !== data.id) return;
+      const changed = JSON.stringify(previous) !== JSON.stringify(data);
+      if (changed) {
+        profile = data;
+        for (const listener of users) listener(profile);
+      }
+      return changed;
+    },
     async resolveProfile() {
       if (!profile && signedIn()) await (loading || loadProfile());
       if (profileError) throw profileError;

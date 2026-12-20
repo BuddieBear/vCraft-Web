@@ -178,8 +178,9 @@ test("admin analytics, report exports and scoped community news", async t => {
                     await json(response, status, token ? "FORBIDDEN" : "UNAUTHENTICATED");
                 }
             }
-            const changed = { ...draft, title: "Chính sách đã công bố " + tag, publishedAt: recent.publishedAt };
+            const changed = { ...draft, expectedVersion: 0, title: "Chính sách đã công bố " + tag, publishedAt: recent.publishedAt };
             await json(assertPrivate(await call(news + "/" + third, { token: admin, body: changed, method: "PUT" })), 200);
+            await json(await call(news + "/" + third, { token: admin, body: { ...changed, isPinned: true }, method: "PUT" }), 409);
             assert.deepEqual((await publicPage({ q: changed.title })).ids, [third]);
             await json(assertPrivate(await call(news + "/" + third, { token: admin, method: "DELETE" })), 204);
             await json(await call(news + "/" + draft.slug), 404);

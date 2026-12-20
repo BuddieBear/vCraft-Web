@@ -33,7 +33,8 @@ test("MySQL maps every Prisma scalar column and preserves nullable and array fie
 
 test("MySQL bootstrap protects existing data and retains ownership and review constraints", () => {
     assert.doesNotMatch(ddl, /^\s*(?:DROP |TRUNCATE |USE |SET (?:SESSION )?foreign_key_checks\s*=\s*0)/im);
-    assert.equal([...ddl.matchAll(/FOREIGN KEY \(/g)].length, 42);
+    assert.equal([...ddl.matchAll(/FOREIGN KEY \(/g)].length, 44);
+    assert.match(tables.get("retail_item_lots"), /PRIMARY KEY \(item_id, batch_id\)/);
     assert.match(tables.get("retail_fulfillments"), /PRIMARY KEY \(order_id, artisan_id\)/);
     assert.match(tables.get("order_assignments"), /FOREIGN KEY \(bid_id, quotation_request_id, artisan_id\)/);
     assert.match(tables.get("community_news"), /published_at\x60 DATETIME\(3\) NULL DEFAULT/);

@@ -1,3 +1,4 @@
+import { withPublicRatings } from "./public-ratings.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
@@ -45,7 +46,6 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         rejected,
         openForVisitors,
         retailGroups,
-        paidRetailAggregate,
         dailyRows,
         quoteGroups,
         totalBids,
@@ -59,6 +59,8 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         publishedNews,
         livePendingDispatch,
         liveAwaitingAllocation,
+        liveDraftCount,
+        activePipeline,
     ] = await Promise.all([
         prisma.artisanProfile.count({ where: { verificationStatus: "APPROVED", isSuspended: false } }),
         prisma.artisanProfile.count({ where: { verificationStatus: "PENDING" } }),
@@ -70,10 +72,6 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
             by: ["status"],
             where: { createdAt: { gte: startUtc } },
             _count: { _all: true },
-            _sum: { totalAmount: true },
-        }),
-        prisma.retailOrder.aggregate({
-            where: { paymentStatus: "PAID", status: { not: "CANCELLED" }, createdAt: { gte: startUtc } },
             _sum: { totalAmount: true },
         }),
         db.analytics.listDailyRetailTotals(prisma, startUtc),
@@ -104,7 +102,16 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         prisma.productBatch.count({ where: { status: "COMPLETED" } }),
         prisma.communityNews.count({ where: { publishedAt: { lte: now } } }),
         prisma.quotationRequest.count({ where: { status: "PENDING_DISPATCH" } }),
-        prisma.quotationRequest.count({ where: { status: "BUYER_ACCEPTED" } }),
+        prisma.quotationRequest.count({ where: { status: "BUYER_ACCEPTED", assignments: { none: {} } } }),
+        prisma.quotationRequest.count({ where: { status: "DRAFT" } }),
+        prisma.quotationRequest.count({ where: {
+            createdAt: { gte: startUtc },
+            OR: [
+                { status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION"] } },
+                { status: { in: ["PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"] },
+                    deadline: { gte: new Date(dates.at(-1) + "T00:00:00Z") } },
+            ],
+        } }),
     ]);
 
     const workshops = {
@@ -157,6 +164,9 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         revenue: "0.00",
     });
 
+    const paidRevenue = retailByWorkshopRows.reduce(
+        (sum, row) => sum.add(row.paid_revenue), new Prisma.Decimal(0),
+    );
     const retail = {
         byStatus: retailByStatus,
         revenueByStatus: retailRevenueByStatus,
@@ -164,7 +174,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         activeOrders,
         grossRevenue: formatMoney(grossRevenueDec),
         deliveredRevenue: formatMoney(deliveredRevenueDec),
-        paidRevenue: formatMoney(paidRetailAggregate._sum?.totalAmount),
+        paidRevenue: formatMoney(paidRevenue),
         dailySeries,
     };
 
@@ -178,12 +188,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         totalRequests: QUOTE_STATUSES
             .filter(status => status !== "DRAFT")
             .reduce((sum, status) => sum + quoteByStatus[status], 0),
-        activePipeline:
-            quoteByStatus.PENDING_DISPATCH
-            + quoteByStatus.SENT_TO_ARTISANS
-            + quoteByStatus.ARTISANS_BIDDING
-            + quoteByStatus.BUYER_ACCEPTED
-            + quoteByStatus.IN_PRODUCTION,
+        activePipeline,
         totalBids,
         totalAssignments: Number(activeAssignmentAgg._count?._all ?? 0),
         committedValue: formatMoney(activeAssignmentAgg._sum?.agreedPrice),
@@ -218,7 +223,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
     const activeWorkshops = candidateIds.length
         ? await prisma.artisanProfile.findMany({
             where: { id: { in: candidateIds }, verificationStatus: "APPROVED", isSuspended: false },
-            select: { id: true, workshopName: true, address: true, averageRating: true, totalReviews: true },
+            select: { id: true, workshopName: true, address: true },
         })
         : [];
 
@@ -235,8 +240,6 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
                 totalValue: formatMoney(totalValue),
                 retailItemCount: agg.retailItemCount,
                 wholesaleAssignmentCount: agg.wholesaleAssignmentCount,
-                averageRating: new Prisma.Decimal(workshop.averageRating ?? 5).toFixed(2),
-                totalReviews: workshop.totalReviews,
                 _sortTotal: totalValue,
             };
         })
@@ -248,6 +251,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         .map(({ _sortTotal, ...item }) => item);
 
     const platform = {
+        draftCount: liveDraftCount,
         totalBuyers,
         publishedProducts,
         completedBatches,
@@ -264,7 +268,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         workshops,
         retail,
         wholesale,
-        topWorkshops,
+        topWorkshops: await withPublicRatings(topWorkshops),
         platform,
         periodStart: dates[0],
         periodEnd: dates[dates.length - 1],

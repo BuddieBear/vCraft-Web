@@ -1,3 +1,4 @@
+import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
 import { request } from "../api/http.js";
 import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
@@ -9,7 +10,6 @@ const landmarks = [
   { name: "Làng lụa Nha Xá", point: village, description: "Làng dệt lụa truyền thống ở phường Duy Tân, Ninh Bình." },
   { name: "Đền Lảnh Giang", point: [20.6689599, 106.0253848], description: "Di tích ở tổ dân phố Yên Lạc, bên sông Hồng." },
 ];
-const pageSize = 100;
 const buildingAttribution = '<a href="https://docs.overturemaps.org/attribution/#buildings">Overture Maps Foundation</a>';
 const coordinateFormat = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 5, maximumFractionDigits: 5 });
 
@@ -27,15 +27,6 @@ export function formatCoordinates(point) {
   if (!Array.isArray(point) || point.length !== 2) return "";
   const coordinates = workshopPoint({ latitude: point[0], longitude: point[1] });
   return coordinates ? coordinates.map(value => coordinateFormat.format(value)).join(", ") : "";
-}
-
-async function loadRegisteredWorkshops(signal) {
-  const workshops = [];
-  for (let page = 1; ; page++) {
-    const { data, pagination } = await request(`/artisans?storefront=true&limit=${pageSize}&page=${page}`, { signal });
-    workshops.push(...data);
-    if (!pagination?.hasNext || data.length < pageSize) return workshops;
-  }
 }
 
 function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, point = workshopPoint(workshop) }) {

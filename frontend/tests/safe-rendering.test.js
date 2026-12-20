@@ -65,3 +65,11 @@ test("normalizeGallery filters invalid URLs but keeps valid ones including unico
   assert.equal(result.length, 1);
   assert.equal(new URL(result[0]).href, new URL("https://example.test/lụa nha xá.webp").href);
 });
+
+test("a new SKU displays the five default stages on both detail and trace pages", () => {
+  const productionSteps = ["Ươm tơ", "Mắc cửi", "Dệt lụa", "Nhuộm màu", "Cán láng"];
+  for (const options of [{ showQr: true }, { showTraceLink: true }]) {
+    const html = renderProductionGuide({ name: "QA", slug: "qa-new", productionSteps }, options);
+    assert.ok(html.includes(productionSteps.map(title => "<li>" + title + "</li>").join("")));
+  }
+});

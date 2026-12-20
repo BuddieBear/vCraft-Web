@@ -123,3 +123,60 @@ test("a previous buyer's pending merge cannot update the next buyer or erase a n
   assert.deepEqual(writes, [["Bearer b", 3]]);
   assert.equal(readGuestCart()[0].product.id, "new");
 });
+
+test("checkout alerts buyers when the unit changes at the same price", () => {
+  const item = saleUnit => ({ product: { id: "p", name: "Lụa", price: "120000", saleUnit, stockQuantity: 4 }, quantity: 2 });
+  assert.match(cartChangeMessage([item("METER")], [item("BOX")], ""), /mét.*hộp/);
+});
+
+test("guest merge retries with live stock after a conflict", async t => {
+  const entries = new Map();
+  mockCartStorage(t, () => ({
+    getItem: k => entries.get(k), setItem: (k, v) => entries.set(k, v), removeItem: k => entries.delete(k),
+  }));
+  const product = { id: "qa", slug: "qa", price: "120000", stockQuantity: 4 };
+  writeGuestCart([{ product, quantity: 3 }]);
+  const writes = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (options.method === "PUT") {
+      writes.push(JSON.parse(options.body).quantity);
+      if (writes.length === 1) return Response.json({ error: { code: "INSUFFICIENT_STOCK" } }, { status: 409 });
+      return Response.json({});
+    }
+    return Response.json({ data: String(url).includes("/products/") ? { ...product, stockQuantity: 2 } : [] });
+  });
+  const dialog = Object.assign(new EventTarget(), { replaceChildren() {} });
+  setToken("buyer");
+  t.after(() => setToken(null));
+  mountCart(dialog, () => {}, () => {}, { profile: { id: "buyer", role: "BUYER" }, onChange() {} }, null);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [3, 2]);
+  assert.deepEqual(readGuestCart(), []);
+});
+
+test("a lost merge response is reconciled even when stock rose since the guest added the item", async t => {
+  const entries = new Map();
+  mockCartStorage(t, () => ({
+    getItem: k => entries.get(k), setItem: (k, v) => entries.set(k, v), removeItem: k => entries.delete(k),
+  }));
+  const product = { id: "qa", slug: "qa", price: "120000", stockQuantity: 5 };
+  writeGuestCart([{ product: { ...product, stockQuantity: 1 }, quantity: 1 }]);
+  let quantity = 1;
+  let saved;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (options.method === "PUT") {
+      quantity = JSON.parse(options.body).quantity;
+      saved = readGuestCart()[0]?.mergeTarget;
+      throw new TypeError("response lost");
+    }
+    return Response.json({ data: [{ product, quantity }] });
+  });
+  const dialog = Object.assign(new EventTarget(), { replaceChildren() {} });
+  setToken("buyer");
+  t.after(() => setToken(null));
+  mountCart(dialog, () => {}, () => {}, { profile: { id: "buyer", role: "BUYER" }, onChange() {} }, null);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(quantity, 2);
+  assert.deepEqual(saved, { buyer: "buyer", quantity: 2 });
+  assert.deepEqual(readGuestCart(), []);
+});

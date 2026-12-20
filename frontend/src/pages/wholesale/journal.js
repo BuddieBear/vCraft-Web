@@ -45,20 +45,6 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
   }
 }
 
-export async function privateBatchView(root, { batchCode, signal, setBreadcrumbLabel }) {
-  const batch = await get("/traceability/private/" + encodeURIComponent(batchCode) + "/timeline", signal);
-  if (signal.aborted) return;
-  setBreadcrumbLabel?.("Lô " + batch.batchCode, batch.batchCode);
-  const panel = document.createElement("div");
-  panel.className = "trade-card";
-  const heading = document.createElement("h2");
-  heading.textContent = "Lô " + batch.batchCode;
-  const timeline = document.createElement("div");
-  panel.append(heading, batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }), timeline);
-  renderTimeline(timeline, batch, "private-" + batch.batchCode);
-  root.append(panel);
-}
-
 function loadTimeline(details, batch, signal) {
   const body = document.createElement("div");
   const status = paragraph("");

@@ -13,7 +13,7 @@ export function batchQr(code, { label } = {}) {
   const button = details.querySelector("button");
   const status = details.querySelector("[role=status]");
   details.querySelector("summary").textContent = label || "Xem mã QR";
-  const path = `/traceability/private/${encodeURIComponent(code)}/qr`;
+  const path = `/traceability/batches/${encodeURIComponent(code)}/qr`;
   image.alt = `Mã QR truy xuất lô ${code}`;
   let previewUrl;
   let loading = false;
@@ -30,7 +30,7 @@ export function batchQr(code, { label } = {}) {
     if (loading || image.hasAttribute("src")) return;
     status.textContent = "Đang tải mã QR…";
     loading = true;
-    requestPng(path, { auth: true }).then(blob => {
+    requestPng(path).then(blob => {
       if (details.open) {
         previewUrl = URL.createObjectURL(blob);
         image.src = previewUrl;
@@ -56,7 +56,7 @@ export function batchQr(code, { label } = {}) {
     button.disabled = true;
     status.textContent = "";
     try {
-      const url = URL.createObjectURL(await requestPng(path, { auth: true }));
+      const url = URL.createObjectURL(await requestPng(path));
       const link = document.createElement("a");
       link.href = url;
       link.download = `vcraft-${code}.png`;

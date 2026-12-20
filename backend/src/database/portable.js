@@ -82,19 +82,20 @@ async function listRetailTotalsByWorkshop(client, startUtc) {
         where: { createdAt: { gte: startUtc } },
         select: {
             items: { select: { artisanId: true, subtotal: true } },
-            fulfillments: { where: { status: { not: "CANCELLED" } }, select: { artisanId: true } },
+            fulfillments: { where: { status: { not: "CANCELLED" } }, select: { artisanId: true, paymentStatus: true } },
         },
     });
     const totals = new Map();
     for (const order of orders) {
-        const active = new Set(order.fulfillments.map(item => item.artisanId));
+        const active = new Map(order.fulfillments.map(item => [item.artisanId, item.paymentStatus]));
         for (const { artisanId, subtotal } of order.items) {
             if (!active.has(artisanId)) continue;
             if (!totals.has(artisanId)) {
-                totals.set(artisanId, { artisan_id: artisanId, retail_revenue: new Prisma.Decimal(0), retail_item_count: 0 });
+                totals.set(artisanId, { artisan_id: artisanId, retail_revenue: new Prisma.Decimal(0), paid_revenue: new Prisma.Decimal(0), retail_item_count: 0 });
             }
             const row = totals.get(artisanId);
             row.retail_revenue = row.retail_revenue.add(subtotal);
+            if (active.get(artisanId) === "PAID") row.paid_revenue = row.paid_revenue.add(subtotal);
             row.retail_item_count++;
         }
     }

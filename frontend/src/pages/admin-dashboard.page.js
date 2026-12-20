@@ -120,7 +120,7 @@ function buildTopWorkshopsTable(topWorkshops) {
       formatPrice(item.retailRevenue),
       formatPrice(item.wholesaleValue),
       formatPrice(item.totalValue),
-      `${item.averageRating} ★ (${item.totalReviews})`,
+      item.totalReviews ? `${item.averageRating} ★ (${item.totalReviews})` : "Chưa có đánh giá",
     ]) {
       const td = document.createElement("td");
       td.textContent = text;
@@ -195,7 +195,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   function renderSnapshot(data) {
     const { workshops, retail, wholesale, topWorkshops, platform } = data;
     const periodLabel = `Theo kỳ ${data.rangeDays} ngày qua${data.periodStart && data.periodEnd ? ` (${data.periodStart} – ${data.periodEnd})` : ""}`;
-    const liveLabel = "Hiện trạng hiện tại";
+    const liveLabel = "Hiện tại";
     const { pendingWorkshops, identityReviews, pendingDispatch, awaitingAllocation } = platform.actionRequired;
     const reviews = pendingWorkshops + identityReviews;
     const actionCount = reviews + pendingDispatch + awaitingAllocation;
@@ -282,7 +282,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       ["Sản phẩm đang công bố", String(platform.publishedProducts)],
       ["Lô truy xuất đã hoàn thành", String(platform.completedBatches)],
       ["Tin cộng đồng đã đăng", String(platform.publishedNews)],
-      ["Bản nháp đặt sỉ chưa gửi", String(wholesale.draftCount)],
+      ["Bản nháp đặt sỉ chưa gửi", String(platform.draftCount)],
     ]) {
       const row = document.createElement("div");
       const dt = document.createElement("dt");

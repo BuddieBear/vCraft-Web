@@ -1,3 +1,5 @@
+import { appendLotLinks } from "../../components/public-lots.js";
+import { saleUnitLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { formatDateTimeVN } from "../../data/formatters.js";
 import { paymentLabel } from "../../data/payment-labels.js";
@@ -18,10 +20,12 @@ function renderOrderDetails(items, order, key, label) {
   for (const item of items) {
     const row = document.createElement("li");
     const name = document.createElement("strong");
-    name.textContent = item.product.name;
+    name.textContent = item.productNameAtPurchase ?? `${item.product.name} (tên hiện tại)`;
     const value = document.createElement("span");
-    value.textContent = `${item.quantity} × ${formatPrice(item.unitPrice)} · ${formatPrice(item.subtotal)}`;
+    const unit = item.saleUnitAtPurchase ? " " + saleUnitLabel(item.saleUnitAtPurchase) : "";
+    value.textContent = `${item.quantity}${unit} × ${formatPrice(item.unitPrice)} · ${formatPrice(item.subtotal)}`;
     row.append(name, value);
+    if (order?.status !== "CANCELLED") appendLotLinks(row, item);
     lines.append(row);
   }
   if (items.length) body.append(lines);

@@ -39,7 +39,7 @@ export async function updateDraftWorkshops(req, res) {
 }
 
 export async function sendDraft(req, res) {
-    res.json({ data: await sendQuote({ userId: req.user.id, quoteId: req.validatedParams.id }) });
+    res.json({ data: await sendQuote({ ...req.validatedBody, userId: req.user.id, quoteId: req.validatedParams.id }) });
 }
 
 export async function submitDispatch(req, res) {

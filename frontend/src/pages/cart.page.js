@@ -13,7 +13,6 @@ import { mountRecipients } from "./cart/recipients.js";
 import { renderOrderHistory } from "./cart/orders.js";
 import {
   addGuestCartItem,
-  clearGuestCart,
   isPurchasableRetailProduct,
   isTransientGuestCartMergeError,
   readGuestCart,
@@ -90,59 +89,69 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         return;
       }
 
-      const transientFailures = [];
-      let mergedCount = 0;
-      let adjustedOrSkipped = 0;
-
+      const remaining = new Map(pending.map(item => [item.product.id, item]));
+      const adjusted = [];
+      const persist = () => writeGuestCart([...remaining.values()]);
       for (const guestItem of pending) {
         if (!current()) return;
-        const existingServer = serverItems.find(entry => entry.product.id === guestItem.product.id);
-        const existingQty = existingServer?.quantity || 0;
-        const maxStock = existingServer?.product?.stockQuantity ?? Number(guestItem.product.stockQuantity) ?? 0;
-        const desiredQty = existingQty + guestItem.quantity;
-        const targetQty = Math.min(desiredQty, maxStock);
-
-        if (!targetQty || targetQty <= existingQty) {
-          adjustedOrSkipped += 1;
-          continue;
-        }
-        if (targetQty < desiredQty) {
-          adjustedOrSkipped += 1;
-        }
-
-        try {
-          await request(`/retail/cart/${encodeURIComponent(guestItem.product.id)}`, {
-            method: "PUT",
-            body: { quantity: targetQty },
-            auth: true,
+        const { product } = guestItem;
+        const existing = serverItems.find(entry => entry.product.id === product.id);
+        const quantity = existing?.quantity ?? 0;
+        // Retry the same absolute quantity after a lost response, never add it twice.
+        const desired = guestItem.mergeTarget?.buyer === buyer
+          ? guestItem.mergeTarget.quantity : quantity + guestItem.quantity;
+        const put = async target => {
+          if (!current() || target <= quantity) return false;
+          guestItem.mergeTarget = { buyer, quantity: target };
+          persist();
+          await request(`/retail/cart/${encodeURIComponent(product.id)}`, {
+            method: "PUT", body: { quantity: target }, auth: true,
           });
-          mergedCount += 1;
+          return true;
+        };
+        let target = Math.min(desired, existing?.product.stockQuantity ?? product.stockQuantity);
+        let merged = desired <= quantity;
+        try {
+          if (!merged) merged = await put(target);
         } catch (error) {
-          if (isTransientGuestCartMergeError(error)) {
-            transientFailures.push(guestItem);
-          } else {
-            adjustedOrSkipped += 1;
+          if (!current()) return;
+          if (!isTransientGuestCartMergeError(error) && product.slug) {
+            try {
+              const { data } = await request("/products/by-slug/" + encodeURIComponent(product.slug));
+              if (data?.id === product.id && isPurchasableRetailProduct(data)) {
+                target = Math.min(desired, data.stockQuantity);
+                merged = await put(target);
+              }
+            } catch { /* Keep this item for a later retry. */ }
           }
         }
+        if (!current()) return;
+        if (merged) {
+          remaining.delete(product.id);
+          if (target < desired) adjusted.push(`${product.name} còn ${target}`);
+          persist();
+        }
       }
-
       if (!current()) return;
-      if (transientFailures.length) {
-        writeGuestCart(transientFailures);
-      } else {
-        clearGuestCart();
-      }
-
-      if (mergedCount > 0 && adjustedOrSkipped === 0) {
-        notify("Đã giữ nguyên giỏ hàng của bạn sau khi đăng nhập.", "success");
-      } else if (adjustedOrSkipped > 0) {
-        notify("Đã đồng bộ giỏ hàng; một số sản phẩm không còn đủ tồn kho đã được điều chỉnh.", "warning");
-      }
+      const details = [];
+      if (adjusted.length) details.push("Đã điều chỉnh theo tồn kho: " + adjusted.join(", ") + ".");
+      if (remaining.size) details.push("Chưa thể nhập vào giỏ tài khoản, đã giữ lại trong giỏ khách: "
+        + [...remaining.values()].map(item => item.product.name).join(", ") + ".");
+      if (details.length) notify(details.join(" "), "warning");
+      else notify("Đã giữ nguyên giỏ hàng của bạn sau khi đăng nhập.", "success");
     })().finally(() => {
       if (merge === task) merge = null;
     });
 
     return task.promise;
+  }
+
+  function reconcileMerge(buyer, changed = new Set(), serverItems = []) {
+    const pending = readGuestCart();
+    const remaining = pending.filter(({ product, mergeTarget }) =>
+      mergeTarget?.buyer !== buyer || (!changed.has(product.id) &&
+        !serverItems.some(item => item.product.id === product.id && item.quantity >= mergeTarget.quantity)));
+    if (remaining.length !== pending.length) writeGuestCart(remaining);
   }
 
   async function refresh() {
@@ -162,6 +171,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     const { data } = await request("/retail/cart", { auth: true });
     if (version !== revision) return;
     items = data;
+    reconcileMerge(currentBuyerId(), new Set(), items);
     updateBadge(itemCount());
   }
 
@@ -173,7 +183,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     // Preserve even intentionally cleared fields and edits made during a cart request.
     if (!items.length || checkout?.buyerId !== currentBuyerId()) clearCheckout();
     confirmedItems = items.filter(({ product }) => product.price != null)
-      .map(({ product, quantity }) => ({ productId: product.id, unitPrice: String(product.price), quantity }));
+      .map(({ product, quantity }) => ({ productId: product.id, saleUnit: product.saleUnit, unitPrice: String(product.price), quantity }));
     dialog.innerHTML = `
       <div class="cart-header"><h2 id="cart-title">Giỏ hàng <small>(${itemCount()})</small></h2>
         <button type="button" class="icon-button" data-action="close" aria-label="Đóng giỏ hàng">${icon("close")}</button>
@@ -271,6 +281,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     const buyer = account.profile;
     await request("/retail/cart/" + encodeURIComponent(id), { method: "PUT", body: { quantity }, auth: true });
     if (buyer !== account.profile) return;
+    reconcileMerge(buyer.id, new Set([id]));
     try {
       await refresh();
     } catch {
@@ -292,6 +303,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     )));
     if (buyer !== account.profile) return;
     const removed = new Set(unavailable.filter((_, index) => results[index].status === "fulfilled").map(({ product }) => product.id));
+    reconcileMerge(buyer.id, removed);
     items = items.filter(({ product }) => !removed.has(product.id));
     updateBadge(itemCount());
     return results.find(result => result.status === "rejected")?.reason;
@@ -449,6 +461,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         method: "POST", auth: true, body: { ...values, shippingNote: values.shippingNote || null, confirmedItems },
       }), { inert: form, statusEl: feedback, pendingLabel: "Đang tạo đơn…" });
       if (buyer !== account.profile) return;
+      reconcileMerge(buyer.id, new Set(confirmedItems.map(item => item.productId)));
       items = [];
       updateBadge(0);
       clearCheckout();

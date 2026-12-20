@@ -1,3 +1,4 @@
+import { visibleWorkshopReview } from "./public-ratings.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { tradingWorkshop } from "./artisans.repository.js";
@@ -55,6 +56,6 @@ export function publicProductReviews(slug, query) {
 export function publicArtisanReviews(id, query) {
     return publicReviews({
         artisanId: id, artisan: tradingWorkshop,
-        OR: [{ targetType: "ARTISAN" }, { targetType: "PRODUCT", product: { isPublished: true } }],
+        ...visibleWorkshopReview,
     }, query);
 }

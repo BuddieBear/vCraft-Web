@@ -1,0 +1,3 @@
+ALTER TABLE "quotation_requests" ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "community_news" ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "batch_logs" ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 0;

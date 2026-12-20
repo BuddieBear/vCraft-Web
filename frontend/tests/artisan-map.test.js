@@ -25,3 +25,18 @@ test("workshop coordinates accept finite numbers within geographic bounds and fo
     assert.equal(formatCoordinates(invalid), "");
   }
 });
+
+test("storefront workshop list follows every page including an exact multiple", async t => {
+  const { loadRegisteredWorkshops } = await import("../src/data/storefront-workshops.js");
+  for (const total of [100, 101, 200]) {
+    const rows = Array.from({ length: total }, (_, id) => ({ id }));
+    let calls = 0;
+    const fetchPage = async path => {
+      const page = Number(new URL(path, "http://localhost").searchParams.get("page"));
+      assert.equal(page, ++calls);
+      return { data: rows.slice((page - 1) * 100, page * 100), pagination: { hasNext: page * 100 < total } };
+    };
+    assert.deepEqual(await loadRegisteredWorkshops(undefined, fetchPage), rows);
+    assert.equal(calls, Math.ceil(total / 100));
+  }
+});

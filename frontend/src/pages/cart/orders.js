@@ -1,3 +1,5 @@
+import { appendLotLinks } from "../../components/public-lots.js";
+import { saleUnitLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { createEmptyState } from "../../components/ui-states.js";
 import { formatDateTimeVN } from "../../data/formatters.js";
@@ -47,7 +49,16 @@ export function renderOrderCard(order, { page, id }) {
   const lines = document.createElement("ul");
   for (const line of orderItems) {
     const row = document.createElement("li");
-    row.textContent = `${line.quantity} × ${line.product.name} · ${formatPrice(line.subtotal)}`;
+    const part = fulfillments.find(entry => entry.artisanId === line.artisanId);
+    const cancelled = part?.status === "CANCELLED";
+    const unit = line.saleUnitAtPurchase ? " " + saleUnitLabel(line.saleUnitAtPurchase) : "";
+    const name = line.productNameAtPurchase ?? `${line.product.name} (tên hiện tại)`;
+    row.textContent = [
+      line.artisan?.workshopName ?? part?.artisan.workshopName,
+      `${line.quantity}${unit} × ${name}`,
+      cancelled ? `Đã hủy · ${formatPrice(line.subtotal)} không tính vào tổng` : formatPrice(line.subtotal),
+    ].filter(Boolean).join(" · ");
+    if (!cancelled) appendLotLinks(row, line);
     lines.append(row);
   }
   const shipping = document.createElement("dl");

@@ -1,5 +1,5 @@
-import { getPublicProductionProduct } from "../services/traceability.service.js";
-import { renderProductProductionPage } from "../presenters/traceability.presenter.js";
+import { getPublicProductionProduct, getProductLots, getPublicBatch } from "../services/traceability.service.js";
+import { renderProductProductionPage, renderBatchPage } from "../presenters/traceability.presenter.js";
 import { publicOrigin, sendNotFound, traceSecurityHeaders } from "../config/site-pages.js";
 
 function sendTracePage(response, html) {
@@ -13,6 +13,18 @@ export function productionPage(reference) {
         const { slug } = request.params;
         const product = slug.length <= 280 ? await getPublicProductionProduct(slug, reference) : null;
         if (!product) return traceNotFound(response);
-        return sendTracePage(response, renderProductProductionPage(product, reference, publicOrigin(request.socket.localPort)));
+        const lots = reference ? [] : await getProductLots(product.id);
+        const latest = lots.find(lot => lot._count.logs);
+        const timeline = latest && await getPublicBatch(latest.batchCode);
+        return sendTracePage(response, renderProductProductionPage(product, reference, publicOrigin(request.socket.localPort), lots, timeline));
     };
+}
+
+export async function batchPage(request, response) {
+    const code = request.params.code;
+    if (!/^[a-zA-Z0-9_-]{1,50}$/.test(code)) return traceNotFound(response);
+    const batch = await getPublicBatch(code);
+    if (!batch) return traceNotFound(response);
+    response.set("Cache-Control", "no-store");
+    return sendTracePage(response, renderBatchPage(batch, publicOrigin(request.socket.localPort)));
 }

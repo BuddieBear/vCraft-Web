@@ -11,5 +11,7 @@ export const paymentMethodLabel = code => labelFor(paymentMethods, code, "Phươ
 export const paymentStateLabel = code => labelFor(paymentStates, code, "Chưa rõ trạng thái thanh toán");
 
 export function paymentLabel(order) {
-  return paymentMethodLabel(order.paymentMethod) + " · " + paymentStateLabel(order.paymentStatus);
+  const active = order.fulfillments?.filter(part => part.status !== "CANCELLED") ?? [];
+  const partial = active.some(part => part.paymentStatus === "PAID") && active.some(part => part.paymentStatus === "UNPAID");
+  return paymentMethodLabel(order.paymentMethod) + " · " + (partial ? "Đã thu một phần" : paymentStateLabel(order.paymentStatus));
 }

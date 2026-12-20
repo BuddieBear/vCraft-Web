@@ -6,7 +6,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import QRCode from "qrcode";
 import { app } from "../../src/app.js";
-import { privateBatchLandingUrl } from "../../src/config/trace-url.js";
+import { batchLandingUrl } from "../../src/config/trace-url.js";
 import { prisma } from "../../src/database/prisma.js";
 import { batchImageParts } from "../../../frontend/src/data/batch-media.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
@@ -14,7 +14,7 @@ import { quoteJournalPath } from "../../../frontend/src/site-paths.js";
 import { privateBatchDirectory } from "../../src/services/media.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
-test("assigned lot QR links resolve one private timeline for authorized participants only", async () => {
+test("assigned lot QR links resolve one public timeline without order data", async () => {
     assertIsolatedTestDatabase();
     const runId = randomBytes(6).toString("hex");
     const server = app.listen(0, "127.0.0.1");
@@ -48,10 +48,10 @@ test("assigned lot QR links resolve one private timeline for authorized particip
             productId: product.id, batchCode: "private", totalQuantity: 1,
         } });
         assert.equal(workshopBatch.status, 201);
-        assert.equal(workshopBatch.json.data.qrCodeUrl, privateBatchLandingUrl("private"));
+        assert.equal(workshopBatch.json.data.qrCodeUrl, batchLandingUrl("private"));
         const publicQr = await fetch(`${base}/api/traceability/private/qr`);
         assert.equal(publicQr.status, 404);
-        assert.equal((await request("/traceability/private/private/timeline", { token: buyer })).status, 404);
+        assert.equal((await request("/traceability/private/private/timeline", { token: buyer })).status, 200);
         assert.equal((await request("/traceability/private/private/timeline", { token: artisan })).status, 200);
 
         const title = `Private lot QR ${runId}`;
@@ -119,11 +119,11 @@ test("assigned lot QR links resolve one private timeline for authorized particip
                 assert.deepEqual(emptyTimeline.json.data.logs, []);
             }
             if (index === 1) {
-                const legacyJournalUrl = new URL(quoteJournalPath(quote.json.data.id), privateBatchLandingUrl(batchCode)).href;
+                const legacyJournalUrl = new URL(quoteJournalPath(quote.json.data.id), batchLandingUrl(batchCode)).href;
                 await prisma.productBatch.update({ where: { id: created.json.data.id }, data: { qrCodeUrl: legacyJournalUrl } });
                 const mine = await request(`/traceability/mine?assignmentId=${assignmentId}`, { token: artisan });
                 assert.equal(mine.status, 200);
-                assert.equal(mine.json.data.find(batch => batch.id === created.json.data.id).qrCodeUrl, privateBatchLandingUrl(batchCode));
+                assert.equal(mine.json.data.find(batch => batch.id === created.json.data.id).qrCodeUrl, batchLandingUrl(batchCode));
                 assert.equal((await prisma.productBatch.findUniqueOrThrow({ where: { id: created.json.data.id }, select: { qrCodeUrl: true } })).qrCodeUrl, legacyJournalUrl);
                 assert.equal((await fetch(base + new URL(legacyJournalUrl).pathname)).status, 200);
             }
@@ -132,6 +132,7 @@ test("assigned lot QR links resolve one private timeline for authorized particip
             const upload = await fetch(`${base}/api/media/images?batchId=${created.json.data.id}`, { method: "POST", headers: { Authorization: `Bearer ${artisan}` }, body: form });
             assert.equal(upload.status, 201);
             const [privateImage] = (await upload.json()).data.urls;
+            assert.equal((await fetch(base + privateImage)).status, 404, "unattached uploads stay private");
             const imageParts = batchImageParts(privateImage);
             images.push({ id: created.json.data.id, filename: imageParts.filename });
             const log = await request(`/traceability/batches/${created.json.data.id}/logs`, { method: "POST", token: artisan, body: {
@@ -144,20 +145,29 @@ test("assigned lot QR links resolve one private timeline for authorized particip
 
         assert.notEqual(batches[0].qrCodeUrl, batches[1].qrCodeUrl);
         assert.notDeepEqual(
-            await QRCode.toBuffer(privateBatchLandingUrl(batches[0].batchCode), { type: "png", width: 320, margin: 2 }),
-            await QRCode.toBuffer(privateBatchLandingUrl(batches[1].batchCode), { type: "png", width: 320, margin: 2 }),
+            await QRCode.toBuffer(batchLandingUrl(batches[0].batchCode), { type: "png", width: 320, margin: 2 }),
+            await QRCode.toBuffer(batchLandingUrl(batches[1].batchCode), { type: "png", width: 320, margin: 2 }),
         );
         const privateQrBytes = [];
         for (const [index, batch] of batches.entries()) {
             const landingPath = new URL(batch.qrCodeUrl).pathname;
-            assert.equal(landingPath, `/trace/private/${batch.batchCode}`);
+            assert.equal(landingPath, `/trace/batch/${batch.batchCode}`);
             const landing = await fetch(base + landingPath);
             assert.equal(landing.status, 200);
-            assert.match(landing.headers.get("cache-control"), /private, no-store/);
-            assert.match(landing.headers.get("content-security-policy"), /script-src 'self'/);
+            assert.match(landing.headers.get("cache-control"), /no-store/);
+            assert.match(landing.headers.get("content-security-policy"), /default-src 'none'/);
             const path = `/traceability/private/${batch.batchCode}/timeline`;
             const otherCode = batches[1 - index].batchCode;
-            assert.equal((await request(path)).status, 401);
+            const html = await landing.text();
+            assert.ok(html.includes(batch.description));
+            assert.ok(!html.includes(batches[1 - index].description) && !html.includes(title));
+            const legacy = await fetch(base + "/trace/private/" + batch.batchCode);
+            assert.ok((await legacy.text()).includes(batch.description));
+            const publicData = await request("/traceability/batches/" + batch.batchCode + "/timeline");
+            assert.equal(publicData.json.data.logs[0].description, batch.description);
+            assert.equal(publicData.json.data.orderAssignmentId, undefined);
+            assert.equal((await fetch(base + "/api/traceability/batches/" + batch.batchCode + "/qr")).status, 200);
+            assert.equal((await request(path)).status, 200);
             const owner = await request(path, { token: artisan });
             assert.equal(owner.status, 200);
             assert.equal(owner.headers.get("cache-control"), "private, no-store");
@@ -166,35 +176,35 @@ test("assigned lot QR links resolve one private timeline for authorized particip
             assert.equal(JSON.stringify(owner.json.data).includes(otherCode), false);
             assert.equal(JSON.stringify(owner.json.data).includes(title), false);
             assert.equal((await request(path, { token: buyer })).json.data.batchCode, batch.batchCode);
-            assert.equal((await request(path, { token: viewer })).status, 404);
-            assert.equal((await request(path, { token: otherArtisan })).status, 404);
-            assert.equal((await request(path, { token: admin })).status, 403);
+            assert.equal((await request(path, { token: viewer })).status, 200);
+            assert.equal((await request(path, { token: otherArtisan })).status, 200);
+            assert.equal((await request(path, { token: admin })).status, 200);
             assert.equal((await request(`/traceability/${batch.batchCode}`)).status, 404);
 
             const qrPath = `${base}/api/traceability/private/${batch.batchCode}/qr`;
-            assert.equal((await fetch(qrPath)).status, 401);
+            assert.equal((await fetch(qrPath)).status, 200);
             for (const token of [artisan, buyer]) {
                 const qr = await fetch(qrPath, { headers: { Authorization: `Bearer ${token}` } });
                 assert.equal(qr.status, 200);
                 assert.equal(qr.headers.get("content-type"), "image/png");
                 assert.match(qr.headers.get("cache-control"), /private, no-store/);
                 const bytes = Buffer.from(await qr.arrayBuffer());
-                assert.deepEqual(bytes, await QRCode.toBuffer(privateBatchLandingUrl(batch.batchCode), { type: "png", width: 320, margin: 2 }));
+                assert.deepEqual(bytes, await QRCode.toBuffer(batchLandingUrl(batch.batchCode), { type: "png", width: 320, margin: 2 }));
                 if (token === artisan) privateQrBytes.push(bytes);
             }
             for (const token of [viewer, otherArtisan]) {
-                assert.equal((await fetch(qrPath, { headers: { Authorization: `Bearer ${token}` } })).status, 404);
+                assert.equal((await fetch(qrPath, { headers: { Authorization: `Bearer ${token}` } })).status, 200);
             }
             assert.equal((await fetch(`${base}/api/traceability/${batch.batchCode}/qr`)).status, 404);
 
-            assert.equal((await fetch(base + batch.privateImage)).status, 401);
+            assert.equal((await fetch(base + batch.privateImage)).status, 200);
             for (const token of [artisan, buyer]) {
                 const response = await fetch(base + batch.privateImage, { headers: { Authorization: `Bearer ${token}` } });
                 assert.equal(response.status, 200);
                 assert.match(response.headers.get("cache-control"), /private, no-store/);
             }
             for (const token of [viewer, otherArtisan]) {
-                assert.equal((await fetch(base + batch.privateImage, { headers: { Authorization: `Bearer ${token}` } })).status, 404);
+                assert.equal((await fetch(base + batch.privateImage, { headers: { Authorization: `Bearer ${token}` } })).status, 200);
             }
         }
         assert.notDeepEqual(privateQrBytes[0], privateQrBytes[1]);

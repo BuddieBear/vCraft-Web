@@ -122,7 +122,7 @@ test("village map assets and artisan directory share the public visibility rules
         const artisan = await login(open.email);
         async function setVisitors(isOpenForVisitors) {
             await result(await call(directory + "/me", {
-                method: "PATCH", token: artisan, body: { isOpenForVisitors, openingHours: "08:00 - 17:30" },
+                method: "PATCH", token: artisan, body: { expectedVersion: (await result(await call(directory + "/me", { token: artisan }), 200)).data.reviewVersion, isOpenForVisitors, openingHours: "08:00 - 17:30" },
             }), 200);
         }
         await setVisitors(true);

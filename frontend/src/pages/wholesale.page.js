@@ -1,3 +1,4 @@
+import { batchPath } from "../components/public-lots.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { bindPageLifecycle } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
@@ -8,9 +9,9 @@ import { asset, confirmAction, keepFocus } from "../components/ui.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
 
-export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, privateBatchCode, openRetailHistory }) {
-  const journalIndex = journal && !quoteId && !privateBatchCode;
-  const title = privateBatchCode || journalIndex ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
+export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, openRetailHistory }) {
+  const journalIndex = journal && !quoteId;
+  const title = journalIndex ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
     : bidding ? "Đấu thầu đặt sỉ" : journal ? "Nhật ký đơn đặt sỉ" : quoteId ? "Chi tiết yêu cầu đặt sỉ" : "Đặt hàng sỉ";
   const breadcrumbLabel = journal ? "Nhật ký lô" : title;
   const description = document.querySelector('meta[name="description"]');
@@ -18,7 +19,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   const originalDescription = description?.content;
 
   function updateMetadata(code) {
-    if (!quoteId && !bidQuoteId && !privateBatchCode) return;
+    if (!quoteId && !bidQuoteId) return;
     document.title = code ? title + " · " + code + " · vCraft" : originalTitle;
     if (description) description.content = code ? title + " · " + code : originalDescription;
   }
@@ -28,7 +29,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         <p class="eyebrow"><span></span><b data-area>${workshop || bidding ? "Không gian nghệ nhân" : journal ? "Tiến độ sản xuất" : "Kết nối với xưởng"}</b></p>
         <h1 id="${workshop ? "workshop-title" : journal ? "exhibition-title" : "wholesale-title"}" class="page-title">${title}</h1>
       </div>
-      ${journalIndex ? `<p>Theo dõi từng lô của đơn đặt sỉ đã chốt. Xem công đoạn mới nhất, ngày cập nhật và ảnh từ xưởng.</p>
+      ${journalIndex ? `<p>Tra cứu nhật ký công khai bằng mã lô hoặc quét QR trên sản phẩm.</p>
+      <form class="trade-toolbar" data-lookup-lot>
+        <label>Mã lô <input name="code" maxlength="50" required pattern="[A-Za-z0-9_\\-]+" placeholder="Ví dụ NX-004"></label>
+        <button class="button button-primary" type="submit">Xem nhật ký</button>
+      </form>
       <button class="text-button text-link" type="button" data-retail-history aria-haspopup="dialog" hidden>Theo dõi đơn bán lẻ</button>` : ""}
       ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
     <div class="trade-toolbar">
@@ -37,8 +42,12 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     </div>
     <div data-wholesale-error></div>
     <div class="trade-content"></div>`;
+  container.querySelector("[data-lookup-lot]")?.addEventListener("submit", event => {
+    event.preventDefault();
+    location.assign(batchPath(event.currentTarget.elements.code.value.trim()));
+  });
   let breadcrumb;
-  if (quoteId || bidQuoteId || privateBatchCode) {
+  if (quoteId || bidQuoteId) {
     const trail = [{ label: "Trang chủ", href: sitePaths.home }];
     if (journal) trail.push({ label: "Nhật ký lô", href: sitePaths.journal });
     else if (bidQuoteId) trail.push({ label: "Đấu thầu", href: sitePaths.bidding });
@@ -52,8 +61,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   const retailHistory = container.querySelector("[data-retail-history]");
   if (retailHistory && openRetailHistory) retailHistory.addEventListener("click", openRetailHistory);
   const errorSlot = container.querySelector("[data-wholesale-error]");
-  const requiredRole = privateBatchCode ? "Người mua hoặc Nghệ nhân phụ trách lô"
-    : bidding || workshop ? "Nghệ nhân" : journal || quoteId ? "Người mua đã tạo yêu cầu" : "Người mua hoặc Ban quản lý";
+  const requiredRole = bidding || workshop ? "Nghệ nhân" : journal || quoteId ? "Người mua đã tạo yêu cầu" : "Người mua hoặc Ban quản lý";
   let activeLoad;
   let visibleView;
   let busy = false;
@@ -171,6 +179,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         failure = error;
         conflictReload = error.status === 409 && [
           "BID_STATE_CHANGED",
+          "ARTISAN_UNAVAILABLE",
           "STALE_STOCK",
           "STALE_PRODUCT",
           "ALREADY_ASSIGNED",
@@ -249,7 +258,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     if (retailHistory) retailHistory.hidden = profile?.role !== "BUYER" || !openRetailHistory;
     if (!profile) {
       discardView();
-      if (journal || quoteId) {
+      if (journalIndex) {
+        const login = button("Đăng nhập để xem đơn của tôi");
+        login.addEventListener("click", () => account.requireSignIn("journal"));
+        content.replaceChildren(login);
+      } else if (journal || quoteId) {
         account.requireSignIn(journal ? "journal" : "quote");
       } else if (!workshop && !bidding) {
         const signIn = button("Đăng nhập để đặt sỉ");
@@ -318,22 +331,13 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         showLoadError({ kind: "forbidden" });
         return;
       }
-      if (privateBatchCode && !["BUYER", "ARTISAN"].includes(profile.role)) {
-        discardView();
-        status.textContent = "";
-        showLoadError({ kind: "not-found", actions: [{ label: "Về nhật ký lô", href: sitePaths.journal }] });
-        return;
-      }
       if ((bidding || workshop) && profile.role !== "ARTISAN") {
         discardView();
         status.textContent = "";
         showLoadError({ kind: "forbidden" });
         return;
       }
-      if (privateBatchCode) {
-        const { privateBatchView } = await import("./wholesale/journal.js");
-        if (!signal.aborted) await privateBatchView(root, { ...tools, batchCode: privateBatchCode });
-      } else if (profile.role === "BUYER") {
+      if (profile.role === "BUYER") {
         if (journalIndex) {
           const { mountJournalList } = await import("./exhibition.page.js");
           if (!signal.aborted) mountJournalList(root, tools);
@@ -381,7 +385,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         status.textContent = message ? message + " Chưa tải lại được dữ liệu." : "";
         showLoadError({
           error, onRetry: () => load(), actions: error.status === 404
-            ? [{ label: "Về danh sách", href: privateBatchCode || journal ? sitePaths.journal : bidding ? sitePaths.bidding : sitePaths.wholesale }]
+            ? [{ label: "Về danh sách", href: journal ? sitePaths.journal : bidding ? sitePaths.bidding : sitePaths.wholesale }]
             : [],
         });
       }
@@ -410,7 +414,8 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   refresh.addEventListener("click", async () => {
     if (busy || confirming || loading || mutations.pending) return;
     const view = visibleView;
-    const listsOnly = !quoteId && !workshop && view?.reloadLists.size;
+    const refreshWorkshop = bidding && account.profile?.role === "ARTISAN";
+    const listsOnly = !refreshWorkshop && !quoteId && !workshop && view?.reloadLists.size;
     // Refreshing the buyer's lists leaves the creation form intact.
     const replaced = content.querySelectorAll(listsOnly ? "[data-refresh-list] form" : "form");
     if ([...replaced].some(node => edited.has(node))) {
@@ -423,6 +428,17 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         });
         if (!discard || view !== visibleView || view?.controller.signal.aborted) return;
       } finally { confirming = false; }
+    }
+    if (refreshWorkshop) {
+      confirming = true;
+      try {
+        if (await account.refreshWorkshop() === false && view === visibleView) {
+          if (!view?.reloadLists.size || !refreshLists(view.reloadLists)) load();
+        }
+      }
+      catch (error) { if (view === visibleView) status.textContent = error.message; }
+      finally { confirming = false; syncControls(); }
+      return;
     }
     const refreshed = listsOnly && refreshLists(view.reloadLists);
     if (!refreshed) {
