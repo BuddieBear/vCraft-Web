@@ -1,7 +1,7 @@
 -- vCraft • MySQL 8.0.43 / InnoDB. Khởi tạo trong schema TRỐNG do người chạy chọn.
 -- Dùng mysql --database=<schema> và dừng ở lỗi đầu tiên. DDL tự commit.
 -- Không dùng --force. Nếu import dở, tạo schema trống khác để chạy lại.
--- Nguồn đối chiếu: 17 migration đến 20261206000000_nullable_news_published_at.
+-- Đối chiếu cấu trúc với 21 migration đến 20261220000300_retail_item_lots.
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_as_cs;
 SET SESSION time_zone = '+00:00';
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';

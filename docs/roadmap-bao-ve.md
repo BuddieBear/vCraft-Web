@@ -52,12 +52,14 @@ Tạo dữ liệu riêng với hai xưởng đã duyệt, một hồ sơ chờ d
 
 ## 4. ORM và khả năng chuyển hệ quản trị
 
+[Đã đối chiếu đủ năm luồng qua HTTP trên cả hai hệ](p4-results.md).
+
 Giữ PostgreSQL làm chuẩn. MySQL là lựa chọn thử nghiệm vì repo có [DDL MySQL](../database/mysql). [Adapter hiện tại](../backend/src/database/adapter.js) còn thao tác chưa hỗ trợ trong chế độ portable. Chuyển biến môi trường đơn lẻ chưa đủ để chạy trên MySQL.
 
-- [ ] Lập danh sách phụ thuộc PostgreSQL trong cấu hình kết nối, Prisma provider, migration, SQL tìm kiếm, khóa hàng, tổng hợp doanh thu và thao tác trả về nhiều bản ghi.
-- [ ] Dựng MySQL riêng với schema, client, dữ liệu khởi tạo và bộ kiểm thử độc lập. Bắt đầu bằng đọc danh mục, tạo giỏ và một giao dịch trừ kho. Nếu có khác biệt, triển khai tại adapter hoặc repository. Giữ nguyên ràng buộc quyền và giao dịch.
-- [ ] Thử hủy hoàn kho và hai phiên cùng mua sản phẩm tồn 1. Xác minh chỉ một phiên tạo đơn thành công và thao tác thất bại không trừ kho.
-- [ ] **Đạt trong phạm vi thử nghiệm** khi 5 luồng trong [P4](phase-inputs.md) cho kết quả tương đương qua ứng dụng trên cả hai hệ. Ghi riêng kết quả SQL. Không suy rộng thành hỗ trợ toàn bộ MySQL.
+- [x] Lập danh sách phụ thuộc PostgreSQL trong cấu hình kết nối, Prisma provider, migration, SQL tìm kiếm, khóa hàng, tổng hợp doanh thu và thao tác trả về nhiều bản ghi.
+- [x] Dựng MySQL riêng với schema, client, dữ liệu khởi tạo và bộ kiểm thử độc lập. Bắt đầu bằng đọc danh mục, tạo giỏ và một giao dịch trừ kho. Nếu có khác biệt, triển khai tại adapter hoặc repository. Giữ nguyên ràng buộc quyền và giao dịch.
+- [x] Thử hủy hoàn kho và hai phiên cùng mua sản phẩm tồn 1. Xác minh chỉ một phiên tạo đơn thành công và thao tác thất bại không trừ kho.
+- [x] **Đạt trong phạm vi thử nghiệm** khi 5 luồng trong [P4](phase-inputs.md) cho kết quả tương đương qua ứng dụng trên cả hai hệ. Ghi riêng kết quả SQL. Không suy rộng thành hỗ trợ toàn bộ MySQL.
 
 ## 5. VNPay sandbox có điều kiện
 

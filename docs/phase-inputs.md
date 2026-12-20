@@ -57,12 +57,14 @@ Khi giao việc, sao chép prompt chung và đúng một mục P1–P5. Tích c�
 
 ## P4 · MySQL
 
+[Đã đối chiếu đủ năm luồng qua HTTP trên cả hai hệ](p4-results.md).
+
 **Checklist đầu vào**
 
-- [ ] Có PostgreSQL đối chứng và MySQL 8 thử nghiệm riêng, URL kết nối tách biệt, không dùng CSDL demo.
-- [ ] Đã rà soát DDL và xác định cách tạo schema, client thử nghiệm mà không ghi đè Prisma Client mặc định.
-- [ ] Có hai buyer, hai giỏ độc lập, một sản phẩm tồn 1 và dữ liệu khởi tạo lại trước từng ca. Dùng cùng giá và số lượng trên hai hệ.
-- [ ] Đã chuẩn bị 5 dòng đối chiếu gồm danh mục, giỏ hàng, checkout, hủy hoàn kho và tranh mua món cuối. Mỗi dòng ghi rõ mức SQL hay ứng dụng.
+- [x] Có PostgreSQL đối chứng và MySQL 8 thử nghiệm riêng, URL kết nối tách biệt, không dùng CSDL demo.
+- [x] Đã rà soát DDL và xác định cách tạo schema, client thử nghiệm mà không ghi đè Prisma Client mặc định.
+- [x] Có hai buyer, hai giỏ độc lập, một sản phẩm tồn 1 và dữ liệu khởi tạo lại trước từng ca. Dùng cùng giá và số lượng trên hai hệ.
+- [x] Đã chuẩn bị 5 dòng đối chiếu gồm danh mục, giỏ hàng, checkout, hủy hoàn kho và tranh mua món cuối. Mỗi dòng ghi rõ mức SQL hay ứng dụng.
 
 **Prompt thực hiện**
 
