@@ -18,6 +18,6 @@ node --test frontend/tests/notification-read-race.test.js frontend/tests/sse-lif
 
 Kết quả 29/29 đạt, gồm 12 ca mới và 17 ca liên quan. Không có ca bỏ qua.
 
-## BLOCKED · nghiệm thu trực tiếp
+## Kiểm tra trực tiếp
 
-Chưa chạy với trình duyệt 390/1366 px, máy chủ hoặc CSDL thật. Kiểm thử trên chỉ xác minh các thứ tự sự kiện đã mô phỏng. Chưa kiểm tra mất kết nối khi đồng bộ lại.
+[Ca N1](p1-results.md) dùng trình duyệt và PostgreSQL thật để kiểm tra phản hồi đọc tất cả đến muộn trên trang thông báo. Các trường hợp bảng đóng và yêu cầu đếm trả muộn được kiểm tra bằng mô phỏng. Chưa thử mất mạng trong lúc đồng bộ.

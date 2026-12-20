@@ -18,7 +18,7 @@ Mốc gốc `1e759516d694913042e3b612828b63ee3bf7dee1` có cùng cây mã với 
 | R1 | Khởi tạo qua API hai đơn, một COD và một chuyển khoản. Mỗi đơn gồm 2 Sen Hồng × 100.000 và 1 Chàm Sóng × 150.000. Tồn ban đầu mỗi sản phẩm 12. | Mỗi đơn 350.000 đồng. Admin mở hộp thoại hủy rồi quay lại, đơn vẫn giữ hai phần. |
 | R2 | Admin hủy phần Sợi Mộc, xác nhận và giao phần Nếp Vân. Thử giao COD trước khi tích thu tiền. | Đơn vẫn SHIPPING và UNPAID khi chưa tích. Sau khi hủy B ở đơn đầu, B về 12 và A còn 10. |
 | R3 | Giữ ô COD đã tích, tạo đơn chuyển khoản ở phiên buyer. | Admin thấy nhắc tải lại và ô vẫn được chọn. Menu admin và xưởng cùng báo một đơn mới. |
-| R4 | Hoàn tất COD, lặp lại hủy B và giao A có xác nhận chuyển khoản. Xem lịch sử buyer. | Hai đơn đều DELIVERED và PAID, mỗi đơn 200.000 đồng. Tồn A còn 8, B còn 12. Lịch sử hiển thị đúng phần đã hủy và đã giao. |
+| R4 | Hoàn tất COD, lặp lại hủy B và giao A có xác nhận chuyển khoản. Xem lịch sử buyer. | Hai đơn đều DELIVERED và PAID, mỗi đơn 200.000 đồng. Tồn A còn 8, B còn 12. Bảng phân bổ lô chỉ còn 2 dòng NX-001, mỗi dòng 2 sản phẩm. Không còn dòng NX-003 của phần đã hủy. Lịch sử hiển thị đúng phần đã hủy và đã giao. |
 | D1 | Dashboard 1366 px trước mua, 390 px sau mua, chuyển kỳ 30 sang 7 ngày, xuất CSV và JSON. | Từ 0 lên 2 đơn. Màn hình và cả hai tệp đều có tổng 400.000 đồng, đã thu 400.000 đồng. |
 | N1 | Ở trang thông báo 1366 px, giữ phản hồi HTTP sau khi máy chủ hoàn tất đọc tất cả. Gửi yêu cầu điều phối thứ hai qua API để có sự kiện trực tiếp, sau đó thả phản hồi. | Tin mới vẫn chưa đọc. Nút chuông, menu và danh sách cùng báo 1. |
 | W1 | Đặt hạn một yêu cầu thử về hôm qua trong CSDL riêng. Bấm đóng yêu cầu quá hạn. | Chờ điều phối từ 4 xuống 3, quá hạn từ 1 xuống 0, đã hủy từ 0 lên 1. |
@@ -28,6 +28,6 @@ Mốc gốc `1e759516d694913042e3b612828b63ee3bf7dee1` có cùng cây mã với 
 
 ## Hồi quy và giới hạn
 
-`npm run check:syntax` đạt 252 tệp JavaScript. `npm run test:unit` đạt 203/203. `npm test` trên PostgreSQL mới đạt 35 ca trong 26 nhóm và ca tổng kiểm tra migration, seed và dữ liệu. Không dùng CSDL demo cho các ghi thử.
+`npm run check:syntax` đạt 252 tệp JavaScript. `npm run test:unit` đạt 209/209. `npm test` trên PostgreSQL mới đạt 35 ca trong 26 nhóm và ca tổng kiểm tra migration, seed và dữ liệu. Không dùng CSDL demo cho các ghi thử.
 
 Chưa lặp mọi thao tác ghi trên cả hai kích thước, chưa thử mất mạng ở đúng thời điểm đồng bộ chuông, chưa thử mời trùng qua mọi đường dẫn. Ca tranh chấp báo cáo chạy ở tầng repository. Không suy rộng thành cam kết mọi tình huống đã được kiểm tra.
