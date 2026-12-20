@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatCoordinates, workshopPoint } from "../src/pages/artisan-map.page.js";
+import { filterMapWorkshops, formatCoordinates, workshopPoint } from "../src/pages/artisan-map.page.js";
+
+test("map search matches Vietnamese workshop names and combines with the visitor filter", () => {
+  const point = { latitude: 20.66, longitude: 106.02 };
+  const open = { ...point, workshopName: "Lụa Đông Hà", isOpenForVisitors: true };
+  const closed = { ...point, workshopName: "Đông Sơn", isOpenForVisitors: false };
+  const other = { workshopName: "Sơn Thúy", address: "Đông Hà", isOpenForVisitors: true };
+  const all = [open, closed, other];
+  assert.deepEqual(filterMapWorkshops(all, "  DONG   ha "), [open]);
+  assert.deepEqual(filterMapWorkshops(all, "ĐÔNG".normalize("NFD")), [open, closed]);
+  assert.deepEqual(filterMapWorkshops(all, "dong", true), [open]);
+  assert.deepEqual(filterMapWorkshops(all, "dong son", true), []);
+  assert.deepEqual(filterMapWorkshops(all, "thuy"), [other]);
+  assert.deepEqual(filterMapWorkshops(all, "", true), [open, other]);
+  assert.deepEqual(filterMapWorkshops(all, "  "), all);
+});
 
 test("workshop coordinates accept finite numbers within geographic bounds and format five decimal places", () => {
   for (const [latitude, longitude, expected] of [

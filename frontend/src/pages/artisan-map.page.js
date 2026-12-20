@@ -1,4 +1,5 @@
 import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
+import { foldVietnamese } from "../data/formatters.js";
 import { request } from "../api/http.js";
 import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
@@ -12,6 +13,14 @@ const landmarks = [
 ];
 const buildingAttribution = '<a href="https://docs.overturemaps.org/attribution/#buildings">Overture Maps Foundation</a>';
 const coordinateFormat = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 5, maximumFractionDigits: 5 });
+
+export function filterMapWorkshops(workshops, query, visitsOnly = false) {
+  const term = foldVietnamese(query);
+  return workshops.filter(workshop =>
+    (!visitsOnly || workshop.isOpenForVisitors) &&
+    (!term || foldVietnamese(workshop.workshopName).includes(term))
+  );
+}
 
 export function workshopPoint(workshop) {
   const { latitude, longitude } = workshop ?? {};
@@ -78,6 +87,9 @@ function closePopupOnEscape(map, marker) {
   }));
 }
 
+// Reserve the left edge for Leaflet zoom controls, including touch targets.
+const popupOptions = { autoPanPaddingTopLeft: [64, 6], autoPanPaddingBottomRight: [6, 42] };
+
 function addLandmarks(L, map, headingTag) {
   const landmarkIcon = L.divIcon({
     className: "map-landmark-pin",
@@ -96,7 +108,7 @@ function addLandmarks(L, map, headingTag) {
     popup.append(heading, detail);
     const marker = L.marker(point, { icon: landmarkIcon, title: name, zIndexOffset: -500 })
       .bindTooltip(name, { className: "map-landmark-label", direction: "top", offset: [0, -11], permanent: map.getSize().x >= 650 })
-      .bindPopup(popup).addTo(map);
+      .bindPopup(popup, popupOptions).addTo(map);
     marker.getElement().setAttribute("aria-label", name);
     closePopupOnEscape(map, marker);
   }
@@ -153,6 +165,11 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       </div>
       <aside class="map-directory" aria-labelledby="${directoryId}">
         <${directoryTag} id="${directoryId}">Cơ sở dệt lụa</${directoryTag}>
+        <label for="${directoryId}-search">Tìm theo tên xưởng</label>
+        <div class="map-search">
+          <input id="${directoryId}-search" type="search" placeholder="Ví dụ: Sơn Thúy" disabled>
+          <button class="text-button" type="button" hidden>Xóa tìm kiếm</button>
+        </div>
         <label class="map-visit-filter"><input type="checkbox" data-visits-only disabled> Chỉ xưởng đang đón khách trải nghiệm</label>
         <p class="map-feedback" role="status" data-workshop-state>Đang tải danh sách cơ sở…</p>
         <button class="text-button" type="button" data-workshop-retry hidden>Tải lại danh sách</button>
@@ -167,6 +184,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const workshopStatus = section.querySelector("[data-workshop-state]");
   const workshopRetry = section.querySelector("[data-workshop-retry]");
   const visitsOnly = section.querySelector("[data-visits-only]");
+  const search = section.querySelector(".map-search input");
+  const clearSearch = section.querySelector(".map-search button");
   const list = section.querySelector(".map-workshops");
   visitsOnly.checked = !embedded && new URLSearchParams(location.search).get("don-khach") === "1";
   let L, map, markers;
@@ -197,8 +216,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     const workshopNameKey = workshop => workshop.workshopName.trim().normalize("NFC").toLocaleLowerCase("vi");
     const knownNames = new Set(registered.map(workshopNameKey));
     const all = [...registered, ...references.filter(workshop => !knownNames.has(workshopNameKey(workshop)))];
-    const workshops = all
-      .filter(workshop => !visitsOnly.checked || workshop.isOpenForVisitors)
+    const workshops = filterMapWorkshops(all, search.value, visitsOnly.checked)
       .sort((a, b) => directory.compare(a.workshopName, b.workshopName));
     const pinned = all.filter(workshopPoint);
     const open = pinned.filter(workshop => workshop.isOpenForVisitors).length;
@@ -231,7 +249,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
           popupAnchor: [0, -30],
         });
         const marker = L.marker(point, { icon: markerIcon, title: label })
-          .bindPopup(popup, { maxHeight: 250 }).addTo(markers);
+          .bindPopup(popup, { ...popupOptions, maxHeight: 250 }).addTo(markers);
         marker.getElement().setAttribute("aria-label", label);
         closePopupOnEscape(map, marker);
         for (const { workshop, card } of entries) {
@@ -257,6 +275,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   }
 
   function refreshDirectory() {
+    clearSearch.hidden = !search.value;
     const { visible, total, pinned, open } = renderWorkshops();
     const summary = !total ? ""
       : pinned
@@ -269,17 +288,20 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       const description = document.createElement("p");
       description.textContent = !total && incomplete
         ? "Chưa tải được danh sách cơ sở. Hãy bấm Tải lại danh sách."
+        : search.value.trim() && visitsOnly.checked ? "Không tìm thấy xưởng đón khách có tên phù hợp. Hãy thử tên khác hoặc bỏ lọc đón khách."
+        : search.value.trim() ? "Không tìm thấy xưởng có tên phù hợp. Hãy thử tên khác hoặc xóa tìm kiếm."
         : visitsOnly.checked ? "Hiện chưa có xưởng nào xác nhận đón khách trải nghiệm." : "Chưa có cơ sở công khai.";
       empty.append(description);
-      if (visitsOnly.checked && !visitsOnly.disabled) {
+      if ((visitsOnly.checked || search.value.trim()) && !visitsOnly.disabled) {
         const reset = document.createElement("button");
         reset.className = "button button-outline";
         reset.type = "button";
         reset.textContent = "Hiển thị tất cả cơ sở";
         reset.addEventListener("click", () => {
+          search.value = "";
           visitsOnly.checked = false;
           applyVisitFilter();
-          visitsOnly.focus();
+          search.focus();
         });
         empty.append(reset);
       }
@@ -370,6 +392,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     }));
     incomplete = accounts.status === "rejected" || catalog.status === "rejected";
     visitsOnly.disabled = accounts.status === "rejected" && catalog.status === "rejected" && !registered.length && !references.length;
+    search.disabled = visitsOnly.disabled;
     list.removeAttribute("aria-busy");
     refreshDirectory();
   }
@@ -381,6 +404,12 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   });
   workshopRetry.addEventListener("click", loadWorkshops);
   visitsOnly.addEventListener("change", applyVisitFilter);
+  search.addEventListener("input", refreshDirectory);
+  clearSearch.addEventListener("click", () => {
+    search.value = "";
+    refreshDirectory();
+    search.focus();
+  });
   loadWorkshops();
   loadMap();
 }
