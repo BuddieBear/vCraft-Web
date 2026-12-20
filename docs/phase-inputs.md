@@ -74,11 +74,13 @@ Khi giao việc, sao chép prompt chung và đúng một mục P1–P5. Tích c�
 
 ## P5 · Thanh toán
 
+[Kết quả giả lập](p5-results.md). Sandbox chưa chạy.
+
 **Checklist đầu vào**
 
-- [ ] Có bộ giao dịch giả lập với mã tham chiếu riêng, số tiền kỳ vọng và trạng thái kho ban đầu. Có ca COD và chuyển khoản để kiểm tra hồi quy.
-- [ ] Đã kiểm tra sự hiện diện của mã đơn vị, bí mật ký, địa chỉ sandbox, URL trả về và URL nhận thông báo máy chủ. Chỉ ghi có hoặc thiếu, không sao chép giá trị bí mật.
-- [ ] Đã chọn chế độ. Đủ cấu hình thử nghiệm thì chạy giả lập và sandbox. Thiếu cấu hình thì chỉ giả lập. Không sử dụng tài khoản hoặc tiền thật.
+- [x] Có bộ giao dịch giả lập với mã tham chiếu riêng, số tiền kỳ vọng và trạng thái kho ban đầu. Có ca COD và chuyển khoản để kiểm tra hồi quy.
+- [x] Đã kiểm tra sự hiện diện của mã đơn vị, bí mật ký, địa chỉ sandbox, URL trả về và URL nhận thông báo máy chủ. Chỉ ghi có hoặc thiếu, không sao chép giá trị bí mật.
+- [x] Đã chọn chế độ. Đủ cấu hình thử nghiệm thì chạy giả lập và sandbox. Thiếu cấu hình thì chỉ giả lập. Không sử dụng tài khoản hoặc tiền thật.
 
 **Prompt thực hiện**
 

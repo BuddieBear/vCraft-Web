@@ -94,7 +94,7 @@ if ($LASTEXITCODE -ne 0) { throw "Import MySQL thất bại" }
 mysql --login-path=vcraft_qa --database=vcraft_qa93 -e "SHOW TABLES; SHOW TRIGGERS"
 ```
 
-Script dùng schema đã chọn và tạo 24 bảng. Chạy lại trên schema đã dựng sẽ dừng ở bảng đầu tiên đã tồn tại. DDL tự commit, vì vậy hãy dùng schema trống khác nếu lần chạy trước dở dang. Tránh tùy chọn `--force`. Đây là bản khởi tạo, việc nâng cấp dữ liệu cũ cần migration riêng. Seed chạy trong một giao dịch, gồm tài khoản minh họa có hash vô hiệu, sản phẩm, lô, đơn lẻ, yêu cầu sỉ và ba trạng thái tin.
+Script dùng schema đã chọn và tạo 26 bảng. Chạy lại trên schema đã dựng sẽ dừng ở bảng đầu tiên đã tồn tại. DDL tự commit, vì vậy hãy dùng schema trống khác nếu lần chạy trước dở dang. Tránh tùy chọn `--force`. Đây là bản khởi tạo, việc nâng cấp dữ liệu cũ cần migration riêng. Seed chạy trong một giao dịch, gồm tài khoản minh họa có hash vô hiệu, sản phẩm, lô, đơn lẻ, yêu cầu sỉ và ba trạng thái tin.
 
 | PostgreSQL | MySQL và lý do |
 |---|---|
@@ -108,7 +108,7 @@ Script dùng schema đã chọn và tạo 24 bảng. Chạy lại trên schema �
 | ON CONFLICT khi giữ slug | Trigger và ON DUPLICATE KEY UPDATE kiểm tra lại chủ sở hữu. |
 | AVG và COUNT khi thay đổi đánh giá | Cộng/trừ rating_sum và total_reviews trên từng xưởng, sản phẩm trong cùng giao dịch. Chỉ làm tròn khi tính trung bình. |
 
-Đối chiếu 21 migration đến `20261220000300_retail_item_lots` cho 222 cột nghiệp vụ. MySQL bổ sung hai cột `rating_sum` và một `reviewed_artisan_id` sinh tự động. Cột `product_batches.artisan_id` do migration và trigger quản lý dù model Prisma không khai báo trường này. CHECK yêu cầu tổng điểm nằm trong khoảng từ số lượt đến năm lần số lượt, và trung bình phải khớp tổng điểm. Khi chuyển dữ liệu, tạo xưởng và sản phẩm với thống kê mặc định, sau đó nạp từng đánh giá để trigger tính lại. InnoDB bỏ qua trigger của hàng con khi cascade, nên script xử lý riêng việc xóa người mua và sản phẩm. Các khóa ghép có tiền tố là ID vẫn cần cho FK xác minh chủ sở hữu.
+Đối chiếu 22 migration đến `20261220000400_retail_payments` cho 238 cột nghiệp vụ. MySQL bổ sung hai cột `rating_sum` và hai cột sinh tự động `reviewed_artisan_id`, `pending_order_id`. Cột `product_batches.artisan_id` do migration và trigger quản lý dù model Prisma không khai báo trường này. CHECK yêu cầu tổng điểm nằm trong khoảng từ số lượt đến năm lần số lượt, và trung bình phải khớp tổng điểm. Khi chuyển dữ liệu, tạo xưởng và sản phẩm với thống kê mặc định, sau đó nạp từng đánh giá để trigger tính lại. InnoDB bỏ qua trigger của hàng con khi cascade, nên script xử lý riêng việc xóa người mua và sản phẩm. Các khóa ghép có tiền tố là ID vẫn cần cho FK xác minh chủ sở hữu.
 
 ## Chuyển backend sang MySQL
 
