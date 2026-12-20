@@ -65,6 +65,10 @@ function canSeeBids(profile) {
   return !workshop || (workshop.verificationStatus === "APPROVED" && !workshop.isSuspended);
 }
 
+export function refreshBackofficeBadge(key) {
+  window.dispatchEvent(new CustomEvent("vcraft:backoffice-refresh", { detail: { key } }));
+}
+
 export function mountBackofficeNav(main, account, currentPath) {
   const bar = document.createElement("div");
   bar.className = "backoffice-bar";
@@ -74,7 +78,7 @@ export function mountBackofficeNav(main, account, currentPath) {
 
   let badges = new Map();
   let scope;
-  let badgeController;
+  const badgeControllers = new Map();
   let listeners;
   let refreshTimer;
   let hasUnreadEvent = false;
@@ -139,8 +143,8 @@ export function mountBackofficeNav(main, account, currentPath) {
   }
 
   function reset() {
-    badgeController?.abort();
-    badgeController = undefined;
+    for (const controller of badgeControllers.values()) controller.abort();
+    badgeControllers.clear();
     clearTimeout(refreshTimer);
     refreshTimer = undefined;
     scope = undefined;
@@ -152,16 +156,18 @@ export function mountBackofficeNav(main, account, currentPath) {
     bar.replaceChildren();
   }
 
-  async function refreshBadges() {
+  async function refreshBadges(onlyKey) {
     if (!scope) return;
     const current = scope;
-    badgeController?.abort();
-    badgeController = new AbortController();
-    const { signal } = badgeController;
-    const sources = countSources[current.role].filter(([key]) => key !== "bidding" || canSeeBids(account.profile));
-    if (!hasUnreadEvent) sources.push(["notifications", "/notifications/unread-count"]);
+    const sources = countSources[current.role].filter(([key]) =>
+      (!onlyKey || onlyKey === key) && (key !== "bidding" || canSeeBids(account.profile)));
+    if (!onlyKey && !hasUnreadEvent) sources.push(["notifications", "/notifications/unread-count"]);
     const api = import("../api/http.js");
     await Promise.allSettled(sources.map(async ([key, path, states]) => {
+      badgeControllers.get(key)?.abort();
+      const controller = new AbortController();
+      badgeControllers.set(key, controller);
+      const { signal } = controller;
       const { request } = await api;
       if (signal.aborted) return;
       const result = await request(path, { auth: true, signal });
@@ -219,6 +225,13 @@ export function mountBackofficeNav(main, account, currentPath) {
         refreshTimer = undefined;
         refreshBadges();
       }, 800);
+    }, options);
+    window.addEventListener("vcraft:retail-change", () => refreshBackofficeBadge("retailOrders"), options);
+    window.addEventListener("vcraft:backoffice-refresh", event => {
+      const key = event.detail?.key;
+      if (!badges.has(key)) return;
+      if (document.hidden) pendingVisibilityRefresh = true;
+      else refreshBadges(key);
     }, options);
     document.addEventListener("visibilitychange", () => {
       if (!scope || document.hidden || !pendingVisibilityRefresh) return;

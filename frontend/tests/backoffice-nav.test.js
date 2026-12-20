@@ -1,6 +1,69 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatBackofficeBadge, resolveBackofficeNav } from "../src/components/backoffice-nav.js";
+import { formatBackofficeBadge, mountBackofficeNav, refreshBackofficeBadge, resolveBackofficeNav } from "../src/components/backoffice-nav.js";
+import "../src/api/http.js";
+
+test("local writes update the global badge even when older counts arrive later or the tab is hidden", async t => {
+  const links = [];
+  const element = () => ({
+    children: [], setAttribute() {}, prepend() {},
+    append(...nodes) { this.children.push(...nodes); },
+    replaceChildren(...nodes) { this.children = nodes; },
+  });
+  const original = { window: globalThis.window, document: globalThis.document, fetch: globalThis.fetch };
+  t.after(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    Object.assign(globalThis, original);
+  });
+  globalThis.window = new EventTarget();
+  globalThis.document = Object.assign(new EventTarget(), {
+    createElement(tag) {
+      const node = element();
+      if (tag === "a") links.push(node);
+      return node;
+    },
+  });
+  const calls = [];
+  const pending = [];
+  globalThis.fetch = async url => {
+    calls.push(url);
+    if (url === "/api/retail/sales?limit=1") {
+      const count = await new Promise(resolve => pending.push(resolve));
+      return Response.json({ counts: { PENDING: count } });
+    }
+    return Response.json({ counts: {}, data: { unreadCount: 0 } });
+  };
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  mountBackofficeNav(element(), { profile: { id: "seller", role: "ARTISAN" }, onChange() {} }, "/don-ban-le");
+  await tick();
+  const [pill, description] = links.find(link => link.href === "/don-ban-le").children;
+  pending.shift()(2);
+  await tick();
+  assert.equal(pill.textContent, "2");
+  calls.length = 0;
+  refreshBackofficeBadge("retailOrders");
+  await tick();
+  refreshBackofficeBadge("retailOrders");
+  await tick();
+  assert.deepEqual(calls, Array(2).fill("/api/retail/sales?limit=1"));
+  pending.pop()(0);
+  await tick();
+  pending.pop()(1);
+  await tick();
+  assert.equal(pill.hidden, true);
+  assert.equal(description.textContent, "");
+  document.hidden = true;
+  refreshBackofficeBadge("retailOrders");
+  await tick();
+  assert.equal(pending.length, 0);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick();
+  pending.shift()(1);
+  await tick();
+  assert.equal(pill.hidden, false);
+  assert.match(description.textContent, /1 đơn chờ xác nhận/);
+});
 
 test("back-office navigation follows role, route, active link and badge boundaries", () => {
   const admin = [
