@@ -10,11 +10,13 @@
 
 ## Kiểm thử
 
-- Kiểm thử bản đồ và tìm kiếm: **11/11 đạt**.
-- Bộ kiểm thử đơn vị frontend và backend đạt **218/218**, gồm 11 ca bản đồ.
+- Kiểm thử bản đồ và tìm kiếm: **18/18 đạt**, gồm 13 ca nền bản đồ và 5 ca danh sách.
+- Bộ kiểm thử đơn vị frontend và backend đạt **225/225**, gồm các ca hồi quy Phase 2.
 - Kiểm tra cú pháp: **253 tệp đạt**.
 - Tích hợp ORM PostgreSQL đạt **35/35** trên CSDL kiểm thử riêng `vcraft_orm_test_*`.
 - Ma trận trình duyệt dùng `agent-browser` đã chạy 6 ca 390/1366 px với nền bình thường, chặn vector và chặn cả hai nguồn. Các ca đều tìm được xưởng, mở popup nhóm, mở hồ sơ đúng, và ca chặn nền khôi phục được nền vector sau thử lại.
+- Kiểm thử trình duyệt riêng một ô ảnh bị chặn hiển thị “Một phần nền bản đồ chưa tải được”, sau đó khôi phục nền thành công.
+- Khi tìm sau khi đã di chuyển tới xưởng khác, bản đồ tự đưa ghim kết quả vào vùng nhìn. Khi tháo hoặc gắn lại section, request và lớp bản đồ cũ được hủy.
 
 ## Bằng chứng trình duyệt
 
@@ -26,7 +28,7 @@ Chạy tại `http://127.0.0.1:5177/ban-do` với dữ liệu riêng `vcraft_pha
 | Chặn tiles.openfreemap.org | [M2](p2-map/M2.webp) | [D2](p2-map/D2.webp) | Stadia Maps tải được 4 ô ảnh trên di động và 15 ô trên máy tính tại lúc đo. |
 | Chặn thêm tiles.stadiamaps.com | [M3](p2-map/M3.webp) | [D3](p2-map/D3.webp) | Hiện cảnh báo và nút thử lại. Ghim, viền công trình và danh sách vẫn hoạt động. |
 
-Mỗi ca bắt đầu với 8 cơ sở, 6 cơ sở có tọa độ và 4 ghim xưởng. Thử nút phóng to, thu nhỏ và [ghim nhóm](p2-map/M3-group.webp). Tìm `nep van` còn một ghim, mở đúng hồ sơ Nếp Vân. Trong cả 4 ca bị chặn, bỏ chặn và bấm thử lại cho [một nền vector, một ghim và không còn ô ảnh](p2-map/M3-retry.webp).
+Mỗi ca bắt đầu với 8 cơ sở, 6 cơ sở có tọa độ và 4 ghim xưởng. Thử nút phóng to, thu nhỏ và [ghim nhóm](p2-map/M3-group.webp). Tìm `nep van` còn một ghim, mở đúng hồ sơ Nếp Vân. Trong cả 4 ca bị chặn, bỏ chặn và bấm thử lại cho [một nền vector, một ghim và không còn ô ảnh](p2-map/M3-retry.webp). Chuỗi khôi phục đầy đủ có [video](p2-map/recovery.mp4).
 
 Kiểm tra bổ sung với `Nếp Vân` cho cùng một kết quả. Xóa tìm kiếm giữ `?don-khach=1`. Tìm `soi moc` khi đang lọc đón khách cho 0/8. Bấm “Hiển thị tất cả cơ sở” trả lại 8/8 và xóa tham số lọc.
 
@@ -38,4 +40,4 @@ Kiểm tra bổ sung với `Nếp Vân` cho cùng một kết quả. Xóa tìm k
 
 ## Giới hạn
 
-Chưa thử thao tác hai ngón trên điện thoại thật hoặc nền ảnh của tên miền triển khai. Kiểm thử lỗi tải một phần và quá hạn sử dụng đồng hồ và sự kiện giả lập, xem [chi tiết](p2-fallback.md).
+Chưa thử thao tác hai ngón trên điện thoại thật hoặc nền ảnh của tên miền triển khai. Kiểm thử lỗi tải một phần và quá hạn bằng cả sự kiện giả lập và [trình duyệt](p2-map/partial.webp), xem [chi tiết](p2-fallback.md).
