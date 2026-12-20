@@ -34,7 +34,14 @@ function vietnamDateRange(days) {
     };
 }
 
-export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
+export async function getAdminAnalyticsSnapshot({ days = 30 } = {}, client = prisma) {
+    // Totals, workshop eligibility and ratings must describe the same instant.
+    return client.$transaction(tx => readSnapshot(tx, days), {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
+}
+
+async function readSnapshot(prisma, days) {
     const { dates, startUtc } = vietnamDateRange(days);
     const now = new Date();
 
@@ -268,7 +275,7 @@ export async function getAdminAnalyticsSnapshot({ days = 30 } = {}) {
         workshops,
         retail,
         wholesale,
-        topWorkshops: await withPublicRatings(topWorkshops),
+        topWorkshops: await withPublicRatings(topWorkshops, prisma),
         platform,
         periodStart: dates[0],
         periodEnd: dates[dates.length - 1],

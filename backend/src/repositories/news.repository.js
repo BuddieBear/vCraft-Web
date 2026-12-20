@@ -64,9 +64,12 @@ export function updateNews(adminId, id, { expectedVersion, ...data }) {
         return tx.communityNews.findUnique({ where: { id } });
     });
 }
-export function deleteNews(adminId, id) {
+export function deleteNews(adminId, id, expectedVersion) {
     return prisma.$transaction(async (tx) => {
-        const result = await tx.communityNews.deleteMany({ where: { id } });
+        const result = await tx.communityNews.deleteMany({ where: { id, revision: expectedVersion } });
+        if (!result.count && await tx.communityNews.count({ where: { id } })) {
+            throw new ApiError(409, "NEWS_CHANGED", "Bài viết đã thay đổi. Hãy tải lại và kiểm tra nội dung trước khi xóa.");
+        }
         if (result.count) await tx.auditLog.create({ data: { userId: adminId, action: "NEWS_DELETED", targetTable: "community_news", targetRecordId: id } });
         return result;
     });

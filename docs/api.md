@@ -44,7 +44,7 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | POST | `/traceability/batches/:id/cancel` | ARTISAN sở hữu; hủy lô của đơn sỉ khi phân công còn `IN_PRODUCTION`. Số lượng của lô hủy được sử dụng để tạo lô thay thế. |
 | GET | `/news`, `/news/:slug` | Công khai; danh sách hỗ trợ `page`, `limit`, `category`. |
 | GET, POST | `/news/admin/list`, `/news` | ADMIN; danh sách quản trị và đăng tin. Khi gửi `publishedAt: null` sẽ tạo bản nháp chưa xuất bản; bỏ qua `publishedAt` sẽ xuất bản ngay; dùng thời điểm ISO trong tương lai để lên lịch xuất bản. |
-| PUT, DELETE | `/news/:id` | ADMIN; thay nội dung hoặc xóa tin. PUT gửi `expectedVersion` bằng `revision` của tin. Tin đã đổi trả `409 NEWS_CHANGED`. |
+| PUT, DELETE | `/news/:id` | ADMIN thay nội dung hoặc xóa tin. Cả hai phương thức yêu cầu trường JSON `expectedVersion` bằng `revision` đã đọc. DELETE gửi `{"expectedVersion":0}` cho bản đầu tiên. Thiếu phiên bản trả `400`, tin đã đổi trả `409 NEWS_CHANGED`, tin không còn trả `404`. |
 | GET | `/notifications` | Đăng nhập; `page`, `limit`. |
 | GET | `/notifications/unread-count` | Đăng nhập; trả `{ unreadCount }`. |
 | PATCH | `/notifications/read-all` | Đăng nhập; trong một giao dịch đánh dấu tất cả thông báo chưa đọc của tài khoản là đã đọc và trả `{ updatedCount, unreadCount }`, trong đó `unreadCount` là số chưa đọc còn lại sau cập nhật. |

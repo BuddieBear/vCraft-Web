@@ -803,7 +803,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         const editConflict = await request(`/news/${second.json.data.id}`, { method: "PUT", token: admin, body: { expectedVersion: 0, title: "Second news", slug: "feature-test-news", category: "POLICY_SUPPORT", content: "Test" } });
         assert.equal(editConflict.status, 409);
         assert.equal(editConflict.json.error.fields[0].name, "slug");
-        assert.equal((await request(`/news/${second.json.data.id}`, { method: "DELETE", token: admin })).status, 204);
+        assert.equal((await request(`/news/${second.json.data.id}`, { method: "DELETE", token: admin, body: { expectedVersion: 0 } })).status, 204);
         const badSlug = await request("/news", { method: "POST", token: admin, body: { title: "Again", slug: "Slug Xấu", category: "POLICY_SUPPORT", content: "Test" } });
         assert.equal(badSlug.status, 400);
         assert.equal(badSlug.json.error.fields[0].name, "slug");
@@ -817,7 +817,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal(scheduled.status, 201);
         assert.equal((await fetch(base + newsArticlePath("feature-scheduled-news"))).status, 404);
         assert.equal((await request(`/news/${article.json.data.id}`, { method: "DELETE", token: buyer })).status, 403);
-        assert.equal((await request(`/news/${article.json.data.id}`, { method: "DELETE", token: admin })).status, 204);
+        assert.equal((await request(`/news/${article.json.data.id}`, { method: "DELETE", token: admin, body: { expectedVersion: 0 } })).status, 204);
         assert.equal((await fetch(base + newsArticlePath("feature-test-news"))).status, 404);
         assert.equal((await request(`/retail/cart/${product.id}`, { method: "PUT", token: buyer, body: { quantity: 1 } })).status, 200);
         const online = await request("/retail/checkout", { method: "POST", token: buyer, body: { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street", paymentMethod: "VNPAY" } });

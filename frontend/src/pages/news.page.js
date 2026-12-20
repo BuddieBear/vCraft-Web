@@ -350,7 +350,7 @@ export function mountNews(section, account) {
       const restoreFocus = keepFocus(status);
       try {
         await writing.run(remove, async () => {
-          await request("/news/" + encodeURIComponent(item.id), { method: "DELETE", auth: true });
+          await request("/news/" + encodeURIComponent(item.id), { method: "DELETE", auth: true, body: { expectedVersion: item.revision } });
           if (profile !== account.profile) return;
           preserveScroll(() => {
             if (editing?.id === item.id) {

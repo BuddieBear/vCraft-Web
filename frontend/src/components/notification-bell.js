@@ -56,6 +56,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
   let fallbackController = null;
   let activeProfile = account.profile;
   let readVersion = 0;
+  let liveRevision = 0;
   let destroyed = false;
 
   const isOnline = () => (nav ? nav.onLine !== false : true);
@@ -112,6 +113,12 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
   win?.addEventListener("vcraft:notifications-read", event => {
     if (!isSignedIn()) return;
     const detail = event.detail;
+    if (detail?.refresh) {
+      readVersion++;
+      fetchUnreadFallback();
+      if (dialog.open) refreshDrawer();
+      return;
+    }
     if (detail?.all === true) {
       drawerItems.forEach(item => {
         item.isRead = true;
@@ -287,9 +294,14 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
       if (btn.hidden || notificationReadPending(account)) return;
       const status = dialog.querySelector("[data-drawer-status]");
       const restoreFocus = keepFocus(status, dialog.querySelector("[data-close-drawer]"));
+      const before = liveRevision;
       try {
         const res = await markNotificationRead(account, null, btn);
         if (account.profile !== profile) return;
+        if (before !== liveRevision || res?.data?.unreadCount > 0) {
+          publishNotificationsRead({ refresh: true }, profile);
+          return;
+        }
         setUnreadCount(typeof res?.data?.unreadCount === "number" ? res.data.unreadCount : 0);
         publishNotificationsRead({ all: true }, profile);
         status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
@@ -408,6 +420,8 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
           } else if (eventName === "retail-change") {
             dispatch("vcraft:retail-change", {});
           } else if (eventName === "notification" && payload) {
+            liveRevision++;
+            fallbackController?.abort();
             setUnreadCount(unreadCount + 1);
             if (!drawerItems.some(entry => entry.id === payload.id)) {
               drawerItems = [payload, ...drawerItems].slice(0, 12);

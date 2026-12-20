@@ -136,6 +136,22 @@ test("retail analytics respects Vietnam midnight, decimal totals and per-worksho
         assert.equal(retail.grossRevenue, "30.75");
         assert.equal(retail.deliveredRevenue, "20.50");
         assert.deepEqual(topWorkshops.map(w => [w.id, w.retailRevenue, w.retailItemCount]), [[active.artisanId, "20.50", 1]]);
+
+        // Commit a suspension after totals have been read but before resolving the ranking.
+        const concurrent = prisma.$extends({ query: { artisanProfile: {
+            async findMany({ args, query }) {
+                await prisma.artisanProfile.update({ where: { id: active.artisanId }, data: { isSuspended: true } });
+                return query(args);
+            },
+        } } });
+        try {
+            const during = await getAdminAnalyticsSnapshot({ days: 7 }, concurrent);
+            assert.deepEqual(during.topWorkshops, topWorkshops);
+            const after = await getAdminAnalyticsSnapshot({ days: 7 });
+            assert.deepEqual(after.topWorkshops, []);
+        } finally {
+            await prisma.artisanProfile.update({ where: { id: active.artisanId }, data: { isSuspended: false } });
+        }
     } finally {
         await prisma.retailOrder.deleteMany({ where: { orderCode: { in: orders.map(o => o.orderCode) } } });
     }
