@@ -43,10 +43,12 @@ Tạo dữ liệu riêng với hai xưởng đã duyệt, một hồ sơ chờ d
 
 ## 3. Danh mục lớn và hiệu năng
 
-- [ ] Tạo script sinh và dọn bộ dữ liệu riêng theo mã lần chạy. Dùng 100, 500 và 1.000 sản phẩm, nhiều xưởng, loại lụa và mức giá. Dùng ảnh thật được phép sử dụng với nhiều dung lượng. Ghi rõ đâu là dữ liệu mô phỏng. Không thay đổi bộ lọc email xưởng demo. Xác nhận số sản phẩm thực sự tìm thấy qua [API danh mục](../backend/src/database/postgresql/product-search.js) trước khi đo.
-- [ ] Ghi cấu hình máy, phiên bản, mạng và bộ nhớ đệm. Đo danh mục, tìm kiếm, lọc, phân trang, chi tiết, tải ảnh và mở giỏ. Chạy 5 lượt trình duyệt mỗi cấu hình. Đo API trên môi trường riêng với 1 và 10 người dùng đồng thời, tối thiểu 100 mẫu mỗi kịch bản sau khởi động.
-- [ ] Ghi trung vị LCP, CLS, tổng byte ảnh, p95 API, tỷ lệ lỗi và số truy vấn. Phân tích nút thắt trước khi sửa. Ưu tiên kích thước ảnh, tải trì hoãn ảnh ngoài màn hình, phân trang, truy vấn lặp và chỉ mục. Chạy lại cùng cấu hình.
-- [ ] **Mục tiêu đề xuất** ở 500 sản phẩm là LCP trung vị ≤ 2,5 giây, CLS ≤ 0,1, p95 API danh mục ≤ 500 ms với 10 người dùng và không có lỗi 5xx. Kiểm tra phân trang không thiếu hoặc lặp sản phẩm. Báo cáo riêng mức 1.000 sản phẩm. Các ngưỡng này do nhóm đề xuất, đề bài không quy định con số.
+[Xem bảng đo trước và sau cùng lệnh tái tạo](p3-results.md).
+
+- [x] Tạo script sinh và dọn bộ dữ liệu riêng theo mã lần chạy. Dùng 100, 500 và 1.000 sản phẩm, nhiều xưởng, loại lụa và mức giá. Dùng ảnh thật được phép sử dụng với nhiều dung lượng. Ghi rõ đâu là dữ liệu mô phỏng. Không thay đổi bộ lọc email xưởng demo. Xác nhận số sản phẩm thực sự tìm thấy qua [API danh mục](../backend/src/database/postgresql/product-search.js) trước khi đo.
+- [x] Ghi cấu hình máy, phiên bản, mạng và bộ nhớ đệm. Đo danh mục, tìm kiếm, lọc, phân trang, chi tiết, tải ảnh và mở giỏ. Chạy 5 lượt trình duyệt mỗi cấu hình. Đo API trên môi trường riêng với 1 và 10 người dùng đồng thời, tối thiểu 100 mẫu mỗi kịch bản sau khởi động.
+- [x] Ghi trung vị LCP, CLS, tổng byte ảnh, p95 API, tỷ lệ lỗi và số truy vấn. Phân tích nút thắt trước khi sửa. Ưu tiên kích thước ảnh, tải trì hoãn ảnh ngoài màn hình, phân trang, truy vấn lặp và chỉ mục. Chạy lại cùng cấu hình.
+- [x] **Mục tiêu đề xuất** ở 500 sản phẩm là LCP trung vị ≤ 2,5 giây, CLS ≤ 0,1, p95 API danh mục ≤ 500 ms với 10 người dùng và không có lỗi 5xx. Kiểm tra phân trang không thiếu hoặc lặp sản phẩm. Báo cáo riêng mức 1.000 sản phẩm. Các ngưỡng này do nhóm đề xuất, đề bài không quy định con số.
 
 ## 4. ORM và khả năng chuyển hệ quản trị
 

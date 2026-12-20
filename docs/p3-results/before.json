@@ -1,0 +1,956 @@
+{
+  "100": {
+    "meta": {
+      "run": "p3r01",
+      "size": 100,
+      "catalog": {
+        "first": "perf-p3r01-0001",
+        "last": "perf-p3r01-0100",
+        "pages": 9,
+        "count": 100,
+        "workshops": 10
+      },
+      "node": "v26.5.0",
+      "os": "10.0.26300",
+      "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+      "memory": 12656099328,
+      "postgres": "18.7",
+      "head": "5069be682a754699453f61a8830be05507f50096"
+    },
+    "browser": {
+      "sha": "5069be682a754699453f61a8830be05507f50096",
+      "base": "http://127.0.0.1:5193",
+      "size": 100,
+      "chromium": "159.0.8154.60",
+      "viewport": {
+        "width": 1365,
+        "height": 900
+      }
+    },
+    "api": [
+      {
+        "name": "catalog",
+        "clients": 1,
+        "count": 100,
+        "p50": 15.893,
+        "p95": 20.15,
+        "sql": 3,
+        "bytes": 6473,
+        "errors": {}
+      },
+      {
+        "name": "catalog",
+        "clients": 10,
+        "count": 100,
+        "p50": 41.626,
+        "p95": 58.912,
+        "sql": 3,
+        "bytes": 6473,
+        "errors": {}
+      },
+      {
+        "name": "search",
+        "clients": 1,
+        "count": 100,
+        "p50": 19.042,
+        "p95": 34.108,
+        "sql": 4,
+        "bytes": 6515,
+        "errors": {}
+      },
+      {
+        "name": "search",
+        "clients": 10,
+        "count": 100,
+        "p50": 50.081,
+        "p95": 64.683,
+        "sql": 4,
+        "bytes": 6515,
+        "errors": {}
+      },
+      {
+        "name": "miss",
+        "clients": 1,
+        "count": 100,
+        "p50": 15.901,
+        "p95": 23.71,
+        "sql": 1,
+        "bytes": 62,
+        "errors": {}
+      },
+      {
+        "name": "miss",
+        "clients": 10,
+        "count": 100,
+        "p50": 26.89,
+        "p95": 41.3,
+        "sql": 1,
+        "bytes": 62,
+        "errors": {}
+      },
+      {
+        "name": "filter",
+        "clients": 1,
+        "count": 100,
+        "p50": 15.886,
+        "p95": 23.561,
+        "sql": 3,
+        "bytes": 6483,
+        "errors": {}
+      },
+      {
+        "name": "filter",
+        "clients": 10,
+        "count": 100,
+        "p50": 40.969,
+        "p95": 57.256,
+        "sql": 3,
+        "bytes": 6483,
+        "errors": {}
+      },
+      {
+        "name": "last",
+        "clients": 1,
+        "count": 100,
+        "p50": 16.058,
+        "p95": 23.42,
+        "sql": 3,
+        "bytes": 2203,
+        "errors": {}
+      },
+      {
+        "name": "last",
+        "clients": 10,
+        "count": 100,
+        "p50": 28.187,
+        "p95": 37.762,
+        "sql": 3,
+        "bytes": 2203,
+        "errors": {}
+      },
+      {
+        "name": "detail",
+        "clients": 1,
+        "count": 100,
+        "p50": 15.757,
+        "p95": 23.446,
+        "sql": 3,
+        "bytes": 706,
+        "errors": {}
+      },
+      {
+        "name": "detail",
+        "clients": 10,
+        "count": 100,
+        "p50": 22.566,
+        "p95": 29.383,
+        "sql": 3,
+        "bytes": 706,
+        "errors": {}
+      }
+    ],
+    "ui": [
+      {
+        "run": 1,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1656,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 2323.399999976158,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 424,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 814.5,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 1880,
+          "warm": 493,
+          "search": 349,
+          "filter": 150,
+          "clear": 504,
+          "next": 133,
+          "detail": 1127,
+          "cart": 352
+        }
+      },
+      {
+        "run": 2,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1584,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1600.3999999761581,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 340,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 728,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 1275,
+          "warm": 399,
+          "search": 367,
+          "filter": 137,
+          "clear": 237,
+          "next": 143,
+          "detail": 1490,
+          "cart": 270
+        }
+      },
+      {
+        "run": 3,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1348,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1416.300000011921,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 372,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 756.0999999642372,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 1085,
+          "warm": 440,
+          "search": 365,
+          "filter": 117,
+          "clear": 137,
+          "next": 121,
+          "detail": 849,
+          "cart": 175
+        }
+      },
+      {
+        "run": 4,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1096,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1144.7000000476837,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 372,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 774.6999999880791,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 825,
+          "warm": 440,
+          "search": 355,
+          "filter": 138,
+          "clear": 143,
+          "next": 135,
+          "detail": 1292,
+          "cart": 184
+        }
+      },
+      {
+        "run": 5,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1084,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1102.9000000357628,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 904,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 918.8000000119209,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 791,
+          "warm": 586,
+          "search": 359,
+          "filter": 133,
+          "clear": 134,
+          "next": 135,
+          "detail": 815,
+          "cart": 176
+        }
+      }
+    ]
+  },
+  "500": {
+    "meta": {
+      "run": "p3r01",
+      "size": 500,
+      "catalog": {
+        "first": "perf-p3r01-0001",
+        "last": "perf-p3r01-0500",
+        "pages": 42,
+        "count": 500,
+        "workshops": 10
+      },
+      "node": "v26.5.0",
+      "os": "10.0.26300",
+      "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+      "memory": 12656099328,
+      "postgres": "18.7",
+      "head": "5069be682a754699453f61a8830be05507f50096"
+    },
+    "browser": {
+      "sha": "5069be682a754699453f61a8830be05507f50096",
+      "base": "http://127.0.0.1:5193",
+      "size": 500,
+      "chromium": "159.0.8154.60",
+      "viewport": {
+        "width": 1365,
+        "height": 900
+      }
+    },
+    "api": [
+      {
+        "name": "catalog",
+        "clients": 1,
+        "count": 100,
+        "p50": 16.021,
+        "p95": 21.899,
+        "sql": 3,
+        "bytes": 6473,
+        "errors": {}
+      },
+      {
+        "name": "catalog",
+        "clients": 10,
+        "count": 100,
+        "p50": 37.499,
+        "p95": 56.577,
+        "sql": 3,
+        "bytes": 6473,
+        "errors": {}
+      },
+      {
+        "name": "search",
+        "clients": 1,
+        "count": 100,
+        "p50": 34.628,
+        "p95": 50.26,
+        "sql": 4,
+        "bytes": 6515,
+        "errors": {}
+      },
+      {
+        "name": "search",
+        "clients": 10,
+        "count": 100,
+        "p50": 78.771,
+        "p95": 110.082,
+        "sql": 4,
+        "bytes": 6515,
+        "errors": {}
+      },
+      {
+        "name": "miss",
+        "clients": 1,
+        "count": 100,
+        "p50": 31.858,
+        "p95": 45.526,
+        "sql": 1,
+        "bytes": 62,
+        "errors": {}
+      },
+      {
+        "name": "miss",
+        "clients": 10,
+        "count": 100,
+        "p50": 67.657,
+        "p95": 81.868,
+        "sql": 1,
+        "bytes": 62,
+        "errors": {}
+      },
+      {
+        "name": "filter",
+        "clients": 1,
+        "count": 100,
+        "p50": 15.847,
+        "p95": 21.448,
+        "sql": 3,
+        "bytes": 6462,
+        "errors": {}
+      },
+      {
+        "name": "filter",
+        "clients": 10,
+        "count": 100,
+        "p50": 29.794,
+        "p95": 42.079,
+        "sql": 3,
+        "bytes": 6462,
+        "errors": {}
+      },
+      {
+        "name": "last",
+        "clients": 1,
+        "count": 100,
+        "p50": 16.015,
+        "p95": 20.968,
+        "sql": 3,
+        "bytes": 4343,
+        "errors": {}
+      },
+      {
+        "name": "last",
+        "clients": 10,
+        "count": 100,
+        "p50": 32.428,
+        "p95": 56.782,
+        "sql": 3.04,
+        "bytes": 4343,
+        "errors": {}
+      },
+      {
+        "name": "detail",
+        "clients": 1,
+        "count": 100,
+        "p50": 15.81,
+        "p95": 24.209,
+        "sql": 3,
+        "bytes": 706,
+        "errors": {}
+      },
+      {
+        "name": "detail",
+        "clients": 10,
+        "count": 100,
+        "p50": 23.084,
+        "p95": 29.155,
+        "sql": 3,
+        "bytes": 706,
+        "errors": {}
+      }
+    ],
+    "ui": [
+      {
+        "run": 1,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 572,
+          "cls": 0.15007449803283135,
+          "lcpElement": "P",
+          "sampleMs": 1251.0999999642372,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 392,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 777.8000000119209,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 899,
+          "warm": 460,
+          "search": 369,
+          "filter": 136,
+          "clear": 570,
+          "next": 161,
+          "detail": 882,
+          "cart": 420
+        }
+      },
+      {
+        "run": 2,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1164,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1213.199999988079,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 408,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 775.5,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 882,
+          "warm": 454,
+          "search": 362,
+          "filter": 124,
+          "clear": 271,
+          "next": 167,
+          "detail": 1383,
+          "cart": 184
+        }
+      },
+      {
+        "run": 3,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1056,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1106.7999999523163,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 340,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 726.5,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 784,
+          "warm": 404,
+          "search": 362,
+          "filter": 128,
+          "clear": 134,
+          "next": 119,
+          "detail": 1371,
+          "cart": 176
+        }
+      },
+      {
+        "run": 4,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1068,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1118.300000011921,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 328,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 695.5,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 798,
+          "warm": 379,
+          "search": 346,
+          "filter": 125,
+          "clear": 116,
+          "next": 90,
+          "detail": 1312,
+          "cart": 175
+        }
+      },
+      {
+        "run": 5,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 636,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1019.1999999880791,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 292,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 663.8999999761581,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 710,
+          "warm": 339,
+          "search": 397,
+          "filter": 143,
+          "clear": 147,
+          "next": 151,
+          "detail": 784,
+          "cart": 207
+        }
+      }
+    ]
+  },
+  "1000": {
+    "meta": {
+      "run": "p3r01",
+      "size": 1000,
+      "catalog": {
+        "first": "perf-p3r01-0001",
+        "last": "perf-p3r01-1000",
+        "pages": 84,
+        "count": 1000,
+        "workshops": 10
+      },
+      "node": "v26.5.0",
+      "os": "10.0.26300",
+      "cpu": "Intel(R) Core(TM) i3-1005G1 CPU @ 1.20GHz",
+      "memory": 12656099328,
+      "postgres": "18.7",
+      "head": "5069be682a754699453f61a8830be05507f50096"
+    },
+    "browser": {
+      "sha": "5069be682a754699453f61a8830be05507f50096",
+      "base": "http://127.0.0.1:5193",
+      "size": 1000,
+      "chromium": "159.0.8154.60",
+      "viewport": {
+        "width": 1365,
+        "height": 900
+      }
+    },
+    "api": [
+      {
+        "name": "catalog",
+        "clients": 1,
+        "count": 100,
+        "p50": 16.326,
+        "p95": 24.179,
+        "sql": 3,
+        "bytes": 6473,
+        "errors": {}
+      },
+      {
+        "name": "catalog",
+        "clients": 10,
+        "count": 100,
+        "p50": 39.891,
+        "p95": 69.57,
+        "sql": 3,
+        "bytes": 6473,
+        "errors": {}
+      },
+      {
+        "name": "search",
+        "clients": 1,
+        "count": 100,
+        "p50": 50.564,
+        "p95": 73.562,
+        "sql": 4,
+        "bytes": 6515,
+        "errors": {}
+      },
+      {
+        "name": "search",
+        "clients": 10,
+        "count": 100,
+        "p50": 121.703,
+        "p95": 138.861,
+        "sql": 4,
+        "bytes": 6515,
+        "errors": {}
+      },
+      {
+        "name": "miss",
+        "clients": 1,
+        "count": 100,
+        "p50": 44.179,
+        "p95": 64.57,
+        "sql": 1.01,
+        "bytes": 62,
+        "errors": {}
+      },
+      {
+        "name": "miss",
+        "clients": 10,
+        "count": 100,
+        "p50": 124.973,
+        "p95": 142.324,
+        "sql": 1.04,
+        "bytes": 62,
+        "errors": {}
+      },
+      {
+        "name": "filter",
+        "clients": 1,
+        "count": 100,
+        "p50": 16.377,
+        "p95": 21.212,
+        "sql": 3,
+        "bytes": 6465,
+        "errors": {}
+      },
+      {
+        "name": "filter",
+        "clients": 10,
+        "count": 100,
+        "p50": 38.863,
+        "p95": 54.022,
+        "sql": 3,
+        "bytes": 6465,
+        "errors": {}
+      },
+      {
+        "name": "last",
+        "clients": 1,
+        "count": 100,
+        "p50": 18.725,
+        "p95": 39.457,
+        "sql": 3,
+        "bytes": 2207,
+        "errors": {}
+      },
+      {
+        "name": "last",
+        "clients": 10,
+        "count": 100,
+        "p50": 46.207,
+        "p95": 140.513,
+        "sql": 3,
+        "bytes": 2207,
+        "errors": {}
+      },
+      {
+        "name": "detail",
+        "clients": 1,
+        "count": 100,
+        "p50": 16.437,
+        "p95": 40.177,
+        "sql": 3,
+        "bytes": 706,
+        "errors": {}
+      },
+      {
+        "name": "detail",
+        "clients": 10,
+        "count": 100,
+        "p50": 47.056,
+        "p95": 177.337,
+        "sql": 3,
+        "bytes": 706,
+        "errors": {}
+      }
+    ],
+    "ui": [
+      {
+        "run": 1,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1140,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1174.5999999642372,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 324,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 693.6000000238419,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 830,
+          "warm": 372,
+          "search": 384,
+          "filter": 113,
+          "clear": 535,
+          "next": 156,
+          "detail": 1004,
+          "cart": 311
+        }
+      },
+      {
+        "run": 2,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 1004,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1053.5,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 312,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 664.8000000119209,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 738,
+          "warm": 345,
+          "search": 410,
+          "filter": 147,
+          "clear": 137,
+          "next": 103,
+          "detail": 809,
+          "cart": 174
+        }
+      },
+      {
+        "run": 3,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 988,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1017.8000000119209,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 396,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 764.8000000119209,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 704,
+          "warm": 444,
+          "search": 344,
+          "filter": 123,
+          "clear": 117,
+          "next": 132,
+          "detail": 1301,
+          "cart": 164
+        }
+      },
+      {
+        "run": 4,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 600,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 1001.1999999880791,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 312,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 678.9000000357628,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 686,
+          "warm": 354,
+          "search": 345,
+          "filter": 123,
+          "clear": 137,
+          "next": 92,
+          "detail": 794,
+          "cart": 179
+        }
+      },
+      {
+        "run": 5,
+        "pass": true,
+        "errors": [],
+        "cold": {
+          "lcp": 952,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 966.5,
+          "images": 10,
+          "imageBytes": 183588,
+          "encodedImageBytes": 180588
+        },
+        "warm": {
+          "lcp": 312,
+          "cls": 0.15007449803283135,
+          "lcpElement": "http://127.0.0.1:5193/public/images/silk-moss.webp",
+          "sampleMs": 679.5,
+          "images": 10,
+          "imageBytes": 0,
+          "encodedImageBytes": 180588
+        },
+        "steps": {
+          "cold": 645,
+          "warm": 354,
+          "search": 356,
+          "filter": 132,
+          "clear": 112,
+          "next": 113,
+          "detail": 1309,
+          "cart": 199
+        }
+      }
+    ]
+  }
+}

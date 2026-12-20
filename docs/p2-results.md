@@ -10,8 +10,8 @@
 
 ## Kiểm thử
 
-- Kiểm thử bản đồ và tìm kiếm: **18/18 đạt**, gồm 13 ca nền bản đồ và 5 ca danh sách.
-- Bộ kiểm thử đơn vị frontend và backend đạt **225/225**, gồm các ca hồi quy Phase 2.
+- Kiểm thử bản đồ và tìm kiếm: **19/19 đạt**, gồm 14 ca nền bản đồ và 5 ca danh sách.
+- Bộ kiểm thử đơn vị frontend và backend đạt **226/226**, gồm các ca hồi quy Phase 2.
 - Kiểm tra cú pháp: **253 tệp đạt**.
 - Tích hợp ORM PostgreSQL đạt **35/35** trên CSDL kiểm thử riêng `vcraft_orm_test_*`.
 - Ma trận trình duyệt dùng `agent-browser` đã chạy 6 ca 390/1366 px với nền bình thường, chặn vector và chặn cả hai nguồn. Các ca đều tìm được xưởng, mở popup nhóm, mở hồ sơ đúng, và ca chặn nền khôi phục được nền vector sau thử lại.

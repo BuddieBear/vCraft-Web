@@ -45,9 +45,9 @@ Khi giao việc, sao chép prompt chung và đúng một mục P1–P5. Tích c�
 
 **Checklist đầu vào**
 
-- [ ] Có CSDL thử, thư mục ảnh riêng, mã lần chạy và quy tắc dọn đúng dữ liệu của lần đó.
-- [ ] Có 10 xưởng được hiển thị trên danh mục, ảnh được phép sử dụng và cấu hình tạo 100, 500, 1.000 sản phẩm.
-- [ ] Đã cố định cấu hình máy, mạng, cache và truy vấn mẫu. Có công cụ đo trình duyệt, API và lịch chạy không trùng tác vụ nặng.
+- [x] Có CSDL thử, thư mục ảnh riêng, mã lần chạy và quy tắc dọn đúng dữ liệu của lần đó.
+- [x] Có 10 xưởng được hiển thị trên danh mục, ảnh được phép sử dụng và cấu hình tạo 100, 500, 1.000 sản phẩm.
+- [x] Đã cố định cấu hình máy, mạng, cache và truy vấn mẫu. Có công cụ đo trình duyệt, API và lịch chạy không trùng tác vụ nặng.
 
 **Prompt thực hiện**
 
