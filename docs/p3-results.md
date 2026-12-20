@@ -34,6 +34,8 @@ Ba lượt trên cùng commit sạch `8960c20` với 10 người đồng thời.
 
 Tìm kiếm lượt 1 có 13 yêu cầu liên tiếp vượt 600 ms. Hai lần đo bổ sung không lặp lại đợt chậm đó, nhưng trang đầu lượt 3 cũng chậm hơn rõ rệt. Chưa xác định nguyên nhân. Không thể kết luận tốc độ tìm kiếm ổn định ở 500 sản phẩm. Ngưỡng p95 500 ms trong roadmap áp dụng cho trang đầu, đạt ở cả ba lượt. Hai lượt bổ sung có 2.400 mẫu, không có lỗi HTTP, được báo riêng ngoài 7.200 mẫu chính.
 
+Kiểm tra lại trước P4 tại commit `4bca7e0` với 500 sản phẩm, 10 xưởng và 42 trang. [1.200 mẫu API](p3-results/500-recheck.json) sau khởi động không có lỗi. Với 10 người đồng thời, p95 trang đầu là 86,928 ms, tìm kiếm 224,134 ms, không khớp 94,668 ms, lọc 108,659 ms, trang cuối 81,784 ms và chi tiết 135,609 ms. Lần này không lặp lại đỉnh tìm kiếm 1.274,43 ms. Nguyên nhân dao động vẫn chưa xác định. Lần kiểm tra này chỉ đo API.
+
 ### P95 API với một người
 
 | Sản phẩm | Trang đầu | Tìm Lụa Vân | Không khớp | Còn hàng, giá tăng | Trang cuối | Chi tiết |
