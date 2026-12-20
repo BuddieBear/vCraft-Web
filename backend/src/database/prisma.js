@@ -1,7 +1,11 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { env } from "../config/env.js";
 
-export const prisma = new PrismaClient({ datasourceUrl: env.databaseUrl });
+export const prisma = new PrismaClient({
+    datasourceUrl: env.databaseUrl,
+    ...(env.nodeEnv === "test" && process.env.PERF_COUNT_QUERIES === "1"
+        ? { log: [{ emit: "event", level: "query" }] } : {}),
+});
 
 export function isPersistenceConflict(error) {
     return error instanceof Prisma.PrismaClientKnownRequestError
