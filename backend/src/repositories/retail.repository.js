@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { restoreStock } from "./retail-stock.js";
+import { openPaymentAttempt, invalidatePaymentAttempt } from "./payment.repository.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
@@ -117,6 +119,7 @@ export async function checkoutOrder(userId, details, confirmedItems) {
             items: { create: lines },
             fulfillments: { create: [...artisanIds].map(artisanId => ({ artisanId })) },
         });
+        if (order.paymentMethod === "VNPAY") order.paymentAttempt = await openPaymentAttempt(tx, order);
         const artisanUsers = await tx.artisanProfile.findMany({
             where: { id: { in: [...artisanIds] } },
             select: { userId: true },
@@ -251,17 +254,6 @@ export function listAdminOrdersWithCounts(options) {
 const progress = ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED"];
 const cancellable = part => ["PENDING", "CONFIRMED"].includes(part.status) && part.paymentStatus === "UNPAID";
 
-async function restoreStock(tx, items) {
-    await tx.retailItemLot.deleteMany({ where: { itemId: { in: items.map(item => item.id) } } });
-    for (const item of items) {
-        const restored = await tx.product.updateMany({
-            where: { id: item.productId, stockQuantity: { lte: 2147483647 - item.quantity } },
-            data: { stockQuantity: { increment: item.quantity } },
-        });
-        if (!restored.count) throw new Error("Stock limit exceeded on cancellation");
-    }
-}
-
 function notifyBuyer(tx, order, status, workshopName) {
     return tx.notification.create({
         data: {
@@ -274,6 +266,7 @@ function notifyBuyer(tx, order, status, workshopName) {
 }
 
 function nextPayment(order, part, status, paymentCollected) {
+    if (order.paymentMethod === "VNPAY" && part.paymentStatus !== "PAID") throw new Error("Invalid order transition");
     if (progress.indexOf(status) !== progress.indexOf(part.status) + 1 || part.status === "CANCELLED") {
         throw new Error("Invalid order transition");
     }
@@ -311,11 +304,12 @@ export async function transitionWorkshopOrder(actor, orderId, artisanId, status,
         const parts = order.fulfillments.map(entry => entry.artisanId === updated.artisanId ? updated : entry).filter(part => part.status !== "CANCELLED");
         const activeArtisans = new Set(parts.map(part => part.artisanId));
         const orderStatus = progress.find(status => parts.some(part => part.status === status)) || "CANCELLED";
-        await tx.retailOrder.update({ where: { id: orderId }, data: {
+        const savedOrder = await tx.retailOrder.update({ where: { id: orderId }, data: {
             status: orderStatus,
             paymentStatus: parts.length && parts.every(part => part.paymentStatus === "PAID") ? "PAID" : "UNPAID",
             ...(status === "CANCELLED" && { totalAmount: order.items.reduce((total, item) => activeArtisans.has(item.artisanId) ? total.add(item.subtotal) : total, new Prisma.Decimal(0)) }),
         } });
+        if (status === "CANCELLED" && order.paymentMethod === "VNPAY") await invalidatePaymentAttempt(tx, savedOrder);
         createdNotifications.push(await notifyBuyer(tx, order, status, updated.artisan.workshopName));
         return updated;
     });
@@ -364,6 +358,7 @@ export async function transitionOrder(actor, orderId, status, paymentCollected) 
         }
         await tx.retailFulfillment.updateMany({ where: { orderId }, data: { status, paymentStatus } });
         const updated = await tx.retailOrder.update({ where: { id: orderId }, data: { status, paymentStatus, ...(status === "CANCELLED" && { totalAmount: new Prisma.Decimal(0) }) } });
+        if (status === "CANCELLED" && order.paymentMethod === "VNPAY") await invalidatePaymentAttempt(tx, updated);
         createdNotifications.push(await notifyBuyer(tx, order, status));
         if (actor.role === "BUYER" && status === "CANCELLED" && cancelledArtisanIds.length) {
             const artisanUsers = await tx.artisanProfile.findMany({

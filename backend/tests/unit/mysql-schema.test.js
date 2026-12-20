@@ -33,7 +33,8 @@ test("MySQL maps every Prisma scalar column and preserves nullable and array fie
 
 test("MySQL bootstrap protects existing data and retains ownership and review constraints", () => {
     assert.doesNotMatch(ddl, /^\s*(?:DROP |TRUNCATE |USE |SET (?:SESSION )?foreign_key_checks\s*=\s*0)/im);
-    assert.equal([...ddl.matchAll(/FOREIGN KEY \(/g)].length, 44);
+    assert.equal(tables.size, 26);
+    assert.equal([...ddl.matchAll(/FOREIGN KEY \(/g)].length, 46);
     assert.match(tables.get("retail_item_lots"), /PRIMARY KEY \(item_id, batch_id\)/);
     assert.match(tables.get("retail_fulfillments"), /PRIMARY KEY \(order_id, artisan_id\)/);
     assert.match(tables.get("order_assignments"), /FOREIGN KEY \(bid_id, quotation_request_id, artisan_id\)/);
@@ -52,9 +53,27 @@ test("MySQL bootstrap protects existing data and retains ownership and review co
     }
 });
 
+test("MySQL limits pending attempts and confirmed workshop refunds", () => {
+    const attempts = tables.get("retail_payment_attempts");
+    const refunds = tables.get("retail_payment_refunds");
+    for (const body of [attempts, refunds]) {
+        assert.match(body, /PRIMARY KEY \(reference\)/);
+        assert.match(body, /UNIQUE KEY \w+ \(transaction_id\)/);
+        assert.match(body, /CHECK \(amount > 0 AND amount = FLOOR\(amount\)\)/);
+    }
+    assert.match(attempts, /FOREIGN KEY \(order_id\) REFERENCES retail_orders\(id\) ON DELETE CASCADE/);
+    assert.match(attempts, /pending_order_id .*GENERATED ALWAYS AS \(IF\(status = 'PENDING', order_id, NULL\)\)/);
+    assert.match(attempts, /UNIQUE KEY \w+ \(pending_order_id\)/);
+    assert.match(attempts, /CHECK \(currency = 'VND'\)/);
+    assert.match(attempts, /CHECK \(status IN \('PENDING', 'PAID', 'CANCELLED', 'FAILED', 'EXPIRED', 'PARTIALLY_REFUNDED', 'REFUNDED'\)\)/);
+    assert.match(refunds, /FOREIGN KEY \(attempt_reference\) REFERENCES retail_payment_attempts\(reference\) ON DELETE CASCADE/);
+    assert.match(refunds, /UNIQUE KEY \w+ \(attempt_reference, artisan_id\)/);
+    assert.doesNotMatch(refunds, /FOREIGN KEY \(artisan_id\)/);
+});
+
 test("MySQL validates UUIDs and keeps rating aggregates consistent", () => {
     for (const [name, body] of tables) {
-        for (const [, field] of body.matchAll(/^    \x60(id|jti|target_record_id)\x60 CHAR\(36\)/gm)) {
+        for (const [, field] of body.matchAll(/^    \x60(id|jti|target_record_id|reference)\x60 CHAR\(36\)/gm)) {
             const check = "REGEXP_LIKE(" + field + ", '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')";
             assert.ok(body.includes(check), name + "." + field);
         }

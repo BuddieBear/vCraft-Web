@@ -76,7 +76,7 @@ async function readSnapshot(prisma, days) {
         prisma.artisanProfile.count({ where: { verificationStatus: "REJECTED" } }),
         prisma.artisanProfile.count({ where: { verificationStatus: "APPROVED", isSuspended: false, isOpenForVisitors: true } }),
         prisma.retailOrder.groupBy({
-            by: ["status"],
+            by: ["status", "paymentMethod", "paymentStatus"],
             where: { createdAt: { gte: startUtc } },
             _count: { _all: true },
             _sum: { totalAmount: true },
@@ -140,9 +140,10 @@ async function readSnapshot(prisma, days) {
 
     for (const row of retailGroups) {
         const count = Number(row._count?._all ?? 0);
-        const amount = new Prisma.Decimal(row._sum?.totalAmount ?? 0);
-        retailByStatus[row.status] = count;
-        retailRevenueByStatus[row.status] = formatMoney(amount);
+        const unpaidGateway = row.paymentMethod === "VNPAY" && row.paymentStatus !== "PAID";
+        const amount = new Prisma.Decimal(unpaidGateway ? 0 : row._sum?.totalAmount ?? 0);
+        retailByStatus[row.status] += count;
+        retailRevenueByStatus[row.status] = formatMoney(amount.add(retailRevenueByStatus[row.status]));
         totalOrders += count;
         if (row.status !== "CANCELLED") {
             activeOrders += count;
