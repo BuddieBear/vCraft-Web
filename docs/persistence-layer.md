@@ -65,18 +65,18 @@ Khi hai quản trị viên cùng duyệt một hồ sơ, cơ chế optimistic lo
 
 `createDatabaseAdapter` tạo đối tượng bất biến. Repository gọi `db.productSearch`, `db.locks`, `db.analytics`, `db.health` hoặc các nhóm `artisanSearch`, `newsSearch`, `retailOrderSearch`, `wholesaleSearch`. Provider nhận client hiện có. Có thể truyền provider giả đầy đủ vào factory để kiểm thử. [Bộ unit](../backend/tests/unit/database-adapter.test.js) kiểm tra cả việc thiếu phương thức. [Provider portable](../backend/src/database/portable.js) báo `UNSUPPORTED_DATABASE_OPERATION` khi chưa có thao tác tương đương.
 
-| Chức năng | PostgreSQL mặc định | Portable chạy với Prisma PostgreSQL | MySQL 8.0.43 trong lần kiểm thử DDL |
+| Chức năng | PostgreSQL mặc định | Portable chạy với Prisma PostgreSQL | MySQL 8.0.43 trong [P4](p4-results.md) |
 |---|---|---|---|
-| Tìm sản phẩm | SQL chuẩn hóa dấu trước phân trang | Lọc từng nhóm 100 dòng, có thể quét nhiều nhóm | Đã kiểm tra Unicode ở SQL, chưa chạy API |
+| Tìm sản phẩm | SQL chuẩn hóa dấu trước phân trang | Lọc từng nhóm 100 dòng, có thể quét nhiều nhóm | Đạt tìm tiếng Việt không dấu qua HTTP |
 | Analytics | SQL tổng hợp theo ngày và xưởng | Prisma và Decimal, tổng hợp trong bộ nhớ | Chưa chạy dashboard |
 | Health | SELECT 1 | SELECT 1 | Đã kiểm tra kết nối SQL, chưa chạy HTTP |
-| Khóa hàng | FOR UPDATE, FOR SHARE | Chưa hỗ trợ | Đã thử FOR UPDATE NOWAIT trong hai kết nối |
+| Khóa hàng | FOR UPDATE, FOR SHARE | Chưa hỗ trợ | Đã khóa đơn bằng FOR UPDATE khi hủy qua HTTP |
 | Tìm theo vai trò, tin tức | SQL theo từng nhóm | Chưa hỗ trợ | Chưa có provider tương ứng |
-| Đơn lẻ, đặt sỉ | Đã chạy integration | Thiếu khóa và truy vấn đặc thù cho toàn bộ luồng | Đã thử ràng buộc dữ liệu, chưa chạy backend |
+| Đơn lẻ, đặt sỉ | Đã chạy integration | Thiếu khóa và truy vấn đặc thù cho toàn bộ luồng | Đạt 5 luồng bán lẻ qua HTTP. Chưa thử đặt sỉ |
 
 ### Đối chiếu truy vấn
 
-- [Tìm sản phẩm](../backend/src/database/postgresql/product-search.js) dùng NFD, chuyển Đ/đ và gom khoảng trắng. Trên MySQL cần cột tìm kiếm chuẩn hóa tương đương hoặc dùng `foldVietnamese` trong adapter trước khi tính offset. Collation mặc định của bản DDL phân biệt hoa thường và dấu.
+- [Tìm sản phẩm](../backend/src/database/postgresql/product-search.js) dùng NFD, chuyển Đ/đ và gom khoảng trắng. Trên MySQL, P4 dùng `foldVietnamese` trong adapter trước khi tính offset. Collation mặc định của bản DDL phân biệt hoa thường và dấu.
 - PostgreSQL dùng `SELECT id FROM retail_orders WHERE id = $1::uuid FOR UPDATE`. Với MySQL, dùng tham số bind trong `SELECT id FROM retail_orders WHERE id = ? FOR UPDATE` trong cùng transaction InnoDB. Khi chuyển `FOR SHARE OF a`, kiểm tra lại phạm vi khóa trên JOIN.
 - [Analytics](../backend/src/repositories/admin-analytics.repository.js) gọi hai hàm trong [provider](../backend/src/database/postgresql/analytics.js). Biểu thức MySQL minh họa cho doanh thu là `SUM(CASE WHEN status <> 'CANCELLED' THEN total_amount ELSE 0 END)`, nhóm theo `DATE(CONVERT_TZ(created_at, '+00:00', '+07:00'))` với dữ liệu Việt Nam hiện tại. Join fulfillment theo cặp đơn và xưởng. Xếp giá tăng với giá rỗng cuối danh sách bằng `ORDER BY price IS NULL, price ASC, slug ASC`.
 - [Health repository](../backend/src/repositories/health.repository.js) dùng probe `SELECT 1` ngay cả trước khi tạo bảng. Đối với các bước dệt, MySQL đọc phần tử đầu bằng `JSON_UNQUOTE(JSON_EXTRACT(production_steps, '$[0]'))`.
@@ -94,7 +94,7 @@ if ($LASTEXITCODE -ne 0) { throw "Import MySQL thất bại" }
 mysql --login-path=vcraft_qa --database=vcraft_qa93 -e "SHOW TABLES; SHOW TRIGGERS"
 ```
 
-Script dùng schema đã chọn và tạo 24 bảng. Chạy lại trên schema đã dựng sẽ dừng ở bảng đầu tiên đã tồn tại. DDL tự commit, vì vậy hãy dùng schema trống khác nếu lần chạy trước dở dang. Tránh tùy chọn `--force`. Đây là bản khởi tạo, việc nâng cấp dữ liệu cũ cần migration riêng. Seed chạy trong một giao dịch, gồm tài khoản minh họa có hash vô hiệu, sản phẩm, lô, đơn lẻ, yêu cầu sỉ và ba trạng thái tin.
+Script dùng schema đã chọn và tạo 26 bảng. Chạy lại trên schema đã dựng sẽ dừng ở bảng đầu tiên đã tồn tại. DDL tự commit, vì vậy hãy dùng schema trống khác nếu lần chạy trước dở dang. Tránh tùy chọn `--force`. Đây là bản khởi tạo, việc nâng cấp dữ liệu cũ cần migration riêng. Seed chạy trong một giao dịch, gồm tài khoản minh họa có hash vô hiệu, sản phẩm, lô, đơn lẻ, yêu cầu sỉ và ba trạng thái tin.
 
 | PostgreSQL | MySQL và lý do |
 |---|---|
@@ -108,11 +108,11 @@ Script dùng schema đã chọn và tạo 24 bảng. Chạy lại trên schema �
 | ON CONFLICT khi giữ slug | Trigger và ON DUPLICATE KEY UPDATE kiểm tra lại chủ sở hữu. |
 | AVG và COUNT khi thay đổi đánh giá | Cộng/trừ rating_sum và total_reviews trên từng xưởng, sản phẩm trong cùng giao dịch. Chỉ làm tròn khi tính trung bình. |
 
-Đối chiếu 17 migration đến `20261206000000_nullable_news_published_at` cho 215 cột nghiệp vụ. MySQL bổ sung hai cột `rating_sum` và một `reviewed_artisan_id` sinh tự động. Cột `product_batches.artisan_id` do migration và trigger quản lý dù model Prisma không khai báo trường này. CHECK yêu cầu tổng điểm nằm trong khoảng từ số lượt đến năm lần số lượt, và trung bình phải khớp tổng điểm. Khi chuyển dữ liệu, tạo xưởng và sản phẩm với thống kê mặc định, sau đó nạp từng đánh giá để trigger tính lại. InnoDB bỏ qua trigger của hàng con khi cascade, nên script xử lý riêng việc xóa người mua và sản phẩm. Các khóa ghép có tiền tố là ID vẫn cần cho FK xác minh chủ sở hữu.
+Đối chiếu 22 migration đến `20261220000400_retail_payments` cho 238 cột nghiệp vụ. MySQL bổ sung hai cột `rating_sum` và hai cột sinh tự động `reviewed_artisan_id`, `pending_order_id`. Cột `product_batches.artisan_id` do migration và trigger quản lý dù model Prisma không khai báo trường này. CHECK yêu cầu tổng điểm nằm trong khoảng từ số lượt đến năm lần số lượt, và trung bình phải khớp tổng điểm. Khi chuyển dữ liệu, tạo xưởng và sản phẩm với thống kê mặc định, sau đó nạp từng đánh giá để trigger tính lại. InnoDB bỏ qua trigger của hàng con khi cascade, nên script xử lý riêng việc xóa người mua và sản phẩm. Các khóa ghép có tiền tố là ID vẫn cần cho FK xác minh chủ sở hữu.
 
 ## Chuyển backend sang MySQL
 
-Quy trình dưới đây là hướng dẫn chuyển đổi. Ứng dụng hiện chạy PostgreSQL. Hai phần cần chuyển là datasource Prisma và provider của adapter.
+[P4](p4-results.md) dùng [client riêng](../prisma/mysql/schema.prisma) và [khóa đơn MySQL](../backend/src/database/mysql.js) cho năm luồng thử nghiệm. Ứng dụng chính vẫn chạy PostgreSQL. Các bước dưới đây dành cho việc chuyển toàn bộ backend trong tương lai.
 
 1. Tạo schema Prisma riêng cho MySQL từ database thử nghiệm. Giữ tên model, quan hệ và ánh xạ cột của API hiện tại. Ví dụ cấu hình cho bản riêng dùng Prisma 6:
 
@@ -130,5 +130,5 @@ Quy trình dưới đây là hướng dẫn chuyển đổi. Ứng dụng hiện
 
 2. Dùng URL thử nghiệm trong môi trường tiến trình. Chạy `npx prisma db pull --schema prisma/mysql.prisma` trên bản riêng đã chuẩn bị, rà soát diff, rồi `npx prisma validate --schema prisma/mysql.prisma` và `npx prisma generate --schema prisma/mysql.prisma`. Thay Uuid, Timestamptz và String[] bằng Char(36), DateTime(3) và Json với kiểm tra mảng. Rà soát kiểu JSON null, cột sinh, default và enum. Quản lý migration MySQL riêng.
 3. Cập nhật bộ kiểm tra giao thức URL trong cấu hình, chọn đúng client đã generate trong lớp database và rà soát các import Prisma ở repository. Thay `mode: "insensitive"` bằng quy tắc so sánh tương đương. Giữ chuẩn hóa username và email trước khi ghi. Cột định danh dùng collation nhị phân, còn văn bản dùng utf8mb4_0900_as_cs.
-4. Triển khai provider MySQL có đủ phương thức, đăng ký dialect trong adapter, kiểm tra lại phân quyền, pagination, khóa và xử lý deadlock. Hiện `DATABASE_DIALECT=mysql` sẽ bị từ chối. Chế độ portable chỉ đổi cách thực hiện các phương thức đã hỗ trợ.
+4. Triển khai provider MySQL có đủ phương thức, đăng ký dialect trong adapter, kiểm tra lại phân quyền, pagination, khóa và xử lý deadlock. Hiện `DATABASE_DIALECT=mysql` chỉ được phép với `NODE_ENV=test` và các URL trùng khớp trỏ đến CSDL P4 cục bộ. Chế độ portable chỉ đổi cách thực hiện các phương thức đã hỗ trợ.
 5. Trước khi chuyển môi trường, chạy lại kiểm thử API, đơn lẻ, đặt sỉ, quyền truy cập, analytics, export và rollback trên MySQL. Đối chiếu với PostgreSQL và kiểm tra phục hồi bản sao lưu. [Test đối chiếu tĩnh](../backend/tests/unit/mysql-schema.test.js) dùng Prisma Client đã generate, cần chạy lại `npm run db:generate` sau khi đổi schema.

@@ -10,18 +10,32 @@ const publicProducts = {
     artisan: tradingWorkshop,
 };
 
-function publicProductFilter(storefront) {
-    if (!storefront) return publicProducts;
-    return {
+function readPublicProducts(storefront, read) {
+    if (!storefront) return read(prisma, publicProducts);
+    if (db.dialect === "mysql") {
+        // MySQL stores email with binary collation. Exclude demo accounts before pagination.
+        return prisma.$transaction(async tx => {
+            const users = await tx.user.findMany({
+                where: tradingWorkshop.user,
+                select: { id: true, email: true },
+            });
+            const demoIds = users.filter(user => user.email.toLowerCase().endsWith(demoWorkshopDomain)).map(user => user.id);
+            return read(tx, {
+                ...publicProducts,
+                artisan: { ...tradingWorkshop, userId: { notIn: demoIds } },
+            });
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }
+    return read(prisma, {
         ...publicProducts,
         artisan: {
             ...publicProducts.artisan,
             user: { ...publicProducts.artisan.user, email: { not: { endsWith: demoWorkshopDomain }, mode: "insensitive" } },
         },
-    };
+    });
 }
 export function listStorefrontSlugs() {
-    return prisma.product.findMany({ where: publicProductFilter(true), select: { slug: true } });
+    return readPublicProducts(true, (client, where) => client.product.findMany({ where, select: { slug: true } }));
 }
 
 export function listCategories() {
@@ -60,7 +74,7 @@ async function searchPublicProducts({ skip, take, category, artisanId, q, sort, 
 
 export function listPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock = false, storefront }) {
     if (q) return searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
-    const where = { ...publicProductFilter(storefront) };
+    const where = {};
     if (category) where.category = { slug: category };
     if (artisanId) where.artisanId = artisanId;
     if (minPrice !== undefined || maxPrice !== undefined || inStock) {
@@ -77,18 +91,18 @@ export function listPublicProducts({ skip, take, category, artisanId, q, sort, m
     const orderBy = sort === "newest"
         ? [{ createdAt: "desc" }, { slug: "asc" }]
         : sort ? [{ price: { sort, nulls: "last" } }, { slug: "asc" }] : { slug: "asc" };
-    return prisma.product.findMany({
-        where,
+    return readPublicProducts(storefront, (client, filter) => client.product.findMany({
+        where: { ...filter, ...where },
         select: summaryFields,
         orderBy,
         skip,
         take,
-    });
+    }));
 }
 
 export function findPublicProductBySlug(slug, { storefront = false, historical = false } = {}) {
-    return prisma.product.findFirst({
-        where: { ...publicProductFilter(storefront), ...(historical ? { slugAliases: { some: { slug } } } : { slug }) },
+    return readPublicProducts(storefront, (client, filter) => client.product.findFirst({
+        where: { ...filter, ...(historical ? { slugAliases: { some: { slug } } } : { slug }) },
         select: {
             ...summaryFields,
             culturalStory: true,
@@ -98,7 +112,7 @@ export function findPublicProductBySlug(slug, { storefront = false, historical =
             createdAt: true,
             updatedAt: true,
         },
-    });
+    }));
 }
 
 export async function hideProductOwnedByUser(transaction, { productId, userId }) {

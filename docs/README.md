@@ -1,5 +1,8 @@
 # vCraft docs
 
+- [Roadmap kiểm thử và hoàn thiện trước khi bảo vệ](roadmap-bao-ve.md)
+- [Phase 1 · Kết quả kiểm thử quản trị và sửa lỗi](p1-results.md)
+
 - Các luồng tương tác giữa người dùng, web, backend và cơ sở dữ liệu. [Biểu đồ tuần tự](uml/sequence-diagrams.html) · [Nguồn Mermaid](uml/sequence-diagrams.md)
 - Đặc tả nghiệp vụ của vCraft. [Yêu cầu dự án](requirements/gdoc_requirements.txt)
 - Báo cáo ERD và các quy tắc nghiệp vụ. [Thiết kế cơ sở dữ liệu](erd/erd-draft.md)

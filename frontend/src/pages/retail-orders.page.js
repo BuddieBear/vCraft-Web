@@ -321,6 +321,10 @@ export function mountRetailOrders(section, account) {
     button.type = "submit";
     button.className = "button button-primary";
     button.textContent = nextLabel[next];
+    if (order.paymentMethod === "VNPAY" && part.paymentStatus !== "PAID") {
+      button.disabled = true;
+      button.textContent = "Chờ xác nhận thanh toán";
+    }
     const feedback = document.createElement("p");
     feedback.className = "trade-feedback";
     feedback.setAttribute("role", "status");

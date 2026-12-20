@@ -13,14 +13,15 @@ export function findMatchingProductIds(tx, { skip, take, category, artisanId, q,
     const orderClause = sort === "asc" ? Prisma.sql`p.price ASC NULLS LAST,`
         : sort === "desc" ? Prisma.sql`p.price DESC NULLS LAST,`
             : sort === "newest" ? Prisma.sql`p.created_at DESC,` : Prisma.empty;
-    // Apply public visibility and filters before pagination.
+    // Match shared names once per workshop/category, not once per product.
     return tx.$queryRaw`
+        WITH term AS MATERIALIZED (SELECT ${foldVietnamese(Prisma.sql`${q}::text`)} AS needle)
         SELECT p.id
         FROM products p
         JOIN artisan_profiles a ON a.id = p.artisan_id
         JOIN users u ON u.id = a.user_id
-        LEFT JOIN categories c ON c.id = p.category_id
-        CROSS JOIN (SELECT ${foldVietnamese(Prisma.sql`${q}::text`)} AS needle) term
+        ${category ? Prisma.sql`JOIN categories c ON c.id = p.category_id` : Prisma.empty}
+        CROSS JOIN term
         WHERE p.is_published AND a.verification_status = 'APPROVED' AND NOT a.is_suspended AND u.is_active AND u.role = 'ARTISAN'
             ${category ? Prisma.sql`AND c.slug = ${category}` : Prisma.empty}
             ${artisanId ? Prisma.sql`AND p.artisan_id = ${artisanId}::uuid` : Prisma.empty}
@@ -30,10 +31,16 @@ export function findMatchingProductIds(tx, { skip, take, category, artisanId, q,
             ${inStock ? Prisma.sql`AND p.pricing_mode = 'FIXED' AND p.price IS NOT NULL AND p.stock_quantity > 0` : Prisma.empty}
             AND term.needle <> ''
             AND (
-                strpos(${foldVietnamese(Prisma.sql`p.name`)}, term.needle) > 0
+                p.category_id IN (
+                    SELECT c.id FROM categories c CROSS JOIN term
+                    WHERE strpos(${foldVietnamese(Prisma.sql`c.name`)}, term.needle) > 0
+                )
+                OR p.artisan_id IN (
+                    SELECT a.id FROM artisan_profiles a CROSS JOIN term
+                    WHERE strpos(${foldVietnamese(Prisma.sql`a.workshop_name`)}, term.needle) > 0
+                )
+                OR strpos(${foldVietnamese(Prisma.sql`p.name`)}, term.needle) > 0
                 OR strpos(${foldVietnamese(Prisma.sql`p.raw_material`)}, term.needle) > 0
-                OR strpos(${foldVietnamese(Prisma.sql`c.name`)}, term.needle) > 0
-                OR strpos(${foldVietnamese(Prisma.sql`a.workshop_name`)}, term.needle) > 0
             )
         ORDER BY ${orderClause} p.slug ASC
         OFFSET ${skip} LIMIT ${take}

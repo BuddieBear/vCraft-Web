@@ -5,9 +5,9 @@ export const visibleWorkshopReview = {
     OR: [{ targetType: "ARTISAN" }, { targetType: "PRODUCT", product: { isPublished: true } }],
 };
 
-export async function withPublicRatings(workshops) {
+export async function withPublicRatings(workshops, client = prisma) {
     if (!workshops.length) return [];
-    const rows = await prisma.review.groupBy({
+    const rows = await client.review.groupBy({
         by: ["artisanId"],
         where: { artisanId: { in: workshops.map(workshop => workshop.id) }, ...visibleWorkshopReview },
         _avg: { rating: true }, _count: { _all: true },

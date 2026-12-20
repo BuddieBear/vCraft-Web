@@ -104,6 +104,7 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             assert.equal(adminDraft.publishedAt, null);
         } finally {
             const deletedDraft = await request(`/news/${draftId}`, {
+                body: { expectedVersion: 0 },
                 method: "DELETE",
                 token: adminToken,
             });

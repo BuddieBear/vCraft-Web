@@ -62,7 +62,7 @@ async function listDailyRetailTotals(client, startUtc) {
     const orders = await client.retailOrder.findMany({
         where: { createdAt: { gte: startUtc } },
         orderBy: { createdAt: "asc" },
-        select: { createdAt: true, status: true, totalAmount: true },
+        select: { createdAt: true, status: true, paymentMethod: true, paymentStatus: true, totalAmount: true },
     });
     const days = new Map();
     for (const order of orders) {
@@ -72,7 +72,7 @@ async function listDailyRetailTotals(client, startUtc) {
         const row = days.get(day);
         row.order_count++;
         if (order.status === "DELIVERED") row.delivered_count++;
-        row.revenue = row.revenue.add(order.totalAmount);
+        if (order.paymentMethod !== "VNPAY" || order.paymentStatus === "PAID") row.revenue = row.revenue.add(order.totalAmount);
     }
     return [...days.values()];
 }
@@ -81,6 +81,7 @@ async function listRetailTotalsByWorkshop(client, startUtc) {
     const orders = await client.retailOrder.findMany({
         where: { createdAt: { gte: startUtc } },
         select: {
+            paymentMethod: true,
             items: { select: { artisanId: true, subtotal: true } },
             fulfillments: { where: { status: { not: "CANCELLED" } }, select: { artisanId: true, paymentStatus: true } },
         },
@@ -90,6 +91,7 @@ async function listRetailTotalsByWorkshop(client, startUtc) {
         const active = new Map(order.fulfillments.map(item => [item.artisanId, item.paymentStatus]));
         for (const { artisanId, subtotal } of order.items) {
             if (!active.has(artisanId)) continue;
+            if (order.paymentMethod === "VNPAY" && active.get(artisanId) !== "PAID") continue;
             if (!totals.has(artisanId)) {
                 totals.set(artisanId, { artisan_id: artisanId, retail_revenue: new Prisma.Decimal(0), paid_revenue: new Prisma.Decimal(0), retail_item_count: 0 });
             }

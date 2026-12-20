@@ -4,7 +4,8 @@ export function listDailyRetailTotals(client, startUtc) {
             to_char(timezone('Asia/Ho_Chi_Minh', created_at)::date, 'YYYY-MM-DD') AS day,
             COUNT(*) FILTER (WHERE status <> 'CANCELLED')::int AS order_count,
             COUNT(*) FILTER (WHERE status = 'DELIVERED')::int AS delivered_count,
-            COALESCE(SUM(total_amount) FILTER (WHERE status <> 'CANCELLED'), 0) AS revenue
+            COALESCE(SUM(total_amount) FILTER (WHERE status <> 'CANCELLED'
+                AND (payment_method <> 'VNPAY' OR payment_status = 'PAID')), 0) AS revenue
         FROM retail_orders
         WHERE created_at >= ${startUtc}
         GROUP BY 1
@@ -25,6 +26,7 @@ export function listRetailTotalsByWorkshop(client, startUtc) {
         JOIN retail_fulfillments rf
             ON rf.order_id = roi.order_id AND rf.artisan_id = roi.artisan_id
         WHERE rf.status <> 'CANCELLED'
+            AND (ro.payment_method <> 'VNPAY' OR rf.payment_status = 'PAID')
             AND ro.created_at >= ${startUtc}
         GROUP BY roi.artisan_id
     `;

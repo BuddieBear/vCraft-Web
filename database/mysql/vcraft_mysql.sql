@@ -1,7 +1,7 @@
 -- vCraft • MySQL 8.0.43 / InnoDB. Khởi tạo trong schema TRỐNG do người chạy chọn.
 -- Dùng mysql --database=<schema> và dừng ở lỗi đầu tiên. DDL tự commit.
 -- Không dùng --force. Nếu import dở, tạo schema trống khác để chạy lại.
--- Nguồn đối chiếu: 17 migration đến 20261206000000_nullable_news_published_at.
+-- Đối chiếu cấu trúc với 22 migration đến 20261220000400_retail_payments.
 SET NAMES utf8mb4 COLLATE utf8mb4_0900_as_cs;
 SET SESSION time_zone = '+00:00';
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
@@ -311,6 +311,45 @@ CREATE TABLE retail_orders (
     KEY idx_retail_orders_created (created_at DESC),
     KEY idx_retail_orders_status (status),
     CONSTRAINT retail_orders_buyer_id_fkey FOREIGN KEY (buyer_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
+
+CREATE TABLE retail_payment_attempts (
+    `reference` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `order_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `amount` DECIMAL(12,2) NOT NULL,
+    `currency` VARCHAR(3) COLLATE utf8mb4_0900_bin NOT NULL DEFAULT 'VND',
+    `status` VARCHAR(24) COLLATE utf8mb4_0900_bin NOT NULL DEFAULT 'PENDING',
+    `transaction_id` VARCHAR(64) COLLATE utf8mb4_0900_bin NULL,
+    `expires_at` DATETIME(3) NOT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    `settled_at` DATETIME(3) NULL,
+    pending_order_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (IF(status = 'PENDING', order_id, NULL)) VIRTUAL,
+    PRIMARY KEY (reference),
+    CHECK (REGEXP_LIKE(reference, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    CHECK (amount > 0 AND amount = FLOOR(amount)),
+    CHECK (currency = 'VND'),
+    CHECK (status IN ('PENDING', 'PAID', 'CANCELLED', 'FAILED', 'EXPIRED', 'PARTIALLY_REFUNDED', 'REFUNDED')),
+    UNIQUE KEY retail_payment_attempts_transaction_id_key (transaction_id),
+    UNIQUE KEY uq_retail_payment_attempts_pending (pending_order_id),
+    KEY idx_retail_payment_attempts_order (order_id),
+    CONSTRAINT retail_payment_attempts_order_id_fkey FOREIGN KEY (order_id) REFERENCES retail_orders(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
+
+CREATE TABLE retail_payment_refunds (
+    `reference` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `attempt_reference` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `amount` DECIMAL(12,2) NOT NULL,
+    `transaction_id` VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
+    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (reference),
+    CHECK (REGEXP_LIKE(reference, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    CHECK (REGEXP_LIKE(artisan_id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
+    CHECK (amount > 0 AND amount = FLOOR(amount)),
+    UNIQUE KEY retail_payment_refunds_transaction_id_key (transaction_id),
+    UNIQUE KEY retail_payment_refunds_attempt_reference_artisan_id_key (attempt_reference, artisan_id),
+    CONSTRAINT retail_payment_refunds_attempt_reference_fkey FOREIGN KEY (attempt_reference) REFERENCES retail_payment_attempts(reference) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE retail_order_items (

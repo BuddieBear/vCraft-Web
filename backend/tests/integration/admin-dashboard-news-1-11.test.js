@@ -182,7 +182,12 @@ test("admin analytics, report exports and scoped community news", async t => {
             await json(assertPrivate(await call(news + "/" + third, { token: admin, body: changed, method: "PUT" })), 200);
             await json(await call(news + "/" + third, { token: admin, body: { ...changed, isPinned: true }, method: "PUT" }), 409);
             assert.deepEqual((await publicPage({ q: changed.title })).ids, [third]);
-            await json(assertPrivate(await call(news + "/" + third, { token: admin, method: "DELETE" })), 204);
+            const remove = body => call(news + "/" + third, { token: admin, method: "DELETE", body });
+            await json(await remove({ expectedVersion: 0 }), 409, "NEWS_CHANGED");
+            await json(await remove(), 400);
+            await json(await call(news + "/" + changed.slug), 200);
+            await json(assertPrivate(await remove({ expectedVersion: 1 })), 204);
+            await json(await remove({ expectedVersion: 1 }), 404);
             await json(await call(news + "/" + draft.slug), 404);
             const adminUserId = (await json(await call("/auth/me", { token: admin }), 200)).data.id;
             const logs = await prisma.auditLog.findMany({ where: { targetTable: "community_news", targetRecordId: third } });

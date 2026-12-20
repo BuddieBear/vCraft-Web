@@ -18,6 +18,6 @@ export async function editNews(userId, id, data) {
     if (!item) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy tin tức.");
     return item;
 }
-export async function removeNews(userId, id) {
-    if (!(await deleteNews(userId, id)).count) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy tin tức.");
+export async function removeNews(userId, id, expectedVersion) {
+    if (!(await deleteNews(userId, id, expectedVersion)).count) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy tin tức.");
 }

@@ -46,6 +46,7 @@ export function mountNotifications(section, account) {
   const listRequests = createLatestRequest();
   const unreadRequests = createLatestRequest();
   let readRevision = 0;
+  let liveRevision = 0;
 
   function resyncUnreadCount(profile) {
     if (!active || !profile || account.profile !== profile) return;
@@ -226,8 +227,15 @@ export function mountNotifications(section, account) {
     if (markAll.hidden || notificationReadPending(account)) return;
     const restoreFocus = keepFocus(status);
     const profile = account.profile;
+    const before = liveRevision;
     try {
       const res = await markNotificationRead(account, null, markAll);
+      if (!active || account.profile !== profile) return;
+      if (before !== liveRevision || res?.data?.unreadCount > 0) {
+        // The write response may predate the live notification.
+        window.dispatchEvent(new CustomEvent("vcraft:notifications-read", { detail: { refresh: true } }));
+        return;
+      }
       publishRead(profile, { all: true }, res?.data?.unreadCount ?? 0);
       if (active && account.profile === profile) status.textContent = "Đã đánh dấu tất cả thông báo là đã đọc.";
     } catch (error) {
@@ -244,6 +252,7 @@ export function mountNotifications(section, account) {
     if (!active || !section.isConnected || !account.profile) return;
     unreadRequests.abort();
     const item = event.detail;
+    if (item?.id) liveRevision++;
     if (!item?.id || list.querySelector(`[data-id="${CSS.escape(item.id)}"]`)) return;
     list.querySelector("[data-empty-state], [data-skeleton]")?.remove();
     list.prepend(buildCard(item));
@@ -264,6 +273,10 @@ export function mountNotifications(section, account) {
   function onNotificationsRead(event) {
     if (!active || !section.isConnected || !account.profile) return;
     const detail = event.detail;
+    if (detail?.refresh) {
+      sync();
+      return;
+    }
     if (!detail || (detail.all !== true && detail.id == null)) return;
 
     unreadRequests.abort();
