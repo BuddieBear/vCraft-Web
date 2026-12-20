@@ -38,6 +38,13 @@ Kiểm tra bổ sung với `Nếp Vân` cho cùng một kết quả. Xóa tìm k
 | Sợi Mộc | 20.66309, 106.01553 | 09:00–18:00 | `/ho-so-xuong?xuong=b6d6d95a-9dc9-4084-b1a7-841227314d58` |
 | Lượm Tơ | 20.66750, 106.02620 | 07:00–16:00 | `/ho-so-xuong?xuong=a6b5666b-ac2a-420d-9f87-3a74d89da74f` |
 
+## Kiểm tra bổ sung từ mốc f379b98
+
+- [Nghiên cứu](research-phase2-map-recheck.md), [thử lỗi thư viện](swarm-phase2-code.md) và [kiểm tra giao diện](swarm-phase2-browser.md) ghi nhận hiện trạng trước sửa.
+- Ở 1366 px, chọn ghim Lượm Tơ rồi tìm Nếp Vân. Trước sửa, cạnh trái ghim ở −1519 px trong khi khung bản đồ trải từ 89 đến 888 px. Sau sửa, ghim nằm từ 470 đến 506 px. Cả sáu ca sau sửa đều nhìn thấy ghim và mở đúng hồ sơ.
+- Chặn riêng ô Stadia 16/52068/28921.png khi OpenFreeMap đã bị chặn. Sau khi bỏ chặn và thử lại, giao diện có một nền vector và giữ đủ bốn ghim khi không lọc.
+- Ở trang chủ, đặt lại bộ lọc giữ nguyên #ban-do-lang-nghe. Gắn lại bản đồ trong cùng vùng hiển thị để kiểm tra dọn dẹp. Bản đồ mới có bốn ghim và một lớp chứa Leaflet. Bản đồ cũ và bản đồ sau khi tháo đều còn 0 lớp chứa.
+
 ## Giới hạn
 
-Chưa thử thao tác hai ngón trên điện thoại thật hoặc nền ảnh của tên miền triển khai. Kiểm thử lỗi tải một phần và quá hạn bằng cả sự kiện giả lập và [trình duyệt](p2-map/partial.webp), xem [chi tiết](p2-fallback.md).
+Chưa thử thao tác hai ngón trên điện thoại thật hoặc nền ảnh của tên miền triển khai. Đã chặn [một ô ảnh trên trình duyệt](p2-map/partial.webp). Các ca quá hạn dùng đồng hồ giả lập, xem [chi tiết](p2-fallback.md).

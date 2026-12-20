@@ -34,12 +34,12 @@ Tạo dữ liệu riêng với hai xưởng đã duyệt, một hồ sơ chờ d
 
 ## 2. Bản đồ làng nghề
 
-Điểm bắt đầu là [bản đồ xưởng](../frontend/src/pages/artisan-map.page.js) và [cơ chế đổi nền](../frontend/src/pages/map/basemap.js). Kiểm tra từng tình huống với bộ nhớ đệm trống, giữ API của vCraft hoạt động.
+[Kết quả, ảnh và video kiểm thử](p2-results.md). Điểm bắt đầu là [bản đồ xưởng](../frontend/src/pages/artisan-map.page.js) và [cơ chế đổi nền](../frontend/src/pages/map/basemap.js). Kiểm tra từng tình huống với bộ nhớ đệm trống, giữ API của vCraft hoạt động.
 
-- [ ] **Mạng bình thường.** Xác nhận lớp bản đồ thực sự hiển thị. Đối chiếu ghim, nhóm ghim, giờ mở cửa, tọa độ, phóng to, thu nhỏ và liên kết hồ sơ với dữ liệu xưởng được phép công khai.
-- [ ] **Nền chi tiết lỗi.** Chặn OpenFreeMap hoặc tắt WebGL. Kiểm tra lớp nền ảnh thay thế, ghim và popup.
-- [ ] **Mất toàn bộ dịch vụ bản đồ ngoài.** Nếu nền trống, hiển thị giải thích, danh sách xưởng có tìm kiếm và đường dẫn hồ sơ. Không để giao diện chờ vô hạn. Thử khôi phục kết nối và bấm thử lại.
-- [ ] **Đạt khi** cả ba tình huống dùng được trên hai kích thước màn hình, có thể tìm và mở đúng xưởng, khôi phục không nhân đôi ghim. Phân biệt rõ nền trực tuyến đã tải với trường hợp chỉ có danh sách.
+- [x] **Mạng bình thường.** Xác nhận lớp bản đồ thực sự hiển thị. Đối chiếu ghim, nhóm ghim, giờ mở cửa, tọa độ, phóng to, thu nhỏ và liên kết hồ sơ với dữ liệu xưởng được phép công khai.
+- [x] **Nền chi tiết lỗi.** Chặn OpenFreeMap hoặc tắt WebGL. Kiểm tra lớp nền ảnh thay thế, ghim và popup.
+- [x] **Mất toàn bộ dịch vụ bản đồ ngoài.** Nếu nền trống, hiển thị giải thích, danh sách xưởng có tìm kiếm và đường dẫn hồ sơ. Không để giao diện chờ vô hạn. Thử khôi phục kết nối và bấm thử lại.
+- [x] **Đạt khi** cả ba tình huống dùng được trên hai kích thước màn hình, có thể tìm và mở đúng xưởng, khôi phục không nhân đôi ghim. Phân biệt rõ nền trực tuyến đã tải với trường hợp chỉ có danh sách.
 
 ## 3. Danh mục lớn và hiệu năng
 

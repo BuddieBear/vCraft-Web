@@ -15,4 +15,3 @@
 ## ISSUES / BLOCKED
 
 Không phát hiện gap trong các ca trên. Sau khi thử lại nền ở 390 px, ghim nhóm nằm ngoài vùng nhìn. Bấm “Về Nha Xá” đưa ghim vào vùng nhìn. Ở cả hai kích thước, bấm liên kết hồ sơ đầu tiên trong popup mở `/ho-so-xuong?xuong=4fde46bf-8f9f-425e-a97a-798fef9e668e` với tiêu đề cấp 1 “Xưởng Nếp Vân”. Cảnh báo phiên Chrome cũ hơn bản stable xuất hiện nhưng không ảnh hưởng ca kiểm thử.
-
