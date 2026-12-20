@@ -76,6 +76,15 @@ export function setCartItem(userId, productId, quantity) {
     });
 }
 
+async function createOrderNotifications(tx, { data, select }) {
+    if (db.dialect === "mysql") {
+        const records = [];
+        for (const row of data) records.push(await tx.notification.create({ data: row, select }));
+        return records;
+    }
+    return tx.notification.createManyAndReturn({ data, select });
+}
+
 export async function checkoutOrder(userId, details, confirmedItems) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
@@ -113,7 +122,7 @@ export async function checkoutOrder(userId, details, confirmedItems) {
             select: { userId: true },
         });
         if (artisanUsers.length) {
-            createdNotifications = await tx.notification.createManyAndReturn({
+            createdNotifications = await createOrderNotifications(tx, {
                 data: artisanUsers.map(({ userId: recipient }) => ({
                     userId: recipient,
                     title: "Đơn bán lẻ mới",
@@ -362,7 +371,7 @@ export async function transitionOrder(actor, orderId, status, paymentCollected) 
                 select: { userId: true },
             });
             if (artisanUsers.length) {
-                const artisanNotes = await tx.notification.createManyAndReturn({
+                const artisanNotes = await createOrderNotifications(tx, {
                     data: artisanUsers.map(({ userId: recipient }) => ({
                         userId: recipient,
                         title: "Đơn bán lẻ đã bị hủy",

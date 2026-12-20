@@ -35,6 +35,41 @@ test("application startup selects one dialect per process and redacts invalid in
     }
 });
 
+test("MySQL startup requires matching, local, test-only URLs without leaking credentials", () => {
+    const url = new URL("../../src/database/adapter.js", import.meta.url);
+    const source = `import { db } from "${url.href}"; process.stdout.write(db.dialect);`;
+    const local = "mysql://test:private-p4@127.0.0.1:13347/vcraft_mysql_test_p4_unit";
+    function start(target, overrides) {
+        const env = { ...process.env, NODE_ENV: "test", DATABASE_DIALECT: "mysql",
+            DATABASE_URL: target, MYSQL_TEST_DATABASE_URL: target, MIGRATION_DATABASE_URL: target, ...overrides };
+        const result = spawnSync(process.execPath, ["--input-type=module", "-e", source], { env, encoding: "utf8" });
+        assert.ifError(result.error);
+        assert.doesNotMatch(result.stderr, /private-p4|vcraft_mysql_test_p4_unit/);
+        return result;
+    }
+    assert.equal(start(local).stdout, "mysql");
+    for (const overrides of [{ NODE_ENV: "production" }, { MYSQL_TEST_DATABASE_URL: "" },
+        { MIGRATION_DATABASE_URL: local + "2" }, { DATABASE_DIALECT: "postgresql" }]) {
+        assert.notEqual(start(local, overrides).status, 0);
+    }
+    for (const invalid of [local.replace("127.0.0.1", "example.test"), local.replace("mysql:", "postgresql:"),
+        local.replace("test_p4", "demo"), local + "?socket=/tmp/mysql.sock"]) {
+        assert.notEqual(start(invalid).status, 0);
+    }
+});
+
+test("MySQL locks the order in the caller transaction and rejects unimplemented operations", async () => {
+    const mysql = createDatabaseAdapter({ dialect: "mysql" });
+    const tx = { $queryRaw(strings, id) {
+        assert.match(strings.join("?"), /FROM retail_orders WHERE id = \? FOR UPDATE/);
+        return id;
+    } };
+    assert.equal(await mysql.locks.lockRetailOrder(tx, "order"), "order");
+    for (const method of Object.values(mysql.analytics)) {
+        await assert.rejects(method({}), { code: "UNSUPPORTED_DATABASE_OPERATION" });
+    }
+});
+
 test("health repository can use an isolated provider with the shared Prisma client", async () => {
     const clients = [];
     const provider = { ...db, health: { probeDatabase: async client => clients.push(client) } };
