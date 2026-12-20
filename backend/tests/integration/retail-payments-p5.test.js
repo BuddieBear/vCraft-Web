@@ -93,7 +93,7 @@ async function purchase(t, prices = ["100000"], expected = 201) {
             totalQuantity: 5, status: "COMPLETED", productionSteps: [],
         } });
         const quantity = prices.length === 1 ? 2 : 1;
-        products.push({ artisanId, productId, batchId, seller });
+        products.push({ artisanId, productId, batchId, seller, quantity });
         await request("/retail/cart/" + productId, 200, { token, method: "PUT", body: { quantity } });
         confirmedItems.push({ productId, quantity, unitPrice, saleUnit: "PIECE" });
     }
@@ -134,14 +134,14 @@ async function purchase(t, prices = ["100000"], expected = 201) {
         assert.equal(saved.status, total === "0" ? "CANCELLED" : "PENDING");
         assert.equal(saved.totalAmount.toString(), total);
         assert.equal(saved.fulfillments.length, products.length);
-        for (const [i, { artisanId, productId, batchId }] of products.entries()) {
+        for (const [i, { artisanId, productId, batchId, quantity }] of products.entries()) {
             const part = saved.fulfillments.find(row => row.artisanId === artisanId);
             assert.equal(part.status, stocks[i] === 5 ? "CANCELLED" : "PENDING");
             if (stocks[i] !== 5 || total === "0") assert.equal(part.paymentStatus, paymentStatus);
             const product = await prisma.product.findUniqueOrThrow({ where: { id: productId } });
             assert.equal(product.stockQuantity, stocks[i]);
             const lots = await prisma.retailItemLot.findMany({ where: { batchId } });
-            assert.deepEqual(lots.map(lot => lot.quantity), stocks[i] === 5 ? [] : [5 - stocks[i]]);
+            assert.deepEqual(lots.map(lot => lot.quantity), stocks[i] === 5 ? [] : [quantity]);
         }
     }
     await verify("PENDING", "UNPAID", "200000", prices.length === 1 ? [3] : [4, 4]);
@@ -313,4 +313,22 @@ test("P5 an expired callback racing the timeout job never captures or restores t
     await prisma.retailPaymentAttempt.update({ where: { reference: event.reference }, data: { expiresAt: new Date(0) } });
     await Promise.all([ipn(event, 409), expireMockPayments()]);
     await verify("EXPIRED", "UNPAID", "0", [5]);
+});
+
+test("P5 a stock overflow during expiry does not block unrelated orders", async t => {
+    const blocked = await purchase(t);
+    const other = await purchase(t);
+    const where = { id: blocked.products[0].productId };
+    await prisma.product.update({ where, data: { stockQuantity: 2147483647 } });
+    for (const [index, order] of [blocked, other].entries()) {
+        await prisma.retailPaymentAttempt.update({
+            where: { reference: order.event.reference }, data: { expiresAt: new Date(index * 1000) },
+        });
+    }
+    await assert.rejects(expireMockPayments(), AggregateError);
+    await other.verify("EXPIRED", "UNPAID", "0", [5]);
+    await blocked.verify("PENDING", "UNPAID", "200000", [2147483647]);
+    await prisma.product.update({ where, data: { stockQuantity: 3 } });
+    await expireMockPayments();
+    await blocked.verify("EXPIRED", "UNPAID", "0", [5]);
 });

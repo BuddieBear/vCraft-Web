@@ -26,7 +26,16 @@ export function readPendingPayment(buyerId, orderId) {
 export async function expireMockPayments() {
     requireMock();
     const pending = await overdueAttempts();
-    for (const { reference } of pending) await settlePayment(reference);
+    const failures = [];
+    for (const { reference } of pending) {
+        try {
+            await settlePayment(reference);
+        } catch (error) {
+            // Each order has its own transaction. A failed hold stays pending for the next sweep.
+            failures.push(error);
+        }
+    }
+    if (failures.length) throw new AggregateError(failures, "Could not expire every pending payment.");
 }
 
 // The input statement is supplied independently by the simulated provider for this Vietnam calendar day.
