@@ -162,13 +162,16 @@ function rasterBasemap(L, map, message, retry, signal) {
     else failed = true;
     if (timedOut) report();
   }
+  layer.on("tileloadstart", event => {
+    if (active) tiles.set(event.tile, { ok: null, zoom: event.coords.z });
+  });
   layer.on("tileerror", event => record(event, false));
   layer.on("tileload", event => record(event, true));
   layer.on("tileunload", event => tiles.delete(event.tile));
   function report() {
     if (!active) return;
     let hasSuccess = loaded;
-    let hasError = failed;
+    let hasError = failed || (timedOut && !tiles.size);
     // Leaflet retains tiles outside the viewport and across loading batches.
     if (tiles.size) {
       const view = map.getContainer().getBoundingClientRect();
@@ -183,7 +186,7 @@ function rasterBasemap(L, map, message, retry, signal) {
       }
     }
     retry.textContent = !hasSuccess ? "Thử tải lại" : "Thử tải nền chi tiết";
-    message.textContent = !hasError && !timedOut && hasSuccess
+    message.textContent = !hasError && hasSuccess
       ? "Đang dùng bản đồ tiêu chuẩn."
       : hasSuccess
       ? "Một phần nền bản đồ chưa tải được."

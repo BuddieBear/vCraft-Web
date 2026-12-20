@@ -155,6 +155,23 @@ test("a late tile restores partial feedback without a batch load", async t => {
   assert.match(h.message.textContent, /tiêu chuẩn/i);
 });
 
+test("a stalled tile outside the viewport does not mark a complete view as partial", async t => {
+  const h = await mount(t);
+  const box = { left: 0, top: 0, right: 256, bottom: 256 };
+  h.map.getContainer = () => ({ getBoundingClientRect: () => box });
+  h.map.getZoom = () => 10;
+  let pendingBox = box;
+  const pending = { tile: { getBoundingClientRect: () => pendingBox }, coords: { z: 10 } };
+  h.raster.emit("tileloadstart", pending);
+  pendingBox = { ...box, left: 256, right: 512 };
+  h.raster.emit("tileload", { tile: { getBoundingClientRect: () => box }, coords: { z: 10 } });
+  t.mock.timers.tick(12_000);
+  assert.match(h.message.textContent, /tiêu chuẩn/i);
+  pendingBox = { ...box, left: 128, right: 384 };
+  h.map.emit("moveend");
+  assert.match(h.message.textContent, /một phần/i);
+});
+
 test("only visible retained tiles contribute to later batches", async t => {
   const h = await mount(t);
   const box = { left: 0, top: 0, right: 300, bottom: 300 };
