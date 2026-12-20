@@ -2,7 +2,7 @@
 const MAX_STREAMS_PER_USER = 5;
 const HEARTBEAT_MS = 25_000;
 
-/** @type {Map<string, Set<{ response: any, jti: string, heartbeat: any, close: () => void }>>} */
+/** @type {Map<string, Set<{ response: any, role: string, jti: string, heartbeat: any, close: () => void }>>} */
 const clientsByUser = new Map();
 
 function writeEvent(response, event, payload) {
@@ -51,6 +51,7 @@ export function subscribeNotificationStream({ userId, jti, request, response, un
 
     client = {
         response,
+        role: request.user?.role,
         jti,
         heartbeat: null,
         close(reasonEvent) {
@@ -119,6 +120,18 @@ export function publishNotificationEvent(userId, event, payload) {
     for (const client of [...clients]) {
         if (!writeEvent(client.response, event, payload)) {
             client.close();
+        }
+    }
+}
+
+// An invalidation carries no order data and does not increase the unread count.
+export function publishRetailChange(workshopUsers = [], sourceJti) {
+    const recipients = new Set(workshopUsers);
+    for (const [userId, clients] of clientsByUser) {
+        for (const client of clients) {
+            if (sourceJti && client.jti === sourceJti) continue;
+            if (client.role !== "ADMIN" && !(client.role === "ARTISAN" && recipients.has(userId))) continue;
+            if (!writeEvent(client.response, "retail-change", {})) client.close();
         }
     }
 }

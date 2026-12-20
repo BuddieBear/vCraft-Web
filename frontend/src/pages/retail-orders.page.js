@@ -1,4 +1,5 @@
 import { request, signedIn } from "../api/http.js";
+import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { captureDetails, preserveScroll, restoreDetails, restoreScroll } from "../components/partial-updates.js";
@@ -29,6 +30,7 @@ export function mountRetailOrders(section, account) {
         <div class="retail-status-tabs" role="group" aria-label="Lọc theo trạng thái"></div>
       </div>
       <p role="status" class="trade-feedback"></p>
+      <p data-order-change role="status" hidden>Có thay đổi đơn hàng. Chọn “Tải lại đơn lẻ” sau khi hoàn tất thao tác.</p>
     </div>
     <div class="trade-content retail-order-list" hidden></div>
     <div class="trade-toolbar retail-pagination" role="group" aria-label="Phân trang đơn bán lẻ" hidden>
@@ -37,6 +39,8 @@ export function mountRetailOrders(section, account) {
       <button type="button" class="button button-outline" data-next>Trang sau</button>
     </div>`;
   const refresh = section.querySelector("[data-refresh]");
+  const orderChange = section.querySelector("[data-order-change]");
+  let liveTimer;
   const toolbar = section.querySelector(".retail-toolbar");
   const title = section.querySelector("h1");
   const access = section.querySelector(".retail-access");
@@ -164,6 +168,8 @@ export function mountRetailOrders(section, account) {
   let displayedPage;
   async function load(targetPage = page, message = "", recoverPage = true, savedScrollY = window.scrollY) {
     if (paused) return;
+    clearTimeout(liveTimer);
+    orderChange.hidden = true;
     searchControl.cancel();
     const { signal, isCurrent } = requests.next();
     access.replaceChildren();
@@ -381,6 +387,8 @@ export function mountRetailOrders(section, account) {
         syncControls();
         if (updated && profile === account.profile) restoreScroll(savedScrollY);
         if (staleOrderError) await load(page, staleOrderError.message, true, savedScrollY);
+        // Search narrows the page counts, but the navigation covers all orders.
+        if ((updated || staleOrderError) && profile === account.profile) refreshBackofficeBadge("retailOrders");
       }
     });
     card.append(form);
@@ -404,7 +412,10 @@ export function mountRetailOrders(section, account) {
     pagination.hidden = true;
     load(page);
   });
-  refresh.addEventListener("click", () => load());
+  refresh.addEventListener("click", () => {
+    refreshBackofficeBadge("retailOrders");
+    load();
+  });
   for (const key of allTabKeys) {
     tabButtons[key].addEventListener("click", () => {
       if (saving) return;
@@ -434,8 +445,29 @@ export function mountRetailOrders(section, account) {
       load();
     },
   });
+  function onOrderNotification(event) {
+    if (paused || toolbar.hidden) return;
+    if (event.type === "vcraft:notification" && event.detail?.linkUrl !== sitePaths.retailOrders) return;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => {
+      // Replacing cards mid-action can discard the payment confirmation.
+      if (saving || confirming || loading || search === document.activeElement ||
+          content.contains(document.activeElement) || content.querySelector("input:checked")) {
+        orderChange.hidden = false;
+        return;
+      }
+      load();
+    }, 400);
+  }
+  window.addEventListener("vcraft:notification", onOrderNotification);
+  window.addEventListener("vcraft:retail-change", onOrderNotification);
   bindPageLifecycle(persisted => {
     paused = true;
+    clearTimeout(liveTimer);
+    if (!persisted) {
+      window.removeEventListener("vcraft:notification", onOrderNotification);
+      window.removeEventListener("vcraft:retail-change", onOrderNotification);
+    }
     if (persisted) searchControl.cancel();
     else searchControl.dispose();
     requests.abort();

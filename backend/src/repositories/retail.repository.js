@@ -8,7 +8,7 @@ import { retailStatusLabel, retailOrderLink } from "../../../frontend/src/data/r
 import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
-import { publishNotificationsCreated } from "../realtime/notification-stream.js";
+import { publishNotificationsCreated, publishRetailChange } from "../realtime/notification-stream.js";
 
 function findCheckoutBuyer(tx, userId) {
         return tx.user.findFirst({ where: { id: userId, isActive: true, role: "BUYER" }, select: { id: true } });
@@ -130,6 +130,7 @@ export async function checkoutOrder(userId, details, confirmedItems) {
         return order;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     publishNotificationsCreated(createdNotifications);
+    if (result) publishRetailChange();
     return result;
 }
 
@@ -276,15 +277,17 @@ function nextPayment(order, part, status, paymentCollected) {
 
 export async function transitionWorkshopOrder(actor, orderId, artisanId, status, paymentCollected) {
     let createdNotifications = [];
+    let workshopUser;
     const result = await prisma.$transaction(async tx => {
         createdNotifications = [];
         await db.locks.lockRetailOrder(tx, orderId);
         if (actor.role !== "ARTISAN" && actor.role !== "ADMIN") return null;
         const part = await tx.retailFulfillment.findFirst({
             where: { orderId, artisanId, ...(actor.role === "ARTISAN" && { artisan: assignedArtisan(actor.id) }) },
-            include: { order: { include: { fulfillments: true, items: { orderBy: { productId: "asc" } } } } },
+            include: { artisan: { select: { userId: true } }, order: { include: { fulfillments: true, items: { orderBy: { productId: "asc" } } } } },
         });
         if (!part) return null;
+        workshopUser = part.artisan.userId;
         const { order } = part;
         if (status === "CANCELLED") {
             if (paymentCollected || !cancellable(part)) throw new Error("Invalid order transition");
@@ -308,19 +311,22 @@ export async function transitionWorkshopOrder(actor, orderId, artisanId, status,
         return updated;
     });
     publishNotificationsCreated(createdNotifications);
+    if (result) publishRetailChange([workshopUser], actor.jti);
     return result;
 }
 
 export async function transitionOrder(actor, orderId, status, paymentCollected) {
     let createdNotifications = [];
+    let workshopUsers;
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
         await db.locks.lockRetailOrder(tx, orderId);
         const order = await tx.retailOrder.findUnique({ where: { id: orderId }, include: {
-            fulfillments: true,
+            fulfillments: { include: { artisan: { select: { userId: true } } } },
             items: { orderBy: { productId: "asc" }, select: { id: true, productId: true, quantity: true, artisanId: true } },
         } });
         if (!order) return null;
+        workshopUsers = order.fulfillments.map(part => part.artisan.userId);
         if (actor.role === "BUYER") {
             if (actor.id !== order.buyerId || status !== "CANCELLED") return null;
             if (order.status !== "PENDING") throw new Error("Invalid order transition");
@@ -372,5 +378,6 @@ export async function transitionOrder(actor, orderId, status, paymentCollected) 
         return updated;
     });
     publishNotificationsCreated(createdNotifications);
+    if (result) publishRetailChange(actor.role === "BUYER" ? [] : workshopUsers, actor.jti);
     return result;
 }

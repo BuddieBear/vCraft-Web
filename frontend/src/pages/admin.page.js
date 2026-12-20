@@ -1,4 +1,5 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
+import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
 import { validatePasswordBytes } from "../data/password-policy.js";
@@ -154,6 +155,7 @@ function reviewPanel(item, decide, listStatus, mutations) {
             });
           } catch (error) {
             if (error.status === 409) {
+              refreshBackofficeBadge("administration");
               shouldRestoreFocus = false;
               loaded = false;
               const warning = document.createElement("p");
@@ -471,7 +473,10 @@ export function mountArtisanAdministration(section, account) {
         cardSnapshots,
         status,
         mutations,
-        onReload: load,
+        onReload: (...args) => {
+          refreshBackofficeBadge("administration");
+          return load(...args);
+        },
         onSave: save,
       }));
       preserveScroll(() => {
@@ -550,6 +555,7 @@ export function mountArtisanAdministration(section, account) {
     const trigger = event.submitter ?? form.querySelector('button[type="submit"]');
     save(trigger, async () => {
       await request("/admin/artisans", { method: "POST", auth: true, body });
+      refreshBackofficeBadge("administration");
       form.reset();
       if (issueSection) issueSection.open = false;
       activeStatus = "PENDING";

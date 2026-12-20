@@ -405,6 +405,8 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
             setUnreadCount(payload?.unreadCount ?? 0);
             updateConnectionPill();
             if (dialog.open) refreshDrawer();
+          } else if (eventName === "retail-change") {
+            dispatch("vcraft:retail-change", {});
           } else if (eventName === "notification" && payload) {
             setUnreadCount(unreadCount + 1);
             if (!drawerItems.some(entry => entry.id === payload.id)) {

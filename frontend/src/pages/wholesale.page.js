@@ -1,4 +1,5 @@
 import { batchPath } from "../components/public-lots.js";
+import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { bindPageLifecycle } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
@@ -189,6 +190,9 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     } finally {
       busy = false;
       syncControls();
+      if ((saved || conflictReload) && profile === account.profile && !workshop && !journal) {
+        refreshBackofficeBadge(bidding ? "bidding" : "wholesale");
+      }
       if (saved && profile === account.profile) restoreScroll(savedScrollY);
       if (failure) {
         if (conflictReload) {
@@ -429,6 +433,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         if (!discard || view !== visibleView || view?.controller.signal.aborted) return;
       } finally { confirming = false; }
     }
+    if (!workshop && !journal) refreshBackofficeBadge(bidding ? "bidding" : "wholesale");
     if (refreshWorkshop) {
       confirming = true;
       try {

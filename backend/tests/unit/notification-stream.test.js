@@ -5,6 +5,7 @@ import {
     closeAllNotificationStreams,
     getActiveStreamCount,
     publishNotificationEvent,
+    publishRetailChange,
     revokeSessionStreams,
     subscribeNotificationStream,
 } from "../../src/services/notification-stream.js";
@@ -34,6 +35,31 @@ function createFakeStream() {
 
 test.afterEach(() => {
     closeAllNotificationStreams();
+});
+
+test("retail changes reach only admins and affected workshop sessions without exposing order data", () => {
+    function listen(userId, role, jti = userId) {
+        const { req, res } = createFakeStream();
+        req.user = { role };
+        subscribeNotificationStream({ userId, jti, request: req, response: res, unreadCount: 0 });
+        res.chunks.length = 0;
+        return res.chunks;
+    }
+    const admin = listen("admin", "ADMIN");
+    const seller = listen("seller", "ARTISAN");
+    const source = listen("seller", "ARTISAN", "source");
+    const unrelated = listen("unrelated", "ARTISAN");
+    const buyer = listen("buyer", "BUYER");
+    publishRetailChange(["seller"], "source");
+    const event = "event: retail-change\ndata: {}\n\n";
+    assert.deepEqual(admin, [event]);
+    assert.deepEqual(seller, [event]);
+    assert.deepEqual(source, []);
+    assert.deepEqual(unrelated, []);
+    assert.deepEqual(buyer, []);
+    publishRetailChange();
+    assert.deepEqual(admin, [event, event]);
+    assert.deepEqual(seller, [event]);
 });
 
 test("subscribeNotificationStream sets SSE headers, sends connected, and cleans listeners on disconnect", () => {
