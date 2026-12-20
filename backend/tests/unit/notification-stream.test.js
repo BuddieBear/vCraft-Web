@@ -52,13 +52,13 @@ test("retail changes reach only admins and affected workshop sessions without ex
     const buyer = listen("buyer", "BUYER");
     publishRetailChange(["seller"], "source");
     const event = "event: retail-change\ndata: {}\n\n";
-    assert.deepEqual(admin, [event]);
+    assert.deepEqual(admin, []);
     assert.deepEqual(seller, [event]);
     assert.deepEqual(source, []);
     assert.deepEqual(unrelated, []);
     assert.deepEqual(buyer, []);
     publishRetailChange();
-    assert.deepEqual(admin, [event, event]);
+    assert.deepEqual(admin, []);
     assert.deepEqual(seller, [event]);
 });
 

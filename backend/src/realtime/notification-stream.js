@@ -130,7 +130,7 @@ export function publishRetailChange(workshopUsers = [], sourceJti) {
     for (const [userId, clients] of clientsByUser) {
         for (const client of clients) {
             if (sourceJti && client.jti === sourceJti) continue;
-            if (client.role !== "ADMIN" && !(client.role === "ARTISAN" && recipients.has(userId))) continue;
+            if (client.role !== "ARTISAN" || !recipients.has(userId)) continue;
             if (!writeEvent(client.response, "retail-change", {})) client.close();
         }
     }
