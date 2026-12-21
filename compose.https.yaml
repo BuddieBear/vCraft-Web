@@ -1,0 +1,20 @@
+services:
+  web:
+    environment:
+      PUBLIC_APP_URL: https://${DOMAIN:?Set DOMAIN}
+      QR_BASE_URL: https://${DOMAIN}/trace
+  migrate:
+    environment:
+      QR_BASE_URL: https://${DOMAIN}/trace
+  nginx:
+    environment:
+      DOMAIN: ${DOMAIN}
+      NGINX_ENVSUBST_FILTER: "^DOMAIN"
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes: !override
+      - ./deploy/vps/https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/vps/proxy.conf:/etc/nginx/vcraft-proxy.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/acme:/var/www/acme:ro

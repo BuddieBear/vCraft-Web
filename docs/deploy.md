@@ -1,5 +1,7 @@
 # Hướng dẫn triển khai vCraft
 
+Để triển khai một máy chủ với Nginx, Docker Compose, PostgreSQL 18 và HTTPS, xem [quy trình VPS](vps.md).
+
 vCraft chạy dưới dạng một tiến trình Node.js 22 + Express phục vụ đồng thời giao diện tĩnh (`frontend/`) và REST API (`/api`) trên cùng một origin, kết nối PostgreSQL 18 và lưu tệp ảnh tải lên trên hệ thống tệp cục bộ hoặc volume gắn ngoài.
 
 ## 1. Biến môi trường cần thiết & lưu ý bảo mật
