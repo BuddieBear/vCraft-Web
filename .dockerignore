@@ -3,6 +3,7 @@
 node_modules
 **/.env
 **/.env.*
+.env.vps
 storage/uploads
 docs
 database/mysql

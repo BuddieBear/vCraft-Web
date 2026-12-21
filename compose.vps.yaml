@@ -1,0 +1,79 @@
+name: vcraft-vps
+
+x-image: &image
+  image: vcraft-vps:local
+  pull_policy: never
+
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vcraft
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?Set PG_ADMIN_PASSWORD}
+      APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/vps/init.sql:/docker-entrypoint-initdb.d/01-roles.sql:ro
+      - ./database/postgresql:/sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "vcraft"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  migrate:
+    <<: *image
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: &migration postgresql://vcraft_migrator:${MIGRATOR_PASSWORD}@db:5432/vcraft
+      MIGRATION_DATABASE_URL: *migration
+      QR_BASE_URL: ${SITE_URL:-http://127.0.0.1:18088}/trace
+    command: ["npm", "run", "db:migrate"]
+
+  grants:
+    image: postgres:18-bookworm
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      PGPASSWORD: ${MIGRATOR_PASSWORD}
+    volumes:
+      - ./database/postgresql:/sql:ro
+    command: ["psql", "-h", "db", "-U", "vcraft_migrator", "-d", "vcraft", "-v", "target_db=vcraft", "-v", "app_role=vcraft_app", "-f", "/sql/grant-runtime.sql"]
+
+  web:
+    <<: *image
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on:
+      grants: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgresql://vcraft_app:${APP_PASSWORD}@db:5432/vcraft
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      TRUST_PROXY: "1"
+      PUBLIC_APP_URL: ${SITE_URL:-http://127.0.0.1:18088}
+      QR_BASE_URL: ${SITE_URL:-http://127.0.0.1:18088}/trace
+    volumes:
+      - uploads:/app/storage/uploads
+    healthcheck:
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      web: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:18088:80"
+    volumes:
+      - ./deploy/vps/local.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/vps/proxy.conf:/etc/nginx/vcraft-proxy.conf:ro
+
+volumes:
+  pgdata:
+  uploads:
