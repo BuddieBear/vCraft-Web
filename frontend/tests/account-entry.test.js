@@ -39,3 +39,18 @@ test("account drawer offers only current-session logout", () => {
   assert.match(page, /data-logout>Đăng xuất<\/button>/);
   assert.doesNotMatch(page, /logout-all|logout-confirm/);
 });
+
+test("account phone errors use profile wording", () => {
+  const page = readFileSync(new URL("../src/pages/login.page.js", import.meta.url), "utf8");
+  assert.match(page, /name: "phone", message: accountPhoneError/);
+});
+
+test("the manual recovery field shows the pasted token or link and suggests one-time codes", () => {
+  const page = readFileSync(new URL("../login.html", import.meta.url), "utf8");
+  const input = page.match(/<input\b[^>]*\bid="manual-reset-token"[^>]*>/)?.[0] ?? "";
+  assert.match(input, /\btype="text"/);
+  assert.match(input, /\bautocomplete="one-time-code"/);
+  assert.match(input, /\bautocapitalize="none"/);
+  assert.match(input, /\bspellcheck="false"/);
+  assert.match(input, /\brequired\b/);
+});

@@ -7,7 +7,7 @@ import { enhanceDialog } from "../components/dialog-ux.js";
 import { bindFormErrors, clearFormErrors, clearFormFieldError, showFormErrors } from "../components/form-errors.js";
 import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
-import { normalizeIdentifier, normalizeVietnamesePhone, recipientPhoneError, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
+import { accountPhoneError, normalizeIdentifier, normalizeVietnamesePhone, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 
 import { roleLabel } from "../data/display-labels.js";
@@ -324,7 +324,7 @@ export function mountAccount(dialog, trigger) {
         fieldErrors.push({ name: "username", message: usernameError });
       }
       if (phone && !validRecipientPhone(phone)) {
-        fieldErrors.push({ name: "phone", message: recipientPhoneError });
+        fieldErrors.push({ name: "phone", message: accountPhoneError });
       }
       if (fieldErrors.length) {
         feedback.textContent = "";

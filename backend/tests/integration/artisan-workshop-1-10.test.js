@@ -144,14 +144,18 @@ test("workshop review, editing, certificates and product publishing respect arti
         result(await openQuotes(artisan), 403);
         result(await bid(artisan), 409);
         const revised = result(await patch(artisan, { artisanTitle: "Nghệ nhân Nha Xá" }), 200);
-        const resubmitted = await submit(artisan);
+        const otherSession = await login(email, password);
+        const concurrentSubmissions = await Promise.all([submit(artisan), submit(otherSession)]);
+        const [resubmitted, duplicate] = concurrentSubmissions.sort((first, second) => first.status - second.status);
         assertPrivate(resubmitted);
         assert.equal(result(resubmitted, 200).verificationStatus, "PENDING");
         assert.equal(resubmitted.json.data.reviewVersion, revised.reviewVersion + 1);
+        assert.equal((await own()).reviewVersion, revised.reviewVersion + 1);
+        result(duplicate, 409, "CONFLICT");
+        result(await submit(artisan), 409, "CONFLICT");
         assert.equal(await prisma.notification.count({ where: {
             userId: adminId, title: "Hồ sơ xưởng nộp lại chờ duyệt", message: identity.workshopName,
         } }), 1);
-        result(await submit(artisan), 409, "CONFLICT");
         await review("APPROVED");
         assert.equal((await authWorkshop(artisan)).verificationStatus, "APPROVED");
         result(await submit(artisan), 409, "CONFLICT");

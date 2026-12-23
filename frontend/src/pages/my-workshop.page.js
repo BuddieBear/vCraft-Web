@@ -130,7 +130,18 @@ export async function workshopView(root, tools) {
   if (tools.signal.aborted) return;
   const banner = renderWorkshopStatusBanner(workshop);
   if (workshop.verificationStatus === "APPROVED") banner.append(workshopLinks(workshop));
-  if (workshop.verificationStatus === "REJECTED") banner.append(tools.button("Nộp lại hồ sơ để duyệt", () => write("/artisans/me/resubmit")));
+  if (workshop.verificationStatus === "REJECTED") {
+    let canResubmit = true;
+    banner.append(tools.button("Nộp lại hồ sơ để duyệt", async () => {
+      if (!canResubmit || tools.signal.aborted) return false;
+      canResubmit = false;
+      const { data } = await write("/artisans/me/resubmit").catch(error => {
+        canResubmit = true;
+        throw error;
+      });
+      if (!tools.signal.aborted) banner.replaceWith(renderWorkshopStatusBanner(data));
+    }));
+  }
   root.append(banner);
   const profile = card(root, workshop.workshopName, workshop.address, "h2");
   profile.classList.add("workshop-profile-editor");
