@@ -28,18 +28,19 @@ export function icon(name) {
 
 // Making the focused control (or its container) inert/disabled drops focus to <body>. Call this before going busy and
 // the returned function once idle: it refocuses that control, or else the first fallback (e.g. the status line) that takes focus.
+// A disabled control keeps focus until the next frame, so a fast response still sees it as active.
+export const focusLost = () => document.activeElement === document.body || document.activeElement?.disabled === true;
+
 export function keepFocus(...fallbacks) {
   const before = document.activeElement;
-  // A disabled control keeps focus until the next frame, so a fast response still sees it as active.
-  const lost = () => document.activeElement === document.body || document.activeElement?.disabled === true;
   return options => {
-    if (!lost() || before === document.body) return;
+    if (!focusLost() || before === document.body) return;
     for (const target of [before, ...fallbacks]) {
       if (!target?.isConnected) continue;
       // Only make plain text focusable; a fallback button must stay in the Tab order.
       if (target !== before && target.tabIndex < 0) target.tabIndex = -1;
       target.focus(target === before ? options : { preventScroll: true });
-      if (!lost()) return;
+      if (!focusLost()) return;
     }
   };
 }

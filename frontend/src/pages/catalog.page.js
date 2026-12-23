@@ -313,7 +313,7 @@ export function mountCatalog(container) {
         count.textContent = "Chưa cập nhật được kết quả. Đang hiển thị kết quả trước đó.";
         retry.hidden = false;
       } else {
-        count.textContent = "";
+        count.textContent = "Chưa tải được sản phẩm.";
         pagination.hidden = true;
         grid.replaceChildren(createErrorState({
           error, onRetry: () => update(), live: "assertive",
