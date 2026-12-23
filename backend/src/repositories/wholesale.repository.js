@@ -217,11 +217,32 @@ export function listBuyerQuotesWithCounts(buyerId, options) {
         (tx, id) => tx.quotationRequest.findMany({ where: { id, buyerId } }));
 }
 
+// Broadcast recipients are delivery history, not a restriction on future bidders.
+// Read all invitations for the page together and never return account identifiers.
+async function adminPageRows(tx, id) {
+    const rows = await tx.quotationRequest.findMany({
+        where: { id, cancelledFromDraft: false, status: { not: "DRAFT" } }, include: adminQuoteRelations,
+    });
+    const broadcasts = new Map(rows.filter(row => !row.targetArtisanId && !row.recipients.length
+        && row.status !== "PENDING_DISPATCH").map(row => [biddingPagePath(row.id), row]));
+    if (broadcasts.size) {
+        const delivered = await tx.notification.findMany({
+            where: { type: "QUOTE_REQUEST", linkUrl: { in: [...broadcasts.keys()] } },
+            select: { linkUrl: true, user: { select: { artisanProfile: { select: { id: true, workshopName: true } } } } },
+        });
+        for (const { linkUrl, user } of delivered) {
+            const profile = user.artisanProfile;
+            if (profile) broadcasts.get(linkUrl).recipients.push({
+                artisanId: profile.id, artisan: { workshopName: profile.workshopName },
+            });
+        }
+    }
+    return rows.map(withBidAvailability).map(quote => ({ ...quote, intervention: interventionFor(quote) }));
+}
+
 export function listAdminQuotesWithCounts(options) {
     return pageWithCounts(options, db.wholesaleSearch.findMatchingAdminQuoteIds, db.wholesaleSearch.countAdminQuotesByStatus,
-        (tx, id) => tx.quotationRequest.findMany({
-            where: { id, cancelledFromDraft: false, status: { not: "DRAFT" } }, include: adminQuoteRelations,
-        }).then(rows => rows.map(withBidAvailability).map(quote => ({ ...quote, intervention: interventionFor(quote) }))));
+        adminPageRows);
 }
 
 export function listOpenQuotesWithCounts(artisanId, options) {
@@ -311,7 +332,7 @@ export async function createQuote(data) {
     return quote;
 }
 
-const changedQuote = () => new ApiError(409, "QUOTE_CHANGED", "Y?u c?u ?? thay ??i. H?y t?i l?i ?? ki?m tra tr??c khi ti?p t?c.");
+const changedQuote = () => new ApiError(409, "QUOTE_CHANGED", "Yêu cầu đã thay đổi. Hãy tải lại để kiểm tra trước khi tiếp tục.");
 
 async function cancellationAudience(tx, quote) {
     if (quote.status === "DRAFT") return [];
@@ -357,7 +378,7 @@ async function quoteTransition(tx, quote, operation, input) {
         await tx.bid.updateMany({ where: { quotationRequestId: quote.id, status: "SUBMITTED" },
             data: { status: "REJECTED", revision: { increment: 1 } } });
         return { data: { status: "CANCELLED", cancelledFromDraft: quote.status === "DRAFT" },
-            audience, action: "QUOTE_CANCELLED", title: "Ng??i mua ?? h?y y?u c?u ??t s?" };
+            audience, action: "QUOTE_CANCELLED", title: "Người mua đã hủy yêu cầu đặt sỉ" };
     }
     const current = await interventionState(tx, quote);
     if (operation === "RESPOND") {
@@ -370,17 +391,17 @@ async function quoteTransition(tx, quote, operation, input) {
             audience.push(...await workshopUsers(tx, current.bids.map(row => row.artisanId)));
         }
         return { data, audience, action: input.approve ? "QUOTE_CLOSURE_APPROVED" : "QUOTE_CLOSURE_DECLINED",
-            title: input.approve ? "Ng??i mua ??ng ? ??ng y?u c?u" : "Ng??i mua t? ch?i ??ng y?u c?u" };
+            title: input.approve ? "Người mua đồng ý đóng yêu cầu" : "Người mua từ chối đóng yêu cầu" };
     }
     const { action, reason } = input;
     if (operation !== "INTERVENE" || !action || action !== interventionFor(current)) throw changedQuote();
     const audience = [quote.buyerId];
     if (action === "CLOSE") return { data: { status: "CANCELLED", closureReason: reason },
-        audience, action: "QUOTE_CLOSED", title: "Ban qu?n l? ?? ??ng y?u c?u ?i?u ph?i" };
+        audience, action: "QUOTE_CLOSED", title: "Ban quản lý đã đóng yêu cầu điều phối" };
     if (action === "PROPOSE") return { data: { closureProposal: { reason } },
-        audience, action: "QUOTE_CLOSURE_PROPOSED", title: "Ban qu?n l? ?? ngh? ??ng y?u c?u" };
+        audience, action: "QUOTE_CLOSURE_PROPOSED", title: "Ban quản lý đề nghị đóng yêu cầu" };
     audience.push(...await workshopUsers(tx, affectedWorkshops(current)));
-    return { data: { followUpReason: reason }, audience, action: "QUOTE_FOLLOW_UP", title: "Ban qu?n l? theo d?i ti?n ?? giao h?ng" };
+    return { data: { followUpReason: reason }, audience, action: "QUOTE_FOLLOW_UP", title: "Ban quản lý theo dõi tiến độ giao hàng" };
 }
 
 export async function changeQuoteRecord(userId, quoteId, operation, expectedVersion, input) {
@@ -389,7 +410,7 @@ export async function changeQuoteRecord(userId, quoteId, operation, expectedVers
         const quote = await lockQuote(tx, quoteId);
         if (!quote || (admin ? quote.status === "DRAFT" || quote.cancelledFromDraft : quote.buyerId !== userId)
             || !await activeUser(tx, userId, admin ? "ADMIN" : "BUYER")) {
-            throw new ApiError(404, "NOT_FOUND", "Kh?ng t?m th?y y?u c?u.");
+            throw new ApiError(404, "NOT_FOUND", "Không tìm thấy yêu cầu.");
         }
         if (quote.revision !== expectedVersion) throw changedQuote();
         const { data, audience, title, action } = await quoteTransition(tx, quote, operation, input);
@@ -398,7 +419,7 @@ export async function changeQuoteRecord(userId, quoteId, operation, expectedVers
             metadata: { from: quote.status, to: updated.status, revision: updated.revision, reason: input.reason ?? null } } });
         const notifications = audience.length ? await tx.notification.createManyAndReturn({
             data: [...new Set(audience)].map(recipient => ({
-                userId: recipient, title, type: "ORDER_STATUS", message: [quote.title, input.reason].filter(Boolean).join(" ? "),
+                userId: recipient, title, type: "ORDER_STATUS", message: [quote.title, input.reason].filter(Boolean).join(" — "),
                 linkUrl: recipient === quote.buyerId ? quotePagePath(quoteId) : null,
             })),
             select: notificationSelect,

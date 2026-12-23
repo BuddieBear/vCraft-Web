@@ -220,6 +220,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           "STALE_PRODUCT",
           "ALREADY_ASSIGNED",
           "QUOTE_EXPIRED",
+          "QUOTE_CHANGED",
         ].includes(error.code);
       }
     } finally {

@@ -224,6 +224,22 @@ test("buyer cancellation preserves draft privacy and permits pending dispatch ca
     assert.deepEqual((await adminQuotes(admin, pending.id, "CANCELLED")).map(row => row.id), [pending.id]);
 });
 
+test("admin sees broadcast recipients and cancellation uses the original audience", async t => {
+    const { buyer, account, workshop, createQuote } = await fixture(t);
+    const admin = await account("ADMIN");
+    const invited = await workshop("Invited");
+    const quote = await createQuote("Broadcast", { submitMode: "SEND" });
+    const late = await workshop("After send");
+    const [listed] = await adminQuotes(admin, quote.id);
+    const names = listed.recipients.map(row => row.artisan.workshopName);
+    assert.ok(names.includes(invited.profile.workshopName));
+    assert.ok(!names.includes(late.profile.workshopName));
+    const before = await notificationCount(invited);
+    await request(buyer, "POST", cancelPath(quote.id), { expectedVersion: quote.revision });
+    assert.equal(await notificationCount(invited), before + 1);
+    assert.equal(await notificationCount(late), 0);
+});
+
 test("duplicate cancellations reject submitted bids once and preserve bid history", async t => {
     const { buyer, workshop, createQuote } = await fixture(t);
     const bidder = await workshop("Bidder");

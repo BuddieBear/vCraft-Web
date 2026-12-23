@@ -445,6 +445,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     actions.append(button("Xác nhận đóng yêu cầu", respond(true)), button("Từ chối đóng yêu cầu", respond(false)));
     panel.append(proposal, actions);
   }
+  if (quote.followUpReason) panel.append(paragraph("Ban quản lý theo dõi · " + quote.followUpReason));
   if (quote.status === "CANCELLED" && quote.closureReason) {
     const reason = paragraph("Lý do hủy · " + quote.closureReason);
     reason.className = "quote-notes";

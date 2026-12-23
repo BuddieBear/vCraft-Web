@@ -111,7 +111,9 @@ function renderQuoteDetails(details, quote, form, signal) {
   if (quote.followUpReason) appendDetail(metadata, "Lý do theo dõi", quote.followUpReason);
   details.append(metadata);
   mountIntervention(details, quote, form, signal);
-  appendDetailList(details, "Xưởng đã được mời", quote.recipients, "Chưa mời xưởng chào giá.", (item, recipient) => {
+  const invited = quote.recipients.length || !quote.targetArtisan || quote.status === "PENDING_DISPATCH"
+    ? quote.recipients : [{ artisan: quote.targetArtisan }];
+  appendDetailList(details, "Xưởng đã được mời", invited, "Chưa mời xưởng chào giá.", (item, recipient) => {
     item.textContent = workshopName(recipient);
   });
   appendDetailList(details, "Báo giá", quote.bids, "Chưa có báo giá.", (item, bid) => {
