@@ -1,7 +1,7 @@
 import { request } from "../../api/http.js";
 import { bindDebouncedSearch, createLatestRequest } from "../../components/async-control.js";
 import { preserveScroll } from "../../components/partial-updates.js";
-import { formatPrice, icon, keepFocus } from "../../components/ui.js";
+import { focusLost, formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
 import { weaveTypeLabel, weaveTypes } from "../../data/weave-types.js";
@@ -251,6 +251,7 @@ export function mountPageList(target, {
     ...filter, key, initial, signal,
     onInput() {
       requests.abort();
+      restoreFocus = undefined;
       pending = true;
       errorSlot.replaceChildren();
       status.textContent = "Đang lọc…";
@@ -310,11 +311,28 @@ export function mountPageList(target, {
     }
   }
 
+  function keepListFocus() {
+    const active = document.activeElement;
+    if (active !== previous && active !== next) return keepFocus(status);
+    const restore = keepFocus(active === previous ? next : previous, status);
+    return () => {
+      // Without a pager, focus the empty state, or else the status line, which is display:none while empty.
+      if (nav.hidden && focusLost()) {
+        const emptyState = items.firstElementChild;
+        if (emptyState?.matches("[data-empty-state]")) {
+          emptyState.tabIndex = -1;
+          emptyState.focus({ preventScroll: true });
+        } else status.textContent ||= "Trang " + page;
+      }
+      restore();
+    };
+  }
+
   async function load(destination, force = false) {
     if ((pending && !force) || signal.aborted) return;
     filters?.cancelSearch();
     const { signal: requestSignal, isCurrent } = requests.next();
-    restoreFocus ??= keepFocus(status);
+    restoreFocus ??= keepListFocus();
     pending = true;
     errorSlot.replaceChildren();
     status.textContent = "Đang tải…";
