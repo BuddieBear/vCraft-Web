@@ -59,6 +59,15 @@ test("workshop review, editing, certificates and product publishing respect arti
         const [admin, buyer, otherArtisan] = await Promise.all(
             ["admin", "buyer", "luom-to"].map(name => login(name + "@nhaxa.example")),
         );
+        async function assertStorefrontVisibility(workshop, visible) {
+            assert.equal(workshop.isStorefrontVisible, visible);
+            assert.equal("user" in workshop, false);
+            assert.equal("email" in workshop, false);
+            result(await call("/artisans/" + workshop.id + "?storefront=true"), visible ? 200 : 404);
+        }
+        const demo = result(await getOwn(otherArtisan), 200);
+        result(await call("/artisans/" + demo.id), 200);
+        await assertStorefrontVisibility(demo, false);
         const productBody = (name, extras = {}) => ({
             name, slug: "qa110-" + suffix + "-" + name.toLowerCase(), rawMaterial: "Tơ tằm",
             pricingMode: "FIXED", price: "1500.25", saleUnit: "METER", stockQuantity: 5,
@@ -110,6 +119,7 @@ test("workshop review, editing, certificates and product publishing respect arti
         }
         assert.deepEqual(await authWorkshop(artisan), { isSuspended: false, verificationStatus: "PENDING", rejectionReason: null });
         assert.equal((await own()).verificationStatus, "PENDING");
+        await assertStorefrontVisibility(await own(), false);
 
         const pixels = await sharp({ create: { width: 24, height: 24, channels: 3, background: "#514655" } }).webp().toBuffer();
         const form = new FormData();
@@ -123,6 +133,7 @@ test("workshop review, editing, certificates and product publishing respect arti
             openingHours: "08:00–17:00", isOpenForVisitors: true, coverImageUrl, galleryImages: [galleryImageUrl] };
         const updated = await patch(artisan, profile);
         assertPrivate(updated);
+        await assertStorefrontVisibility(result(updated, 200), false);
         for (const [key, value] of Object.entries(profile)) assert.deepEqual(result(updated, 200)[key], value);
         const certificate = await call("/artisans/me/certificates", { token: artisan, body: {
             title: "Chứng nhận chất lượng", issuingAuthority: "Hội làng nghề", issuedYear: 2024, certificateImageUrl: coverImageUrl,
@@ -158,6 +169,7 @@ test("workshop review, editing, certificates and product publishing respect arti
         } }), 1);
         await review("APPROVED");
         assert.equal((await authWorkshop(artisan)).verificationStatus, "APPROVED");
+        await assertStorefrontVisibility(await own(), true);
         result(await submit(artisan), 409, "CONFLICT");
         result(await openQuotes(artisan), 200);
         result(await bid(artisan), 201);
@@ -222,10 +234,13 @@ test("workshop review, editing, certificates and product publishing respect arti
         result(await publishedProduct(renamed.slug), 200);
 
         const immediate = { openingHours: "10:00–15:00", experienceYears: 16, isOpenForVisitors: false, coverImageUrl: null, galleryImages: [] };
-        assert.equal(result(await patch(artisan, immediate), 200).pendingIdentity, null);
+        const saved = result(await patch(artisan, immediate), 200);
+        assert.equal(saved.pendingIdentity, null);
+        await assertStorefrontVisibility(saved, true);
         const current = result(await publicWorkshop(), 200);
         for (const [key, value] of Object.entries(immediate)) assert.deepEqual(current[key], value);
         const requested = result(await patch(artisan, changed), 200);
+        await assertStorefrontVisibility(requested, true);
         assert.equal(requested.pendingIdentity.workshopName, changed.workshopName);
         result(await patch(artisan, { ...identity, openingHours: "08–15", expectedVersion: requested.reviewVersion - 1 }), 409, "WORKSHOP_CHANGED");
         assert.equal(result(await getOwn(artisan), 200).pendingIdentity.workshopName, changed.workshopName);
@@ -247,6 +262,7 @@ test("workshop review, editing, certificates and product publishing respect arti
         assert.equal((await own()).pendingIdentity, null);
 
         await suspend(true);
+        await assertStorefrontVisibility(await own(), false);
         const suspended = await authWorkshop(artisan);
         assert.equal(suspended.verificationStatus, "APPROVED");
         assert.equal(suspended.isSuspended, true);
@@ -258,6 +274,7 @@ test("workshop review, editing, certificates and product publishing respect arti
         result(await publishedProduct(renamed.slug), 404);
         result(await publicWorkshop(), 404);
         await suspend(false);
+        await assertStorefrontVisibility(await own(), true);
         const expectedAuditEvents = [
             "ARTISAN_REJECTED",
             "ARTISAN_APPROVED",

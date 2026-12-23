@@ -21,6 +21,24 @@ const certificates = {
     orderBy: [{ issuedYear: "desc" }, { id: "asc" }],
 };
 
+export async function storefrontWorkshopIds(client, ids) {
+    if (!ids.length) return new Set();
+    if (db.dialect === "mysql") {
+        const workshops = await client.artisanProfile.findMany({
+            where: { id: { in: ids }, ...publicWorkshop },
+            select: { id: true, user: { select: { email: true } } },
+        });
+        return new Set(workshops
+            .filter(({ user }) => !user.email.toLowerCase().endsWith(demoWorkshopDomain))
+            .map(({ id }) => id));
+    }
+    const matches = await client.artisanProfile.findMany({
+        where: { id: { in: ids }, ...publicStorefront },
+        select: { id: true },
+    });
+    return new Set(matches.map(({ id }) => id));
+}
+
 export async function listPublicArtisans({ skip = 0, take = 24, visitorsOnly = false, storefront = false } = {}) {
     const workshops = await prisma.artisanProfile.findMany({
         where: { ...(storefront ? publicStorefront : publicWorkshop), ...(visitorsOnly ? { isOpenForVisitors: true } : {}) },
@@ -53,7 +71,15 @@ export function findArtisanForReview(id) {
 }
 
 export function findOwnWorkshop(userId) {
-    return prisma.artisanProfile.findFirst({ where: { userId, user: { isActive: true, role: "ARTISAN" } }, include: { certificates: true } });
+    return prisma.$transaction(async tx => {
+        const workshop = await tx.artisanProfile.findFirst({
+            where: { userId, user: tradingWorkshop.user },
+            include: { certificates: true },
+        });
+        if (!workshop) return null;
+        const visible = await storefrontWorkshopIds(tx, [workshop.id]);
+        return { ...workshop, isStorefrontVisible: visible.has(workshop.id) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
 /** Cập nhật hồ sơ trong giao dịch có khóa hàng và tăng reviewVersion sau mỗi thay đổi. */
@@ -103,7 +129,8 @@ export async function updateOwnWorkshop(userId, { expectedVersion, workshopName,
                 });
             }
         }
-        return saved;
+        const visible = await storefrontWorkshopIds(tx, [saved.id]);
+        return { ...saved, isStorefrontVisible: visible.has(saved.id) };
     });
     publishNotificationsCreated(createdNotifications);
     return updated;

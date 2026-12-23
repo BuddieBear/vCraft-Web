@@ -86,7 +86,7 @@ test("retail analytics respects Vietnam midnight, decimal totals and per-worksho
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2050-01-07T12:00:00+07:00") });
     const buyer = await prisma.user.findFirstOrThrow({ where: { role: "BUYER" }, select: { id: true } });
     const products = await prisma.product.findMany({
-        where: { artisan: { verificationStatus: "APPROVED", isSuspended: false } },
+        where: { artisan: { verificationStatus: "APPROVED", isSuspended: false, user: { email: { endsWith: "@nhaxa.example" } } } },
         distinct: ["artisanId"], select: { id: true, artisanId: true }, take: 2,
     });
     assert.equal(products.length, 2);
@@ -135,7 +135,10 @@ test("retail analytics respects Vietnam midnight, decimal totals and per-worksho
         assert.equal(retail.totalOrders, 3);
         assert.equal(retail.grossRevenue, "30.75");
         assert.equal(retail.deliveredRevenue, "20.50");
-        assert.deepEqual(topWorkshops.map(w => [w.id, w.retailRevenue, w.retailItemCount]), [[active.artisanId, "20.50", 1]]);
+        assert.deepEqual(
+            topWorkshops.map(w => [w.id, w.retailRevenue, w.retailItemCount, w.isStorefrontVisible]),
+            [[active.artisanId, "20.50", 1, false]],
+        );
 
         // Commit a suspension after totals have been read but before resolving the ranking.
         const concurrent = prisma.$extends({ query: { artisanProfile: {
@@ -408,7 +411,11 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         assert.ok(Number(analytics.retail.grossRevenue) >= 3000000);
         assert.ok(analytics.wholesale.byStatus.PENDING_DISPATCH >= 1);
         assert.ok(analytics.wholesale.byStatus.ARTISANS_BIDDING >= 1);
-        assert.ok(analytics.topWorkshops.some(w => w.id === formulaArtisanId && w.retailRevenue === "3000000.00"));
+        const featuredWorkshop = analytics.topWorkshops.find(w => w.id === formulaArtisanId);
+        assert.equal(featuredWorkshop?.retailRevenue, "3000000.00");
+        assert.equal(featuredWorkshop.isStorefrontVisible, true);
+        assert.ok(analytics.topWorkshops.every(w => !("user" in w) && !("email" in w)));
+        assert.equal((await request(`/artisans/${formulaArtisanId}?storefront=true`)).status, 200);
         assert.ok(analytics.platform.actionRequired.pendingDispatch >= 1);
 
         const csvResponse = await fetch(base + "/api/admin/analytics/export?format=csv&days=7", {
@@ -448,6 +455,18 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
             for (const row of retail.dailySeries) {
                 assert.ok(csvLines.has([row.date, row.orderCount, row.deliveredCount, row.revenue].join(",")));
             }
+        }
+        const formulaOwnerId = formulaWorkshopRes.body.data.id;
+        await prisma.user.update({ where: { id: formulaOwnerId }, data: { isActive: false } });
+        try {
+            const unavailable = await request("/admin/analytics?days=30", { token: adminToken });
+            assert.equal(unavailable.status, 200);
+            const ranked = unavailable.body.data.topWorkshops.find(w => w.id === formulaArtisanId);
+            assert.equal(ranked?.retailRevenue, "3000000.00");
+            assert.equal(ranked.isStorefrontVisible, false);
+            assert.equal((await request(`/artisans/${formulaArtisanId}?storefront=true`)).status, 404);
+        } finally {
+            await prisma.user.update({ where: { id: formulaOwnerId }, data: { isActive: true } });
         }
     } finally {
         for (const client of sseClients) client.close();

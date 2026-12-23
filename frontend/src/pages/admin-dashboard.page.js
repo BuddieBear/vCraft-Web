@@ -111,11 +111,15 @@ function buildTopWorkshopsTable(topWorkshops) {
     const tr = document.createElement("tr");
     const nameCell = document.createElement("th");
     nameCell.scope = "row";
-    const link = document.createElement("a");
-    link.className = "text-link";
-    link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: item.id });
-    link.textContent = item.workshopName;
-    nameCell.append(link);
+    if (item.isStorefrontVisible) {
+      const link = document.createElement("a");
+      link.className = "text-link";
+      link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: item.id });
+      link.textContent = item.workshopName;
+      nameCell.append(link);
+    } else {
+      nameCell.textContent = item.workshopName;
+    }
     tr.append(nameCell);
     for (const text of [
       formatPrice(item.retailRevenue),

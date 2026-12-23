@@ -6,7 +6,7 @@ import { formatPrice } from "../components/ui.js";
 import { pricingModeLabels, saleUnitLabel, saleUnits } from "../data/display-labels.js";
 import { weaveTypeLabel, weaveTypes } from "../data/weave-types.js";
 import { validateImageFiles } from "../data/upload-validation.js";
-import { productPagePath, sitePaths } from "../site-paths.js";
+import { productPagePath, productTraceSegment, sitePaths } from "../site-paths.js";
 import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
@@ -114,7 +114,7 @@ function workshopLinks(workshop) {
   for (const [href, text] of [
     [sitePaths.bidding, "Bảng đấu thầu"], [sitePaths.retailOrders, "Đơn bán lẻ của xưởng"],
     ["#san-pham-va-nhat-ky", "Sản phẩm và nhật ký"],
-    ...(!workshop.isSuspended ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
+    ...(workshop.isStorefrontVisible ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
   ]) {
     const link = document.createElement("a");
     link.href = href;
@@ -168,7 +168,7 @@ export async function workshopView(root, tools) {
     tools.list(products, {
       key: "my-products", path: "/products/mine", label: "sản phẩm của xưởng", empty: "Xưởng chưa đăng sản phẩm nào.",
       render(rows, target, pageSignal) {
-        for (const product of rows) renderProduct(target, product, categories, tools, pageSignal, workshop.isSuspended);
+        for (const product of rows) renderProduct(target, product, categories, tools, pageSignal, workshop);
       },
     });
   } catch (error) {
@@ -470,8 +470,10 @@ function productForm(form, categories, product) {
   return editor;
 }
 
-function renderProduct(target, product, categories, tools, pageSignal, isSuspended) {
-  const visibility = isSuspended && product.isPublished ? "Tạm ẩn do xưởng bị đình chỉ" : product.isPublished ? "Đang công bố" : "Đang ẩn";
+function renderProduct(target, product, categories, tools, pageSignal, { isSuspended, isStorefrontVisible }) {
+  const visibility = !product.isPublished ? "Đang ẩn"
+    : isSuspended ? "Tạm ẩn do xưởng bị đình chỉ"
+    : isStorefrontVisible ? "Đang công bố" : "Không hiển thị trong danh mục công khai";
   const panel = card(target, product.name, [categories.find(item => item.id === product.categoryId)?.name,
     product.weaveType && weaveTypeLabel(product.weaveType), productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
   panel.classList.add("workshop-product");
@@ -486,9 +488,9 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
     const link = document.createElement("a");
-    link.href = productPagePath(product.slug);
+    link.href = isStorefrontVisible ? productPagePath(product.slug) : "/trace/product/" + productTraceSegment(product.slug);
     link.className = "text-link";
-    link.textContent = "Xem trang sản phẩm";
+    link.textContent = isStorefrontVisible ? "Xem trang sản phẩm" : "Xem trang quy trình";
     panel.append(link);
     panel.append(tools.button("Ẩn sản phẩm", async () => {
       await write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
