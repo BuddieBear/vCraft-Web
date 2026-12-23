@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
+import { readNodeEnv } from "./runtime.js";
 
 // Never derive public URLs from Host or forwarded headers.
-export function publicOrigin(localPort, configured = process.env.PUBLIC_APP_URL, mode = process.env.NODE_ENV ?? "development") {
+export function publicOrigin(localPort, configured = process.env.PUBLIC_APP_URL, mode = readNodeEnv()) {
     const local = mode === "development" || mode === "test";
     if (!configured?.trim()) return local && localPort ? "http://127.0.0.1:" + localPort : null;
     try {

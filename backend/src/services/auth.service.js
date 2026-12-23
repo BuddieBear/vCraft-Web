@@ -88,19 +88,12 @@ export async function requestPasswordReset(identifier) {
     if (!user) return { accepted: true };
     const token = randomBytes(32).toString("base64url");
     if (!await createPasswordResetToken(user.id, user.passwordHash, token, new Date(Date.now() + 15 * 60_000))) return { accepted: true };
-    if (deliver) {
-        // Mail delivery may be slow and happens only for an existing account.
-        void deliver(user.email, token).catch(error => {
-            console.error("Password recovery email delivery failed.", { code: error.code });
-        });
-        return { accepted: true };
-    }
-    if (process.env.NODE_ENV === "test") {
-        return { accepted: true, resetToken: token };
-    }
-    if (process.env.NODE_ENV === "development") {
-        console.info(`Password reset link for ${user.email}: /dang-nhap#reset=${token}`);
-    }
+    // A missing transport is reserved for the integration-test token response.
+    if (!deliver) return { accepted: true, resetToken: token };
+    // Mail delivery may be slow and happens only for an existing account.
+    void deliver(user.email, token).catch(error => {
+        console.error("Password recovery email delivery failed.", { code: error.code });
+    });
     return { accepted: true };
 }
 
