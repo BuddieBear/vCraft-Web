@@ -187,7 +187,8 @@ export function mountAccount(dialog, trigger) {
     const label = signedIn() ? "Tài khoản" : "Đăng nhập";
     trigger.setAttribute("aria-label", label);
     trigger.querySelector("span").textContent = label;
-    trigger.setAttribute("aria-haspopup", "dialog");
+    if (signedIn()) trigger.setAttribute("aria-haspopup", "dialog");
+    else trigger.removeAttribute("aria-haspopup");
     loading = signedIn() ? fetchProfile(pending) : undefined;
     syncDialog();
     for (const listener of users) listener(profile);
@@ -290,30 +291,14 @@ export function mountAccount(dialog, trigger) {
       </div>
 
       <footer class="account-footer">
-        <div class="trade-toolbar account-logout" data-logout-options>
-          <button class="button button-outline" type="button" data-logout>Đăng xuất</button>
-          <button class="button button-outline" type="button" data-logout-all>Đăng xuất mọi thiết bị</button>
-        </div>
-        <div class="account-logout" role="group" aria-labelledby="logout-confirm-title" data-logout-confirm hidden>
-          <p id="logout-confirm-title">Đăng xuất vCraft trên tất cả thiết bị, kể cả thiết bị này?</p>
-          <div class="trade-toolbar">
-            <button class="button button-outline" type="button" data-logout-cancel>Hủy</button>
-            <button class="button button-primary" type="button" data-logout-submit>Xác nhận đăng xuất</button>
-          </div>
-        </div>
+        <button class="button button-outline" type="button" data-logout>Đăng xuất</button>
       </footer>
     </div>`;
 
     dialog.querySelector(".icon-button").addEventListener("click", () => dialog.close());
     dialog.querySelector("[data-retry-profile]").addEventListener("click", loadProfile);
     const status = dialog.querySelector("[data-account-status]");
-    const options = dialog.querySelector("[data-logout-options]");
-    const confirmation = dialog.querySelector("[data-logout-confirm]");
     const logout = dialog.querySelector("[data-logout]");
-    const logoutAll = dialog.querySelector("[data-logout-all]");
-    const cancel = dialog.querySelector("[data-logout-cancel]");
-    const submit = dialog.querySelector("[data-logout-submit]");
-    const logoutButtons = [logout, logoutAll, cancel, submit];
 
     const profileForm = dialog.querySelector("[data-profile-form]");
     bindFormErrors(profileForm);
@@ -356,7 +341,7 @@ export function mountAccount(dialog, trigger) {
             method: "PATCH", auth: true,
             body: { fullName, username: username || null, phone: phone || null, ...avatar },
           });
-        }, { inert: profileForm, lockControls: [...logoutButtons, getPasswordSaveBtn()], statusEl: feedback, pendingLabel: "Đang lưu…" });
+        }, { inert: profileForm, lockControls: [logout, getPasswordSaveBtn()], statusEl: feedback, pendingLabel: "Đang lưu…" });
         if (!result || pending !== version || !signedIn()) {
           if (feedback.textContent === "Đang lưu…") feedback.textContent = "";
           return;
@@ -406,36 +391,25 @@ export function mountAccount(dialog, trigger) {
           if (signedIn()) setToken(null);
           keepLocked();
           location.assign(signInUrl("password-changed"));
-        }, { lockControls: [...logoutButtons, profileSaveBtn], statusEl: feedback, pendingLabel: "Đang cập nhật…" });
+        }, { lockControls: [logout, profileSaveBtn], statusEl: feedback, pendingLabel: "Đang cập nhật…" });
       } catch (error) {
         if (!showFormErrors(passwordForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
       }
     });
 
-    logoutAll.addEventListener("click", () => {
-      options.hidden = true;
-      confirmation.hidden = false;
-      cancel.focus();
-    });
-    cancel.addEventListener("click", () => {
-      confirmation.hidden = true;
-      options.hidden = false;
-      logoutAll.focus();
-    });
-    logout.addEventListener("click", () => signOut("logout", logout));
-    submit.addEventListener("click", () => signOut("logout-all", submit));
+    logout.addEventListener("click", signOut);
 
-    async function signOut(action, trigger) {
+    async function signOut() {
       if (profileWrite.pending || passwordWrite.pending || logoutWrite.pending) return;
       try {
-        await logoutWrite.run(trigger, async ({ keepLocked }) => {
-          try { await request("/auth/" + action, { method: "POST", auth: true }); }
+        await logoutWrite.run(logout, async ({ keepLocked }) => {
+          try { await request("/auth/logout", { method: "POST", auth: true }); }
           catch (error) { if (signedIn()) throw error; }
           if (signedIn()) setToken(null);
           keepLocked();
           location.replace(sitePaths.home);
-        }, { lockControls: [...logoutButtons, profileSaveBtn, getPasswordSaveBtn()], statusEl: status, pendingLabel: "Đang đăng xuất…" });
+        }, { lockControls: [profileSaveBtn, getPasswordSaveBtn()], statusEl: status, pendingLabel: "Đang đăng xuất…" });
       } catch (error) {
         status.textContent = error.message;
       }
@@ -443,7 +417,7 @@ export function mountAccount(dialog, trigger) {
   }
 
   onSessionChange(loadProfile);
-  trigger.addEventListener("click", openProfile);
+  trigger.addEventListener("click", open);
   dialog.addEventListener("close", () => {
     if (!dialog.open) avatarEditor?.dispose();
   });
