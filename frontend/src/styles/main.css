@@ -295,9 +295,9 @@ h2 em { color: var(--rust); font-weight: inherit; }
   .hero-slide[inert] .hero-photo { transition-delay: .2s, 0s; }
   .hero-slide:not([inert]) .hero-copy { animation: detail-enter 1.15s .16s ease-in-out both; }
   .hero-slide[inert] .hero-copy { transition: opacity .16s ease, visibility 0s .16s; }
-  .hero:is(.is-paused, :has(.hero-actions:focus-within)) .hero-photo { animation-play-state: paused; }
+  .hero:is(.is-paused, :focus-within) .hero-photo { animation-play-state: paused; }
   @media (hover: hover) {
-    .hero:has(.hero-actions a:hover) .hero-photo { animation-play-state: paused; }
+    .hero:has(a:hover) .hero-photo { animation-play-state: paused; }
   }
   .hero-arrows button, .hero .button { transition: background-color .22s ease, color .22s ease, border-color .22s ease; }
   .hero-actions .button-primary svg, .hero-index a > svg { transition: transform .24s ease; }
