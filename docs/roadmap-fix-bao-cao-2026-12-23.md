@@ -13,6 +13,8 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 1 · Các điểm chặn luồng và liên kết sai
 
+[Kết quả kiểm thử và hướng dẫn chạy lại Phase 1](phase1-results-2026-12-23.md)
+
 **Ưu tiên trước demo.** B-H01–H03, B-L02–L03, phần chính của B-M17 và B#14. Xử lý quyền lưu trữ tệp ở Phase 2.
 
 | Lớp | Công việc |
