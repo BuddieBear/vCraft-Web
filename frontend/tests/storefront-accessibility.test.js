@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import { renderBatchPage, renderProductProductionPage } from "../../backend/src/presenters/traceability.presenter.js";
+import { batchTracePath, signInPath, sitePaths } from "../src/site-paths.js";
 
 const frontend = new URL("../", import.meta.url);
 const origin = "https://vcraft.test";
@@ -17,13 +18,14 @@ function tagAttributes(html, name) {
   });
 }
 
-function localStylesheets(html) {
+function localStylesheets(html, pagePath) {
   const styles = [];
+  const pageUrl = new URL(pagePath, origin);
   for (const attributes of tagAttributes(html, "link")) {
     if (!attributes.get("rel")?.toLowerCase().split(/\s+/).includes("stylesheet")) continue;
     const href = attributes.get("href");
     assert.ok(href, "Stylesheet links must have an href");
-    const url = new URL(href, origin);
+    const url = new URL(href, pageUrl);
     if (url.origin === origin) styles.push(url.pathname);
   }
   return styles;
@@ -31,7 +33,7 @@ function localStylesheets(html) {
 
 function cssRules(path) {
   const css = readFileSync(new URL(`.${path}`, frontend), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  return Array.from(css.matchAll(/([^{}]+)\{([^{}]*)/g), ([, selectors, declarations]) => ({
+  return Array.from(css.matchAll(/([^{}]+)\{(?=([^{}]*))/g), ([, selectors, declarations]) => ({
     selectors: selectors.split(",").map(selector => selector.trim()),
     declarations,
   }));
@@ -39,14 +41,15 @@ function cssRules(path) {
 
 test("storefront, sign-in, and standalone QR pages link existing local styles once", () => {
   const product = { slug: "silk-sample", name: "Silk sample", artisan: { workshopName: "Sample workshop" } };
+  const batch = { product, batchCode: "TEST-01", logs: [] };
   const pages = [
-    ["storefront", storefront],
-    ["sign-in", readFileSync(new URL("login.html", frontend), "utf8")],
-    ["product QR", renderProductProductionPage(product, false, origin)],
-    ["batch QR", renderBatchPage({ product, batchCode: "TEST-01", logs: [] }, origin)],
+    [sitePaths.wholesale, storefront],
+    [signInPath, readFileSync(new URL("login.html", frontend), "utf8")],
+    [`/trace/product/${product.slug}`, renderProductProductionPage(product, false, origin)],
+    [batchTracePath(batch.batchCode), renderBatchPage(batch, origin)],
   ];
   for (const [page, html] of pages) {
-    const styles = localStylesheets(html);
+    const styles = localStylesheets(html, page);
     const baseIndex = styles.indexOf("/src/styles/main.css");
     assert.ok(baseIndex >= 0 && styles.indexOf(accessibility) > baseIndex, `${page} must load the accessibility stylesheet after main.css`);
     const seen = new Set();
@@ -64,7 +67,7 @@ test("the storefront cart starts closed and unqualified dialog rules do not show
   assert.equal(cart.has("open"), false, "The cart must start closed");
 
   const cartSelector = /^(?:dialog|#cart-dialog|\.cart-dialog|\.dialog)(?:#cart-dialog|\.cart-dialog|\.dialog)*$/;
-  for (const path of localStylesheets(storefront)) {
+  for (const path of localStylesheets(storefront, sitePaths.wholesale)) {
     for (const { selectors, declarations } of cssRules(path)) {
       const selector = selectors.find(candidate => cartSelector.test(candidate));
       if (!selector) continue;
