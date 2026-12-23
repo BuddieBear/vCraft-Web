@@ -32,7 +32,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       </div>
       ${journalIndex ? `<p>Tra cứu nhật ký công khai bằng mã lô hoặc quét QR trên sản phẩm.</p>
       <form class="trade-toolbar" data-lookup-lot>
-        <label>Mã lô <input name="code" maxlength="50" required pattern="[A-Za-z0-9_\\-]+" placeholder="Ví dụ NX-004"></label>
+        <label>Mã lô <input name="code" required pattern="[A-Za-z0-9_\\-]{1,50}" title="Mã lô tối đa 50 ký tự, gồm chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." placeholder="Ví dụ NX-004"></label>
         <button class="button button-primary" type="submit">Xem nhật ký</button>
       </form>
       <button class="text-button text-link" type="button" data-retail-history aria-haspopup="dialog" hidden>Theo dõi đơn bán lẻ</button>` : ""}
@@ -43,7 +43,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     </div>
     <div data-wholesale-error></div>
     <div class="trade-content"></div>`;
-  container.querySelector("[data-lookup-lot]")?.addEventListener("submit", event => {
+  const lookup = container.querySelector("[data-lookup-lot]");
+  if (lookup) bindFormErrors(lookup);
+  // change fires before validation on both Enter and click, so pasted spaces never reach the pattern.
+  lookup?.addEventListener("change", ({ target }) => { target.value = target.value.trim(); });
+  lookup?.addEventListener("submit", event => {
     event.preventDefault();
     location.assign(batchPath(event.currentTarget.elements.code.value.trim()));
   });

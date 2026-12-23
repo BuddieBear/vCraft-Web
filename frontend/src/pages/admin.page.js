@@ -5,7 +5,7 @@ import { mountPasswordMeter } from "../components/password-meter.js";
 import { validatePasswordBytes } from "../data/password-policy.js";
 import { normalizeIdentifier, usernameError, usernamePattern, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
   VIETNAM_LAT_MIN, VIETNAM_LAT_MAX, VIETNAM_LNG_MIN, VIETNAM_LNG_MAX } from "../data/input-values.js";
-import { icon, keepFocus } from "../components/ui.js";
+import { confirmAction, icon, keepFocus } from "../components/ui.js";
 import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
@@ -219,7 +219,7 @@ function workshopBadges(item) {
   return badges;
 }
 
-function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutations, onReload, onSave }) {
+export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutations, onReload, onSave, confirmSignal }) {
   const snapshot = JSON.stringify(item);
   if (previousCard && cardSnapshots.get(previousCard) === snapshot) return previousCard;
   const card = document.createElement("article");
@@ -253,22 +253,44 @@ function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutation
     button.className = payloadBody.isSuspended ? "button button-danger-outline" : "button button-outline";
     button.textContent = label;
     button.disabled = !item.user.isActive;
-    button.addEventListener("click", () => onSave(button, async () => {
-      const payload = {
-        ...payloadBody,
-        ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
-      };
-      await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, {
-        method: "PATCH",
-        auth: true,
-        body: payload,
-      });
-      await onReload(false, actionMessage, true);
-    }, error => {
-      if (error.status !== 409) return false;
-      onReload(false, error.message, true);
-      return true;
-    }, { lockControls: actions.querySelectorAll("button") }));
+    button.addEventListener("click", async () => {
+      if (mutations?.pending) return;
+      if (payloadBody.isSuspended) {
+        const confirmed = await confirmAction({
+          title: "Đình chỉ xưởng",
+          message: `Đình chỉ “${item.workshopName}”? Cho đến khi mở lại, hồ sơ và sản phẩm bị ẩn khỏi trang công khai; xưởng không thể đăng hay sửa sản phẩm, tạo lô độc lập, nhận đơn lẻ mới hoặc gửi chào giá; chào giá đã gửi không được chọn hay phân công. Nhật ký lô đã có vẫn công khai; đơn đã phân công vẫn tiếp tục.`,
+          confirmLabel: "Xác nhận đình chỉ",
+          cancelLabel: "Quay lại",
+          tone: "danger",
+          trigger: button,
+          signal: confirmSignal?.(),
+        });
+        if (!confirmed) return;
+        if (!button.isConnected) {
+          status.textContent = "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.";
+          status.tabIndex = -1;
+          status.focus({ preventScroll: true });
+          status.scrollIntoView({ block: "center" });
+          return;
+        }
+      }
+      onSave(button, async () => {
+        const payload = {
+          ...payloadBody,
+          ...(typeof item.reviewVersion === "number" && { expectedVersion: item.reviewVersion }),
+        };
+        await request("/admin/artisans/" + encodeURIComponent(item.id) + endpoint, {
+          method: "PATCH",
+          auth: true,
+          body: payload,
+        });
+        await onReload(false, actionMessage, true);
+      }, error => {
+        if (error.status !== 409) return false;
+        onReload(false, error.message, true);
+        return true;
+      }, { lockControls: actions.querySelectorAll("button") });
+    });
     actions.append(button);
   }
   card.append(header, body, reviewPanel(item, review ? async decision => {
@@ -346,6 +368,7 @@ export function mountArtisanAdministration(section, account) {
   const mutations = createSubmitGuard();
   let paused = false;
   let countsQuery;
+  let confirmations = new AbortController();
 
   function resetStaleCounts(query) {
     if (countsQuery === undefined || countsQuery === query) return;
@@ -480,6 +503,7 @@ export function mountArtisanAdministration(section, account) {
           return load(...args);
         },
         onSave: save,
+        confirmSignal: () => confirmations.signal,
       }));
       preserveScroll(() => {
         if (append) list.append(...cards);
@@ -594,6 +618,10 @@ export function mountArtisanAdministration(section, account) {
     more.disabled = false;
   }, () => { paused = false; load(); });
   more.addEventListener("click", () => { if (!mutations.pending) load(true); });
-  account.onChange(() => load());
+  account.onChange(() => {
+    confirmations.abort();
+    confirmations = new AbortController();
+    load();
+  });
   load();
 }

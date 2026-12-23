@@ -1232,6 +1232,7 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .quick-picks button:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 .search-matches li:is(:hover, [aria-selected="true"]) { background: var(--mist); color: var(--indigo); }
 .field-error { margin-top: -5px; color: var(--rust); font-size: .8rem; line-height: 1.4; }
+.trade-toolbar > .field-error { flex-basis: 100%; margin-top: 0; }
 .field-hint { color: var(--soft-ink); font-size: .78rem; line-height: 1.4; font-weight: 400; }
 .account-form [aria-invalid="true"] { border-color: var(--rust); }
 .detail-grid {

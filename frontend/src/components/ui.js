@@ -26,17 +26,21 @@ export function icon(name) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 }
 
+// A disabled control keeps focus until the next frame, so a fast response still sees it as active.
+export const focusLost = () => document.activeElement === document.body || document.activeElement?.disabled === true;
+
 // Making the focused control (or its container) inert/disabled drops focus to <body>. Call this before going busy and
 // the returned function once idle: it refocuses that control, or else the first fallback (e.g. the status line) that takes focus.
 export function keepFocus(...fallbacks) {
   const before = document.activeElement;
-  return () => {
-    if (document.activeElement !== document.body || before === document.body) return;
+  return options => {
+    if (!focusLost() || before === document.body) return;
     for (const target of [before, ...fallbacks]) {
       if (!target?.isConnected) continue;
-      if (target !== before) target.tabIndex = -1;
-      target.focus(target === before ? undefined : { preventScroll: true });
-      if (document.activeElement !== document.body) return;
+      // Only make plain text focusable; a fallback button must stay in the Tab order.
+      if (target !== before && target.tabIndex < 0) target.tabIndex = -1;
+      target.focus(target === before ? options : { preventScroll: true });
+      if (!focusLost()) return;
     }
   };
 }
