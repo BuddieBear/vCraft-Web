@@ -9,6 +9,16 @@ import { sitePaths } from "../site-paths.js";
 import { asset, confirmAction, keepFocus } from "../components/ui.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
+import { createToastStack } from "../components/toast.js";
+
+export function mountWholesaleSaveFeedback(container) {
+  const stack = document.createElement("div");
+  stack.className = "toast-stack";
+  stack.setAttribute("popover", "manual");
+  stack.setAttribute("aria-label", "Thông báo lưu thay đổi");
+  container.append(stack);
+  return createToastStack(stack);
+}
 
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, openRetailHistory }) {
   const journalIndex = journal && !quoteId;
@@ -61,6 +71,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     container.prepend(breadcrumb.element);
   }
   const content = container.querySelector(".trade-content");
+  const saveFeedback = (workshop || bidQuoteId) ? mountWholesaleSaveFeedback(container) : undefined;
   const status = container.querySelector("[role=status]");
   const refresh = container.querySelector("[data-refresh]");
   const retailHistory = container.querySelector("[data-retail-history]");
@@ -195,6 +206,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
             if (profile === account.profile && view === visibleView) status.textContent = message;
           } else await load(message, savedScrollY);
           saved = true;
+          if (fields && !paused && profile === account.profile) saveFeedback?.success(message);
         }
       }, { lockControls: fields?.querySelectorAll('button[type="submit"]'),
         statusEl: feedback, pendingLabel: fields ? "Đang lưu…" : "Đang xử lý…", onUnlock: syncControls });
@@ -431,7 +443,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     activeLoad?.abort();
     visibleView?.controller.abort();
   }, () => { paused = false; load(); });
-  account.onChange(() => { pages.clear(); openSections.clear(); discardView(); load(); });
+  account.onChange(() => { saveFeedback?.clear(); pages.clear(); openSections.clear(); discardView(); load(); });
   const edited = new WeakSet();
   function markEdited(event) {
     if (event.target.form) edited.add(event.target.form);

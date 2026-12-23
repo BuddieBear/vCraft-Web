@@ -1,12 +1,130 @@
 import { clearFormFieldError } from "../../components/form-errors.js";
-import { wholesaleStatusLabel } from "../../data/display-labels.js";
+import { batchStatusLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
 import { allocationPreview, bidText, card, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
-import { formatPrice } from "../../components/ui.js";
-import { formatUtcDateVN } from "../../data/formatters.js";
+import { confirmAction, formatPrice } from "../../components/ui.js";
+import { formatDateTimeVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
 import { imageGallery, quoteImageAudience } from "./images.js";
 
 const quoteListUpdate = { refresh: ["admin-quotes"] };
+const interventionActions = {
+  CLOSE: {
+    label: "Đóng yêu cầu", message: "Yêu cầu sẽ được đóng và người mua sẽ nhận được lý do.", tone: "danger",
+    success: "Đã đóng yêu cầu.",
+  },
+  PROPOSE: {
+    label: "Đề nghị đóng yêu cầu", message: "Người mua sẽ nhận được đề nghị đóng và quyết định có đồng ý hay không.", tone: "warning",
+    success: "Đã gửi đề nghị đóng yêu cầu.",
+  },
+  FOLLOW_UP: {
+    label: "Ghi nhận theo dõi", message: "Lý do được lưu cùng yêu cầu. Xưởng tiếp tục xử lý phần việc đã được phân công.", tone: "warning",
+    success: "Đã lưu lý do theo dõi.",
+  },
+};
+
+function appendDetail(target, label, value) {
+  const term = document.createElement("dt");
+  term.textContent = label;
+  const detail = document.createElement("dd");
+  detail.textContent = value;
+  target.append(term, detail);
+}
+
+function appendDetailList(target, title, entries, emptyMessage, render) {
+  const heading = document.createElement("h4");
+  heading.textContent = title;
+  target.append(heading);
+  if (!entries.length) {
+    target.append(paragraph(emptyMessage));
+    return;
+  }
+  const list = document.createElement("ul");
+  list.className = "admin-quote-list";
+  for (const entry of entries) {
+    const item = document.createElement("li");
+    render(item, entry);
+    list.append(item);
+  }
+  target.append(list);
+}
+
+function renderAssignmentDetail(target, assignment) {
+  const quantity = formatNumberVN(assignment.allocatedQuantity);
+  target.append(paragraph(`${workshopName(assignment)} · ${quantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}`));
+  const batches = assignment.batches ?? [];
+  if (!batches.length) {
+    target.append(paragraph("Chưa tạo lô sản xuất."));
+    return;
+  }
+  const list = document.createElement("ul");
+  for (const batch of batches) {
+    const item = document.createElement("li");
+    const quantity = formatNumberVN(batch.totalQuantity);
+    const logs = formatNumberVN(batch._count.logs);
+    item.append(paragraph(`${batch.batchCode} · ${batchStatusLabel(batch.status)} · ${quantity} sản phẩm · ${logs} mục nhật ký`));
+    const dates = [
+      batch.startedAt && "Bắt đầu " + formatDateTimeVN(batch.startedAt),
+      batch.completedAt && "Hoàn thành " + formatDateTimeVN(batch.completedAt),
+    ].filter(Boolean);
+    if (dates.length) item.append(paragraph(dates.join(" · ")));
+    list.append(item);
+  }
+  target.append(list);
+}
+
+function mountIntervention(target, quote, form, signal) {
+  const action = quote.intervention;
+  if (!Object.hasOwn(interventionActions, action)) return;
+  const { label, message, tone, success } = interventionActions[action];
+  const intervention = form('<label>Lý do xử lý<textarea name="reason" maxlength="500" required></textarea></label>', label,
+    async reason => {
+      await write(`/wholesale/admin/quotes/${encodeURIComponent(quote.id)}/intervention`, { expectedVersion: quote.revision, action, reason });
+      return { ...quoteListUpdate, message: success };
+    }, {
+      async prepare(values, trigger) {
+        const reason = values.get("reason")?.trim();
+        if (!reason || reason.length > 500) {
+          const message = "Nhập lý do từ 1 đến 500 ký tự.";
+          throw Object.assign(new Error(message), { fields: [{ name: "reason", message }] });
+        }
+        const confirmed = await confirmAction({
+          title: label + "?", message: message + " Lý do: " + reason, confirmLabel: label,
+          cancelLabel: "Xem lại", tone, signal, trigger,
+        });
+        return confirmed ? reason : false;
+      },
+    });
+  intervention.classList.add("admin-quote-intervention");
+  target.append(intervention);
+}
+
+function renderQuoteDetails(details, quote, form, signal) {
+  const metadata = document.createElement("dl");
+  metadata.className = "admin-quote-details";
+  appendDetail(metadata, "Người mua", quote.buyer?.fullName || "—");
+  appendDetail(metadata, "Quy cách", quote.specifications);
+  appendDetail(metadata, "Ngày cần hàng", formatUtcDateVN(quote.deadline));
+  if (quote.maxBudget != null) appendDetail(metadata, "Ngân sách tối đa", formatPrice(quote.maxBudget));
+  if (quote.targetArtisan) appendDetail(metadata, "Xưởng được yêu cầu", quote.targetArtisan.workshopName);
+  if (quote.closureProposal?.reason) appendDetail(metadata, "Lý do đề nghị đóng", quote.closureProposal.reason);
+  if (quote.closureReason) appendDetail(metadata, "Lý do đóng", quote.closureReason);
+  if (quote.followUpReason) appendDetail(metadata, "Lý do theo dõi", quote.followUpReason);
+  details.append(metadata);
+  mountIntervention(details, quote, form, signal);
+  appendDetailList(details, "Xưởng đã được mời", quote.recipients, "Chưa mời xưởng chào giá.", (item, recipient) => {
+    item.textContent = workshopName(recipient);
+  });
+  appendDetailList(details, "Báo giá", quote.bids, "Chưa có báo giá.", (item, bid) => {
+    const availability = bid.available === false ? " · Xưởng không còn nhận đơn mới" : "";
+    item.append(paragraph(`${bidText(bid)} · ${wholesaleStatusLabel(bid.status)} · Lần sửa ${bid.revision}${availability}`));
+    if (bid.note) {
+      const note = paragraph(bid.note);
+      note.className = "quote-notes";
+      item.append(note);
+    }
+  });
+  appendDetailList(details, "Phân công và lô sản xuất", quote.assignments, "Chưa phân công xưởng.", renderAssignmentDetail);
+}
 
 function showQuoteImages(panel, quote, expand, signal) {
   if (!quote.attachmentUrls?.length) return;
@@ -37,28 +155,30 @@ export function adminView(root, tools) {
 function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSignal) {
   const pending = allQuotes.filter(quote => quote.status === "PENDING_DISPATCH");
   const quotes = allQuotes.filter(quote => quote.status !== "PENDING_DISPATCH");
-  for (const quote of pending) {
-    const panel = card(root, quote.title, `${quote.targetQuantity} sản phẩm`);
-    markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
-    panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
-    showQuoteImages(panel, quote, expand, pageSignal);
-    if (quoteExpired(quote)) {
-      panel.append(button("Đóng yêu cầu đã hết hạn", async () => {
-        await write(`/wholesale/quotes/${quote.id}/close-dispatch`);
-        return quoteListUpdate;
-      }));
-      continue;
-    }
-    expand(panel, {
-      key: "dispatch-" + quote.id, label: "Chọn xưởng để mời chào giá",
-      mount: (details) => mountDispatch(details, quote, { form, list }, pageSignal),
-    }, pageSignal);
-  }
-  for (const quote of quotes) {
+  for (const quote of [...pending, ...quotes]) {
     const panel = card(root, quote.title, `${quote.targetQuantity} sản phẩm`);
     markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
     panel.append(quoteMeta(quote));
+    if (quote.status === "PENDING_DISPATCH") panel.append(paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+    expand(panel, {
+      key: "admin-detail-" + quote.id, label: "Xem chi tiết yêu cầu",
+      mount: details => renderQuoteDetails(details, quote, form, pageSignal),
+    }, pageSignal);
     showQuoteImages(panel, quote, expand, pageSignal);
+    if (quote.status === "PENDING_DISPATCH") {
+      if (quoteExpired(quote)) {
+        panel.append(button("Đóng yêu cầu đã hết hạn", async () => {
+          await write(`/wholesale/quotes/${quote.id}/close-dispatch`);
+          return quoteListUpdate;
+        }));
+      } else {
+        expand(panel, {
+          key: "dispatch-" + quote.id, label: "Chọn xưởng để mời chào giá",
+          mount: details => mountDispatch(details, quote, { form, list }, pageSignal),
+        }, pageSignal);
+      }
+      continue;
+    }
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
       for (const assignment of quote.assignments) {
@@ -72,8 +192,12 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       panel.append(paragraph(`${available.length} báo giá đang gửi` + (withdrawn.length ? ` · ${withdrawn.length} đã rút` : "")));
       continue;
     }
+    if (quote.closureProposal) {
+      panel.append(paragraph("Đang chờ người mua phản hồi đề nghị đóng yêu cầu."));
+      continue;
+    }
     const bids = quote.bids.filter(bid => bid.status === "ACCEPTED");
-    if (bids.some(bid => bid.available === false)) {
+    if (quote.intervention === "PROPOSE" || bids.some(bid => bid.available === false)) {
       panel.append(paragraph("Chưa thể phân công vì có xưởng không còn nhận đơn mới."));
       continue;
     }

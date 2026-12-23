@@ -1928,6 +1928,16 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 .order-review .field-hint { margin: 0; color: var(--soft-ink); font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .public-review-overview { grid-template-columns: minmax(0, 1fr); } }
 .trade-batch { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.admin-quote-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin-block: 14px; }
+.admin-quote-details dt { font-weight: 650; }
+.admin-quote-details dd { margin: 0; white-space: pre-wrap; }
+.admin-quote-list, .admin-quote-list ul { padding-inline-start: 20px; }
+.admin-quote-list li + li { margin-block-start: 8px; }
+.admin-quote-intervention { padding: 12px; background: var(--cream); border: 1px solid var(--line); border-radius: 4px; }
+@media (max-width: 480px) {
+  .admin-quote-details { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .admin-quote-details dd + dt { margin-block-start: 8px; }
+}
 .production-editor, .production-evidence { min-width: 0; margin: 0; border: 1px solid var(--line); }
 .production-editor legend, .production-evidence legend { padding-inline: 4px; font-weight: 650; }
 .production-editor p, .production-note, .reference-showroom dd { color: var(--soft-ink); }
