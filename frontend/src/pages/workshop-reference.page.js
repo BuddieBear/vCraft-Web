@@ -1,5 +1,5 @@
 import { request } from "../api/http.js";
-import { asset, icon } from "../components/ui.js";
+import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { suggestionValue } from "../data/search-highlight.js";
@@ -9,13 +9,28 @@ import { createEmptyState, createErrorState, createSkeleton } from "../component
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { foldVietnamese } from "../data/formatters.js";
 
-const workshopCovers = {
-  nhaxasilk: "silk-rose.webp",
-  "vu-viet-silk": "scarf-indigo.webp",
-  "son-thuy-silk": "silk-brocade.webp",
-  "thuc-lien-silk": "silk-undyed.webp",
-  "htx-hong-tien": "stage-mac-cui.webp",
-};
+const workshopLogoExtensions = new Map([
+  ["mon-silk", "svg"],
+  ["hong-duc-silk", "svg"],
+  ["ngoc-an-y", "webp"], // ngocany.vnsite.vn/gioi-thieu/
+  ["hai-huyen-silk", "svg"],
+  ["ngoc-tam-silk", "svg"],
+  ["hoat-ha-silk", "svg"],
+  ["moc-tra-silk", "svg"],
+  ["nguyet-hung-silk", "svg"],
+  ["nhaxasilk", "webp"], // nhaxasilk.com/ve-chung-toi
+  ["vu-viet-silk", "webp"], // luatotamnhaxa.vn
+  ["son-thuy-silk", "webp"], // Hồ sơ Hộ kinh doanh Lê Thanh Sơn trên IDTC
+  ["thuc-lien-silk", "webp"], // Việt Nam News, ảnh bảng hiệu Thực Liên Silk
+  ["htx-hong-tien", "webp"], // Hồ sơ HTX Hồng Tiến trên IDTC
+]);
+
+function setWorkshopLogo(image, slug) {
+  const extension = workshopLogoExtensions.get(slug);
+  if (!extension) return;
+  image.addEventListener("error", () => image.removeAttribute("src"), { once: true });
+  image.src = `/public/images/workshop-logos/${slug}.${extension}`;
+}
 
 function card(link, className) {
   const item = document.createElement("article");
@@ -26,7 +41,8 @@ function card(link, className) {
 
 export function mountReferenceWorkshops(section) {
   section.innerHTML = `
-    <h2 id="reference-workshops">Cơ sở trong làng</h2>
+    <h2 id="reference-workshops">Xưởng thật tại làng nghề</h2>
+    <p>Thông tin tham khảo từ nguồn công khai. Vui lòng liên hệ xưởng để xác nhận trước khi mua hoặc đến thăm.</p>
     <p class="reference-status" role="status">Đang tải danh sách cơ sở…</p>
     <div class="reference-grid"></div>`;
   const status = section.querySelector("[role=status]");
@@ -40,12 +56,12 @@ export function mountReferenceWorkshops(section) {
     try {
       const { data } = await request("/artisans/reference", { signal });
       if (!isCurrent()) return;
-      section.querySelector("h2").textContent = `${data.length} cơ sở trong làng`;
+      section.querySelector("h2").textContent = `${data.length} cơ sở làng nghề được giới thiệu`;
       grid.replaceChildren(...data.map(workshop => {
         const link = document.createElement("a");
         link.href = referenceWorkshopPath(workshop.slug);
-        link.innerHTML = `<img class="workshop-cover" alt="" width="480" height="278" loading="lazy" decoding="async"><h3></h3><p></p><span class="reference-link"></span>`;
-        link.querySelector("img").src = asset(workshopCovers[workshop.slug] || "weaving-detail.webp");
+        link.innerHTML = `<img class="workshop-cover is-workshop-logo" alt="" width="480" height="278" loading="lazy" decoding="async"><h3></h3><p></p><span class="reference-link"></span>`;
+        setWorkshopLogo(link.querySelector("img"), workshop.slug);
         link.querySelector("h3").textContent = workshop.name;
         link.querySelector("p").textContent = workshop.description;
         const action = link.querySelector(".reference-link");
@@ -92,7 +108,7 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
         <h1 id="artisans-title" class="page-title">Cơ sở dệt lụa</h1>
         <p class="workshop-story"></p>
       </div>
-      <img alt="" width="480" height="278" decoding="async">
+      <img class="is-workshop-logo" alt="" width="480" height="278" decoding="async">
     </div>
     <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
     <article class="trade-card reference-showroom" hidden>
@@ -104,10 +120,17 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
       </dl>
       <div class="trade-toolbar" data-contact></div>
     </article>
+    <section class="reference-showroom-production" hidden>
+      <h2>Ảnh sản xuất tại xưởng</h2>
+      <div class="workshop-production-grid"></div>
+      <p data-photos-empty hidden>Chưa có ảnh sản xuất xác định được là của cơ sở này.</p>
+    </section>
     <section class="reference-showroom-products" hidden>
-      <h2>Sản phẩm của cơ sở</h2>
+      <h2>Mặt hàng của cơ sở</h2>
       <div class="reference-grid"></div>
       <ul class="reference-known-products" hidden></ul>
+      <p data-products-empty hidden>Chưa tìm được danh mục mặt hàng cụ thể từ nguồn công khai.</p>
+      <a class="text-link" data-product-source hidden>Xem nguồn thông tin mặt hàng</a>
     </section>`;
   const breadcrumb = createBreadcrumb([
     { label: "Trang chủ", href: sitePaths.home },
@@ -125,9 +148,12 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     const info = section.querySelector("article");
     const locationInfo = workshop.location;
     section.querySelector(".workshop-story").textContent = workshop.description;
-    section.querySelector(".showroom-intro img").src = asset(workshopCovers[slug] || "weaving-detail.webp");
+    setWorkshopLogo(section.querySelector(".showroom-intro img"), slug);
     info.querySelector("[data-address]").textContent = locationInfo.address;
-    info.querySelector("[data-hours]").textContent = locationInfo.workingHours || "Chưa công bố. Liên hệ cơ sở để xác nhận lịch tham quan.";
+    info.querySelector("[data-hours]").textContent = [
+      locationInfo.workingHours || "Chưa xác minh được giờ làm việc. Vui lòng xác nhận trước khi đến.",
+      locationInfo.workingHoursNote,
+    ].filter(Boolean).join(". ");
     info.querySelector("[data-position]").textContent = locationInfo.areaPoint
       ? "Ghim khu vực theo hồ sơ công khai. Xác nhận địa điểm cụ thể trước khi đi."
       : Number.isFinite(locationInfo.latitude) ? "Có ghim trên bản đồ làng nghề." : "Chưa có tọa độ công khai.";
@@ -136,6 +162,7 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     const contact = info.querySelector("[data-contact]");
     for (const [label, href] of [
       ["Xem bản đồ làng nghề", sitePaths.map],
+      ["Xem nguồn thông tin", locationInfo.source],
       [locationInfo.phone, locationInfo.phone && "tel:" + locationInfo.phone],
       ["Gửi email hỏi lịch", locationInfo.email && "mailto:" + locationInfo.email],
     ]) {
@@ -147,6 +174,33 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
       contact.append(link);
     }
     info.hidden = false;
+    const production = section.querySelector(".reference-showroom-production");
+    const photos = production.querySelector(".workshop-production-grid");
+    const photosEmpty = production.querySelector("[data-photos-empty]");
+    for (const photo of workshop.productionPhotos ?? []) {
+      const figure = document.createElement("figure");
+      const image = document.createElement("img");
+      image.alt = photo.caption;
+      image.width = 640;
+      image.height = 400;
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.referrerPolicy = "no-referrer";
+      const caption = document.createElement("figcaption");
+      const source = document.createElement("a");
+      source.href = photo.source;
+      source.className = "text-link";
+      source.textContent = photo.credit;
+      caption.append(photo.caption + " · ", source);
+      image.addEventListener("error", () => {
+        image.remove();
+      }, { once: true });
+      figure.append(image, caption);
+      photos.append(figure);
+      image.src = photo.url;
+    }
+    photosEmpty.hidden = photos.childElementCount > 0;
+    production.hidden = false;
     const showroom = section.querySelector(".reference-showroom-products");
     showroom.querySelector(".reference-grid").replaceChildren(...workshop.products.map(product =>
       referenceProductCard({ ...product, workshopName: workshop.name })));
@@ -157,7 +211,15 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
       known.append(item);
     }
     known.hidden = !known.childElementCount;
-    showroom.hidden = !workshop.products.length && known.hidden;
+    showroom.querySelector("[data-products-empty]").hidden = Boolean(workshop.products.length || known.childElementCount);
+    const productSource = showroom.querySelector("[data-product-source]");
+    const productSourceUrl = workshop.productSource || workshop.source
+      || (workshop.knownProducts?.length ? locationInfo.source : null);
+    if (productSourceUrl) {
+      productSource.href = productSourceUrl;
+      productSource.hidden = false;
+    }
+    showroom.hidden = false;
     status.textContent = "";
   } catch (error) {
     if (!isCurrent()) return;

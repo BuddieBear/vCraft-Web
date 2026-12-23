@@ -1627,7 +1627,6 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 }
 .account-form textarea { min-height: 68px; }
 .account-form .button { justify-self: start; }
-.account-logout { margin-top: 12px; }
 #account-dialog { padding: 0; overflow: hidden; }
 .account-drawer { display: flex; flex-direction: column; height: 100%; }
 .account-drawer > .cart-header { padding: 16px 20px 14px; flex-shrink: 0; }
@@ -1743,10 +1742,7 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
-.account-footer .account-logout { margin-top: 0; }
-#logout-confirm-title { margin-bottom: 10px; font-size: .88rem; color: var(--soft-ink); line-height: 1.45; }
-.account-footer .trade-toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.account-footer .trade-toolbar .button { width: 100%; padding-inline: 10px; font-size: .82rem; }
+.account-footer .button { width: 100%; padding-inline: 10px; font-size: .88rem; }
 .account-guest-card {
   display: grid;
   justify-items: start;

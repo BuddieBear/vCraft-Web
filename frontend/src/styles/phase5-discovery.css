@@ -1,10 +1,68 @@
 /* Map and workshop directory */
+.workshop-photo-figure { margin: 0 0 12px; }
+.workshop-photo-figure figcaption { color: var(--soft-ink); font-size: .72rem; line-height: 1.4; }
+.workshop-photo-figure figcaption a { color: inherit; text-decoration: underline; }
+.workshop-showroom .workshop-photo-figure { max-width: 440px; }
+.workshop-photo {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 8 / 5;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  background: var(--mist);
+}
+.workshop-photo-placeholder { padding: 16px; color: var(--soft-ink); font-size: .85rem; text-align: center; }
+.workshop-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.map-popup .workshop-photo { max-height: 130px; }
 #ban-do .map-heading {
   padding-block: clamp(14px, 2.4vw, 30px);
   border-block-end: 1px solid var(--line);
 }
 .map-heading > div > p:last-child { max-width: 58ch; }
 .map-panel { min-width: 0; }
+.map-places { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.map-places[hidden] { display: none; }
+.map-places button {
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 1px solid var(--control-line);
+  border-radius: 24px;
+  color: var(--indigo);
+  background: var(--white);
+  font: 600 .84rem/1.3 var(--sans, sans-serif);
+}
+.map-places button:is(:hover, [aria-pressed="true"]) { background: var(--indigo); color: white; }
+.map-places button:disabled { opacity: .55; }
+.map-legend .map-legend-open { background: #087768; box-shadow: 0 0 0 2px white, 0 0 0 3px #087768; }
+.workshop-pin.numbered::before, .workshop-pin.numbered::after { display: none; }
+.map-pin-number {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--rust);
+  color: white;
+  font: 700 14px/1 system-ui, sans-serif;
+  box-shadow: inset 0 0 0 2px white, 0 2px 6px #28142245;
+}
+.is-area .map-pin-number { background: #5e426b; }
+.is-open .map-pin-number { outline: 3px solid #087768; }
+.workshop-pin:is(:hover, :focus-visible) .map-pin-number { background: var(--indigo); }
+.map-pin-number i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  z-index: -1;
+  transform-origin: left center;
+  background: #58324e;
+  pointer-events: none;
+}
+.leaflet-tooltip.map-workshop-label { max-width: 190px; white-space: normal; overflow-wrap: anywhere; font-weight: 650; }
 .map-panel .artisan-map {
   border-radius: 10px;
   box-shadow: 0 0 0 4px var(--mist);
@@ -140,6 +198,13 @@
   gap: clamp(12px, 1.6vw, 24px);
 }
 .reference-workshops .reference-card { border-block-end: 3px solid var(--cream); }
+.reference-workshops .workshop-cover.is-workshop-logo,
+.showroom-intro img.is-workshop-logo {
+  object-fit: contain;
+  background: #fff;
+  padding: 16px;
+}
+.reference-workshops .workshop-cover.is-workshop-logo:not([src]) { display: none; }
 .reference-workshops .reference-card .reference-link { margin-block-start: auto; }
 .village-intro.showroom-intro {
   display: grid;
@@ -169,6 +234,24 @@
 }
 .showroom-intro > img:not([src]) { display: none; }
 .reference-showroom { padding: clamp(16px, 2.8vw, 32px); }
+.reference-showroom-production, .reference-showroom-products { margin-block: 24px; }
+.workshop-production-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 16px;
+}
+.workshop-production-grid figure { min-width: 0; margin: 0; }
+.workshop-production-grid img {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  object-fit: contain;
+  background: var(--mist);
+  border-radius: 6px;
+}
+.workshop-production-grid figcaption { margin-top: 6px; line-height: 1.5; }
 .reference-showroom dl {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 28px;

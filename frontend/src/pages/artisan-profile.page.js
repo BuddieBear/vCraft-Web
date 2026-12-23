@@ -6,6 +6,7 @@ import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState } from "../components/ui-states.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
+import { workshopCover } from "../components/workshop-cover.js";
 
 export function renderArtisans(container, referenceSlug) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
@@ -45,6 +46,7 @@ export function renderArtisans(container, referenceSlug) {
       render(workshops, target) {
         for (const workshop of workshops) {
           const entry = card(target, workshop.workshopName, workshop.address);
+          entry.prepend(workshopCover(workshop));
           entry.append(paragraph(visitorStatus(workshop)));
           const link = document.createElement("a");
           link.className = "text-link";
@@ -65,7 +67,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     <h1 id="artisans-title" class="page-title">Hồ sơ xưởng</h1>
     <p class="reference-status" role="status">Đang tải hồ sơ…</p>
     <article class="trade-card workshop-showroom" hidden>
-      <img alt="" width="440" height="330" loading="lazy" decoding="async" hidden>
+      <div data-workshop-cover></div>
       <p class="workshop-address"></p>
       <p class="workshop-hours"></p>
       <p class="workshop-title"></p>
@@ -89,12 +91,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     container.querySelector("h1").textContent = workshop.workshopName;
     document.title = workshop.workshopName + " · vCraft";
     const article = container.querySelector("article");
-    const picture = article.querySelector("img");
-    const src = mediaUrl(workshop.coverImageUrl);
-    if (src) {
-      picture.src = src;
-      picture.hidden = false;
-    }
+    article.querySelector("[data-workshop-cover]").replaceChildren(workshopCover(workshop));
     article.querySelector(".workshop-address").textContent = workshop.address;
     article.querySelector(".workshop-hours").textContent = visitorStatus(workshop);
     article.querySelector(".workshop-title").textContent = workshop.artisanTitle || "";

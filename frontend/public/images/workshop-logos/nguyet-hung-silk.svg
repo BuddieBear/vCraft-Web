@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 278">
+  <title>Nguyệt Hưng Silk</title>
+  <rect width="480" height="278" rx="12" fill="#fffdf8"/>
+  <path d="M56 139h90m188 0h90" stroke="#b77c55" stroke-opacity=".38"/>
+  <circle cx="240" cy="106" r="62" fill="#32335f"/>
+  <g transform="translate(192 64)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M66 53A24 24 0 0 1 40 18a24 24 0 1 0 26 35Z M64 19v15m-7-7h14" stroke="#fff8e9" stroke-width="3.5"/>
+    <path d="M34 77h28" stroke="#b77c55" stroke-width="2.5"/>
+  </g>
+  <text x="240" y="219" text-anchor="middle" font-family="Times New Roman, serif" font-weight="bold" font-size="36" fill="#32335f">Nguyệt Hưng Silk</text>
+</svg>

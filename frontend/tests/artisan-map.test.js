@@ -1,6 +1,38 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterMapWorkshops, formatCoordinates, mountArtisanMap, revealWorkshopMatches, workshopPoint } from "../src/pages/artisan-map.page.js";
+import { filterMapWorkshops, formatCoordinates, mountArtisanMap, pinOffset, revealWorkshopMatches, workshopPoint, workshopSummary } from "../src/pages/artisan-map.page.js";
+
+test("shared coordinates have distinct numbered targets without moving the geographic point", () => {
+  assert.deepEqual(pinOffset(0, 1), [0, 0]);
+  for (let count = 2; count <= 8; count++) {
+    const positions = Array.from({ length: count }, (_, i) => pinOffset(i, count));
+    for (const [i, [x, y]] of positions.entries()) {
+      assert.ok(Math.hypot(x, y) <= 61);
+      for (const [u, v] of positions.slice(i + 1)) assert.ok(Math.hypot(x - u, y - v) >= 44);
+    }
+  }
+});
+
+test("specialty search accepts unaccented words and respects visitor availability", () => {
+  const weaving = { workshopName: "Sen", artisanTitle: "Dệt gấm và lụa sa", isOpenForVisitors: true };
+  const other = { workshopName: "Mai", artisanTitle: "Dệt gấm" };
+  assert.deepEqual(filterMapWorkshops([weaving, other], "det gam", true), [weaving]);
+  assert.deepEqual(filterMapWorkshops([weaving, other], "det gam"), [weaving, other]);
+});
+
+test("directory summary counts only matching workshops with coordinates", () => {
+  const all = [
+    { workshopName: "Sen", latitude: 21, longitude: 106, isOpenForVisitors: true },
+    { workshopName: "Mai", latitude: 21, longitude: 106, isOpenForVisitors: false },
+    { workshopName: "Trúc", isOpenForVisitors: true },
+  ];
+  const summary = (query, visits) => workshopSummary(filterMapWorkshops(all, query, visits), all.length);
+  assert.match(summary(""), /^1\/2 .*3\/3 cơ sở\.$/);
+  assert.match(summary("", true), /^1\/1 .*2\/3 cơ sở\.$/);
+  assert.match(summary("mai"), /^0\/1 .*1\/3 cơ sở\.$/);
+  assert.match(summary("truc"), /^Không có ghim/);
+  assert.equal(summary("mai", true), "Đang hiển thị 0/3 cơ sở.");
+});
 
 test("detaching or remounting cancels pending map work and releases the active map once", async t => {
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -10,8 +42,10 @@ test("detaching or remounting cancels pending map work and releases the active m
   const layers = [];
   function element() {
     const children = new Map();
+    const attrs = new Map();
     return Object.assign(new EventTarget(), {
-      value: "", isConnected: true, append() {}, setAttribute() {}, hasAttribute: () => true,
+      value: "", isConnected: true, append() {}, hasAttribute: () => true,
+      setAttribute(k, v) { attrs.set(k, v); }, getAttribute(k) { return attrs.get(k); },
       querySelector(key) {
         if (!children.has(key)) children.set(key, element());
         return children.get(key);
@@ -37,6 +71,7 @@ test("detaching or remounting cancels pending map work and releases the active m
       const map = {
         listeners, removed: 0, attributionControl: { setPrefix() {} },
         setView() { return this; }, getSize: () => ({ x: 800 }), getZoom: () => 14,
+        closePopup() {}, fitBounds(points) { this.points = points; },
         on(name, fn) { if (name === "moveend") listeners.add(fn); },
         off(name, fn) { if (name === "moveend") listeners.delete(fn); },
         once(name, fn) { if (name === "unload") this.unload = fn; },
@@ -45,7 +80,8 @@ test("detaching or remounting cancels pending map work and releases the active m
       maps.push(map);
       return map;
     },
-    marker: () => chain, tileLayer: () => chain, layerGroup: () => chain,
+    marker: () => chain, tileLayer: () => chain, layerGroup: () => ({ ...chain, remove() {} }),
+    latLngBounds: points => ({ points, extend() {}, pad() { return this; } }),
     control: { scale: () => chain }, divIcon() {}, canvas() {},
     geoJSON(data) { layers.push(data); return { removeFrom() {} }; },
   };
@@ -94,6 +130,13 @@ test("detaching or remounting cancels pending map work and releases the active m
   assert.deepEqual(layers, []);
   assert.equal(section.querySelector("[data-workshop-state]").textContent, "Đang tải danh sách cơ sở…");
   const map = maps[1];
+  const region = section.querySelector("[data-map-region]");
+  region.dispatchEvent(new Event("click"));
+  assert.equal(region.getAttribute("aria-pressed"), "true");
+  assert.equal(map.points.length, 4);
+  section.querySelector("[data-map-reset]").dispatchEvent(new Event("click"));
+  assert.equal(region.getAttribute("aria-pressed"), "false");
+  assert.deepEqual(map.points.points, [[20.66024, 106.02325]]);
   const before = new Set(map.listeners);
   requests.at(-1).resolve({ ok: true, json: async () => "current" });
   await flush();
