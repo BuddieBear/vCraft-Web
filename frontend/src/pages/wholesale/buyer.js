@@ -17,6 +17,17 @@ const broadcastConfirmation = {
   confirmLabel: "Gửi rộng", cancelLabel: "Xem lại", tone: "warning",
 };
 
+function deliveryConfirmation(routing, workshops) {
+  if (routing === "broadcast") return broadcastConfirmation;
+  const audience = routing === "dispatch" ? "Ban quản lý"
+    : routing === "matching" ? "Các xưởng có sản phẩm cùng loại lụa"
+    : [...workshops.values()].join(", ");
+  return {
+    title: "Gửi yêu cầu đặt sỉ?", message: audience + " sẽ xem được yêu cầu và ảnh đính kèm.",
+    confirmLabel: "Xác nhận gửi", cancelLabel: "Xem lại",
+  };
+}
+
 const cancellableStatuses = ["DRAFT", "PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
 
 async function withQuoteConflict(action) {
@@ -196,7 +207,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     const { maxBudget, preferredWeaveType, ...details } = quoteDetails(values, priceNote);
     const isDraft = actionMode === "DRAFT";
     const delivery = quoteRouting(routing, isDraft, selectedWorkshops, preferredWeaveType);
-    if (!isDraft && routing === "broadcast" && !await confirmAction({ ...broadcastConfirmation, signal })) return false;
+    if (!isDraft && !await confirmAction({ ...deliveryConfirmation(routing, selectedWorkshops), signal })) return false;
     if (signal.aborted) return false;
     const attachmentUrls = await attachments.collect(values);
     if (signal.aborted) return false;
@@ -330,7 +341,8 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     const sendOptions = {};
     const send = button("", () => isDirty() || quoteExpired(quote) ? false : changeQuote("/send"), "button", sendOptions);
     const dispatch = button("Gửi Ban quản lý điều phối",
-      () => isDirty() || quoteExpired(quote) || savedWorkshops.size ? false : changeQuote("/request-dispatch"));
+      () => isDirty() || quoteExpired(quote) || savedWorkshops.size ? false : changeQuote("/request-dispatch"),
+      "button", { confirm: deliveryConfirmation("dispatch") });
     dispatch.className = "button button-primary";
     actions.append(dispatch, send);
     const pendingSelection = paragraph("");
@@ -338,7 +350,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     function syncDraftActions() {
       const hasWorkshops = savedWorkshops.size > 0;
       const broadcast = !hasWorkshops && !quote.preferredWeaveType;
-      sendOptions.confirm = broadcast ? broadcastConfirmation : undefined;
+      sendOptions.confirm = deliveryConfirmation(hasWorkshops ? "direct" : broadcast ? "broadcast" : "matching", savedWorkshops);
       send.textContent = hasWorkshops ? "Gửi xưởng đã chọn"
         : broadcast ? "Gửi rộng tới các xưởng" : "Gửi xưởng có sản phẩm cùng loại lụa";
       send.className = hasWorkshops ? "button button-primary" : "button button-outline";
@@ -426,7 +438,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     panel.append(button("Hủy yêu cầu", async () => {
       await changeQuote("/cancel");
       return { message: "Đã hủy yêu cầu." };
-    }, "button", { confirm: {
+    }, "button", { preserveOnConflict: quote.status === "DRAFT", confirm: {
       title: "Hủy yêu cầu đặt sỉ?",
       message: quote.status === "DRAFT" ? "Bản nháp sẽ bị hủy và các thay đổi chưa lưu sẽ bị bỏ."
         : "Yêu cầu sẽ ngừng nhận báo giá. Bạn vẫn có thể xem lại lịch sử.",

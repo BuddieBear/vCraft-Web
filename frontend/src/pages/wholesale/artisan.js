@@ -106,7 +106,7 @@ export async function artisanBidView(root, tools) {
     const audience = bid.status === "WITHDRAWN" ? "Chỉ xưởng xem được ảnh tải lên của báo giá đã rút." : bidImageAudience;
     if (bid.sampleImages?.length) offer.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", audience, signal));
     panel.append(offer);
-    if (bid.status === "ACCEPTED") {
+    if (bid.status === "ACCEPTED" && quote.status !== "CANCELLED" && quote.assignments?.length) {
       const link = document.createElement("a");
       link.className = "text-link";
       link.href = sitePaths.bidding + "#don-phan-cong";

@@ -116,7 +116,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         } finally { confirming = false; }
         if (!confirmed || busy || loading || profile !== account.profile || !control.isConnected) return;
       }
-      await act(control, action);
+      await act(control, action, { preserveOnConflict: options.preserveOnConflict });
     });
     return control;
   }

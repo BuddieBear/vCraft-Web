@@ -127,6 +127,7 @@ function artisanQuoteFields(artisanId) {
     return {
         id: true, title: true, specifications: true, targetQuantity: true, deadline: true, maxBudget: true,
         preferredWeaveType: true, attachmentUrls: true, status: true,
+        assignments: { where: { artisanId }, select: { id: true } },
         bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, sampleImages: true, revision: true } },
     };
 }
@@ -275,6 +276,7 @@ async function quoteWorkshops(tx, { targetArtisanId, artisanIds, preferredWeaveT
     });
     if (selected.length && artisans.length !== selected.length) throw new Error("Artisan is unavailable");
     if (!artisans.length) throw automatic ? noMatchingWorkshops() : new Error("No eligible artisan");
+    await lockEligibleWorkshops(tx, artisans.map(row => row.id));
     return {
         artisans,
         automatic,
@@ -531,6 +533,7 @@ export async function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed,
         if (quote.targetArtisanId && (artisanIds.length !== 1 || artisanIds[0] !== quote.targetArtisanId)) throw new Error("Invalid allocations");
         const artisans = await tx.artisanProfile.findMany({ where: { id: { in: artisanIds }, ...tradingWorkshop }, select: { id: true, userId: true } });
         if (artisans.length !== artisanIds.length) throw new Error("Artisan is unavailable");
+        await lockEligibleWorkshops(tx, artisans.map(row => row.id));
         await tx.quoteRecipient.createMany({ data: artisans.map((artisan) => ({ quotationRequestId: quoteId, artisanId: artisan.id })) });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { revision: { increment: 1 }, status: "SENT_TO_ARTISANS" } });
         createdNotifications = await tx.notification.createManyAndReturn({
@@ -611,7 +614,7 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
         if (bidIds.length > quote.targetQuantity) throw new Error("Too many bids for the requested quantity");
         const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, include: { artisan: { select: { userId: true } } } });
         if (bids.length !== bidIds.length) throw new Error("Invalid or unavailable bids");
-        await lockBidWorkshops(tx, bids);
+        await lockEligibleWorkshops(tx, bids.map(row => row.artisanId));
         if (bids.some(bid => bid.revision !== (bidVersions ? bidVersions[bid.id] : 0))) {
             throw new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
         }
@@ -633,8 +636,8 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
     return result;
 }
 
-async function lockBidWorkshops(tx, bids) {
-    const ids = [...new Set(bids.map(bid => bid.artisanId))];
+async function lockEligibleWorkshops(tx, workshopIds) {
+    const ids = [...new Set(workshopIds)];
     const active = await db.locks.lockBidWorkshops(tx, ids);
     if (active.length !== ids.length) throw new ApiError(409, "ARTISAN_UNAVAILABLE", "Xưởng không còn nhận đơn mới. Hãy kiểm tra lại báo giá.");
 }
@@ -668,7 +671,7 @@ export function assignBids(userId, quoteId, allocations) {
             where: { quotationRequestId: quoteId, status: "ACCEPTED" },
         });
         if (!bids.length) throw new Error("Quote not found or invalid state");
-        await lockBidWorkshops(tx, bids);
+        await lockEligibleWorkshops(tx, bids.map(row => row.artisanId));
         await tx.quotationRequest.update({ where: { id: quoteId }, data: { revision: { increment: 1 } } });
         return createAssignments(tx, quote, bids, allocations);
     });

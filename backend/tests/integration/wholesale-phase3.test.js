@@ -432,6 +432,9 @@ test("suspension permits a closure proposal that the buyer can approve or reject
         assert.equal(resolved.revision, proposed.revision + 1);
         assert.equal(resolved.closureProposal, null);
         assert.deepEqual(resolved.assignments, []);
+        const own = await request(artisan, "GET", `${wholesale}/open-quotes/${id}`);
+        assert.equal(own.status, resolved.status);
+        assert.deepEqual(own.assignments, []);
         assert.equal(resolved.bids.find(({ id }) => id === bid.id).note, bidBody.note);
         await request(buyer, "POST", closurePath(id), { expectedVersion: resolved.revision, approve }, 409);
         assert.equal(await notificationCount(admin), adminNotices + 1);
@@ -450,6 +453,8 @@ test("admin sees batch progress and can log follow-up for a suspended assigned w
     const allocated = await quoteDetail(buyer, id);
     assert.equal(allocated.assignments.length, 1);
     const [assignment] = allocated.assignments;
+    const own = await request(artisan, "GET", `${wholesale}/open-quotes/${id}`);
+    assert.deepEqual(own.assignments, [{ id: assignment.id }]);
     await request(artisan, "PATCH", `${wholesale}/assignments/${assignment.id}`, { status: "IN_PRODUCTION" });
     const { id: productId } = await prisma.product.create({ data: {
         artisanId: artisan.profile.id, name: "Phase 3 silk", slug: `p3-${randomUUID()}`,

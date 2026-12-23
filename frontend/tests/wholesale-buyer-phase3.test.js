@@ -137,6 +137,7 @@ test("saving draft details sends the required fields and uses the revision retur
   editor.edit("preferredWeaveType", "");
   const matching = quote.action("Gửi xưởng có sản phẩm cùng loại lụa");
   const dispatch = quote.action("Gửi Ban quản lý điều phối");
+  assert.ok(matching.options.confirm);
   assert.equal(matching.control.disabled, true);
   assert.equal(dispatch.control.disabled, true);
   assert.equal(matching.action(), false);
@@ -229,6 +230,7 @@ test("buyer cancellation is confirmed and versioned across the four cancellable 
       const quote = await mountQuote(t, { ...draft, deadline: "2000-01-01", status });
       const cancel = quote.action("Hủy yêu cầu");
       assert.ok(cancel?.options.confirm);
+      if (status === "DRAFT") assert.ok(cancel.options.preserveOnConflict);
       assert.deepEqual(quote.calls, []);
       await cancel.action();
       assert.deepEqual(quote.calls, [{
