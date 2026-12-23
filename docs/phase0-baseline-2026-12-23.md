@@ -1,14 +1,20 @@
 # Phase 0 · Mốc kiểm thử ngày 23/12/2026
 
-[PR #66](https://github.com/BuddieBear/vCraft-Web/pull/66) dùng nhánh `feat/nha-xa-storefront-and-qa`. Mốc trước kiểm thử là `7545c3a`, cây làm việc sạch, đã tích hợp main `d53fae1`. Phần đầu PR gồm giao diện, tài khoản, xưởng, tìm kiếm và thanh toán đã làm từ trước. Phase 0 chỉ bổ sung kiểm thử, dữ liệu thử và tài liệu. Các thay đổi nghiệp vụ [Phase 1–8](roadmap-fix-bao-cao-2026-12-23.md) để riêng.
+[PR #66](https://github.com/BuddieBear/vCraft-Web/pull/66) dùng nhánh `feat/nha-xa-storefront-and-qa`. Mốc trước kiểm thử là `7545c3a`, cây làm việc sạch, đã tích hợp main `d53fae1`. Phần đầu PR gồm giao diện, tài khoản, xưởng, tìm kiếm và thanh toán đã làm từ trước. Lượt kiểm tra lại Phase 0 sửa thêm thứ tự xác nhận báo giá. Các thay đổi nghiệp vụ [Phase 1–8](roadmap-fix-bao-cao-2026-12-23.md) để riêng.
 
 ## Kiểm tra lại từ bc36b29
 
 **Đính chính B-M06.** Lượt đầu chỉ kiểm tra POST và phân công. Khi đo ngay lúc hộp xác nhận đang mở, Chrome ghi nhận nút hiện “Đang lưu…”, `disabled=true`, `aria-busy=true` và vùng nội dung có thuộc tính `inert`. Đây là lỗi giao diện đã tái hiện. Commit `aa9ac33` chuyển kiểm tra phân bổ và xác nhận lên trước thao tác lưu. Xem [nghiên cứu](research-phase0-recheck.md) và [kịch bản Chrome](../scripts/phase0/browser.js).
 
 - Khi đang xác nhận, nút gốc giữ nhãn “Chốt báo giá”. “Xem lại” cho phép sửa, không phát lệnh ghi. Hai phiên độc lập giữ POST tại trình duyệt đến khi cả hai cùng sẵn sàng. Sau khi cho qua, một phiên vào nhật ký và một phiên thấy lỗi xung đột. Database có đúng một phân công, đúng giá, xưởng, số lượng và báo giá đã chọn.
-- B-M13 xác nhận trạng thái tải, tiêu đề lịch sử trong khung nhìn và focus sau đúng một GET. B-M02 kiểm tra thông báo, vị trí giữa trường và bộ đếm, liên kết trợ năng, focus và số lần ghi. Hai ca này đạt ở 360 × 800. Ma trận 20 tổ hợp chỉ kiểm tra tràn ngang, vai trò và điều hướng giữa liên kết bỏ qua nội dung và logo. Trang tải ở 360 px rồi đổi chiều rộng.
+- B-M13 xác nhận trạng thái tải, tiêu đề lịch sử trong khung nhìn và focus sau đúng một GET. B-M02 kiểm tra thông báo, vị trí giữa trường và bộ đếm, liên kết trợ năng, focus và số lần ghi. Hai ca này đạt ở 360 × 800. Ma trận 20 tổ hợp tải mới từng trang ở từng kích thước, kiểm tra vai trò, số GET danh sách, tràn ngang và Tab/Shift+Tab giữa liên kết bỏ qua nội dung và logo.
 - Parity tại `bc36b29` đạt 5/5 mỗi hệ. SHA256 của DDL MySQL là `7DCEBABAFA70832CC2B3C0DFB2F014922C178E891F08865144BC0F23720D0FC2`. Các đơn UI được tạo ở trạng thái cuối để kiểm tra hiển thị. Dùng parity và ORM để xác minh nghiệp vụ trừ tồn và hoàn kho.
+
+### Kết quả sau rà soát
+
+- Chrome 159.0.8154.109 tại ca403f7 đạt 20/20 lượt tải và 2/2 kiểm tra fixture. Mỗi chiều rộng ghi nhận một GET danh sách cho Guest, Admin và Buyer, hai GET cho Artisan gồm danh sách mời và báo giá của tôi. Điều hướng Back của Guest tải thêm một lần. Ghi nhận 15 SSE bị hủy khi điều hướng, không có lỗi truyền tải ngoài dự kiến. DB tạm đã được xóa.
+- API chi tiết sản phẩm QA nội bộ trả 200 khi bỏ bộ lọc và 404 với storefront=true. Bộ lọc phục vụ hiển thị danh mục. Khi hai phiên chốt đồng thời có đúng một thông báo BID_ACCEPTED gửi đến nghệ nhân thắng.
+- Unit đạt 251/251. Kiểm tra cú pháp đạt 277 tệp. Lần chạy lại ORM đầu tiên vượt 480 giây dù các bộ con đã xong. Lượt tiếp theo đạt 49 ca trong 27 bộ con, khoảng 406 giây trên DB rỗng với timeout gốc.
 
 ### Chạy lại bằng một lệnh
 
