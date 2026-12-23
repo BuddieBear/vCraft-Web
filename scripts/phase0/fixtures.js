@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 
-const url = new URL(process.env.DATABASE_URL);
-assert.ok(process.env.NODE_ENV === "test" && url.protocol === "postgresql:" &&
-    ["127.0.0.1", "localhost"].includes(url.hostname) &&
-    /^\/vcraft_orm_test_phase0_ui[a-z0-9_]+$/.test(url.pathname) && !url.search);
-const db = new PrismaClient();
+function localUiDatabase(value) {
+    if (!URL.canParse(value)) return null;
+    const url = new URL(value);
+    return url.protocol === "postgresql:" && ["127.0.0.1", "localhost"].includes(url.hostname) &&
+        /^\/vcraft_orm_test_phase0_ui[a-z0-9_]+$/.test(url.pathname) && !url.search && !url.hash ? url : null;
+}
+
+const runtime = localUiDatabase(process.env.DATABASE_URL);
+const migration = localUiDatabase(process.env.MIGRATION_DATABASE_URL);
+assert.ok(process.env.NODE_ENV === "test" && runtime && migration &&
+    runtime.hostname === migration.hostname && (runtime.port || "5432") === (migration.port || "5432") &&
+    runtime.pathname === migration.pathname,
+    "Set NODE_ENV=test. DATABASE_URL and MIGRATION_DATABASE_URL must target the same local Phase 0 UI PostgreSQL database without URL options.");
+const db = new PrismaClient({ datasourceUrl: runtime.href });
 try {
     await db.$transaction(async tx => {
         const buyerId = (await tx.user.findUniqueOrThrow({ where: { username: "buyer" } })).id;
@@ -42,10 +51,11 @@ try {
                 allocatedQuantity: 10, agreedPrice: 1000000,
             } });
         }
+        const [{ batchDate }] = await tx.$queryRaw`SELECT CURRENT_DATE AS "batchDate"`;
         for (const batchCode of ["QA-FREE", "QA-LINKED"]) {
             await tx.productBatch.create({ data: {
                 productId: products[0].id, batchCode, qrCodeUrl: "/trace/batch/" + batchCode,
-                status: "COMPLETED", completedAt: new Date(), totalQuantity: 20,
+                status: "COMPLETED", startedAt: batchDate, completedAt: batchDate, totalQuantity: 20,
             } });
         }
         for (const [orderCode, status, totalAmount] of [
