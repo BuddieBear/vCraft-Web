@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { confirmAction } from "../src/components/ui.js";
+import { buildWorkshopCard } from "../src/pages/admin.page.js";
 
 function mockDocument() {
   const document = { activeElement: null };
@@ -27,6 +28,7 @@ function mockDocument() {
       this.parent.children = this.parent.children.filter(child => child !== this);
       this.parent = null;
     }
+    querySelectorAll() { return []; }
     showModal() { this.open = true; }
     getBoundingClientRect() { return { left: 30, top: 30, right: 330, bottom: 230 }; }
     close() {
@@ -151,4 +153,46 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
   result = confirmAction({ trigger });
   window.dispatchEvent(new Event("pagehide"));
   await expectClosed(result);
+});
+
+test("suspending a workshop asks for confirmation first, reopening does not", async t => {
+  const { document, Element, window } = mockDocument();
+  t.after(() => {
+    delete globalThis.HTMLElement;
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+  Object.assign(globalThis, { document, window, HTMLElement: Element });
+  const saved = [];
+  const open = () => document.body.children.filter(node => node.tagName === "dialog");
+  const buttons = node => [node, ...node.children.flatMap(buttons)].filter(child => child.tagName === "button");
+  const mount = isSuspended => {
+    const card = buildWorkshopCard({
+      id: "w1", workshopName: "Xưởng Thử", verificationStatus: "APPROVED", isSuspended, user: { isActive: true },
+    }, { cardSnapshots: new WeakMap(), onSave: button => saved.push(button) });
+    document.body.append(card);
+    return buttons(card).at(-1);
+  };
+  const idle = () => new Promise(resolve => setImmediate(resolve));
+
+  const suspend = mount(false);
+  suspend.dispatchEvent(new Event("click"));
+  suspend.dispatchEvent(new Event("click"));
+  assert.equal(open().length, 1, "one dialog for a double activation");
+  assert.equal(saved.length, 0);
+  const [dialog] = open();
+  assert.match(dialog.children[0].children[1].textContent, /Xưởng Thử/);
+  dispatch(dialog, "cancel");
+  await idle();
+  assert.equal(saved.length, 0, "Escape sends nothing");
+  assert.equal(document.activeElement, suspend);
+  suspend.dispatchEvent(new Event("click"));
+  buttons(open()[0]).at(-1).dispatchEvent(new Event("click"));
+  await idle();
+  assert.deepEqual(saved, [suspend]);
+
+  const reopen = mount(true);
+  reopen.dispatchEvent(new Event("click"));
+  assert.equal(open().length, 0);
+  assert.deepEqual(saved, [suspend, reopen]);
 });
