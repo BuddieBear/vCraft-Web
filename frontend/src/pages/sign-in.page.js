@@ -146,6 +146,7 @@ function showResetRequest() {
 
 function showLogin() {
   resetToken = undefined;
+  tokenForm.reset();
   registration = false;
   forgot.textContent = "Quên mật khẩu?";
   forgot.dataset.mode = "";
@@ -225,7 +226,12 @@ resetRequest.addEventListener("submit", async event => {
       method: "POST",
       body: { identifier: identifierValue },
     }), { lockControls: [forgot, tokenSubmit], statusEl: status, pendingLabel: "Đang gửi yêu cầu…" });
-    if (!resetRequest.hidden) status.textContent = "Nếu tài khoản tồn tại, bạn sẽ nhận được email hướng dẫn đặt lại mật khẩu.";
+    if (!resetRequest.hidden) {
+      status.textContent = "Đã nhận yêu cầu. Nếu tài khoản tồn tại, hãy kiểm tra email để đặt lại mật khẩu.";
+      if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+        status.textContent += " Khi chạy bản phát triển chưa cấu hình email, hãy xem liên kết trong cửa sổ chạy máy chủ.";
+      }
+    }
   } catch (error) {
     if (resetRequest.hidden) return;
     status.textContent = "";
