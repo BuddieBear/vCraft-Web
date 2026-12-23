@@ -23,7 +23,7 @@ const admin = new PrismaClient({ datasourceUrl: url.href });
 const name = "vcraft_orm_test_phase0_ui" + randomBytes(10).toString("hex");
 url.pathname = "/" + name;
 const env = {
-    ...process.env, NODE_ENV: "test", DATABASE_DIALECT: "postgresql",
+    ...process.env, NODE_ENV: "test", HOST: "127.0.0.1", DATABASE_DIALECT: "postgresql",
     DATABASE_URL: url.href, MIGRATION_DATABASE_URL: url.href, ORM_TEST_DATABASE_URL: url.href,
     JWT_SECRET: randomBytes(48).toString("base64url"), SEED_DEMO_PASSWORD: randomBytes(24).toString("base64url"),
     RESEND_API_KEY: "", PASSWORD_RESET_FROM: "", PUBLIC_APP_URL: "",

@@ -1,6 +1,7 @@
 import { ApiError } from "../middlewares/api-error.js";
 import { readNodeEnv } from "../config/runtime.js";
-import { parsePort } from "../config/network.js";
+import { parseHost, parsePort } from "../config/network.js";
+import { isIPv6 } from "node:net";
 import { publicOrigin } from "../config/site-pages.js";
 import { signInPath } from "../../../frontend/src/site-paths.js";
 
@@ -17,7 +18,9 @@ export function passwordResetDelivery() {
     const key = process.env.RESEND_API_KEY?.trim();
     const from = process.env.PASSWORD_RESET_FROM?.trim();
     if (!key && !from && environment === "development") {
-        const origin = `http://127.0.0.1:${parsePort()}`;
+        const host = parseHost();
+        const loopback = isIPv6(host) ? "[::1]" : host === "localhost" ? "localhost" : "127.0.0.1";
+        const origin = `http://${loopback}:${parsePort()}`;
         return async (_email, token) => {
             console.info(`Development password reset link: ${resetLink(origin, token)}`);
         };

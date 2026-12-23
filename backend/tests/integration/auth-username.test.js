@@ -163,6 +163,7 @@ test("username auth, profile validation, admin issuance, password reset fallback
             PASSWORD_RESET_FROM: process.env.PASSWORD_RESET_FROM,
             PUBLIC_APP_URL: process.env.PUBLIC_APP_URL,
             PORT: process.env.PORT,
+            HOST: process.env.HOST,
         };
         const resetRequest = identifier => request("/auth/password/reset/request", { method: "POST", body: { identifier } });
         const localDelivery = t.mock.method(console, "info", () => {});
@@ -176,6 +177,7 @@ test("username auth, profile validation, admin issuance, password reset fallback
 
             delete process.env.NODE_ENV;
             process.env.PORT = String(server.address().port);
+            process.env.HOST = "127.0.0.1";
             process.env.PUBLIC_APP_URL = "https://catalog.example";
             const devReset = await resetRequest("auth_reg_buyer_2");
             const unknownReset = await resetRequest("unknown_reset_user");

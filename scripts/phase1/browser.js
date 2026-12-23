@@ -76,6 +76,17 @@ async function checkResubmit() {
     console.log("B-M17 repeated activation while pending, one POST, one revision, one admin notification");
 }
 
+async function followLink(page, link, destination, heading, title) {
+    assert.equal(await link.getAttribute("href"), destination);
+    const [response] = await Promise.all([
+        page.waitForResponse(r => r.url() === baseURL + destination && r.request().isNavigationRequest()),
+        link.click(),
+    ]);
+    assert.equal(response.status(), 200, destination);
+    await page.waitForURL(baseURL + destination);
+    await page.locator(heading).filter({ hasText: title }).waitFor();
+}
+
 async function checkLinks() {
     const internal = await prisma.product.findUniqueOrThrow({
         where: { slug: "qa-silk-1" }, include: { artisan: { include: { user: true } } },
@@ -101,6 +112,10 @@ async function checkLinks() {
             assert.equal(await products.getAttribute("href"), "/san-pham/qa-silk-0");
             await profile.click();
             await page.getByRole("heading", { name: "QA Phase 0", exact: true }).first().waitFor();
+        } else {
+            const guide = page.locator(".workshop-product").filter({ hasText: internal.name })
+                .getByRole("link", { name: "Xem trang quy trình", exact: true });
+            await followLink(page, guide, "/trace/product/qa-silk-1", "#trace-title", internal.name);
         }
     }
     const guest = await open(null, "/tin-tuc");
@@ -112,9 +127,8 @@ async function checkLinks() {
     for (const [slug, destination] of [["qa-silk-0", "/san-pham/qa-silk-0"], ["qa-silk-1", "/danh-muc"]]) {
         assert.equal((await guest.goto("/trace/product/" + slug)).status(), 200);
         const back = guest.locator(".trace-header .text-link");
-        assert.equal(await back.getAttribute("href"), destination);
-        await back.click();
-        await guest.waitForURL(baseURL + destination);
+        if (slug === visible.slug) await followLink(guest, back, destination, "#detail-title", visible.name);
+        else await followLink(guest, back, destination, "#catalog-title", "Mẫu lụa Nha Xá");
     }
     assert.equal((await guest.request.get("/san-pham/qa-no-such-product")).status(), 404);
     const internalLink = await guest.request.get("/san-pham/qa-silk-1", { maxRedirects: 1 });

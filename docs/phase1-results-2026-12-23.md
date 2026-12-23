@@ -11,6 +11,10 @@
 | B-M17 | Chưa tái hiện hai phản hồi 200. Khi giữ yêu cầu đang gửi rồi kích hoạt lại, Chrome ghi nhận một POST, một lần tăng phiên bản và một thông báo cho quản trị viên thử nghiệm. Hai yêu cầu API đồng thời cho một 200 và một 409. |
 | B#14 | Có tin gắn nhãn minh họa và một xưởng công khai trong DB thử. Danh sách storefront loại cả năm xưởng seed. Không thay đổi dữ liệu chạy thật hoặc schema. |
 
+## Sau rà soát độc lập
+
+Đã tái hiện lỗi liên kết IPv4 trên máy chủ chỉ nghe IPv6. [Kiểm thử loopback](../backend/tests/unit/reset-loopback.test.js) mở liên kết qua HTTP với cả 127.0.0.1 và [::1]. Sau sửa, 255/255 unit test và ca tích hợp auth-username trên PostgreSQL mới đều đạt. Chrome chạy lại đạt khi bắt buộc bấm liên kết quy trình của đúng sản phẩm nội bộ và kiểm tra HTTP 200, URL cùng tiêu đề trang đích cho cả hai nút quay về từ QR. Kết quả 49 ca bên dưới thuộc lượt trước rà soát.
+
 ## Chạy lại
 
 1. Dùng cấu hình công cụ [Phase 0](phase0-baseline-2026-12-23.md) với `NODE_PATH`, `CHROME_PATH` và `PHASE0_POSTGRES_URL`. Chạy `npm run test:phase1`. [Script Chrome](../scripts/phase1/browser.js) kiểm tra ở 390 × 844 px. Hai ca fixture và ba nhóm kiểm tra Chrome đều đạt. Trình chạy đã xóa DB tạm.
