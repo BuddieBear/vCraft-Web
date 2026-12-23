@@ -44,7 +44,7 @@ function renderPage(product, { origin, path, title, eyebrow, attribution, cover,
 </html>`;
 }
 
-export function renderProductProductionPage(product, reference, origin, { hasProductDetail, lots, timeline }) {
+export function renderProductProductionPage(product, reference, origin, { hasProductDetail = reference, lots = [], timeline } = {}) {
     const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     return renderPage(product, {
         origin, path: "/trace/product/" + productTraceSegment(product.slug, reference),
