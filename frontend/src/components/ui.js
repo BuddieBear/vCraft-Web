@@ -26,11 +26,11 @@ export function icon(name) {
   return `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 }
 
-// Making the focused control (or its container) inert/disabled drops focus to <body>. Call this before going busy and
-// the returned function once idle: it refocuses that control, or else the first fallback (e.g. the status line) that takes focus.
 // A disabled control keeps focus until the next frame, so a fast response still sees it as active.
 export const focusLost = () => document.activeElement === document.body || document.activeElement?.disabled === true;
 
+// Making the focused control (or its container) inert/disabled drops focus to <body>. Call this before going busy and
+// the returned function once idle: it refocuses that control, or else the first fallback (e.g. the status line) that takes focus.
 export function keepFocus(...fallbacks) {
   const before = document.activeElement;
   return options => {
