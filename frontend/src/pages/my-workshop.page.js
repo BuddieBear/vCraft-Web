@@ -487,7 +487,7 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
     key, label: "Quản lý nhật ký lô",
     mount(details) {
       if (!isSuspended) {
-        details.append(paragraph("Nhật ký lô công khai ngay khi tạo: ai có mã lô đều xem được, kể cả khi sản phẩm đang ẩn. Để người mua sỉ theo dõi đơn của họ, hãy tạo lô từ đơn được phân công."), createBatchForm(tools.form, { productId: product.id }));
+        details.append(paragraph("Nhật ký lô công khai ngay khi tạo: khách xem được trên trang sản phẩm; ai có mã lô vẫn xem được kể cả khi sản phẩm đang ẩn. Để người mua sỉ theo dõi đơn của họ, hãy tạo lô từ đơn được phân công."), createBatchForm(tools.form, { productId: product.id }));
       }
       tools.list(details, {
         key, path: "/traceability/mine?" + new URLSearchParams({ productId: product.id }),
