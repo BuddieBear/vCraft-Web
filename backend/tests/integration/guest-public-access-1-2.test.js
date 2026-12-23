@@ -191,7 +191,7 @@ test("Task 1.2: guests can access public pages and APIs while retail mutations r
         assert.equal((await api(`/reviews/artisans/${encodeURIComponent(workshopId)}`)).status, 200);
 
         // 2. Public HTML pages return 200 text/html for guests without forcing login
-        const referenceSlug = workshopReferences[0]?.products?.[0]?.slug;
+        const referenceSlug = workshopReferences.flatMap(shop => shop.products ?? []).find(product => product.slug)?.slug;
         assert.ok(referenceSlug, "Expected seeded reference product slug");
 
         const htmlPaths = [
