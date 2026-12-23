@@ -267,6 +267,9 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
         if (!confirmed) return;
         if (!button.isConnected) {
           status.textContent = "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.";
+          status.tabIndex = -1;
+          status.focus({ preventScroll: true });
+          status.scrollIntoView({ block: "center" });
           return;
         }
       }

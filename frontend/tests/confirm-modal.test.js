@@ -36,6 +36,7 @@ function mockDocument() {
       this.dispatchEvent(new Event("close"));
     }
     focus() { document.activeElement = this; }
+    scrollIntoView() { this.scrolled = true; }
   }
   document.createElement = tag => new Element(tag);
   document.createElementNS = (_namespace, tag) => new Element(tag);
@@ -164,7 +165,7 @@ test("suspending a workshop asks for confirmation first, reopening does not", as
   });
   Object.assign(globalThis, { document, window, HTMLElement: Element });
   const saved = [];
-  const status = { textContent: "" };
+  const status = Object.assign(document.createElement("p"), { textContent: "" });
   let confirmations = new AbortController();
   const open = () => document.body.children.filter(node => node.tagName === "dialog");
   const buttons = node => [node, ...node.children.flatMap(buttons)].filter(child => child.tagName === "button");
@@ -214,5 +215,7 @@ test("suspending a workshop asks for confirmation first, reopening does not", as
   assert.equal(status.textContent, "", "leaving the page stays quiet");
   await answerAfterReload(node => buttons(node).at(-1).dispatchEvent(new Event("click")));
   assert.equal(status.textContent, "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.");
+  assert.equal(document.activeElement, status, "the message takes focus");
+  assert.equal(status.scrolled, true, "and is scrolled into view");
   assert.deepEqual(saved, [suspend, reopen], "nothing is sent for a replaced card");
 });
