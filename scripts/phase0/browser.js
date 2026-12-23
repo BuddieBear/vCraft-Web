@@ -7,7 +7,9 @@ const { chromium } = createRequire(import.meta.url)("playwright-core");
 const url = new URL(process.env.DATABASE_URL);
 assert.ok(process.env.NODE_ENV === "test" && url.protocol === "postgresql:" &&
     ["127.0.0.1", "localhost"].includes(url.hostname) &&
-    /^\/vcraft_orm_test_phase0_ui[a-z0-9_]+$/.test(url.pathname) && !url.search);
+    /^\/vcraft_orm_test_phase0_ui[a-z0-9_]+$/.test(url.pathname) && !url.search && !url.hash &&
+    process.env.DATABASE_DIALECT === "postgresql" && process.env.MIGRATION_DATABASE_URL === process.env.DATABASE_URL,
+    "Use matching local Phase 0 UI PostgreSQL URLs and DATABASE_DIALECT=postgresql.");
 const { app } = await import("../../backend/src/app.js");
 const { prisma } = await import("../../backend/src/database/prisma.js");
 const server = app.listen(0, "127.0.0.1");
@@ -161,6 +163,7 @@ async function prepareBid(page, path, bidId) {
     await page.locator('input[name="bid"][value="' + bidId + '"]').check();
     await bidSubmit(page).click();
     await confirmDialog(page).waitFor();
+    assert.equal(await bidSubmit(page).textContent(), confirmLabel);
     assert.equal(await bidSubmit(page).getAttribute("aria-busy"), null, "B-M06 locked submit before confirmation");
     assert.equal(await bidSubmit(page).evaluate(button => button.disabled || !!button.closest("[inert]")), false,
         "B-M06 disabled the form before confirmation");
@@ -183,6 +186,7 @@ try {
     assert.equal(await reviews(), 0);
 
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+    console.log("Chrome", browser.version(), "Node", process.version);
     const guest = await session("guest");
     const buyer = await session("buyer-1", "buyer");
     const admin = await session("admin", "admin");
@@ -212,6 +216,14 @@ try {
 
     const internalProduct = guest.locator(".product-card").getByText("QA Silk 1", { exact: true });
     assert.equal(await internalProduct.count(), 0, "The guest storefront exposed the internal fixture");
+    for (const [slug, expected] of [
+        ["qa-silk-0?storefront=true", 200], ["qa-silk-1", 200], ["qa-silk-1?storefront=true", 404],
+    ]) {
+        const detail = await guest.request.get("/api/products/by-slug/" + slug);
+        assert.equal(detail.status(), expected, slug);
+        if (expected === 404) assert.equal((await detail.json()).error.code, "PRODUCT_NOT_FOUND");
+        console.log("Guest product", slug, expected);
+    }
     const aboutHeading = guest.locator("#about-title");
     await visit(guest, "/gioi-thieu");
     await aboutHeading.waitFor();
@@ -334,6 +346,11 @@ try {
     assert.equal(allocated[0].agreedPrice.toString(), bid.proposedPrice.toString());
     assert.equal((await prisma.bid.findUniqueOrThrow({ where: { id: bid.id } })).status, "ACCEPTED");
     assert.equal(await quoteStatus(), "BUYER_ACCEPTED");
+    const shop = await prisma.artisanProfile.findUniqueOrThrow({ where: { id: bid.artisanId } });
+    const notices = await prisma.notification.findMany({
+        where: { type: "BID_ACCEPTED", message: quote.title }, select: { userId: true },
+    });
+    assert.deepEqual(notices, [{ userId: shop.userId }], "B-M06 expected one acceptance notice for the winning artisan");
     console.log("B-M06", { cancelWrites: 0, concurrentStatuses: statuses, assignments: allocated.length });
 
     const unexpectedFailures = requests.filter(entry => entry.failure && !isNavigationAbort(entry));
