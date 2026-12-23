@@ -4,6 +4,8 @@ Công cụ chạy ngoại tuyến từ thư mục gốc của repository bằng 
 
 ## Chuẩn bị bản chụp tham chiếu và bản sao DB
 
+Sau khi dừng ghi và sao lưu, chạy `node scripts/export-media-references.js <đường-dẫn-mới.json>` với `DATABASE_URL` trỏ đến PostgreSQL cần kiểm kê. Công cụ đọc trong một giao dịch Repeatable Read và chỉ tạo tệp mới. Đặt tệp ở thư mục riêng ngoài web root và ngoài volume ảnh vì chứa đường dẫn nội bộ cùng nội dung tin chưa xuất bản.
+
 1. Chặn yêu cầu ghi và dừng ứng dụng, worker, tác vụ nền cùng các tiến trình khác có thể cập nhật DB hoặc thư mục tải lên. Giữ trạng thái bảo trì từ lúc chụp dữ liệu đến khi kiểm tra xong. Cờ `--maintenance` là xác nhận của người vận hành.
 2. Tạo bản sao DB theo quy trình của môi trường, kiểm tra có thể phục hồi trên một DB riêng và lưu bản sao ngoài các thư mục uploads, backup media và cách ly. Công cụ chỉ ghi kích thước và SHA-256 của bản sao DB vào manifest media.
 3. Xuất đủ bản ghi của các model dưới đây từ cùng trạng thái DB với bản sao, kể cả nháp, tin chưa xuất bản, bản ghi riêng tư và dữ liệu cũ. `version` là `1`, `capturedAt` là thời điểm chụp theo ISO 8601, `records` chứa một mảng cho mỗi model. Dùng `[]` với bảng rỗng và `null` với trường URL nullable. Mỗi hàng cần khóa `id`, riêng `privateLegacyImage` dùng `filename`.
