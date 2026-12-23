@@ -169,6 +169,22 @@ test("accounts for root-relative image sources that the news renderer resolves t
     assert.deepEqual(report(f.inventory()).candidates, []);
 });
 
+test("only old complete unused wholesale pairs with a valid owner can be quarantined together", async t => {
+    const f = await fixture(t);
+    const file = n => "private-wholesale/" + image(n);
+    for (const n of [1, 2, 3]) {
+        await f.put(file(n));
+        await f.put(file(n) + ".owner", { bytes: image(9).slice(0, -5), recent: n === 2 });
+    }
+    f.records.bid.push({ id: "current", sampleImages: ["/api/media/wholesale/" + image(3)] });
+    await f.snapshot();
+    const pair = [file(1), file(1) + ".owner"];
+    assert.deepEqual(report(f.inventory()).candidates.map(item => item.path), pair);
+    report(f.makeBackup("--apply", "--maintenance"));
+    assert.deepEqual(report(f.isolate("--apply", "--maintenance")).moved, pair);
+    assert.deepEqual(report(f.restore("--apply", "--maintenance")).restored, pair);
+});
+
 test("defaults to dry run and requires maintenance and a verified backup before moving media", async t => {
     const f = await fixture(t);
     const orphan = image(1);
@@ -213,6 +229,23 @@ test("round trips backup and quarantine while preserving unknown files, wholesal
     assert.deepEqual(report(f.restore("--apply", "--maintenance")).restored, [wholesale, `${wholesale}.owner`]);
     assert.equal(await readFile(join(f.uploads, `${wholesale}.owner`), "utf8"), "sensitive owner");
     assert.deepEqual(report(f.restore("--apply", "--maintenance")).restored, []);
+});
+
+test("restore refuses a different application UID before writing files", async t => {
+    const f = await fixture(t);
+    await f.put(image(1));
+    report(f.makeBackup("--apply", "--maintenance"));
+    const manifest = JSON.parse(await readFile(join(f.backup, "manifest.json"), "utf8"));
+    const { execute } = await import("../../../scripts/media/operations.js");
+    const previous = Object.getOwnPropertyDescriptor(process, "getuid");
+    Object.defineProperty(process, "getuid", { value: () => manifest.uploadUid + 1, configurable: true });
+    try {
+        await assert.rejects(execute({ command: "restore", root: f.uploads, backup: f.backup,
+            maintenance: true, apply: true }), /application account/);
+    } finally {
+        if (previous) Object.defineProperty(process, "getuid", previous);
+        else delete process.getuid;
+    }
 });
 
 test("rejects stale snapshots, changed live files, and corrupt backup payloads before quarantine", async t => {

@@ -55,9 +55,9 @@ node scripts/media/index.js backup --upload-dir storage/uploads --references ops
 
 - `files` liệt kê tệp, kích thước, mtime và tham chiếu theo model, khóa hàng và trường. `referenced` là tệp có ít nhất một tham chiếu. `shared` là tệp có tham chiếu từ nhiều hàng, kể cả tệp đồng thời nằm trong `missing`. Lặp URL trong cùng một hàng không làm tăng số hàng chia sẻ.
 - `missing` là đường dẫn được tham chiếu nhưng thiếu tệp thường tương ứng. `unresolved` chỉ hàng và trường chứa URL media nội bộ chưa ánh xạ được. `skipped` liệt kê symlink, junction và mục đặc biệt hoặc có tên không an toàn.
-- `candidates` chỉ gồm ảnh chưa được tham chiếu, đúng dạng UUID `.webp` ở gốc upload hoặc trong `private-batches/<batch-uuid>/`, có mtime cũ hơn mốc giữ lại và có một hard link. Mặc định mốc là thời điểm chụp trừ 30 ngày. Ảnh quá mới mang trạng thái `retained`. Tệp ngoài cấu trúc đã biết mang trạng thái `unknown` nếu không có tham chiếu.
+- `candidates` gồm ảnh chưa được tham chiếu, đúng dạng UUID `.webp` ở gốc upload, trong `private-batches/<batch-uuid>/` hoặc cặp ảnh đặt sỉ hợp lệ bên dưới, có mtime cũ hơn mốc giữ lại và có một hard link. Mặc định mốc là thời điểm chụp trừ 30 ngày. Ảnh quá mới mang trạng thái `retained`. Tệp ngoài cấu trúc đã biết mang trạng thái `unknown` nếu không có tham chiếu.
 - URL ảnh công khai `/uploads/<uuid>.webp`, URL bằng chứng lô dạng legacy và `/api/media/wholesale/legacy/<uuid>.webp` cùng ánh xạ về tệp ở gốc upload. Mỗi hàng `privateLegacyImage` cũng bảo vệ tệp được ghi tên. Công cụ tính cả URL nhúng trong nội dung tin và giữ tệp nếu URL tuyệt đối có đường dẫn trùng tuyến media nội bộ.
-- `/api/media/wholesale/<uuid>.webp` ánh xạ đến `private-wholesale/<uuid>.webp` và tệp kèm `<uuid>.webp.owner`. Cả hai được giữ lại kể cả khi chưa có tham chiếu từ DB. `incompleteWholesalePairs` liệt kê cặp thiếu ảnh hoặc thiếu tệp chủ sở hữu.
+- Với `/api/media/wholesale/<uuid>.webp`, công cụ chỉ đưa cả cặp `private-wholesale/<uuid>.webp` và `<uuid>.webp.owner` vào danh sách cách ly khi cả hai đều quá hạn giữ, không có tham chiếu, mỗi tệp có một hard link và tệp chủ chứa UUID hợp lệ. Cặp thiếu ảnh hoặc thiếu chủ được giữ lại trong `incompleteWholesalePairs`. Nếu bị gián đoạn giữa hai lần di chuyển, phục hồi theo manifest trước khi mở lại ứng dụng.
 - Sao lưu chép tệp thường, gồm cả tệp chưa phân loại và tệp chủ sở hữu, vào `files/`. Công cụ bỏ qua symlink, junction và mục đặc biệt. Sau khi kiểm tra từng bản chép bằng SHA-256, công cụ ghi `references.json` và `manifest.json`. Sao lưu dở dang có thể để lại thư mục đích. Hãy dùng thư mục đích mới để chạy lại nếu chưa có manifest hợp lệ.
 
 ## Cách ly
@@ -72,6 +72,8 @@ Kiểm tra `candidates`, `shared`, `missing`, `unresolved` và `skipped` trướ
 Đích cách ly nằm ngoài thư mục uploads và backup, trên cùng hệ thống tệp với các ảnh cần chuyển. Công cụ so khớp bản chụp tham chiếu, bản sao DB và toàn bộ tệp thường đang có với bản sao media trước khi chuyển ảnh. Nó ghi danh sách dự kiến vào manifest cách ly rồi đổi tên từng tệp vào `files/`, giữ đường dẫn tương đối. Tệp cách ly được giữ nguyên cho đến khi người vận hành quyết định chính sách lưu giữ. Công cụ không có lệnh xóa vĩnh viễn.
 
 ## Khôi phục
+
+Trên Linux, chạy công cụ bằng tài khoản ứng dụng, ví dụ UID 1000 của `node` trong Docker. Trước khi sao lưu, kiểm tra tài khoản này sở hữu thư mục ảnh, đọc được ảnh và tệp `.owner`, đồng thời có quyền ghi ở thư mục cha để đặt khóa bảo trì. Manifest ghi UID của thư mục gốc. Khôi phục từ chối ghi khi UID hiện hành khác UID trong manifest hoặc khác chủ thư mục đích. Sau phục hồi, kiểm tra đọc ảnh bằng tài khoản ứng dụng trước khi mở lại dịch vụ.
 
 ```sh
 node scripts/media/index.js restore --upload-dir storage/uploads --backup-dir ops/media-backup --quarantine-dir ops/media-quarantine

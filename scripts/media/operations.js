@@ -113,7 +113,8 @@ async function createBackup(options, snapshot, report) {
         files.push({ path, mtimeMs, ...content });
     }
     await writeFile(join(output, referenceName), snapshot.bytes, { flag: "wx", mode: 0o600 });
-    await writeManifest(output, "backup", { referenceSha256: snapshot.sha256, database, files });
+    const uploadUid = (await entry(options.root)).uid;
+    await writeManifest(output, "backup", { referenceSha256: snapshot.sha256, database, uploadUid, files });
     return { backup: output, backedUp: files.length, skipped: report.skipped };
 }
 
@@ -181,6 +182,13 @@ async function copyMissing(source, target, file) {
 
 async function restore(options) {
     const manifest = await verifiedBackup(options);
+    if (options.apply && process.getuid) {
+        const root = await entry(options.root);
+        const uid = process.getuid();
+        if (manifest.uploadUid !== uid || (root && root.uid !== uid)) {
+            throw new Error("Restore as the application account owning the original and target upload directories.");
+        }
+    }
     let files = manifest.files;
     if (options.quarantine) {
         disjoint(options.root, options.quarantine);

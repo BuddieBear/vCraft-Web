@@ -1,5 +1,6 @@
 import { batchImageParts, imageFilename } from "../../frontend/src/data/batch-media.js";
-import { scan } from "./files.js";
+import { readFile } from "node:fs/promises";
+import { scan, sourcePath } from "./files.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -36,7 +37,18 @@ export async function inventory(root, snapshot, days) {
     const missing = [...snapshot.byPath].filter(([path]) => !found.has(path))
         .map(([path, references]) => ({ path, references })).sort((a, b) => a.path.localeCompare(b.path));
     const incompleteWholesalePairs = [];
+    const byPath = new Map(classified.map(file => [file.path, file]));
     for (const file of classified) {
+        if (file.kind === "wholesale") {
+            const owner = byPath.get(file.path + ".owner");
+            if (owner?.size === 36 && [file, owner].every(item =>
+                !item.references.length && item.links === 1 && item.mtimeMs < cutoff.getTime())) {
+                const userId = await readFile(sourcePath(root, owner.path), "utf8");
+                if (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(userId)) {
+                    file.status = owner.status = "candidate";
+                }
+            }
+        }
         if (file.kind === "wholesale" && !found.has(file.path + ".owner")) {
             incompleteWholesalePairs.push({ image: file.path, missing: file.path + ".owner" });
         }
