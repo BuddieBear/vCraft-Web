@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -26,20 +27,39 @@ const env = {
     RESEND_API_KEY: "", PASSWORD_RESET_FROM: "", PUBLIC_APP_URL: "",
 };
 delete env.PHASE0_POSTGRES_URL;
-const run = (...args) => execFileSync(process.execPath, args, { cwd: root, env, stdio: "inherit" });
+let child;
+let interrupted = false;
+function interrupt() {
+    interrupted = true;
+    child?.kill();
+}
+process.on("SIGINT", interrupt);
+process.on("SIGTERM", interrupt);
+async function run(...args) {
+    if (interrupted) throw new Error("Phase 0 interrupted");
+    child = spawn(process.execPath, args, { cwd: root, env, stdio: "inherit" });
+    try {
+        const [code, signal] = await once(child, "close");
+        if (code !== 0 || interrupted) throw new Error(`Phase 0 failed at ${args.at(-1)} (${signal ?? code})`);
+    } finally {
+        child = undefined;
+    }
+}
 
 try {
     await admin.$executeRawUnsafe("CREATE DATABASE " + name);
     try {
         console.log("Phase 0 database", name);
-        run(prismaCli, "migrate", "deploy");
-        run("prisma/seed.js");
-        run("--test", "scripts/phase0/fixtures.test.js");
-        run("scripts/phase0/browser.js");
+        await run(prismaCli, "migrate", "deploy");
+        await run("prisma/seed.js");
+        await run("--test", "scripts/phase0/fixtures.test.js");
+        await run("scripts/phase0/browser.js");
     } finally {
-        await admin.$executeRawUnsafe("DROP DATABASE " + name);
+        await admin.$executeRawUnsafe("DROP DATABASE " + name + " WITH (FORCE)");
         console.log("Removed", name);
     }
 } finally {
     await admin.$disconnect();
+    process.off("SIGINT", interrupt);
+    process.off("SIGTERM", interrupt);
 }
