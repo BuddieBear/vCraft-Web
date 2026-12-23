@@ -9,12 +9,14 @@ import { PrismaClient } from "@prisma/client";
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const phase = process.argv[2] ?? "phase0";
+assert.ok(["phase0", "phase1"].includes(phase));
 const raw = process.env.PHASE0_POSTGRES_URL;
 assert.ok(raw && URL.canParse(raw), "Set PHASE0_POSTGRES_URL to a local PostgreSQL maintenance database.");
 const url = new URL(raw);
 assert.ok(url.protocol === "postgresql:" && ["localhost", "127.0.0.1"].includes(url.hostname)
     && url.pathname === "/postgres" && !url.search && !url.hash,
-    "Phase 0 requires a loopback /postgres URL without options.");
+    "Browser tests require a loopback /postgres URL without options.");
 require.resolve("playwright-core");
 const prismaCli = resolve(dirname(require.resolve("prisma/package.json")), require("prisma/package.json").bin.prisma);
 const admin = new PrismaClient({ datasourceUrl: url.href });
@@ -36,11 +38,11 @@ function interrupt() {
 process.on("SIGINT", interrupt);
 process.on("SIGTERM", interrupt);
 async function run(...args) {
-    if (interrupted) throw new Error("Phase 0 interrupted");
+    if (interrupted) throw new Error(`${phase} interrupted`);
     child = spawn(process.execPath, args, { cwd: root, env, stdio: "inherit" });
     try {
         const [code, signal] = await once(child, "close");
-        if (code !== 0 || interrupted) throw new Error(`Phase 0 failed at ${args.at(-1)} (${signal ?? code})`);
+        if (code !== 0 || interrupted) throw new Error(`${phase} failed at ${args.at(-1)} (${signal ?? code})`);
     } finally {
         child = undefined;
     }
@@ -49,11 +51,11 @@ async function run(...args) {
 try {
     await admin.$executeRawUnsafe("CREATE DATABASE " + name);
     try {
-        console.log("Phase 0 database", name);
+        console.log(phase, "database", name);
         await run(prismaCli, "migrate", "deploy");
         await run("prisma/seed.js");
         await run("--test", "scripts/phase0/fixtures.test.js");
-        await run("scripts/phase0/browser.js");
+        await run(`scripts/${phase}/browser.js`);
     } finally {
         await admin.$executeRawUnsafe("DROP DATABASE " + name + " WITH (FORCE)");
         console.log("Removed", name);

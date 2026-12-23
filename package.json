@@ -17,6 +17,7 @@
     "check:syntax": "node scripts/check-syntax.js",
     "test:unit": "node scripts/run-unit-tests.js",
     "test:phase0": "node scripts/phase0/run.js",
+    "test:phase1": "node scripts/phase0/run.js phase1",
     "test:parity": "node --test backend/tests/parity/retail.test.js",
     "db:test": "node --test backend/tests/integration/orm.test.js",
     "test": "npm run db:test"

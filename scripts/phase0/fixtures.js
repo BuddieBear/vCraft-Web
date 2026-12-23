@@ -18,6 +18,12 @@ const db = new PrismaClient({ datasourceUrl: runtime.href });
 try {
     await db.$transaction(async tx => {
         const buyerId = (await tx.user.findUniqueOrThrow({ where: { username: "buyer" } })).id;
+        const admin = await tx.user.findUniqueOrThrow({ where: { username: "admin" } });
+        await tx.communityNews.create({ data: {
+            authorAdminId: admin.id, title: "[Minh họa] Tham quan xưởng dệt Nha Xá",
+            slug: "qa-tham-quan-xuong", category: "FESTIVAL_EVENT",
+            content: "Bản tin minh họa dùng để kiểm tra trang tin cộng đồng trong môi trường thử nghiệm.",
+        } });
         const internal = await tx.artisanProfile.findFirstOrThrow({
             where: { verificationStatus: "APPROVED", user: { email: { endsWith: "@nhaxa.example" } } },
             orderBy: { workshopName: "asc" }, include: { user: true },
