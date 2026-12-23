@@ -166,7 +166,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
         return result.body.data.accessToken;
     }
 
-    async function uploadImages(token, count = 1, query = "") {
+    async function uploadImages(token, count = 1, query = "?scope=wholesale") {
         const image = await sharp({
             create: {
                 width: 12,

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
@@ -24,6 +24,7 @@ const workshopMatchingTest = fileURLToPath(new URL("./workshop-matching.test.js"
 const deployReadinessTest = fileURLToPath(new URL("./deploy-readiness.test.js", import.meta.url));
 const adminAnalyticsSseTest = fileURLToPath(new URL("./admin-analytics-and-sse.test.js", import.meta.url));
 const wholesaleBatchE2eTest = fileURLToPath(new URL("./wholesale-batch-e2e.test.js", import.meta.url));
+const wholesaleMediaP2Test = fileURLToPath(new URL("./wholesale-media-p2.test.js", import.meta.url));
 const edgeCasesSection15Test = fileURLToPath(new URL("./edge-cases-section-1-5.test.js", import.meta.url));
 const specAuditFixesTest = fileURLToPath(new URL("./spec-audit-fixes.test.js", import.meta.url));
 const batchLookup11Test = fileURLToPath(new URL("./batch-lookup-1-1.test.js", import.meta.url));
@@ -161,6 +162,30 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("deploy-readiness", deployReadinessTest);
         runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
         runTestSuite("wholesale-batch-e2e", wholesaleBatchE2eTest);
+        // The HTTP API cannot create legacy references or their migration marker.
+        const filename = randomUUID() + ".webp";
+        const unmarkedFilename = randomUUID() + ".webp";
+        const [, legacyQuote] = await prisma.$transaction([
+            prisma.privateLegacyImage.create({ data: { filename } }),
+            prisma.quotationRequest.create({ data: {
+                buyerId: buyer.id,
+                title: "Wholesale media legacy fixture",
+                specifications: "Existing root uploads",
+                targetQuantity: 10,
+                deadline: new Date(Date.now() + 7 * 86_400_000),
+                attachmentUrls: [filename, unmarkedFilename].map(name => "/api/media/wholesale/legacy/" + name),
+            } }),
+        ]);
+        env.WHOLESALE_MEDIA_LEGACY_FIXTURE = JSON.stringify({ quoteId: legacyQuote.id, filename, unmarkedFilename });
+        try {
+            runTestSuite("wholesale-media-p2", wholesaleMediaP2Test);
+        } finally {
+            delete env.WHOLESALE_MEDIA_LEGACY_FIXTURE;
+            await prisma.$transaction([
+                prisma.quotationRequest.delete({ where: { id: legacyQuote.id } }),
+                prisma.privateLegacyImage.delete({ where: { filename } }),
+            ]);
+        }
         runTestSuite("edge-cases-section-1-5", edgeCasesSection15Test);
         runTestSuite("spec-audit-fixes", specAuditFixesTest);
         runTestSuite("batch-lookup-1-1", batchLookup11Test);
