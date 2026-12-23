@@ -116,6 +116,12 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         assert.equal(await prisma.notification.count({ where: {
             userId: buyer.id, type: "ORDER_STATUS", linkUrl: quotePagePath(quote.id),
         } }), 3 * assignments.length);
+        const progress = await prisma.notification.findMany({ where: { userId: buyer.id, type: "ORDER_STATUS", linkUrl: quotePagePath(quote.id) }, orderBy: { createdAt: "asc" } });
+        const part = label => `Yêu cầu “Order”: phần việc của một xưởng chuyển sang “${label}”.`;
+        assert.deepEqual(progress.map(item => item.message), [
+            ...["Đang sản xuất", "Sẵn sàng giao", "Hoàn thành", "Đang sản xuất", "Sẵn sàng giao"].map(part),
+            "Yêu cầu “Order”: toàn bộ đơn chuyển sang “Đã giao”.",
+        ]);
         await assert.rejects(prisma.review.create({
             data: { buyerId: buyer3.id, targetType: "ARTISAN", artisanId: w1.id, quotationRequestId: quote.id, rating: 5, comment: "Wrong quote owner", isVerifiedPurchase: true },
         }), { code: "P2003" });
