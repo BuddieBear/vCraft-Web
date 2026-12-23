@@ -257,14 +257,18 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
       if (payloadBody.isSuspended) {
         const confirmed = await confirmAction({
           title: "Đình chỉ xưởng",
-          message: `Đình chỉ “${item.workshopName}”? Hồ sơ và sản phẩm của xưởng sẽ bị ẩn khỏi trang công khai; xưởng không thể đăng hay sửa sản phẩm, tạo lô độc lập mới, nhận đơn mua lẻ mới hay gửi chào giá mới cho đến khi được mở lại.`,
+          message: `Đình chỉ “${item.workshopName}”? Cho đến khi mở lại, hồ sơ và sản phẩm bị ẩn khỏi trang công khai; xưởng không thể đăng hay sửa sản phẩm, tạo lô độc lập, nhận đơn lẻ mới hoặc gửi chào giá; chào giá đã gửi không được chọn hay phân công. Nhật ký lô đã có vẫn công khai; đơn đã phân công vẫn tiếp tục.`,
           confirmLabel: "Xác nhận đình chỉ",
           cancelLabel: "Quay lại",
           tone: "danger",
           trigger: button,
           signal: confirmSignal?.(),
         });
-        if (!confirmed || !button.isConnected) return;
+        if (!confirmed) return;
+        if (!button.isConnected) {
+          status.textContent = "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.";
+          return;
+        }
       }
       onSave(button, async () => {
         const payload = {

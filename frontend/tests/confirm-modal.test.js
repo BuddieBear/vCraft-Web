@@ -164,12 +164,14 @@ test("suspending a workshop asks for confirmation first, reopening does not", as
   });
   Object.assign(globalThis, { document, window, HTMLElement: Element });
   const saved = [];
+  const status = { textContent: "" };
+  let confirmations = new AbortController();
   const open = () => document.body.children.filter(node => node.tagName === "dialog");
   const buttons = node => [node, ...node.children.flatMap(buttons)].filter(child => child.tagName === "button");
   const mount = isSuspended => {
     const card = buildWorkshopCard({
       id: "w1", workshopName: "Xưởng Thử", verificationStatus: "APPROVED", isSuspended, user: { isActive: true },
-    }, { cardSnapshots: new WeakMap(), onSave: button => saved.push(button) });
+    }, { cardSnapshots: new WeakMap(), status, onSave: button => saved.push(button), confirmSignal: () => confirmations.signal });
     document.body.append(card);
     return buttons(card).at(-1);
   };
@@ -195,4 +197,22 @@ test("suspending a workshop asks for confirmation first, reopening does not", as
   reopen.dispatchEvent(new Event("click"));
   assert.equal(open().length, 0);
   assert.deepEqual(saved, [suspend, reopen]);
+
+  // The list reloads behind the dialog, replacing the card that opened it.
+  const answerAfterReload = async answer => {
+    const button = mount(false);
+    button.dispatchEvent(new Event("click"));
+    document.body.children.find(node => node.tagName === "article" && buttons(node).includes(button)).remove();
+    answer(open()[0]);
+    await idle();
+  };
+  await answerAfterReload(node => dispatch(node, "cancel"));
+  assert.equal(status.textContent, "", "cancel stays quiet");
+  await answerAfterReload(() => { confirmations.abort(); confirmations = new AbortController(); });
+  assert.equal(status.textContent, "", "account change stays quiet");
+  await answerAfterReload(() => window.dispatchEvent(new Event("pagehide")));
+  assert.equal(status.textContent, "", "leaving the page stays quiet");
+  await answerAfterReload(node => buttons(node).at(-1).dispatchEvent(new Event("click")));
+  assert.equal(status.textContent, "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.");
+  assert.deepEqual(saved, [suspend, reopen], "nothing is sent for a replaced card");
 });
