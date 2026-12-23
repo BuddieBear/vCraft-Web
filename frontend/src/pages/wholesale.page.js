@@ -110,7 +110,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     return control;
   }
 
-  function form(markup, label, submit, { primary = false, secondary } = {}) {
+  function form(markup, label, submit, { primary = false, secondary, prepare } = {}) {
     const node = document.createElement("form");
     node.className = "account-form";
     node.innerHTML = markup;
@@ -130,12 +130,29 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       node.append(control, feedback);
     }
     bindFormErrors(node);
-    node.addEventListener("submit", event => {
+    node.addEventListener("submit", async event => {
       event.preventDefault();
       if (busy || confirming || loading || mutations.pending) return;
       clearFormErrors(node);
       const activeControl = event.submitter?.closest("button") || control;
-      act(activeControl, () => submit(new FormData(node), activeControl.dataset.submitMode));
+      const values = new FormData(node);
+      if (!prepare) return act(activeControl, () => submit(values, activeControl.dataset.submitMode));
+      const profile = account.profile;
+      confirming = true;
+      let payload;
+      try {
+        payload = await prepare(values, activeControl);
+      } catch (error) {
+        if (profile === account.profile && node.isConnected && !showFormErrors(node, error.fields)) {
+          feedback.textContent = error.message;
+        }
+        return;
+      } finally {
+        confirming = false;
+      }
+      if (payload && profile === account.profile && node.isConnected) {
+        await act(activeControl, () => submit(payload));
+      }
     });
     return node;
   }

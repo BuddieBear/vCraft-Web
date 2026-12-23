@@ -375,7 +375,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     const due = new Date(quote.deadline).getTime();
     const today = new Date(vietnamToday() + "T00:00:00Z").getTime();
     let sumErrorField;
-    const bids = form("", "Chốt báo giá", async values => {
+    async function prepareAcceptance(values, trigger) {
       const bidIds = values.getAll("bid");
       if (!bidIds.length) throw Object.assign(new Error("Chọn ít nhất một báo giá."), { fields: [{ name: "bid", message: "Chọn ít nhất một báo giá." }] });
       const limit = Math.min(quote.targetQuantity, 100);
@@ -396,11 +396,14 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         workshopName(options.find(bid => bid.id === bidId)) + " × " + quantity);
       if (!await confirmAction({
         title: "Chốt báo giá đã chọn?", message: summary.join(", ") + ". " + preview.textContent,
-        confirmLabel: "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal,
+        confirmLabel: "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
       }) || signal.aborted || !bids.isConnected) return false;
-      await write(path + "/accept", { bidIds, allocations, bidVersions });
+      return { bidIds, allocations, bidVersions };
+    }
+    const bids = form("", "Chốt báo giá", async payload => {
+      await write(path + "/accept", payload);
       return quoteJournalPath(quote.id);
-    }, { primary: true });
+    }, { primary: true, prepare: prepareAcceptance });
     const choices = [];
     const preview = paragraph("");
     preview.className = "quote-allocation-preview";
