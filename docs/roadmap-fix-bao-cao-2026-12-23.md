@@ -38,6 +38,8 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 3 · Đặt sỉ, đấu thầu và điều phối
 
+[Quy tắc xử lý và kết quả kiểm thử Phase 3](phase3-wholesale-results.md)
+
 **Ưu tiên trước demo cho Admin xem chi tiết và Buyer hủy.** A-H01–H02, A-M01/M03/M04, B-H04–H05, B-M04/M06/M07, B#5/#7/#8.
 
 1. **Admin xem chi tiết.** Mở được yêu cầu ở mọi trạng thái thuộc phạm vi Admin, gồm thông số, hạn chót, nơi nhận, báo giá, phân bổ và tiến độ. Bổ sung truy vấn chi tiết hoặc mở rộng presenter riêng khi danh sách hiện thiếu dữ liệu. Không dùng route chi tiết dành cho Buyer làm nguồn Admin.
