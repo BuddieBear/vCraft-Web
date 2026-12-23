@@ -33,17 +33,17 @@
 
 :root {
   color-scheme: light;
-  --paper: #fbf8f1;
-  --cream: #f3eadc;
-  --ink: #30251f;
-  --soft-ink: #6d5f54;
-  --indigo: #382b24;
-  --indigo-deep: #241810;
-  --rust: #a33824;
-  --line: #e2d6c7;
+  --paper: #fcfaf6;
+  --cream: #f3eae6;
+  --ink: #30232b;
+  --soft-ink: #66565e;
+  --indigo: #331d2c;
+  --indigo-deep: #25131f;
+  --rust: #66233e;
+  --line: #e2d6d3;
   --white: #fffefa;
-  --mist: #f6f0e6;
-  --gold: #f3c68e;
+  --mist: #f7f1ee;
+  --gold: #f4ce94;
   --control-line: #8a7863;
   --control-line-strong: #5c5148;
   --status-success-bg: #deebdb;
@@ -62,7 +62,9 @@
   --status-neutral-ink: #38322e;
   --status-neutral-line: #9a8b78;
   --button-warning-fill: #7c4a12;
-  --woven-band: repeating-linear-gradient(90deg, #9e493b 0 4px, #e2b888 4px 7px, #283848 7px 12px, #c4855e 12px 13px);
+  --woven-band: repeating-linear-gradient(90deg, #66233e 0 6px, #d4a86b 6px 8px, #331d2c 8px 12px, #f4ce94 12px 13px);
+  --control-height: 46px;
+  --focus-ring: 0 0 0 4px color-mix(in srgb, var(--rust) 17%, transparent);
   --serif: Lora, Georgia, "Times New Roman", serif;
   font-family: "Segoe UI", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -164,11 +166,12 @@ svg { flex: 0 0 auto; }
 .brand img { flex: 0 0 auto; }
 .brand-note { border-left: 1px solid var(--header-line); padding-left: 13px; color: var(--header-caption); font-size: .69rem; font-weight: 650; line-height: 1.3; white-space: nowrap; }
 #header[data-surface="hero"] .brand-note { border-left-color: color-mix(in srgb, var(--gold) 38%, transparent); }
-.nav-links { min-width: 0; display: flex; align-items: stretch; justify-content: center; gap: clamp(10px, 1.4vw, 22px); }
-.nav-links a { padding: 23px 0 21px; font-size: .85rem; font-weight: 650; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; touch-action: manipulation; }
+.nav-links { min-width: 0; display: flex; align-items: stretch; justify-content: center; gap: clamp(12px, 1.8vw, 30px); }
+.nav-links a { padding: 23px 0 21px; font-size: .9rem; font-weight: 650; text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; touch-action: manipulation; }
 .nav-links a:hover, .nav-links a[aria-current] { color: var(--header-accent); border-color: currentColor; }
 .header-actions { display: flex; justify-self: end; align-items: center; gap: 4px; }
 .icon-button { border: 1px solid transparent; min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; background: transparent; border-radius: 2px; padding: 8px; touch-action: manipulation; }
+.button:focus-visible, .icon-button:focus-visible, .text-button:focus-visible, .hero-index a:focus-visible, .product-card:focus-within { box-shadow: var(--focus-ring); }
 .icon-button:hover { border-color: var(--line); background: var(--cream); }
 @media (hover: hover) {
   #header .icon-button:hover { border-color: var(--header-hover-line); background: var(--header-hover); }
@@ -202,7 +205,7 @@ svg { flex: 0 0 auto; }
 }
 
 #trang-chu:empty { min-block-size: 100svh; }
-.button { display: inline-flex; justify-content: center; align-items: center; gap: 9px; min-height: 45px; padding: 10px 15px; border: 1px solid transparent; border-radius: 6px; font-size: .88rem; font-weight: 700; text-align: center; text-decoration: none; line-height: 1.3; touch-action: manipulation; }
+.button { display: inline-flex; justify-content: center; align-items: center; gap: 9px; min-height: var(--control-height); padding: 10px 15px; border: 1px solid transparent; border-radius: 6px; font-size: .88rem; font-weight: 700; text-align: center; text-decoration: none; line-height: 1.3; touch-action: manipulation; }
 .button svg, .text-button svg, .text-link svg { width: 18px; height: 18px; }
 .button-primary { color: var(--white); background: var(--indigo); border-color: var(--indigo); box-shadow: 0 1px 2px color-mix(in srgb, var(--indigo-deep) 14%, transparent); }
 .button-outline { color: var(--indigo); border-color: var(--control-line); background: var(--white); }
@@ -1154,12 +1157,12 @@ h2 { margin-top: 7px; font-size: clamp(2.1rem, 3.65vw, 3.48rem); line-height: 1.
 .footer-inner :is(.text-link, .text-link:hover) { color: var(--gold); }
 .footer-inner :focus-visible { outline-color: var(--gold); }
 .footer-inner { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; align-items: start; gap: 30px; padding-block: clamp(35px, 4.2vw, 66px); }
-.footer-inner p { color: #e0ccba; font-size: .91rem; line-height: 1.65; }
+.footer-inner p { color: #ebdce1; font-size: .95rem; line-height: 1.65; }
 .footer-inner .brand { margin-bottom: 14px; }
 .footer-inner > a { font-size: .87rem; }
 .footer-links { display: grid; justify-items: start; gap: 11px; font-size: .91rem; }
-.footer-links strong { margin-bottom: 6px; color: var(--gold); font-weight: 600; }
-.footer-links a { display: inline-flex; align-items: center; gap: 4px; color: var(--paper); text-decoration: none; }
+.footer-links strong { margin-bottom: 6px; color: var(--gold); font: 500 1.22rem/1.35 var(--serif); }
+.footer-links a { min-height: 28px; display: inline-flex; align-items: center; gap: 4px; color: var(--paper); text-decoration: none; }
 .footer-links svg { width: 15px; height: 15px; }
 .footer-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 880px) {
