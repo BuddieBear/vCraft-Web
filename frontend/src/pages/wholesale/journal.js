@@ -3,7 +3,7 @@ import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { renderTimeline } from "../traceability.page.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { formatPrice } from "../../components/ui.js";
-import { card, get, paragraph, quoteProgress, workshopName } from "./view.js";
+import { card, get, markQuoteCard, paragraph, quoteProgress, workshopName } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 
 export async function buyerJournalView(root, { expand, quoteId, signal, setBreadcrumbLabel }) {
@@ -11,7 +11,8 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
   if (signal.aborted) return;
   setBreadcrumbLabel?.("Nhật ký · " + journal.title, journal.id);
 
-  const panel = card(root, journal.title, wholesaleStatusLabel(journal.status) + " · " + journal.targetQuantity + " sản phẩm");
+  const panel = card(root, journal.title, journal.targetQuantity + " sản phẩm", "h2");
+  markQuoteCard(panel, journal.status);
   panel.classList.add("quote-detail");
   const order = document.createElement("a");
   order.className = "text-link";
@@ -22,7 +23,7 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
   for (const assignment of journal.assignments) {
     const section = document.createElement("section");
     section.className = "trade-batch";
-    const title = document.createElement("h4");
+    const title = document.createElement("h3");
     title.textContent = workshopName(assignment);
     section.append(title, paragraph(`${wholesaleStatusLabel(assignment.status)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}`));
     if (!assignment.batches.length) section.append(paragraph("Xưởng chưa đăng lô sản xuất cho đơn này."));

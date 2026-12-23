@@ -1,6 +1,6 @@
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
-import { allocationPreview, bidText, card, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
 import { formatPrice } from "../../components/ui.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
@@ -27,7 +27,8 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
   const pending = allQuotes.filter(quote => quote.status === "PENDING_DISPATCH");
   const quotes = allQuotes.filter(quote => quote.status !== "PENDING_DISPATCH");
   for (const quote of pending) {
-    const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
+    const panel = card(root, quote.title, `${quote.targetQuantity} sản phẩm`);
+    markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
     panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
     if (quoteExpired(quote)) {
       panel.append(button("Đóng yêu cầu đã hết hạn", async () => {
@@ -42,7 +43,8 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     }, pageSignal);
   }
   for (const quote of quotes) {
-    const panel = card(root, quote.title, `${quoteLabel(quote)} · ${quote.targetQuantity} sản phẩm`);
+    const panel = card(root, quote.title, `${quote.targetQuantity} sản phẩm`);
+    markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
     panel.append(quoteMeta(quote));
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
@@ -73,7 +75,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       if (!allocationPreview(preview, quote, bids, allocations)) throw new Error(preview.textContent);
       await write("/wholesale/quotes/" + quote.id + "/assignments", { allocations });
       return quoteListUpdate;
-    });
+    }, { primary: true });
     for (const bid of bids) {
       const label = document.createElement("label");
       const input = document.createElement("input");
@@ -88,6 +90,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       allocate.prepend(label);
     }
     const preview = paragraph("");
+    preview.className = "quote-allocation-preview";
     preview.setAttribute("aria-live", "polite");
     allocate.querySelector('button[type="submit"]').before(preview);
     const sync = () => allocationPreview(preview, quote, bids, bids.map(bid => ({ bidId: bid.id, quantity: Number(allocate.elements.namedItem(bid.id).value) })));

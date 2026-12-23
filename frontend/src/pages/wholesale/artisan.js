@@ -7,7 +7,7 @@ import { bidPriceError, bidPriceMax, validPositiveAmount, vietnamToday } from ".
 import { createAttachmentUploader } from "../../api/media.js";
 import { batchPath } from "../../components/public-lots.js";
 import { biddingPagePath, sitePaths } from "../../site-paths.js";
-import { card, get, listSection, paragraph, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, write } from "./view.js";
+import { card, get, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, statusPill, write } from "./view.js";
 import { formatDateVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
@@ -68,6 +68,7 @@ export function artisanView(root, tools) {
   const history = listSection(root, "Báo giá của tôi");
   const assignments = listSection(root, "Đơn được phân công");
   assignments.id = "don-phan-cong";
+  assignments.classList.add("trade-list-full");
   tools.list(history, {
     key: "artisan-bids", path: "/wholesale/open-quotes?view=mine", label: "báo giá của tôi", empty: "Bạn chưa gửi báo giá nào.",
     emptyAction: { ...openWorkshop, description: "Các báo giá bạn gửi sẽ xuất hiện ở đây." },
@@ -93,7 +94,8 @@ export function artisanView(root, tools) {
 }
 
 function renderQuoteSummary(root, quote) {
-  const panel = card(root, quote.title, [quoteLabel(quote), `${formatNumberVN(quote.targetQuantity)} sản phẩm`].join(" · "));
+  const panel = card(root, quote.title, `${formatNumberVN(quote.targetQuantity)} sản phẩm`);
+  markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
   panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
   if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + wholesaleStatusLabel(quote.bids[0].status)));
   const link = document.createElement("a");
@@ -109,7 +111,8 @@ export async function artisanBidView(root, tools) {
   const quote = await get("/wholesale/open-quotes/" + encodeURIComponent(bidQuoteId), signal);
   if (signal.aborted) return;
   setBreadcrumbLabel?.(quote.title, quote.id);
-  const panel = card(root, quote.title, `${quoteLabel(quote)} · ${formatNumberVN(quote.targetQuantity)} sản phẩm`);
+  const panel = card(root, quote.title, `${formatNumberVN(quote.targetQuantity)} sản phẩm`, "h2");
+  markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
@@ -130,9 +133,12 @@ export async function artisanBidView(root, tools) {
   }
   const [bid] = quote.bids;
   if (bid) {
-    panel.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày · ${wholesaleStatusLabel(bid.status)}`));
-    if (bid.note) panel.append(paragraph(bid.note));
-    if (bid.sampleImages?.length) panel.append(bidImageGallery(bid.sampleImages));
+    const offer = document.createElement("div");
+    offer.className = "quote-bid-option";
+    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), statusPill(bid.status));
+    if (bid.note) offer.append(paragraph(bid.note));
+    if (bid.sampleImages?.length) offer.append(bidImageGallery(bid.sampleImages));
+    panel.append(offer);
     if (bid.status === "ACCEPTED") {
       const link = document.createElement("a");
       link.className = "text-link";
@@ -163,7 +169,7 @@ export async function artisanBidView(root, tools) {
       ...(editing && { expectedRevision: bid.revision }),
     }, editing ? "PATCH" : "POST");
     return { refresh: ["artisan-quotes", "artisan-bids"] };
-  });
+  }, { primary: true });
   if (bid) {
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
@@ -182,7 +188,8 @@ export async function artisanBidView(root, tools) {
 
 function renderAssignment(root, assignment, tools, pageSignal) {
   const { button, expand, list } = tools;
-  const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm · " + wholesaleStatusLabel(assignment.status));
+  const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm");
+  markQuoteCard(panel, assignment.status);
   panel.append(quoteMeta(assignment), paragraph("Giá phần hàng · " + formatPrice(assignment.agreedPrice)));
   const remaining = assignment.allocatedQuantity - assignment.batchedQuantity;
   const completed = assignment.completedQuantity;

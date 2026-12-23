@@ -11,6 +11,7 @@ import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
+import { createEmptyState } from "../components/ui-states.js";
 import { clearFormFieldError } from "../components/form-errors.js";
 import { resolveSlug } from "../data/formatters.js";
 import { slugError, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
@@ -111,8 +112,9 @@ function workshopLinks(workshop) {
   links.setAttribute("aria-label", "Điều hướng quản lý xưởng");
   const publicProfile = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
   for (const [href, text] of [
-    ...(!workshop.isSuspended ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
     [sitePaths.bidding, "Bảng đấu thầu"], [sitePaths.retailOrders, "Đơn bán lẻ của xưởng"],
+    ["#san-pham-va-nhat-ky", "Sản phẩm và nhật ký"],
+    ...(!workshop.isSuspended ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
   ]) {
     const link = document.createElement("a");
     link.href = href;
@@ -130,14 +132,19 @@ export async function workshopView(root, tools) {
   if (workshop.verificationStatus === "APPROVED") banner.append(workshopLinks(workshop));
   if (workshop.verificationStatus === "REJECTED") banner.append(tools.button("Nộp lại hồ sơ để duyệt", () => write("/artisans/me/resubmit")));
   root.append(banner);
-  const profile = card(root, workshop.workshopName, workshop.address);
+  const profile = card(root, workshop.workshopName, workshop.address, "h2");
+  profile.classList.add("workshop-profile-editor");
   profile.append(profileForm(tools.form, workshop));
   const certificates = listSection(root, "Chứng nhận chất lượng");
   mountCertificates(certificates, workshop, tools);
   const products = listSection(root, "Sản phẩm và nhật ký của xưởng");
-  products.classList.add("trade-list-full");
+  products.id = "san-pham-va-nhat-ky";
+  products.tabIndex = -1;
+  products.classList.add("trade-list-full", "workshop-product-list");
   if (workshop.verificationStatus !== "APPROVED") {
-    products.append(paragraph("Sau khi hồ sơ được duyệt, bạn có thể đăng sản phẩm, tạo lô và chào giá."));
+    const message = paragraph("Sau khi hồ sơ được duyệt, bạn có thể đăng sản phẩm, tạo lô và chào giá.");
+    message.className = "workspace-note";
+    products.append(message);
     return;
   }
   try {
@@ -154,7 +161,11 @@ export async function workshopView(root, tools) {
       },
     });
   } catch (error) {
-    if (!tools.signal.aborted) products.append(paragraph("Chưa tải được dữ liệu sản phẩm. Bấm Tải lại để thử lại. " + error.message));
+    if (!tools.signal.aborted) {
+      const message = paragraph("Chưa tải được dữ liệu sản phẩm. Bấm Tải lại để thử lại. " + error.message);
+      message.className = "workspace-note is-error";
+      products.append(message);
+    }
   }
 }
 
@@ -240,6 +251,9 @@ function profileForm(form, workshop) {
 }
 
 function mountCertificates(target, workshop, { form, button, expand }) {
+  if (!workshop.certificates.length) {
+    target.append(createEmptyState({ title: "Xưởng chưa có chứng nhận.", compact: true }));
+  }
   for (const item of workshop.certificates) {
     const entry = card(target, item.title, `${item.issuingAuthority} · ${item.issuedYear}`);
     pictures(entry, [item.certificateImageUrl], "Ảnh chứng nhận");
@@ -449,6 +463,7 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
   const visibility = isSuspended && product.isPublished ? "Tạm ẩn do xưởng bị đình chỉ" : product.isPublished ? "Đang công bố" : "Đang ẩn";
   const panel = card(target, product.name, [categories.find(item => item.id === product.categoryId)?.name,
     product.weaveType && weaveTypeLabel(product.weaveType), productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
+  panel.classList.add("workshop-product");
   const badges = document.createElement("div");
   badges.className = "product-status-badges";
   for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.pricingMode === "FIXED" && product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {

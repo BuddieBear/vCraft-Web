@@ -38,7 +38,7 @@ function kpiCard({ title, value, pictogram, days, highlights, action, alert = fa
   symbol.innerHTML = icon(pictogram);
   const scope = document.createElement("span");
   scope.className = "dashboard-scope-badge " + (days ? "is-period" : "is-live");
-  scope.textContent = days ? `Theo kỳ ${days} ngày` : "Hiện trạng hiện tại";
+  scope.textContent = days ? `Theo kỳ ${days} ngày` : "Hiện tại";
   top.append(symbol, scope);
   const label = document.createElement("p");
   label.className = "dashboard-kpi-label";
@@ -98,18 +98,19 @@ function buildTopWorkshopsTable(topWorkshops) {
   table.innerHTML = `
     <thead>
       <tr>
-        <th>Xưởng dệt</th>
-        <th>Bán lẻ</th>
-        <th>Đặt sỉ</th>
-        <th>Tổng giá trị</th>
-        <th>Đánh giá</th>
+        <th scope="col">Xưởng dệt</th>
+        <th scope="col">Bán lẻ</th>
+        <th scope="col">Đặt sỉ</th>
+        <th scope="col">Tổng giá trị</th>
+        <th scope="col">Đánh giá</th>
       </tr>
     </thead>
     <tbody></tbody>`;
   const tbody = table.querySelector("tbody");
   for (const item of topWorkshops) {
     const tr = document.createElement("tr");
-    const nameCell = document.createElement("td");
+    const nameCell = document.createElement("th");
+    nameCell.scope = "row";
     const link = document.createElement("a");
     link.className = "text-link";
     link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: item.id });
@@ -133,6 +134,7 @@ function buildTopWorkshopsTable(topWorkshops) {
 }
 
 export function mountAdminDashboard(section, account, notify = () => {}) {
+  section.classList.add("phase4-dashboard-page");
   section.innerHTML = `
     <div class="section-heading">
       <div>
@@ -202,6 +204,13 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
 
     kpisEl.replaceChildren(
       kpiCard({
+        title: "Cần BQL xử lý", value: actionCount, pictogram: "bell", alert: actionCount > 0,
+        highlights: [`Duyệt xưởng: ${reviews}`, `Điều phối sỉ: ${pendingDispatch}`, `Chờ phân công: ${awaitingAllocation}`],
+        action: pendingDispatch + awaitingAllocation > 0
+          ? { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" }
+          : { href: sitePaths.administration, label: "Kiểm duyệt xưởng" },
+      }),
+      kpiCard({
         title: "Xưởng đang hoạt động", value: workshops.approved, pictogram: "thread",
         highlights: [`Đón khách: ${workshops.openForVisitors}`, `Chờ duyệt mới: ${workshops.pending}`, `Đổi định danh: ${workshops.identityReview}`],
         action: { href: sitePaths.administration, label: "Quản lý hồ sơ xưởng" },
@@ -215,13 +224,6 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
         title: "Giá trị đặt sỉ đã chốt", value: formatPrice(wholesale.committedValue), pictogram: "grid", days: data.rangeDays,
         highlights: [`${wholesale.totalAssignments} phân công`, `Hoàn thành: ${formatPrice(wholesale.completedValue)}`, `${wholesale.activePipeline} yêu cầu đang xử lý`],
         action: { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" },
-      }),
-      kpiCard({
-        title: "Cần BQL xử lý", value: actionCount, pictogram: "bell", alert: actionCount > 0,
-        highlights: [`Duyệt xưởng: ${reviews}`, `Điều phối sỉ: ${pendingDispatch}`, `Chờ phân công: ${awaitingAllocation}`],
-        action: pendingDispatch + awaitingAllocation > 0
-          ? { href: sitePaths.wholesale, label: "Mở điều phối đặt sỉ" }
-          : { href: sitePaths.administration, label: "Kiểm duyệt xưởng" },
       }),
     );
 
