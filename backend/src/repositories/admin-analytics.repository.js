@@ -84,7 +84,7 @@ async function readSnapshot(prisma, days) {
         db.analytics.listDailyRetailTotals(prisma, startUtc),
         prisma.quotationRequest.groupBy({
             by: ["status"],
-            where: { createdAt: { gte: startUtc } },
+            where: { cancelledFromDraft: false, createdAt: { gte: startUtc } },
             _count: { _all: true },
         }),
         prisma.bid.count({ where: { status: { not: "WITHDRAWN" }, createdAt: { gte: startUtc } } }),

@@ -1,9 +1,19 @@
 import { ApiError } from "../middlewares/api-error.js";
-import { updateQuoteAttachments } from "../services/wholesale.service.js";
+import { updateQuoteAttachments, changeQuote } from "../services/wholesale.service.js";
 import { listPage } from "../routes/schemas.js";
 import { buyerJournals, createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, buyerQuotePage, adminQuotePage, artisanQuotePage, artisanAssignmentPage } from "../services/wholesale.service.js";
 
 const filters = ({ validatedQuery }) => ({ ...validatedQuery, q: validatedQuery.q?.trim() });
+
+const mutation = operation => async (req, res) => {
+    const data = await changeQuote(req.user.id, req.validatedParams.id, operation, req.validatedBody);
+    res.json({ data });
+};
+
+export const editDraft = mutation("EDIT");
+export const cancelQuote = mutation("CANCEL");
+export const closureResponse = mutation("RESPOND");
+export const intervene = mutation("INTERVENE");
 
 export async function buyerQuotes(req, res) {
     res.set("Cache-Control", "private, no-store").json(await buyerQuotePage(req.user.id, filters(req)));

@@ -149,6 +149,10 @@ CREATE TABLE products (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE quotation_requests (
+    `cancelled_from_draft` BOOLEAN NOT NULL DEFAULT FALSE,
+    `closure_proposal` JSON,
+    `closure_reason` VARCHAR(500),
+    `follow_up_reason` VARCHAR(500),
     `revision` INTEGER NOT NULL DEFAULT 0,
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),

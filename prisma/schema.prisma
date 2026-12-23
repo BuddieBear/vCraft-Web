@@ -522,6 +522,10 @@ model RetailOrderItem {
 }
 
 model QuotationRequest {
+  cancelledFromDraft  Boolean       @default(false) @map("cancelled_from_draft")
+  closureProposal     Json?         @map("closure_proposal")
+  closureReason       String?       @map("closure_reason") @db.VarChar(500)
+  followUpReason      String?       @map("follow_up_reason") @db.VarChar(500)
   revision            Int           @default(0)
   id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   buyerId             String        @map("buyer_id") @db.Uuid

@@ -135,11 +135,13 @@ export const workshopReferences = [
         products: [
             {
                 slug: "vai-lua-satin-st38-07", name: "Vải lụa satin ST38.07", type: "Vải lụa satin", price: 259000, unit: "mét dài",
+                weaveType: "LUA_SATIN",
                 image: "https://nhaxasilk.com/wp-content/uploads/2023/06/ST38.07-1-300x300.jpg",
                 url: "https://nhaxasilk.com/vai-lua-satin-st38-07",
             },
             {
                 slug: "vai-lua-satin-st41", name: "Vải lụa satin ST41", type: "Vải lụa satin", price: 259000, unit: "mét dài",
+                weaveType: "LUA_SATIN",
                 image: "https://nhaxasilk.com/wp-content/uploads/2023/06/ST41-1-300x300.jpg",
                 url: "https://nhaxasilk.com/vai-lua-satin-st41",
             },
@@ -257,6 +259,7 @@ export const workshopReferences = [
         products: [
             {
                 slug: "lua-satin-son-thuy", name: "Vải lụa satin Sơn Thúy", type: "Vải lụa satin", price: 90000,
+                weaveType: "LUA_SATIN",
                 image: "https://down-vn.img.susercontent.com/file/vn-11134211-7r98o-lv43b63ikknu63",
                 url: "https://shopee.vn/product/895283259/25214383325",
             },

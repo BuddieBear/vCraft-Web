@@ -54,7 +54,7 @@ function artisanScope({ artisanId, view, today }) {
 }
 
 const buyerScope = ({ buyerId }) => Prisma.sql`qr.buyer_id = ${buyerId}::uuid`;
-const adminScope = Prisma.sql`qr.status <> 'DRAFT'`;
+const adminScope = Prisma.sql`qr.status <> 'DRAFT' AND NOT qr.cancelled_from_draft`;
 
 function quotes(scope, { q, weaveType }) {
     const { term, filters } = search(q, weaveType);

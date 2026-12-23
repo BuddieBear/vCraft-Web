@@ -1,5 +1,5 @@
 import {
-    canReadWholesaleImage, replaceDraftAttachments,
+    changeQuoteRecord, canReadWholesaleImage, replaceDraftAttachments,
     findApprovedArtisan, findArtisanQuote,
     listArtisanAssignmentsWithCounts, listOpenQuotesWithCounts, listBuyerQuotesWithCounts, listAdminQuotesWithCounts,
     findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, listBuyerJournals, createQuote as createQuoteRecord,
@@ -123,6 +123,16 @@ export function createQuote({ userId, title, specifications, targetQuantity, dea
     if (submitMode === "DISPATCH" && (artisanIds.length || targetArtisanId)) throw new Error("Invalid allocations");
     if (!Array.isArray(attachmentUrls) || attachmentUrls.some((url) => typeof url !== "string" || url.length > 500)) throw new Error("Invalid attachments");
     return createQuoteRecord({ ...data, artisanIds, submitMode, linkForQuote: biddingPagePath });
+}
+
+export function changeQuote(userId, quoteId, operation, body) {
+    const { expectedVersion, ...input } = body;
+    if (operation === "EDIT") {
+        input.deadline = deadlineDate(input.deadline);
+        input.targetQuantity = positive(input.targetQuantity);
+        if (input.maxBudget !== null) input.maxBudget = money(input.maxBudget, quoteBudgetMax);
+    }
+    return changeQuoteRecord(id(userId), id(quoteId), operation, expectedVersion, input);
 }
 
 export function updateQuoteWorkshops({ userId, quoteId, artisanIds, expectedVersion }) {

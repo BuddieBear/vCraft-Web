@@ -4,6 +4,8 @@ const { Prisma, PrismaClient } = env.databaseDialect === "mysql"
     ? await import("../../../node_modules/.prisma/vcraft-mysql/index.js")
     : await import("@prisma/client");
 
+export const databaseNull = Prisma.DbNull;
+
 export const prisma = new PrismaClient({
     datasourceUrl: env.databaseUrl,
     ...(env.nodeEnv === "test" && process.env.PERF_COUNT_QUERIES === "1"

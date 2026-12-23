@@ -31,7 +31,18 @@ const assignmentQuery = searchPage.extend({
 router.use(authenticate);
 router.get("/quotes", authorize("BUYER"), validate({ query: searchPage.extend({ status: quoteStatus.default("ALL") }) }), actions.buyerQuotes);
 router.get("/admin/quotes", authorize("ADMIN"), validate({ query: searchPage.extend({ status: quoteStatus.default("BUYER_ACCEPTED") }) }), actions.adminQuotes);
-router.post("/quotes", authorize("BUYER"), quoteLimit, validate({ body: z.object({ title: z.string().trim().min(1).max(255), specifications: z.string().trim().min(1).max(10000), targetQuantity: z.number().int().positive().max(2147483647), deadline: z.string().refine(validFutureOrTodayDate, quoteDeadlineError), targetArtisanId: uuid.nullable().optional(), artisanIds: workshopIds.optional(), maxBudget, preferredWeaveType: z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]).optional(), attachmentUrls: urls.optional(), submitMode: z.enum(["DRAFT", "SEND", "DISPATCH"]).optional() }).strict() }), actions.draftQuote);
+const quoteFields = { title: z.string().trim().min(1).max(255), specifications: z.string().trim().min(1).max(10000), targetQuantity: z.number().int().positive().max(2147483647), deadline: z.string().refine(validFutureOrTodayDate, quoteDeadlineError), maxBudget };
+router.patch("/quotes/:id", authorize("BUYER"), wholesaleLimit, validate({ params: byId, body: z.object({
+    ...quoteFields, maxBudget: maxBudget.unwrap(), preferredWeaveType: weaveType.nullable(), expectedVersion: revision,
+}).strict() }), actions.editDraft);
+router.post("/quotes/:id/cancel", authorize("BUYER"), wholesaleLimit, validate({ params: byId,
+    body: z.object({ expectedVersion: revision }).strict() }), actions.cancelQuote);
+router.post("/quotes/:id/closure-response", authorize("BUYER"), wholesaleLimit, validate({ params: byId,
+    body: z.object({ expectedVersion: revision, approve: z.boolean() }).strict() }), actions.closureResponse);
+router.post("/admin/quotes/:id/intervention", authorize("ADMIN"), wholesaleLimit, validate({ params: byId,
+    body: z.object({ expectedVersion: revision, action: z.enum(["CLOSE", "PROPOSE", "FOLLOW_UP"]),
+        reason: z.string().trim().min(1).max(500) }).strict() }), actions.intervene);
+router.post("/quotes", authorize("BUYER"), quoteLimit, validate({ body: z.object({ ...quoteFields, targetArtisanId: uuid.nullable().optional(), artisanIds: workshopIds.optional(), preferredWeaveType: weaveType.optional(), attachmentUrls: urls.optional(), submitMode: z.enum(["DRAFT", "SEND", "DISPATCH"]).optional() }).strict() }), actions.draftQuote);
 router.get("/journals", authorize("BUYER"), validate({ query: pageQuery }), actions.journalList);
 router.get("/quotes/:id/journal", authorize("BUYER"), validate({ params: byId }), actions.buyerJournal);
 router.get("/quotes/:id", authorize("BUYER"), validate({ params: byId }), actions.buyerQuote);
