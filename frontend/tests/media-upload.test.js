@@ -76,6 +76,24 @@ test("private evidence stays scoped and a late response cannot complete another 
   await assert.rejects(createAttachmentUploader("evidence", { batchId: "fixture" })([image("a.png")]), { name: "AbortError" });
 });
 
+test("wholesale uploads use separate storage and retry unexpected public URLs", async t => {
+  const privateUrl = "/api/media/wholesale/12345678-abcd-4321-9876-123456789abc.webp";
+  const controller = new AbortController();
+  let uploads = 0;
+  const calls = fixture(t, async (url, options) => {
+    assert.equal(url, "/api/media/images?scope=wholesale");
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.headers.Authorization, "Bearer test-session");
+    return Response.json({ data: { urls: [++uploads === 1 ? "/uploads/123.webp" : privateUrl] } });
+  });
+  const upload = createAttachmentUploader("attachments", { scope: "wholesale", signal: controller.signal });
+  const file = image("sample.png");
+  await assert.rejects(upload([file]), { fields: [{ name: "attachments", message: "Máy chủ chưa trả về đủ đường dẫn ảnh. Vui lòng thử lại." }] });
+  assert.deepEqual(await upload([file]), [privateUrl]);
+  assert.deepEqual(await upload([file]), [privateUrl]);
+  assert.equal(calls.callCount(), 2);
+});
+
 test("upload abort keeps AbortError without mapping it to a field", async t => {
   fixture(t, async () => { throw new DOMException("cancel", "AbortError"); });
   await assert.rejects(createAttachmentUploader("sampleImages")([image("b.png")]),

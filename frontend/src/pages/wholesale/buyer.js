@@ -6,14 +6,13 @@ import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
-import { publicMediaUrl } from "../../data/media-url.js";
 import { quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
-import { createAttachmentUploader } from "../../api/media.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
 import { allocationPreview, bidText, card, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
+import { bidImageAudience, draftImageAudience, imageGallery, mountImageSelection, quoteImageAudience, saveDraftAttachments } from "./images.js";
 
 const broadcastConfirmation = {
   title: "Gửi rộng yêu cầu?", message: "Tất cả xưởng đủ điều kiện có thể xem yêu cầu và ảnh đính kèm.",
@@ -26,6 +25,17 @@ const workshopFields = `<fieldset class="quote-workshops">
   <ul class="quote-selected-workshops"></ul>
   <div data-workshop-options></div>
 </fieldset>`;
+
+const quoteImageFields = `
+  <div data-image-selection></div>
+  <label>Ảnh mẫu / logo đính kèm (tối đa 4 ảnh)<input name="attachments" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+  <label>Liên kết ảnh công khai<input name="attachmentUrl" type="url" maxlength="500" placeholder="https://…" pattern="https?://.+" title="Nhập liên kết bắt đầu bằng http:// hoặc https://"></label>`;
+
+function mountQuoteImageSelection(form, options) {
+  return mountImageSelection(form.querySelector("[data-image-selection]"), form.elements.namedItem("attachments"), {
+    externalField: form.elements.namedItem("attachmentUrl"), ...options,
+  });
+}
 
 function mountWorkshopPicker(form, list, key, selected, onChange) {
   const count = form.querySelector("[data-workshop-selection]");
@@ -106,30 +116,6 @@ export function quoteRouting(routing, isDraft, selected, weaveType) {
   };
 }
 
-function imageGallery(urls, altPrefix) {
-  const gallery = document.createElement("div");
-  gallery.className = "bid-sample-gallery";
-  urls.forEach((url, index) => {
-    const address = mediaUrl(url);
-    if (!address) return;
-    const link = document.createElement("a");
-    link.href = address;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    const image = document.createElement("img");
-    image.src = address;
-    image.width = 150;
-    image.height = 113;
-    image.alt = `${altPrefix} ${index + 1}`;
-    image.loading = "lazy";
-    image.decoding = "async";
-    image.referrerPolicy = "no-referrer";
-    link.append(image);
-    gallery.append(link);
-  });
-  return gallery;
-}
-
 async function draftSource(query, signal) {
   const sample = query.get("mau");
   const slug = sample || query.get("san-pham");
@@ -180,7 +166,6 @@ export async function buyerView(root, { form, query, list, signal }) {
   const priceNote = listedPrice ? `${listedPrice} (mẫu ${sample.name})\n\n` : "";
   const selectedWorkshops = new Map();
   if (sample?.artisan?.id) selectedWorkshops.set(sample.artisan.id, sample.artisan.workshopName);
-  const uploadWholesaleImages = createAttachmentUploader("attachments");
   const fields = form(`
     <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
@@ -189,8 +174,8 @@ export async function buyerView(root, { form, query, list, signal }) {
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
     </div>
     <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>
-    <label>Ảnh mẫu / logo đính kèm (tối đa 4 ảnh)<input name="attachments" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-    <label>Hoặc dán liên kết ảnh mẫu<input name="attachmentUrl" type="url" maxlength="500" placeholder="https://…" pattern="https?://.+" title="Nhập liên kết bắt đầu bằng http:// hoặc https://"></label>
+    <p>${draftImageAudience} Khi gửi, quyền xem ảnh tải lên theo nơi nhận yêu cầu. Liên kết ảnh vẫn công khai.</p>
+    ${quoteImageFields}
     <label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>
     <fieldset class="quote-workshops">
       <legend>Hình thức gửi yêu cầu</legend>
@@ -219,17 +204,10 @@ export async function buyerView(root, { form, query, list, signal }) {
     if (budgetRaw && !validPositiveAmount(budgetRaw, quoteBudgetMax)) {
       throw Object.assign(new Error(quoteBudgetError), { fields: [{ name: "maxBudget", message: quoteBudgetError }] });
     }
-    const attachmentUrl = values.get("attachmentUrl").trim();
-    const files = values.getAll("attachments").filter(file => file.name);
-    if (attachmentUrl && (!publicMediaUrl(attachmentUrl) || files.length >= 4)) {
-      const message = files.length >= 4 ? "Chỉ đính kèm tối đa 4 ảnh, kể cả liên kết." : "Liên kết ảnh mẫu không hợp lệ.";
-      throw Object.assign(new Error(message), { fields: [{ name: "attachmentUrl", message }] });
-    }
     const delivery = quoteRouting(routing, isDraft, selectedWorkshops, values.get("preferredWeaveType"));
     if (!isDraft && routing === "broadcast" && !await confirmAction({ ...broadcastConfirmation, signal })) return false;
     if (signal.aborted) return false;
-    const uploaded = await uploadWholesaleImages(files);
-    const attachmentUrls = attachmentUrl ? [...uploaded, attachmentUrl] : uploaded;
+    const attachmentUrls = await attachments.collect(values);
     if (signal.aborted) return false;
     const { data } = await write("/wholesale/quotes", {
       title,
@@ -243,6 +221,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     });
     return quotePagePath(data.id);
   }, { primary: true, secondary: { label: "Lưu nháp", mode: "DRAFT" } });
+  const attachments = mountQuoteImageSelection(fields, { signal });
   mountMoneyPreview(fields.elements.namedItem("maxBudget"), { label: "Ngân sách tối đa" });
   const deadline = fields.elements.namedItem("deadline");
   deadline.min = vietnamToday();
@@ -319,27 +298,75 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   panel.append(quoteMeta(quote), quoteProgress(progressStatus(quote)), notes);
   panel.append(paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
-  if (quote.attachmentUrls?.length) {
-    const gallery = imageGallery(quote.attachmentUrls, "Ảnh yêu cầu");
-    if (gallery.childElementCount) panel.append(gallery);
+  const savedImages = document.createElement("div");
+  let galleryController;
+  function showSavedImages() {
+    galleryController?.abort();
+    galleryController = new AbortController();
+    const gallery = imageGallery(quote.attachmentUrls, "Ảnh yêu cầu", quoteImageAudience(quote.status),
+      AbortSignal.any([signal, galleryController.signal]));
+    savedImages.hidden = !gallery.childElementCount;
+    savedImages.replaceChildren(gallery);
   }
+  showSavedImages();
+  panel.append(savedImages);
   const selected = new Map(quote.recipients.map(({ artisanId, artisan }) => [artisanId, artisan.workshopName]));
   if (quote.targetArtisan) selected.set(quote.targetArtisan.id, quote.targetArtisan.workshopName);
   const workshops = [...selected.values()];
   if (workshops.length) panel.append(paragraph("Xưởng nhận yêu cầu · " + workshops.join(", ")));
   if (hasQuoteJournal(quote.status)) panel.append(journalLink(quote.id));
+  let attachmentsDirty = false;
+  let workshopsDirty = false;
+  let send, dispatch;
+  const pendingSelection = paragraph("");
+  pendingSelection.hidden = true;
+  pendingSelection.setAttribute("role", "status");
+  function syncDraftActions() {
+    if (send) send.disabled = attachmentsDirty || workshopsDirty;
+    if (dispatch) dispatch.disabled = attachmentsDirty || workshopsDirty;
+    pendingSelection.hidden = !attachmentsDirty && !workshopsDirty;
+    pendingSelection.textContent = attachmentsDirty
+      ? "Lưu ảnh đính kèm trước khi gửi."
+      : "Lưu danh sách xưởng trước khi gửi.";
+  }
+  if (quote.status === "DRAFT") {
+    expand(panel, {
+      key: "attachments-" + quoteId, label: "Sửa ảnh đính kèm",
+      mount(details) {
+        const editor = form(`<p>${draftImageAudience} Liên kết ảnh vẫn công khai.</p>${quoteImageFields}`, "Lưu ảnh đính kèm", async values => {
+          if (!attachments.isDirty()) return false;
+          const urls = await attachments.collect(values);
+          if (signal.aborted) return false;
+          await saveDraftAttachments(quote.id, quote.revision, urls);
+          if (signal.aborted) return false;
+          quote.revision++;
+          quote.attachmentUrls = urls;
+          showSavedImages();
+          attachments.reset(urls);
+          return { stay: true };
+        });
+        const attachments = mountQuoteImageSelection(editor, {
+          signal, urls: quote.attachmentUrls,
+          onChange(changed) {
+            attachmentsDirty = changed;
+            syncDraftActions();
+          },
+        });
+        details.append(editor);
+      },
+    });
+  }
   if (quote.status === "DRAFT" && !quoteExpired(quote)) {
     const actions = document.createElement("div");
     actions.className = "trade-toolbar";
     const sendLabel = workshops.length ? "Gửi xưởng đã chọn"
       : quote.preferredWeaveType ? "Gửi xưởng có sản phẩm cùng loại lụa" : "Gửi rộng tới các xưởng";
-    const send = button(sendLabel, () => write(path + "/send", { expectedVersion: quote.revision }), "button", {
+    const sendDraft = suffix => () => attachmentsDirty || workshopsDirty
+      ? false : write(path + suffix, { expectedVersion: quote.revision });
+    send = button(sendLabel, sendDraft("/send"), "button", {
       confirm: !workshops.length && !quote.preferredWeaveType && broadcastConfirmation,
     });
-    const dispatch = !workshops.length && button("Gửi Ban quản lý điều phối", () => write(path + "/request-dispatch"));
-    const pendingSelection = paragraph("Lưu danh sách xưởng trước khi gửi.");
-    pendingSelection.hidden = true;
-    pendingSelection.setAttribute("role", "status");
+    dispatch = !workshops.length && button("Gửi Ban quản lý điều phối", sendDraft("/request-dispatch"));
     if (workshops.length) {
       send.className = "button button-primary";
       actions.append(send);
@@ -348,17 +375,18 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       actions.append(dispatch, send);
     }
     panel.append(actions, pendingSelection);
+    syncDraftActions();
     const savedWorkshops = [...selected.keys()];
     expand(panel, {
       key: "workshops-" + quoteId, label: "Đổi xưởng nhận yêu cầu",
       mount(details) {
-        const picker = form(workshopFields, "Lưu danh sách xưởng", () =>
-          write(path + "/workshops", { expectedVersion: quote.revision, artisanIds: selectedWorkshopIds(selected) }, "PATCH"));
+        const picker = form(workshopFields, "Lưu danh sách xưởng", () => {
+          if (attachmentsDirty) throw new Error("Lưu ảnh đính kèm trước khi lưu danh sách xưởng.");
+          return write(path + "/workshops", { expectedVersion: quote.revision, artisanIds: selectedWorkshopIds(selected) }, "PATCH");
+        });
         mountWorkshopPicker(picker, list, "draft-workshops-" + quoteId, selected, () => {
-          const changed = selected.size !== savedWorkshops.length || savedWorkshops.some(id => !selected.has(id));
-          if (send) send.disabled = changed;
-          if (dispatch) dispatch.disabled = changed;
-          pendingSelection.hidden = !changed;
+          workshopsDirty = selected.size !== savedWorkshops.length || savedWorkshops.some(id => !selected.has(id));
+          syncDraftActions();
         });
         details.append(picker);
       },
@@ -441,7 +469,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       }
       label.append(choice, details);
       option.append(label);
-      if (bid.sampleImages?.length) option.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
+      if (bid.sampleImages?.length) option.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", bidImageAudience, signal));
       const allocation = document.createElement("label");
       const quantity = document.createElement("input");
       quantity.type = "number";
@@ -477,7 +505,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       const block = document.createElement("div");
       block.className = "quote-bid-option";
       block.append(paragraph(bidText(bid)), statusPill(bid.status));
-      if (bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
+      if (bid.status !== "WITHDRAWN" && bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", bidImageAudience, signal));
       panel.append(block);
     }
   }

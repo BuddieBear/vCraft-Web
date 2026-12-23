@@ -83,7 +83,7 @@ export async function requestBlob(path, { auth = false, accept = "*/*", signal }
   const session = auth ? token : null;
   const headers = { Accept: accept };
   if (session) headers.Authorization = "Bearer " + session;
-  const response = await fetchApi(path, { headers, cache: "no-store", redirect: "error", signal });
+  const response = await fetchApi(path, { headers, mode: "same-origin", cache: "no-store", redirect: "error", signal });
   if (!response.ok) {
     const result = await readJson(response);
     throw apiError(response.status, result, session, "Không tải được tệp từ máy chủ.");

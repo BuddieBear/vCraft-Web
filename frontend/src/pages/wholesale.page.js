@@ -110,7 +110,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     return control;
   }
 
-  function form(markup, label, submit, { primary = false, secondary, prepare } = {}) {
+  function form(markup, label, submit, { primary = false, secondary, prepare, preserveOnConflict = false } = {}) {
     const node = document.createElement("form");
     node.className = "account-form";
     node.innerHTML = markup;
@@ -136,7 +136,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       clearFormErrors(node);
       const activeControl = event.submitter?.closest("button") || control;
       const values = new FormData(node);
-      if (!prepare) return act(activeControl, () => submit(values, activeControl.dataset.submitMode));
+      if (!prepare) return act(activeControl, () => submit(values, activeControl.dataset.submitMode), { preserveOnConflict });
       const profile = account.profile;
       confirming = true;
       let payload;
@@ -151,13 +151,13 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         confirming = false;
       }
       if (payload && profile === account.profile && node.isConnected) {
-        await act(activeControl, () => submit(payload));
+        await act(activeControl, () => submit(payload), { preserveOnConflict });
       }
     });
     return node;
   }
 
-  async function act(control, action) {
+  async function act(control, action, { preserveOnConflict = false } = {}) {
     if (busy || confirming || loading || mutations.pending) return;
     const profile = account.profile;
     const fields = control.closest("form");
@@ -187,7 +187,9 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           const message = result?.message || "Đã lưu.";
           feedback.textContent = message;
           const refreshed = result?.refresh && refreshLists(visibleView?.reloadLists, result.refresh);
-          if (refreshed) {
+          if (result?.stay) {
+            edited.delete(fields);
+          } else if (refreshed) {
             const view = visibleView;
             await refreshed;
             if (profile === account.profile && view === visibleView) status.textContent = message;
@@ -199,7 +201,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     } catch (error) {
       if (profile === account.profile) {
         failure = error;
-        conflictReload = error.status === 409 && [
+        conflictReload = !preserveOnConflict && error.status === 409 && [
           "BID_STATE_CHANGED",
           "ARTISAN_UNAVAILABLE",
           "STALE_STOCK",

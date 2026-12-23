@@ -2198,6 +2198,13 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
   gap: 10px;
   margin-block: 12px;
 }
+.bid-sample-gallery figure {
+  max-width: 170px;
+  margin: 0;
+}
+.bid-sample-gallery figcaption {
+  font-size: .875rem;
+}
 .bid-sample-gallery img {
   width: min(150px, 100%);
   aspect-ratio: 4 / 3;

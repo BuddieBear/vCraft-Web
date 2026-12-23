@@ -4,8 +4,19 @@ import { allocationPreview, bidText, card, listSection, markQuoteCard, paragraph
 import { formatPrice } from "../../components/ui.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
+import { imageGallery, quoteImageAudience } from "./images.js";
 
 const quoteListUpdate = { refresh: ["admin-quotes"] };
+
+function showQuoteImages(panel, quote, expand, signal) {
+  if (!quote.attachmentUrls?.length) return;
+  expand(panel, {
+    key: "admin-images-" + quote.id, label: "Xem ảnh đính kèm",
+    mount(details) {
+      details.append(imageGallery(quote.attachmentUrls, "Ảnh yêu cầu", quoteImageAudience(quote.status), signal));
+    },
+  }, signal);
+}
 
 export function adminView(root, tools) {
   const section = listSection(root, "Yêu cầu và phân công");
@@ -30,6 +41,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     const panel = card(root, quote.title, `${quote.targetQuantity} sản phẩm`);
     markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
     panel.append(quoteMeta(quote), paragraph(quote.specifications), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+    showQuoteImages(panel, quote, expand, pageSignal);
     if (quoteExpired(quote)) {
       panel.append(button("Đóng yêu cầu đã hết hạn", async () => {
         await write(`/wholesale/quotes/${quote.id}/close-dispatch`);
@@ -46,6 +58,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     const panel = card(root, quote.title, `${quote.targetQuantity} sản phẩm`);
     markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
     panel.append(quoteMeta(quote));
+    showQuoteImages(panel, quote, expand, pageSignal);
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
       for (const assignment of quote.assignments) {
