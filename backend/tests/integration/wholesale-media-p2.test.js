@@ -239,8 +239,7 @@ test("Phase 2 wholesale media over HTTP", async t => {
     });
 
     await t.test("draft attachment edits preserve shared files and reject stale retries", async () => {
-        const [shared, removed, added] = await upload(buyer, { count: 3 });
-        const [another] = await upload(buyer);
+        const [shared, removed, added, another] = await upload(buyer, { count: 4 });
         const draftQuote = await draft([shared, removed]);
         const otherQuote = await draft([shared]);
         await send(otherQuote.id, otherQuote.revision);

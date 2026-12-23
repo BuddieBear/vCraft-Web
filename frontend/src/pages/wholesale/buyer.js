@@ -337,7 +337,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
           if (!attachments.isDirty()) return false;
           const urls = await attachments.collect(values);
           if (signal.aborted) return false;
-          await saveDraftAttachments(quote.id, quote.revision, urls);
+          await saveDraftAttachments(quote.id, quote.revision, urls, signal);
           if (signal.aborted) return false;
           quote.revision++;
           quote.attachmentUrls = urls;

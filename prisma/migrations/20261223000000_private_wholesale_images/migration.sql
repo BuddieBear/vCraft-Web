@@ -19,7 +19,10 @@ WITH candidates(path) AS (
 SELECT path, substr(path, 10) AS filename
 FROM candidates c
 WHERE path ~ '^/uploads/[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}\.webp$'
-  AND NOT EXISTS (SELECT FROM public_refs p WHERE p.path = c.path)
+  AND NOT EXISTS (
+      SELECT FROM public_refs p
+      WHERE substring(p.path FROM '(/uploads/[a-f0-9-]{36}\.webp)(?:[?#]|$)') = c.path
+  )
   AND NOT EXISTS (SELECT FROM private_legacy_images i WHERE i.filename = substr(c.path, 10));
 
 INSERT INTO private_legacy_images(filename) SELECT filename FROM wholesale_legacy;

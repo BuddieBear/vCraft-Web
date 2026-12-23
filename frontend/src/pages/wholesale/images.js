@@ -2,7 +2,7 @@ import { getSessionToken, onSessionChange, requestBlob } from "../../api/http.js
 import { createAttachmentUploader } from "../../api/media.js";
 import { publicMediaUrl } from "../../data/media-url.js";
 import { wholesaleImageParts } from "../../data/wholesale-media.js";
-import { paragraph, write } from "./view.js";
+import { get, paragraph, write } from "./view.js";
 
 export const draftImageAudience = "Chỉ người tạo bản nháp xem được ảnh tải lên.";
 export const bidImageAudience = "Xưởng chào giá và người mua xem được ảnh tải lên.";
@@ -19,14 +19,24 @@ export function publicImageLink(value) {
   const url = new URL(address);
   if (url.origin === globalThis.location?.origin) {
     try {
-      if (/^\/+api(?:[\/\\]|$)/i.test(decodeURIComponent(url.pathname))) return null;
+      if (/^\/+(?:api|uploads)(?:[\/\\]|$)/i.test(decodeURIComponent(url.pathname))) return null;
     } catch { return null; }
   }
   return address;
 }
 
-export function saveDraftAttachments(id, expectedVersion, attachmentUrls) {
-  return write("/wholesale/quotes/" + encodeURIComponent(id) + "/attachments", { attachmentUrls, expectedVersion }, "PATCH");
+export async function saveDraftAttachments(id, expectedVersion, attachmentUrls, signal) {
+  const path = "/wholesale/quotes/" + encodeURIComponent(id);
+  try {
+    await write(path + "/attachments", { attachmentUrls, expectedVersion }, "PATCH");
+  } catch (error) {
+    // A previous PATCH may have committed before the browser received the reply.
+    if (error.code !== "DRAFT_CHANGED" || signal?.aborted) throw error;
+    const current = await get(path, signal);
+    if (current.status !== "DRAFT" || current.revision !== expectedVersion + 1 ||
+        current.attachmentUrls.length !== attachmentUrls.length ||
+        !current.attachmentUrls.every((url, i) => url === attachmentUrls[i])) throw error;
+  }
 }
 
 function sourceLabel(url) {
@@ -162,7 +172,9 @@ export function mountImageSelection(slot, field, { urls = [], externalField, sig
 
   function sync() {
     const total = saved.length - removed.size + field.files.length + Number(Boolean(externalAddress()));
-    count.textContent = `${total}/4 ảnh đã chọn`;
+    count.textContent = total > 4 && saved.length > 4
+      ? `${total} ảnh từ hồ sơ cũ. Có thể giữ hoặc gỡ. Khi thêm ảnh, tổng số tối đa là 4.`
+      : `${total}/4 ảnh đã chọn`;
     clearFiles.hidden = !field.files.length;
     onChange?.(isDirty());
   }
@@ -205,7 +217,7 @@ export function mountImageSelection(slot, field, { urls = [], externalField, sig
       const message = "Liên kết ảnh mẫu không hợp lệ.";
       throw Object.assign(new Error(message), { fields: [{ name: externalField.name, message }] });
     }
-    if (retained.length + files.length + Number(Boolean(address)) > 4) {
+    if ((files.length || address) && retained.length + files.length + Number(Boolean(address)) > 4) {
       const message = "Chỉ đính kèm tối đa 4 ảnh, kể cả ảnh đã lưu và liên kết.";
       throw Object.assign(new Error(message), { fields: [{ name: field.name, message }] });
     }

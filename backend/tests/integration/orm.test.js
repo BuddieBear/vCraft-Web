@@ -162,28 +162,41 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("deploy-readiness", deployReadinessTest);
         runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
         runTestSuite("wholesale-batch-e2e", wholesaleBatchE2eTest);
-        // The HTTP API cannot create legacy references or their migration marker.
+        // Replay the migration on historical data, including a public absolute URL.
         const filename = randomUUID() + ".webp";
         const unmarkedFilename = randomUUID() + ".webp";
+        const oldAvatar = (await prisma.user.findUniqueOrThrow({ where: { id: buyer.id } })).avatarUrl;
         const [, legacyQuote] = await prisma.$transaction([
-            prisma.privateLegacyImage.create({ data: { filename } }),
+            prisma.user.update({ where: { id: buyer.id }, data: {
+                avatarUrl: "https://site.example/uploads/" + unmarkedFilename + "?size=small",
+            } }),
             prisma.quotationRequest.create({ data: {
                 buyerId: buyer.id,
                 title: "Wholesale media legacy fixture",
                 specifications: "Existing root uploads",
                 targetQuantity: 10,
                 deadline: new Date(Date.now() + 7 * 86_400_000),
-                attachmentUrls: [filename, unmarkedFilename].map(name => "/api/media/wholesale/legacy/" + name),
+                attachmentUrls: [filename, unmarkedFilename].map(name => "/uploads/" + name),
             } }),
         ]);
         env.WHOLESALE_MEDIA_LEGACY_FIXTURE = JSON.stringify({ quoteId: legacyQuote.id, filename, unmarkedFilename });
         try {
+            run(prismaCli, "db", "execute", "--schema", "prisma/schema.prisma", "--file",
+                "prisma/migrations/20261223000000_private_wholesale_images/migration.sql");
+            const migrated = await prisma.quotationRequest.findUniqueOrThrow({ where: { id: legacyQuote.id } });
+            assert.deepEqual(migrated.attachmentUrls, ["/api/media/wholesale/legacy/" + filename, "/uploads/" + unmarkedFilename]);
+            assert.equal(migrated.revision, 1);
+            // A malformed legacy reference without a privacy marker must not grant access.
+            await prisma.quotationRequest.update({ where: { id: legacyQuote.id }, data: {
+                attachmentUrls: [filename, unmarkedFilename].map(name => "/api/media/wholesale/legacy/" + name),
+            } });
             runTestSuite("wholesale-media-p2", wholesaleMediaP2Test);
         } finally {
             delete env.WHOLESALE_MEDIA_LEGACY_FIXTURE;
             await prisma.$transaction([
                 prisma.quotationRequest.delete({ where: { id: legacyQuote.id } }),
-                prisma.privateLegacyImage.delete({ where: { filename } }),
+                prisma.privateLegacyImage.deleteMany({ where: { filename } }),
+                prisma.user.update({ where: { id: buyer.id }, data: { avatarUrl: oldAvatar } }),
             ]);
         }
         runTestSuite("edge-cases-section-1-5", edgeCasesSection15Test);

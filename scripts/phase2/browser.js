@@ -32,7 +32,7 @@ async function open(identifier, path, width) {
     page.on("response", response => {
         const path = new URL(response.url()).pathname;
         if (path.startsWith("/api/") && response.status() >= 400 &&
-            !(response.status() === 500 && response.request().method() === "PATCH" && path.endsWith("/attachments"))) {
+            !([409, 500, 502].includes(response.status()) && response.request().method() === "PATCH" && path.endsWith("/attachments"))) {
             unexpected.push([response.status(), path]);
         }
     });
@@ -84,12 +84,25 @@ try {
     const saved = () => prisma.quotationRequest.findUniqueOrThrow({ where: { id: draft.id } });
     assert.deepEqual((await saved()).attachmentUrls, draft.attachmentUrls);
     await submit(buyer, "Lưu ảnh đính kèm", "PATCH", endpoint, 204);
-    const updated = await saved();
+    let updated = await saved();
     assert.equal(updated.attachmentUrls[0], draft.attachmentUrls[1]);
     assert.equal(updated.attachmentUrls.length, 2);
     assert.equal(uploads, 2);
     await images(buyer, 2);
     console.log("PASS draft, replacement, failed save, retry without re-upload");
+    await buyer.locator("[data-image-selection] button[aria-label^='Gỡ']").first().click();
+    await buyer.route("**" + endpoint, async route => {
+        assert.equal((await route.fetch()).status(), 204);
+        await route.fulfill({ status: 502, json: { error: { message: "QA mất phản hồi" } } });
+    }, { times: 1 });
+    await submit(buyer, "Lưu ảnh đính kèm", "PATCH", endpoint, 502);
+    await submit(buyer, "Lưu ảnh đính kèm", "PATCH", endpoint, 409);
+    await images(buyer, 1);
+    const recovered = await saved();
+    assert.equal(recovered.revision, updated.revision + 1);
+    assert.deepEqual(recovered.attachmentUrls, updated.attachmentUrls.slice(1));
+    updated = recovered;
+    console.log("PASS lost acknowledgement, retry reconciled without duplicate write");
 
     const shop = await prisma.artisanProfile.findFirstOrThrow({ where: { user: { username: "nep-van" } } });
     const token = await buyer.evaluate(() => sessionStorage.getItem("vcraft-access-token"));
@@ -100,16 +113,16 @@ try {
     } })).status(), 204);
     assert.equal((await buyer.request.post(api + "/send", { headers, data: { expectedVersion: updated.revision + 1 } })).status(), 200);
     const artisan = await open("nep-van", biddingPagePath(draft.id), 1360);
-    await images(artisan, 2);
+    await images(artisan, 1);
     await artisan.locator('[name="proposedPrice"]').fill("150000");
     await artisan.locator('[name="proposedCompletionDays"]').fill("5");
     await artisan.locator('[name="sampleImages"]').setInputFiles(files);
     const bid = await submit(artisan, "Gửi báo giá", "POST", api + "/bids", 201);
-    await images(artisan, 4);
+    await images(artisan, 3);
     await artisan.locator("[data-image-selection] button[aria-label^='Gỡ']").first().click();
     const edited = await submit(artisan, "Lưu báo giá đã sửa", "PATCH", api + "/bids", 200);
     assert.deepEqual(edited.sampleImages, bid.sampleImages.slice(1));
-    await images(artisan, 3);
+    await images(artisan, 2);
     assert.deepEqual(unexpected, []);
     console.log("PASS invited artisan previews and individual sample removal");
 } finally {

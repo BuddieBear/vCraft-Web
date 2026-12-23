@@ -26,6 +26,19 @@ test("draft attachment updates use the saved revision and accept a 204 response"
   ]);
 });
 
+test("retry reconciles a lost PATCH response only if version and ordered images match", async t => {
+  setToken("buyer");
+  t.after(() => setToken(null));
+  const current = { status: "DRAFT", revision: 8, attachmentUrls: [legacy, image] };
+  t.mock.method(globalThis, "fetch", async (_path, options) => options.method === "PATCH"
+    ? Response.json({ error: { code: "DRAFT_CHANGED", message: "Conflict" } }, { status: 409 })
+    : Response.json({ data: current }));
+  const { saveDraftAttachments } = await import("../src/pages/wholesale/images.js");
+  await saveDraftAttachments("quote-id", 7, [legacy, image]);
+  await assert.rejects(saveDraftAttachments("quote-id", 7, [image, legacy]), { code: "DRAFT_CHANGED" });
+  await assert.rejects(saveDraftAttachments("quote-id", 6, [legacy, image]), { code: "DRAFT_CHANGED" });
+});
+
 class Element extends EventTarget {
   children = [];
   dataset = {};
@@ -206,4 +219,10 @@ test("sample selection can remove individual images, enforce the shared limit an
   assert.deepEqual(await selection.collect(newFiles), [legacy, image]);
   buttons()[1].dispatchEvent(new Event("click"));
   assert.deepEqual(await selection.collect(new FormData()), []);
+  const old = Array.from({ length: 6 }, (_, i) => "https://example.test/" + i);
+  selection.reset(old);
+  assert.deepEqual(await selection.collect(new FormData()), old);
+  buttons()[0].dispatchEvent(new Event("click"));
+  assert.deepEqual(await selection.collect(new FormData()), old.slice(1));
+  await assert.rejects(selection.collect(newFiles), error => error.fields[0].name === "sampleImages");
 });

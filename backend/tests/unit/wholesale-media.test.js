@@ -34,4 +34,7 @@ test("wholesale storage rolls back incomplete groups and requires ownership for 
     const old = "/api/media/wholesale/legacy/" + filename;
     await assert.rejects(checkWholesaleImages(owner, [old]), { status: 400 });
     await checkWholesaleImages(owner, [old], [old]);
+    const oversized = Array.from({ length: 6 }, (_, i) => "https://example.test/" + i);
+    await checkWholesaleImages(owner, oversized.slice(1), oversized);
+    await assert.rejects(checkWholesaleImages(owner, [...oversized.slice(2), url], oversized), { status: 400 });
 });

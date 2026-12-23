@@ -10,7 +10,7 @@ import { bidPriceError, bidPriceMax, quoteBudgetMax, quoteDeadlineError, validFu
 import * as actions from "../controllers/wholesale.controller.js";
 
 const router = Router();
-const urls = z.array(z.union([mediaUrl, z.string().max(500).refine(value => Boolean(wholesaleImageParts(value)))])).max(4);
+const urls = z.array(z.union([mediaUrl, z.string().max(500).refine(value => Boolean(wholesaleImageParts(value)))])).max(20);
 const maxBudget = money.refine(value => validPositiveAmount(value, quoteBudgetMax)).nullish();
 const workshopIds = z.array(uuid).max(100);
 const revision = z.number().int().nonnegative().max(2147483647);

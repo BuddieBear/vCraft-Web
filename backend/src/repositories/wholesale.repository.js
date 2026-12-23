@@ -132,7 +132,8 @@ function artisanQuoteFields(artisanId) {
 
 export async function canReadWholesaleImage({ id, role }, filename, legacy, today) {
     if (legacy && !await prisma.privateLegacyImage.findUnique({ where: { filename } })) return false;
-    if (!legacy && await ownsWholesaleImage(id, filename)) return true;
+    const owner = !legacy && await ownsWholesaleImage(id, filename);
+    if (owner && role === "BUYER") return true;
     const path = wholesaleImagePath((legacy ? "legacy/" : "") + filename);
     const attachmentUrls = { has: path };
     const sampleImages = { has: path };
@@ -148,10 +149,14 @@ export async function canReadWholesaleImage({ id, role }, filename, legacy, toda
         }));
     }
     if (role !== "ARTISAN") return false;
+    if (owner && !await prisma.bid.findFirst({ where: { sampleImages }, select: { id: true } })) return true;
     const artisan = await approvedArtisan(prisma, id);
     if (!artisan) return false;
     const artisanId = artisan.id;
-    if (legacy && await prisma.bid.findFirst({ where: { artisanId, sampleImages }, select: { id: true } })) return true;
+    if ((legacy || owner) && await prisma.bid.findFirst({
+        where: { artisanId, sampleImages, quotationRequest: { buyer: { isActive: true, role: "BUYER" } } },
+        select: { id: true },
+    })) return true;
     const ownBid = { bids: { some: { artisanId } } };
     return Boolean(await prisma.quotationRequest.findFirst({
         where: {

@@ -20,13 +20,25 @@ export async function ownsWholesaleImage(userId, filename) {
 }
 
 export async function checkWholesaleImages(userId, urls = [], retained = []) {
+    // Older clients allowed up to 20. Permit keeping or removing those entries only.
+    if (urls.length > 4) {
+        let index = 0;
+        for (const previous of retained) if (previous === urls[index]) index++;
+        if (index === urls.length) return;
+        throw new ApiError(400, "INVALID_ATTACHMENT", "Chỉ thêm ảnh khi tổng số ảnh không vượt quá 4.");
+    }
     for (const url of urls) {
         const parts = wholesaleImageParts(url);
         if (parts && !parts.legacy && await ownsWholesaleImage(userId, parts.filename)) continue;
         if (parts?.legacy && retained.includes(url)) continue;
         if (publicMediaUrl(url)) {
             if (retained.includes(url)) continue;
-            if (/^https?:/i.test(url) && !/^\/(uploads|api\/media)\//i.test(new URL(url).pathname)) continue;
+            if (/^https?:/i.test(url)) {
+                const { hostname, pathname, origin } = new URL(url);
+                const local = ["localhost", "127.0.0.1", "[::1]"].includes(hostname) ||
+                    (URL.canParse(process.env.PUBLIC_APP_URL) && origin === new URL(process.env.PUBLIC_APP_URL).origin);
+                if (!local || !/^\/(uploads|api\/media)\//i.test(pathname)) continue;
+            }
         }
         throw new ApiError(400, "INVALID_ATTACHMENT", "Ảnh không thuộc tài khoản hoặc không còn tồn tại. Hãy tải lại ảnh.");
     }
