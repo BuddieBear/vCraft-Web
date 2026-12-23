@@ -1,4 +1,5 @@
 import { ApiError } from "../middlewares/api-error.js";
+import { updateQuoteAttachments } from "../services/wholesale.service.js";
 import { listPage } from "../routes/schemas.js";
 import { buyerJournals, createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, buyerQuotePage, adminQuotePage, artisanQuotePage, artisanAssignmentPage } from "../services/wholesale.service.js";
 
@@ -33,6 +34,11 @@ export async function buyerJournal(req, res) {
     res.set("Cache-Control", "private, no-store").json({ data: journal });
 }
 
+export async function updateDraftAttachments(req, res) {
+    await updateQuoteAttachments({ ...req.validatedBody, userId: req.user.id, quoteId: req.validatedParams.id });
+    res.sendStatus(204);
+}
+
 export async function updateDraftWorkshops(req, res) {
     await updateQuoteWorkshops({ ...req.validatedBody, userId: req.user.id, quoteId: req.validatedParams.id });
     res.sendStatus(204);
@@ -43,7 +49,7 @@ export async function sendDraft(req, res) {
 }
 
 export async function submitDispatch(req, res) {
-    res.json({ data: await requestDispatch({ userId: req.user.id, quoteId: req.validatedParams.id }) });
+    res.json({ data: await requestDispatch({ userId: req.user.id, quoteId: req.validatedParams.id, expectedVersion: req.validatedBody?.expectedVersion }) });
 }
 
 export async function dispatch(req, res) {

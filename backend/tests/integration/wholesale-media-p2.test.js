@@ -267,6 +267,18 @@ test("Phase 2 wholesale media over HTTP", async t => {
         assert.deepEqual(published.attachmentUrls, [shared]);
     });
 
+    await t.test("dispatch cannot publish edits from a different draft revision", async () => {
+        const quote = await draft([], { artisanIds: [] });
+        await patchAttachments(quote.id, quote.revision, external, 204);
+        const path = quotes + "/" + quote.id + "/request-dispatch";
+        const dispatch = (expectedVersion, status) => request(path, status, {
+            method: "POST", token: buyer, body: { expectedVersion },
+        });
+        await dispatch(quote.revision, 409);
+        await assertAttachments(quote.id, quote.revision + 1, external);
+        await dispatch(quote.revision + 1, 200);
+    });
+
     await t.test("bid samples are visible to the bidder and quote buyer", async () => {
         const [attachment] = await upload(buyer);
         const [sample, replacement] = await upload(artisan, { count: 2 });
@@ -298,6 +310,9 @@ test("Phase 2 wholesale media over HTTP", async t => {
         await submit("PATCH", 409, [], version);
         await request(sample, 404, { token: buyer });
         await readImage(replacement, buyer);
+        const { data: cleared } = await submit("PATCH", 200, [], { expectedRevision: edited.revision });
+        assert.deepEqual(cleared.sampleImages, []);
+        await request(replacement, 404, { token: buyer });
         await readImage(attachment, artisan);
     });
 });

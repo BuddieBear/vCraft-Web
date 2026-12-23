@@ -1,4 +1,5 @@
 import {
+    canReadWholesaleImage, replaceDraftAttachments,
     findApprovedArtisan, findArtisanQuote,
     listArtisanAssignmentsWithCounts, listOpenQuotesWithCounts, listBuyerQuotesWithCounts, listAdminQuotesWithCounts,
     findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, listBuyerJournals, createQuote as createQuoteRecord,
@@ -8,6 +9,14 @@ import {
 } from "../repositories/wholesale.repository.js";
 import { bidPriceMax, quoteBudgetMax, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath } from "../../../frontend/src/site-paths.js";
+
+export function canViewAttachment(user, filename, legacy) {
+    return canReadWholesaleImage(user, filename, legacy, new Date(vietnamToday() + "T00:00:00.000Z"));
+}
+
+export function updateQuoteAttachments({ userId, quoteId, attachmentUrls, expectedVersion }) {
+    return replaceDraftAttachments(userId, quoteId, attachmentUrls, expectedVersion);
+}
 
 function id(value) {
     if (typeof value !== "string" || !value.trim()) throw new Error("Invalid identifier");
@@ -126,9 +135,9 @@ export function sendQuote({ userId, quoteId, expectedVersion }) {
     return sendQuoteRecord(userId, quoteId, deadlinePassed, biddingPagePath(quoteId), expectedVersion);
 }
 
-export function requestDispatch({ userId, quoteId }) {
+export function requestDispatch({ userId, quoteId, expectedVersion = 0 }) {
     id(userId); id(quoteId);
-    return submitForDispatch(userId, quoteId, deadlinePassed);
+    return submitForDispatch(userId, quoteId, deadlinePassed, expectedVersion);
 }
 
 export function dispatchQuote({ userId, quoteId, artisanIds }) {

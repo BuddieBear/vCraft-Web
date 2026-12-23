@@ -1,5 +1,7 @@
 import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
+import { checkWholesaleImages, ownsWholesaleImage } from "../config/media-storage.js";
+import { wholesaleImagePath } from "../../../frontend/src/data/wholesale-media.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
@@ -127,6 +129,39 @@ function artisanQuoteFields(artisanId) {
         bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, sampleImages: true, revision: true } },
     };
 }
+
+export async function canReadWholesaleImage({ id, role }, filename, legacy, today) {
+    if (legacy && !await prisma.privateLegacyImage.findUnique({ where: { filename } })) return false;
+    if (!legacy && await ownsWholesaleImage(id, filename)) return true;
+    const path = wholesaleImagePath((legacy ? "legacy/" : "") + filename);
+    const attachmentUrls = { has: path };
+    const sampleImages = { has: path };
+    if (role === "ADMIN") {
+        return Boolean(await prisma.quotationRequest.findFirst({
+            where: { attachmentUrls, status: { not: "DRAFT" } }, select: { id: true },
+        }));
+    }
+    if (role === "BUYER") {
+        return Boolean(await prisma.quotationRequest.findFirst({
+            where: { buyerId: id, OR: [{ attachmentUrls }, { bids: { some: { sampleImages, status: { not: "WITHDRAWN" } } } }] },
+            select: { id: true },
+        }));
+    }
+    if (role !== "ARTISAN") return false;
+    const artisan = await approvedArtisan(prisma, id);
+    if (!artisan) return false;
+    const artisanId = artisan.id;
+    if (legacy && await prisma.bid.findFirst({ where: { artisanId, sampleImages }, select: { id: true } })) return true;
+    const ownBid = { bids: { some: { artisanId } } };
+    return Boolean(await prisma.quotationRequest.findFirst({
+        where: {
+            attachmentUrls, buyer: { isActive: true, role: "BUYER" },
+            status: { notIn: ["DRAFT", "PENDING_DISPATCH"] },
+            ...(artisan.isSuspended ? ownBid : { OR: [openToArtisan(artisanId, today), ownBid] }),
+        },
+        select: { id: true },
+    }));
+}
 export function findArtisanQuote(artisanId, quoteId, today, isSuspended) {
     const ownBid = { bids: { some: { artisanId } } };
     return prisma.quotationRequest.findFirst({
@@ -232,6 +267,7 @@ export async function createQuote(data) {
             await requireAvailableWorkshops(tx, selected);
         }
         const status = data.submitMode === "SEND" ? "SENT_TO_ARTISANS" : data.submitMode === "DISPATCH" ? "PENDING_DISPATCH" : "DRAFT";
+        await checkWholesaleImages(data.userId, data.attachmentUrls);
         const quote = await tx.quotationRequest.create({ data: {
             buyerId: data.userId, title: data.title, specifications: data.specifications, targetQuantity: data.targetQuantity,
             deadline: data.deadline, targetArtisanId: data.targetArtisanId, maxBudget: data.maxBudget,
@@ -265,6 +301,18 @@ export async function createQuote(data) {
     return quote;
 }
 
+export function replaceDraftAttachments(userId, quoteId, attachmentUrls, expectedVersion) {
+    return prisma.$transaction(async tx => {
+        const quote = await lockQuote(tx, quoteId);
+        if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") {
+            throw new ApiError(404, "NOT_FOUND", "Không tìm thấy bản nháp.");
+        }
+        checkDraftVersion(quote, expectedVersion);
+        await checkWholesaleImages(userId, attachmentUrls, quote.attachmentUrls);
+        await tx.quotationRequest.update({ where: { id: quoteId }, data: { attachmentUrls, revision: { increment: 1 } } });
+    });
+}
+
 export function replaceDraftWorkshops(userId, quoteId, artisanIds, expectedVersion) {
     return prisma.$transaction(async (tx) => {
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
@@ -278,7 +326,7 @@ export function replaceDraftWorkshops(userId, quoteId, artisanIds, expectedVersi
     });
 }
 
-export async function submitForDispatch(userId, quoteId, deadlinePassed) {
+export async function submitForDispatch(userId, quoteId, deadlinePassed, expectedVersion) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
@@ -286,6 +334,7 @@ export async function submitForDispatch(userId, quoteId, deadlinePassed) {
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
+        checkDraftVersion(quote, expectedVersion);
         if (quote.targetArtisanId || await tx.quoteRecipient.count({ where: { quotationRequestId: quoteId } })) throw new Error("Quote not found or invalid state");
         const updated = await tx.quotationRequest.update({ where: { id: quoteId }, data: { status: "PENDING_DISPATCH" } });
         const admins = await findActiveAdminUserIds(tx);
@@ -308,7 +357,7 @@ export async function submitForDispatch(userId, quoteId, deadlinePassed) {
 }
 
 function checkDraftVersion(quote, expectedVersion) {
-    if (quote.revision !== expectedVersion) throw new ApiError(409, "DRAFT_CHANGED", "Danh sách xưởng đã đổi. Hãy tải lại và kiểm tra nơi nhận trước khi gửi.");
+    if (quote.revision !== expectedVersion) throw new ApiError(409, "DRAFT_CHANGED", "Bản nháp đã đổi. Hãy tải lại và kiểm tra ảnh cùng nơi nhận trước khi gửi.");
 }
 
 export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl, expectedVersion) {
@@ -403,6 +452,7 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
         const allowed = action === "create" ? !existing || existing.status === "WITHDRAWN" : existing?.status === "SUBMITTED";
         if (!allowed) throw new ApiError(409, "BID_STATE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại yêu cầu.");
         if (action !== "create" && existing.revision !== data.expectedRevision) throw new ApiError(409, "BID_STATE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại yêu cầu.");
+        if (!withdrawing) await checkWholesaleImages(data.userId, data.sampleImages, existing?.sampleImages);
         const values = withdrawing ? { status: "WITHDRAWN" } : {
             status: "SUBMITTED", proposedPrice: data.price, proposedCompletionDays: data.proposedCompletionDays, note: data.note,
             sampleImages: action === "create" ? (data.sampleImages ?? []) : data.sampleImages,
