@@ -23,7 +23,7 @@
 .product-detail-page .detail-image {
   display: block;
   max-height: clamp(360px, 70dvh, 680px);
-  background: #fcfaf6;
+  background: var(--paper);
   border-radius: 8px;
 }
 
@@ -61,7 +61,7 @@
 
 .product-detail-page .detail-copy h1 {
   margin: 0;
-  color: #331d2c;
+  color: var(--indigo);
   font-size: clamp(1.85rem, 3.25vw, 3rem);
   line-height: 1.2;
   letter-spacing: -.025em;
@@ -96,15 +96,15 @@
 
 .product-detail-page .detail-actions .button-primary {
   flex-basis: 100%;
-  color: #fcfaf6;
-  background: #66233e;
-  border-color: #66233e;
+  color: var(--paper);
+  background: var(--rust);
+  border-color: var(--rust);
 }
 
 .product-detail-page .detail-actions .button-primary:is(:hover, :focus-visible):enabled,
 .product-detail-page .detail-actions a.button-primary:is(:hover, :focus-visible) {
-  background: #331d2c;
-  border-color: #331d2c;
+  background: var(--indigo);
+  border-color: var(--indigo);
 }
 
 .product-detail-page .detail-role-note { margin: 0; }
@@ -125,7 +125,7 @@
 
 .product-detail-page :is(.product-lots, .production-guide) h2 {
   margin-bottom: 10px;
-  color: #331d2c;
+  color: var(--indigo);
   font: 500 clamp(1.5rem, 2.5vw, 2.15rem)/1.25 var(--serif);
 }
 

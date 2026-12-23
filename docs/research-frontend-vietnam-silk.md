@@ -2,13 +2,6 @@
 
 Ngày 23/12/2026, đối chiếu nội dung công khai của bốn website lụa Việt Nam với yêu cầu và mã giao diện tại `54f931eef2c48ba3ba45051c8551b8d7705e9310`. Các mô tả về chất liệu và xuất xứ là thông tin do từng đơn vị công bố. Chưa kiểm thử giao diện trên trình duyệt.
 
-**PASS** Đã đọc các trang nguồn được dẫn bên dưới và kiểm tra đường dẫn tệp trong Git tại phiên bản trên.
-
-**SHA** `54f931eef2c48ba3ba45051c8551b8d7705e9310`  
-**METHOD** Đọc requirements và bốn module frontend, rồi đối chiếu trang chính, sản phẩm và liên hệ của các website nguồn.  
-**ISSUES** Dữ liệu giờ mở cửa, địa chỉ và thông số sản phẩm không đồng nhất giữa các xưởng.  
-**BLOCKED** Không có.
-
 ## Trang chủ — từ khung cửi đến sản phẩm
 
 [Nha Xá](https://nhaxa.vn/) giải thích sự khác nhau giữa khung cửi cũ và máy dệt hiện đại. [Hạnh Silk](https://hanhsilk.com/) kể chuyện nghề lụa đũi Nam Cao và đặt liên kết mua sắm theo nhóm thời trang.
