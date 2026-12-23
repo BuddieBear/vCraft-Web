@@ -10,7 +10,7 @@ import { PrismaClient } from "@prisma/client";
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const phase = process.argv[2] ?? "phase0";
-assert.ok(["phase0", "phase1", "phase2"].includes(phase));
+assert.ok(["phase0", "phase1", "phase2", "phase3"].includes(phase));
 const raw = process.env.PHASE0_POSTGRES_URL;
 assert.ok(raw && URL.canParse(raw), "Set PHASE0_POSTGRES_URL to a local PostgreSQL maintenance database.");
 const url = new URL(raw);
