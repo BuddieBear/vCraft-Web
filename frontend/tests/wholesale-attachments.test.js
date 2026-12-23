@@ -143,7 +143,7 @@ test("a draft retains the saved gallery and blocks both send actions until the a
   globalThis.document.createElement = tag => {
     const node = element(tag);
     node.classList = { add() {} };
-    node.querySelector = () => node.children.find(child => child.tag === "p");
+    node.querySelector = selector => node.children.find(child => child.tag === selector.replace(":scope > ", ""));
     return node;
   };
   const root = new Element("main");
@@ -157,9 +157,9 @@ test("a draft retains the saved gallery and blocks both send actions until the a
   const actions = [];
   await buyerQuoteView(root, {
     quoteId: quote.id, signal: new AbortController().signal,
-    button(_label, action) {
+    button(label, action) {
       const button = new Element("button");
-      actions.push({ button, action });
+      if (label !== "Hủy yêu cầu") actions.push({ button, action });
       return button;
     },
     form(_markup, _label, callback) {
