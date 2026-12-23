@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { confirmAction } from "../src/components/ui.js";
+import { buildWorkshopCard } from "../src/pages/admin.page.js";
 
 function mockDocument() {
   const document = { activeElement: null };
@@ -27,6 +28,7 @@ function mockDocument() {
       this.parent.children = this.parent.children.filter(child => child !== this);
       this.parent = null;
     }
+    querySelectorAll() { return []; }
     showModal() { this.open = true; }
     getBoundingClientRect() { return { left: 30, top: 30, right: 330, bottom: 230 }; }
     close() {
@@ -34,6 +36,7 @@ function mockDocument() {
       this.dispatchEvent(new Event("close"));
     }
     focus() { document.activeElement = this; }
+    scrollIntoView() { this.scrolled = true; }
   }
   document.createElement = tag => new Element(tag);
   document.createElementNS = (_namespace, tag) => new Element(tag);
@@ -151,4 +154,68 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
   result = confirmAction({ trigger });
   window.dispatchEvent(new Event("pagehide"));
   await expectClosed(result);
+});
+
+test("suspending a workshop asks for confirmation first, reopening does not", async t => {
+  const { document, Element, window } = mockDocument();
+  t.after(() => {
+    delete globalThis.HTMLElement;
+    delete globalThis.document;
+    delete globalThis.window;
+  });
+  Object.assign(globalThis, { document, window, HTMLElement: Element });
+  const saved = [];
+  const status = Object.assign(document.createElement("p"), { textContent: "" });
+  let confirmations = new AbortController();
+  const open = () => document.body.children.filter(node => node.tagName === "dialog");
+  const buttons = node => [node, ...node.children.flatMap(buttons)].filter(child => child.tagName === "button");
+  const mount = isSuspended => {
+    const card = buildWorkshopCard({
+      id: "w1", workshopName: "Xưởng Thử", verificationStatus: "APPROVED", isSuspended, user: { isActive: true },
+    }, { cardSnapshots: new WeakMap(), status, onSave: button => saved.push(button), confirmSignal: () => confirmations.signal });
+    document.body.append(card);
+    return buttons(card).at(-1);
+  };
+  const idle = () => new Promise(resolve => setImmediate(resolve));
+
+  const suspend = mount(false);
+  suspend.dispatchEvent(new Event("click"));
+  suspend.dispatchEvent(new Event("click"));
+  assert.equal(open().length, 1, "one dialog for a double activation");
+  assert.equal(saved.length, 0);
+  const [dialog] = open();
+  assert.match(dialog.children[0].children[1].textContent, /Xưởng Thử/);
+  dispatch(dialog, "cancel");
+  await idle();
+  assert.equal(saved.length, 0, "Escape sends nothing");
+  assert.equal(document.activeElement, suspend);
+  suspend.dispatchEvent(new Event("click"));
+  buttons(open()[0]).at(-1).dispatchEvent(new Event("click"));
+  await idle();
+  assert.deepEqual(saved, [suspend]);
+
+  const reopen = mount(true);
+  reopen.dispatchEvent(new Event("click"));
+  assert.equal(open().length, 0);
+  assert.deepEqual(saved, [suspend, reopen]);
+
+  // The list reloads behind the dialog, replacing the card that opened it.
+  const answerAfterReload = async answer => {
+    const button = mount(false);
+    button.dispatchEvent(new Event("click"));
+    document.body.children.find(node => node.tagName === "article" && buttons(node).includes(button)).remove();
+    answer(open()[0]);
+    await idle();
+  };
+  await answerAfterReload(node => dispatch(node, "cancel"));
+  assert.equal(status.textContent, "", "cancel stays quiet");
+  await answerAfterReload(() => { confirmations.abort(); confirmations = new AbortController(); });
+  assert.equal(status.textContent, "", "account change stays quiet");
+  await answerAfterReload(() => window.dispatchEvent(new Event("pagehide")));
+  assert.equal(status.textContent, "", "leaving the page stays quiet");
+  await answerAfterReload(node => buttons(node).at(-1).dispatchEvent(new Event("click")));
+  assert.equal(status.textContent, "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.");
+  assert.equal(document.activeElement, status, "the message takes focus");
+  assert.equal(status.scrolled, true, "and is scrolled into view");
+  assert.deepEqual(saved, [suspend, reopen], "nothing is sent for a replaced card");
 });
