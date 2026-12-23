@@ -497,7 +497,7 @@ export async function advanceAssignment(userId, assignmentId, status, linkForQuo
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
-        const initial = await tx.orderAssignment.findUnique({ where: { id: assignmentId }, select: { quotationRequestId: true } });
+        const initial = await tx.orderAssignment.findUnique({ where: { id: assignmentId }, select: { quotationRequestId: true, artisan: workshopName } });
         if (!initial) throw new Error("Assignment not found");
         const quote = await lockQuote(tx, initial.quotationRequestId);
         if (!quote || !["BUYER_ACCEPTED", "IN_PRODUCTION"].includes(quote.status)) throw new Error("Quote not found or invalid state");
@@ -522,7 +522,7 @@ export async function advanceAssignment(userId, assignmentId, status, linkForQuo
         const remaining = await tx.orderAssignment.count({ where: { quotationRequestId: quote.id, status: { not: "COMPLETED" } } });
         await tx.quotationRequest.update({ where: { id: quote.id }, data: { status: remaining === 0 ? "DELIVERED" : "IN_PRODUCTION" } });
         // One workshop's step is not the whole order's: only the last completion speaks for the order.
-        const [scope, state] = remaining === 0 ? ["toàn bộ đơn", "DELIVERED"] : ["phần việc của một xưởng", status];
+        const [scope, state] = remaining === 0 ? ["toàn bộ đơn", "DELIVERED"] : [`phần việc của xưởng “${initial.artisan.workshopName}”`, status];
         const message = `Yêu cầu “${quote.title}”: ${scope} chuyển sang “${wholesaleStatusLabel(state)}”.`;
         createdNotifications.push(await tx.notification.create({
             data: { userId: quote.buyerId, title: "Tiến độ đơn hàng", message, type: "ORDER_STATUS", linkUrl: linkForQuote(quote.id) },
