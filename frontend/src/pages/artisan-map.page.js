@@ -168,7 +168,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       <button class="button button-outline map-reset" type="button" data-map-reset hidden>${icon("pin")} Về Nha Xá</button>
     </div>
     <div class="artisan-map-layout">
-      <div>
+      <div class="map-panel">
         <p class="map-feedback" role="status" data-map-state>Đang tải bản đồ…</p>
         <button class="text-button" type="button" data-map-retry hidden>Thử tải lại</button>
         <div class="artisan-map" role="region" aria-label="Bản đồ tương tác, mở đầu tại Nha Xá"></div>
@@ -185,12 +185,14 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       </div>
       <aside class="map-directory" aria-labelledby="${directoryId}">
         <${directoryTag} id="${directoryId}">Cơ sở dệt lụa</${directoryTag}>
-        <label for="${directoryId}-search">Tìm theo tên xưởng</label>
-        <div class="map-search">
-          <input id="${directoryId}-search" type="search" placeholder="Ví dụ: Sơn Thúy" disabled>
-          <button class="text-button" type="button" hidden>Xóa tìm kiếm</button>
+        <div class="map-directory-controls">
+          <label for="${directoryId}-search">Tìm theo tên xưởng</label>
+          <div class="map-search">
+            <input id="${directoryId}-search" type="search" placeholder="Ví dụ: Sơn Thúy" disabled>
+            <button class="text-button" type="button" hidden>Xóa tìm kiếm</button>
+          </div>
+          <label class="map-visit-filter"><input type="checkbox" data-visits-only disabled> Chỉ xưởng đang đón khách trải nghiệm</label>
         </div>
-        <label class="map-visit-filter"><input type="checkbox" data-visits-only disabled> Chỉ xưởng đang đón khách trải nghiệm</label>
         <p class="map-feedback" role="status" data-workshop-state>Đang tải danh sách cơ sở…</p>
         <button class="text-button" type="button" data-workshop-retry hidden>Tải lại danh sách</button>
         <div class="map-workshops"></div>

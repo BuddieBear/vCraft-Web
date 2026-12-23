@@ -79,8 +79,11 @@ function renderPublicNewsCard(item) {
   card.className = "trade-card news-preview";
   const heading = document.createElement("h2");
   heading.append(articleLink(item, item.title));
+  const copy = document.createElement("div");
+  copy.className = "news-preview-copy";
+  copy.append(articleBadges(item, false), articleMeta(item), heading);
   addPicture(card, item);
-  card.append(articleBadges(item, false), articleMeta(item), heading);
+  card.append(copy);
   return card;
 }
 

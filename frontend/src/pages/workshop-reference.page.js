@@ -87,18 +87,20 @@ export function mountReferenceShowroom(section, slug) {
 async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
   section.innerHTML = `
     <div class="village-intro showroom-intro">
-      <p class="eyebrow"><span></span>Xưởng lụa Nha Xá</p>
-      <h1 id="artisans-title" class="page-title">Cơ sở dệt lụa</h1>
-      <p class="workshop-story"></p>
-      <img alt="">
+      <div class="showroom-intro-copy">
+        <p class="eyebrow"><span></span>Xưởng lụa Nha Xá</p>
+        <h1 id="artisans-title" class="page-title">Cơ sở dệt lụa</h1>
+        <p class="workshop-story"></p>
+      </div>
+      <img alt="" width="480" height="278" decoding="async">
     </div>
     <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
     <article class="trade-card reference-showroom" hidden>
       <dl>
-        <dt>Địa chỉ tại làng nghề</dt><dd data-address></dd>
-        <dt>Giờ làm việc</dt><dd data-hours></dd>
-        <dt>Điểm đến</dt><dd data-position></dd>
-        <dt>Nguồn thông tin</dt><dd data-source></dd>
+        <div><dt>Địa chỉ tại làng nghề</dt><dd data-address></dd></div>
+        <div><dt>Giờ làm việc</dt><dd data-hours></dd></div>
+        <div><dt>Điểm đến</dt><dd data-position></dd></div>
+        <div><dt>Nguồn thông tin</dt><dd data-source></dd></div>
       </dl>
       <div class="trade-toolbar" data-contact></div>
     </article>
