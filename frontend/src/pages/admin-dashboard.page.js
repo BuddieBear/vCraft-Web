@@ -401,7 +401,11 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     }
   }
 
-  daysSelect.addEventListener("change", () => load());
+  daysSelect.addEventListener("change", () => {
+    exportController?.abort();
+    exportStatus.textContent = "";
+    load();
+  });
   refreshBtn.addEventListener("click", () => load("Đã cập nhật số liệu mới nhất."));
   for (const button of exportButtons) {
     button.addEventListener("click", () => downloadReport(button.dataset.export, button));

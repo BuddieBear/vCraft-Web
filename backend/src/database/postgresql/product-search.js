@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { foldVietnamese as foldQuery } from "../../../../frontend/src/data/formatters.js";
 import { demoWorkshopDomain } from "../../data/demo-workshop.js";
 
 // Match JavaScript whitespace even with PostgreSQL's C locale.
@@ -15,7 +16,7 @@ export function findMatchingProductIds(tx, { skip, take, category, artisanId, q,
             : sort === "newest" ? Prisma.sql`p.created_at DESC,` : Prisma.empty;
     // Match shared names once per workshop/category, not once per product.
     return tx.$queryRaw`
-        WITH term AS MATERIALIZED (SELECT ${foldVietnamese(Prisma.sql`${q}::text`)} AS needle)
+        WITH term AS MATERIALIZED (SELECT ${foldQuery(q)}::text AS needle)
         SELECT p.id
         FROM products p
         JOIN artisan_profiles a ON a.id = p.artisan_id

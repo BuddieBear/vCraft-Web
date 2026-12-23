@@ -45,13 +45,13 @@ export function mountCatalog(container) {
           <fieldset class="price-filter-group">
             <legend class="control-label">Khoảng giá (VNĐ)</legend>
             <div class="price-inputs">
-              <input id="catalog-min-price" type="number" placeholder="Từ (VD: 500000)" inputmode="numeric" min="0" step="10000" aria-label="Giá tối thiểu (VNĐ)">
-              <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="numeric" min="0" step="10000" aria-label="Giá tối đa (VNĐ)">
+              <input id="catalog-min-price" type="number" placeholder="Từ (VD: 500000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối thiểu (VNĐ)">
+              <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối đa (VNĐ)">
             </div>
             <div class="price-presets" aria-label="Khoảng giá nhanh">
-              <button type="button" class="price-preset-chip" data-min="" data-max="499999" aria-pressed="false">&lt; 500 nghìn</button>
+              <button type="button" class="price-preset-chip" data-min="" data-max="499999.99" aria-pressed="false">&lt; 500 nghìn</button>
               <button type="button" class="price-preset-chip" data-min="500000" data-max="1500000" aria-pressed="false">500 nghìn – 1,5 triệu</button>
-              <button type="button" class="price-preset-chip" data-min="1500001" data-max="" aria-pressed="false">&gt; 1,5 triệu</button>
+              <button type="button" class="price-preset-chip" data-min="1500000.01" data-max="" aria-pressed="false">&gt; 1,5 triệu</button>
             </div>
             <p id="price-filter-error" class="filter-error" role="alert" hidden></p>
           </fieldset>
@@ -112,7 +112,8 @@ export function mountCatalog(container) {
   let backToWorkshops;
 
   function activeFilterCount() {
-    return [search.value.trim(), category, workshopId, min || max, inStock.checked, sort.value].filter(Boolean).length;
+    const priceFilter = minPrice.value || maxPrice.value || minPrice.validity.badInput || maxPrice.validity.badInput;
+    return [search.value.trim(), category, workshopId, priceFilter, inStock.checked, sort.value].filter(Boolean).length;
   }
 
   function updateClearButton() {
@@ -388,6 +389,7 @@ export function mountCatalog(container) {
     cancelLoading();
     const error = validatePrices();
     setPriceError(error);
+    updateClearButton();
     syncPresetState();
     if (!error) priceTimer = setTimeout(resetPage, 250);
   }
@@ -418,7 +420,7 @@ export function mountCatalog(container) {
   clear.addEventListener("click", clearAllFilters);
   pagination.addEventListener("click", event => {
     const button = event.target.closest("[data-step]");
-    if (!button || button.disabled) return;
+    if (!button || button.disabled || validatePrices()) return;
     page += Number(button.dataset.step);
     update();
     count.scrollIntoView({ block: "start" });
