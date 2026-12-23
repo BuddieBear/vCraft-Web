@@ -7,7 +7,7 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 ## Phase 0 · Chốt baseline và môi trường test
 
 - **Frontend.** Lập ma trận Guest, BUYER, ARTISAN, ADMIN. Dùng 360, 390, 768, 1360 và 1440 px, kiểm tra tab bàn phím, Back/Forward, mạng chậm và thao tác bằng hai phiên đồng thời. Ghi vai trò, route, bước thao tác và kết quả mong đợi cho từng ca.
-- **Backend.** Ghi trạng thái HTTP, số lần gọi và hiệu ứng sau mỗi thao tác. Tách lỗi đã tái hiện, hành vi đúng và mục cần duyệt nghiệp vụ. Kiểm tra lại B-M06 vì xác nhận đã đi trước guard ghi dữ liệu trong [wholesale.page.js](../frontend/src/pages/wholesale.page.js). B-M02 đã có validation trong [reviews.page.js](../frontend/src/pages/reviews.page.js). Kiểm tra hiển thị thực tế của B-M13 vì luồng mở lịch sử đã được nối trong [main.js](../frontend/src/main.js) và [cart.page.js](../frontend/src/pages/cart.page.js).
+- **Backend.** Ghi trạng thái HTTP, số lần gọi và hiệu ứng sau mỗi thao tác. Tách lỗi đã tái hiện, hành vi đúng và mục cần duyệt nghiệp vụ. [Kết quả Phase 0](phase0-baseline-2026-12-23.md) đính chính B-M06. Form chốt báo giá từng khóa trước xác nhận dù chưa gửi POST. Kiểm tra cả thời điểm mở hộp, chọn Xem lại, đang gửi và sau khi hai phiên cùng chốt.
 - **Database.** Dùng PostgreSQL thử riêng. Tạo fixture xưởng công khai thử nghiệm, xưởng nội bộ, yêu cầu sỉ trước/sau chốt, hai phần giao hàng, đơn hủy toàn phần và từng phần, lô độc lập và lô đã được gán. Dùng DB rỗng khi chạy [ORM test](../backend/tests/integration/orm.test.js). Chạy MySQL theo phạm vi được hỗ trợ hiện tại trong [parity suite](../backend/tests/parity/retail.test.js).
 - **Nghiệm thu.** Có revision và trạng thái working tree, danh sách fixture, kết quả trước sửa, phạm vi từng PR. Request GET hoặc SSE bị hủy do đổi trang được ghi riêng khỏi thao tác ghi lặp hoặc thao tác ghi lỗi.
 
@@ -93,12 +93,12 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 | A-H03, B-H06 | 6 · Khoảng cách CTA ở sản phẩm của xưởng |
 | A-M01, B-M04 | 3 · Prefill loại lụa |
 | A-M02, B-M05 | 6 · Chú thích phạm vi KPI và trạng thái đón khách |
-| A-M03, B-M06 | 0/3 · Mã đã đổi thứ tự confirm, kiểm tra hồi quy |
+| A-M03, B-M06 | 0/3 · Tái hiện trên Chrome, đã sửa ở aa9ac33 và bổ sung kiểm tra trong lúc xác nhận |
 | A-M04, B-M07 | 3/5 · Feedback ở form báo giá và hồ sơ |
 | A-M05, B-M08 | 4 · Đơn vị lượng hàng chưa gán lô |
 | A-M06, B-M11 | 6 · Checkbox |
 | A-M07, B-M12, B-L13 | 6 · Hero, H1 và preload |
-| A-M08, B-M13 | 0/4 · Kiểm tra visibility của lịch sử |
+| A-M08, B-M13 | 0/4 · Lịch sử nhận focus và hiển thị ở 360 × 800 trên Chrome |
 | A-M09, B-M14 | 4 · Mã mẫu và phần tử rỗng |
 | A-M10, B-M15 | 6 · Popup và ghim |
 | A-M11, B-M16 | 4/6 · Số lượng, ảnh và tồn kho |
@@ -107,7 +107,7 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 | A-L10 | 5 · Công cụ chọn tọa độ |
 | B-H01–H03 | 1 · Khôi phục, storefront và CTA từ QR |
 | B-M01 | 4 · Tổng đơn hủy |
-| B-M02 | 0/5 · Validation đã có, kiểm tra hiển thị |
+| B-M02 | 0/5 · Đã thấy lỗi đúng vị trí ở 360 × 800 với chuỗi rỗng và ba khoảng trắng |
 | B-M03, B-M10 | 6 · Copy CONTACT, đơn vị và nguồn mẫu |
 | B-M09 | 4 · Link lô ở hàng đã hủy |
 | B-M18 | 2 · Vòng đời và quyền tệp |

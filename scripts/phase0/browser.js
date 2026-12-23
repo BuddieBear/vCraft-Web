@@ -128,13 +128,20 @@ async function assertInViewport(locator, label) {
     const visible = await locator.evaluate(node => {
         const { left, right, top, bottom, width, height } = node.getBoundingClientRect();
         if (width <= 0 || height <= 0 || left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return false;
+        for (let parent = node.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+            const style = getComputedStyle(parent);
+            const bounds = parent.getBoundingClientRect();
+            const x = bounds.left + parent.clientLeft;
+            const y = bounds.top + parent.clientTop;
+            if (style.overflowX !== "visible" && (left < x - 1 || right > x + parent.clientWidth + 1)) return false;
+            if (style.overflowY !== "visible" && (top < y - 1 || bottom > y + parent.clientHeight + 1)) return false;
+        }
         return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
     });
     assert.ok(visible, label + " is outside the visible viewport or covered");
 }
 
-async function checkKeyboard(page, marker, width, label) {
-    await page.setViewportSize({ width, height: 840 });
+async function checkKeyboard(page, marker, label) {
     await marker.waitFor({ state: "visible" });
     const skip = page.locator(".skip-link");
     const brand = page.locator("#header a.brand");
@@ -194,24 +201,34 @@ try {
     const catalogPath = "/danh-muc?mua=1";
     const catalogProducts = guest.locator(".product-card").getByText("QA Silk 0", { exact: true });
     const historyTrigger = buyer.getByRole("button", { name: "Theo dõi đơn bán lẻ", exact: true });
-    for (const [page, path, role, marker] of [
-        [guest, catalogPath, "GUEST", catalogProducts],
-        [admin, "/dat-si", "ADMIN", admin.getByRole("heading", { name: quote.title, exact: true }).first()],
-        [artisan, "/dau-thau", "ARTISAN", artisan.locator(".trade-content").getByText(quote.title, { exact: true }).first()],
-        [buyer, "/nhat-ky-lo", "BUYER", historyTrigger],
+    for (const [page, path, role, marker, endpoint, views] of [
+        [guest, catalogPath, "GUEST", catalogProducts, "/api/products", [null]],
+        [admin, "/dat-si", "ADMIN", admin.getByRole("heading", { name: quote.title, exact: true }).first(),
+            "/api/wholesale/admin/quotes", [null]],
+        [artisan, "/dau-thau", "ARTISAN", artisan.locator(".trade-content").getByText(quote.title, { exact: true }).first(),
+            "/api/wholesale/open-quotes", [null, "mine"]],
+        [buyer, "/nhat-ky-lo", "BUYER", historyTrigger, "/api/wholesale/journals", [null]],
     ]) {
-        await page.setViewportSize({ width: 360, height: 840 });
-        await visit(page, path);
-        await page.locator('#header[data-role="' + role + '"]').waitFor({ state: "attached" });
         for (const width of [360, 390, 768, 1360, 1440]) {
-            await checkKeyboard(page, marker, width, role + " " + path + " " + width + "px");
+            await page.setViewportSize({ width, height: 840 });
+            const start = requests.length;
+            const isList = (method, pathname, query) => method === "GET" && pathname === endpoint &&
+                query.get("page") === "1" && query.get("limit") === (page === guest ? "12" : "10") &&
+                (page !== guest || query.get("storefront") === "true");
+            await Promise.all([
+                ...views.map(view => page.waitForResponse(response => {
+                    const { pathname, searchParams } = new URL(response.url());
+                    return isList(response.request().method(), pathname, searchParams) && searchParams.get("view") === view;
+                })),
+                visit(page, path),
+            ]);
+            await page.locator('#header[data-role="' + role + '"]').waitFor({ state: "attached" });
+            const label = role + " " + path + " " + width + "px";
+            await checkKeyboard(page, marker, label);
+            const lists = requests.slice(start).filter(r => isList(r.method, r.path, new URLSearchParams(r.query)));
+            assert.equal(lists.length, views.length, label + " list request count");
+            assert.ok(lists.every(r => r.status === 200), label + " list response");
         }
-    }
-    for (const [label, path] of [
-        ["guest", "/api/products"], ["admin", "/api/wholesale/admin/quotes"], ["artisan", "/api/wholesale/open-quotes"],
-    ]) {
-        assert.ok(requests.some(entry => entry.session === label && entry.method === "GET" &&
-            entry.path === path && entry.status === 200), label + " " + path + " did not return 200");
     }
 
     const internalProduct = guest.locator(".product-card").getByText("QA Silk 1", { exact: true });

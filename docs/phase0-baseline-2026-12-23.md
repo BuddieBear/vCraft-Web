@@ -2,7 +2,19 @@
 
 [PR #66](https://github.com/BuddieBear/vCraft-Web/pull/66) dùng nhánh `feat/nha-xa-storefront-and-qa`. Mốc trước kiểm thử là `7545c3a`, cây làm việc sạch, đã tích hợp main `d53fae1`. Phần đầu PR gồm giao diện, tài khoản, xưởng, tìm kiếm và thanh toán đã làm từ trước. Phase 0 chỉ bổ sung kiểm thử, dữ liệu thử và tài liệu. Các thay đổi nghiệp vụ [Phase 1–8](roadmap-fix-bao-cao-2026-12-23.md) để riêng.
 
-## Kết quả
+## Kiểm tra lại từ bc36b29
+
+**Đính chính B-M06.** Lượt đầu chỉ kiểm tra POST và phân công. Khi đo ngay lúc hộp xác nhận đang mở, Chrome ghi nhận nút hiện “Đang lưu…”, `disabled=true`, `aria-busy=true` và vùng nội dung có thuộc tính `inert`. Đây là lỗi giao diện đã tái hiện. Commit `aa9ac33` chuyển kiểm tra phân bổ và xác nhận lên trước thao tác lưu. Xem [nghiên cứu](research-phase0-recheck.md) và [kịch bản Chrome](../scripts/phase0/browser.js).
+
+- Khi đang xác nhận, nút gốc giữ nhãn “Chốt báo giá”. “Xem lại” cho phép sửa, không phát lệnh ghi. Hai phiên độc lập giữ POST tại trình duyệt đến khi cả hai cùng sẵn sàng. Sau khi cho qua, một phiên vào nhật ký và một phiên thấy lỗi xung đột. Database có đúng một phân công, đúng giá, xưởng, số lượng và báo giá đã chọn.
+- B-M13 xác nhận trạng thái tải, tiêu đề lịch sử trong khung nhìn và focus sau đúng một GET. B-M02 kiểm tra thông báo, vị trí giữa trường và bộ đếm, liên kết trợ năng, focus và số lần ghi. Hai ca này đạt ở 360 × 800. Ma trận 20 tổ hợp chỉ kiểm tra tràn ngang, vai trò và điều hướng giữa liên kết bỏ qua nội dung và logo. Trang tải ở 360 px rồi đổi chiều rộng.
+- Parity tại `bc36b29` đạt 5/5 mỗi hệ. SHA256 của DDL MySQL là `7DCEBABAFA70832CC2B3C0DFB2F014922C178E891F08865144BC0F23720D0FC2`. Các đơn UI được tạo ở trạng thái cuối để kiểm tra hiển thị. Dùng parity và ORM để xác minh nghiệp vụ trừ tồn và hoàn kho.
+
+### Chạy lại bằng một lệnh
+
+Sau khi cài dependency và generate Prisma, cài `playwright-core@1.66.1` ở thư mục công cụ. Đặt `NODE_PATH` tới node_modules đó và `CHROME_PATH` tới Chrome. Đặt `PHASE0_POSTGRES_URL` tới database bảo trì `/postgres` trên 127.0.0.1 hoặc localhost bằng giao thức postgresql, không có tham số, với quyền tạo database. Chạy `npm run test:phase0`. [Trình chạy](../scripts/phase0/run.js) sinh tên DB và mật khẩu thử ngẫu nhiên, migrate, seed, chạy hai test fixture rồi chạy Chrome. Khối finally xóa DB do lượt này tạo khi thành công hoặc khi lệnh con báo lỗi. Nếu tắt cưỡng bức, đối chiếu tên DB in ở đầu log trước khi dọn.
+
+## Kết quả lượt đầu tại bc36b29
 
 - Node 26.5.0, kiểm tra cú pháp 273 tệp ban đầu và kiểm tra riêng các script mới. Unit đạt 251/251.
 - PostgreSQL chạy `npm test` lần đầu dừng ở Guest 1.2. Test lấy sản phẩm từ xưởng đầu tiên dù xưởng có thể chưa có mẫu. Đã sửa test lấy mẫu có slug trên toàn danh sách, giữ điều kiện phải có mẫu và kiểm tra trang HTML. Chạy lại trên DB rỗng khác đạt toàn bộ ORM trong 259 giây, gồm 14 ca thanh toán.
@@ -20,9 +32,9 @@
 
 - B-M02 ở 360 × 800. Mở QA-DONE, gửi đánh giá trống rồi chỉ có khoảng trắng. Lỗi hiện giữa textarea và bộ đếm, trong vùng nhìn thấy. Không POST, bảng review rỗng.
 - B-M06. Chọn báo giá rồi chọn Xem lại, không gửi lệnh chốt. Hai phiên Buyer độc lập cùng xác nhận trên một yêu cầu. Đúng hai POST accept, một 200 và một 409, một phân công cho yêu cầu, trạng thái BUYER_ACCEPTED. Hai GET luồng thông báo bị hủy khi điều hướng được ghi riêng.
-- Chưa tái hiện ba lỗi trên trong điều kiện đã thử. Giữ ca hồi quy. Chi tiết quản trị, quyền hủy yêu cầu và cách trình bày giá trị đơn hủy còn thuộc Phase 3–4. Việc tạo dữ liệu đơn hủy chưa đánh giá tính đúng của giao diện hiển thị tiền.
+- Lượt đầu bỏ sót trạng thái nút trong B-M06, xem đính chính phía trên. Chi tiết quản trị, quyền hủy yêu cầu và cách trình bày giá trị đơn hủy còn thuộc Phase 3–4.
 
-## Tái lập
+## Chạy từng bước với DATABASE_DIALECT=postgresql
 
 1. Dùng PostgreSQL local và các DB tách biệt. Sau `npm ci` và `npm run db:generate`, chạy `npm run check:syntax` và `npm run test:unit`. Đặt ORM_TEST_DATABASE_URL trỏ DB **rỗng** tên vcraft_orm_test_phase0_<suffix> với schema public, khác DATABASE_URL và MIGRATION_DATABASE_URL. Chạy `npm test`. Chạy parity theo hướng dẫn P4 trên hai DB riêng.
 2. Tạo DB giao diện rỗng mới tên dạng `vcraft_orm_test_phase0_ui01`. Đặt DATABASE_URL và MIGRATION_DATABASE_URL cùng trỏ DB này bằng postgresql:// trên 127.0.0.1, không tham số. Dùng NODE_ENV=test, JWT_SECRET ngẫu nhiên và SEED_DEMO_PASSWORD riêng 12–72 byte. Chạy lần lượt `npm run db:migrate`, `npm run db:seed`, `node scripts/phase0/fixtures.js`. Script fixture kiểm tra tên DB, máy chủ và cổng của hai URL trước khi kết nối. Để nạp fixture và kiểm tra dữ liệu vừa ghi trên DB đã migrate và seed, dùng `node --test scripts/phase0/fixtures.test.js` thay cho lệnh nạp fixture.
