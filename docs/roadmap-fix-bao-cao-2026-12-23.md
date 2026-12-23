@@ -27,6 +27,8 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 2 · Vòng đời tệp tải lên
 
+[Kết quả kiểm thử](phase2-upload-results.md) · [Quy trình kiểm kê và phục hồi](phase2-media-operations.md)
+
 **Ưu tiên sớm cho quyền riêng tư.** B-M18, phần tệp của B#5 và B#7. Đây là thiết kế phòng vệ và dọn dữ liệu, không cần tái hiện sự cố truy cập trái phép để chốt kế hoạch.
 
 - **Frontend.** Đính kèm nháp, gỡ riêng từng ảnh mẫu, tải lại khi lỗi và bảo toàn ảnh đang dùng nếu lưu thất bại. Hiển thị nguồn tệp và quyền xem theo trạng thái nghiệp vụ.

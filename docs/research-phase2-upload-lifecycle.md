@@ -1,6 +1,6 @@
 # Phase 2 · Vòng đời ảnh đặt sỉ
 
-**ISSUES** · vCraft-Web tại `e7504f289cc4525a32b6ac3de4114c2808357b7d`. Đối chiếu tĩnh roadmap, báo cáo B và mã nguồn, gồm schema, route, repository, UI và ca kiểm thử hiện có. Các mục dưới đây là thiết kế đề xuất. Số tệp, tham chiếu và xung đột dữ liệu cũ cần đo ở lần kiểm kê triển khai. [Roadmap Phase 2](roadmap-fix-bao-cao-2026-12-23.md#phase-2--vòng-đời-tệp-tải-lên) · [Báo cáo B, M18](<C:/Users/Hp/.t3/userdata/attachments/1ca2a55e-0e7a-4b2c-93c9-92e0c750e858-de7fcc40-1ceb-4ae0-9d50-f508b289ec79-md.md:172>) · [Báo cáo B, #5 và #7](<C:/Users/Hp/.t3/userdata/attachments/1ca2a55e-0e7a-4b2c-93c9-92e0c750e858-de7fcc40-1ceb-4ae0-9d50-f508b289ec79-md.md:218>)
+**ISSUES** · vCraft-Web tại `e7504f289cc4525a32b6ac3de4114c2808357b7d`. Đối chiếu tĩnh roadmap, báo cáo B và mã nguồn, gồm schema, route, repository, UI và ca kiểm thử hiện có. Các mục dưới đây là thiết kế đề xuất. Số tệp, tham chiếu và xung đột dữ liệu cũ cần đo ở lần kiểm kê triển khai. [Roadmap Phase 2](roadmap-fix-bao-cao-2026-12-23.md#phase-2--vòng-đời-tệp-tải-lên) · Báo cáo B được cung cấp kèm yêu cầu, dòng 172 và 218.
 
 ## Phát hiện
 
