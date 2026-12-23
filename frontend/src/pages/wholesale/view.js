@@ -251,6 +251,7 @@ export function mountPageList(target, {
     ...filter, key, initial, signal,
     onInput() {
       requests.abort();
+      restoreFocus = undefined;
       pending = true;
       errorSlot.replaceChildren();
       status.textContent = "Đang lọc…";
@@ -310,11 +311,22 @@ export function mountPageList(target, {
     }
   }
 
+  function keepListFocus() {
+    const active = document.activeElement;
+    if (active !== previous && active !== next) return keepFocus(status);
+    const restore = keepFocus(active === previous ? next : previous, status);
+    return () => {
+      // Without a pager the status line is the target, and it is display:none while empty.
+      if (nav.hidden) status.textContent ||= "Trang " + page;
+      restore();
+    };
+  }
+
   async function load(destination, force = false) {
     if ((pending && !force) || signal.aborted) return;
     filters?.cancelSearch();
     const { signal: requestSignal, isCurrent } = requests.next();
-    restoreFocus ??= keepFocus(status);
+    restoreFocus ??= keepListFocus();
     pending = true;
     errorSlot.replaceChildren();
     status.textContent = "Đang tải…";

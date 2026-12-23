@@ -1,5 +1,5 @@
 import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
-import { formatPrice, icon } from "../components/ui.js";
+import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
 import { normalizeGallery } from "../data/media-url.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
@@ -104,6 +104,7 @@ export function mountCatalog(container) {
   const requestedPage = url.searchParams.get("page") || "";
   let page = /^[1-9]\d{0,4}$/.test(requestedPage) && Number(requestedPage) <= 10000 ? Number(requestedPage) : 1;
   let hasNextPage = false;
+  let restoreFocus;
   const requests = createLatestRequest();
   const filterRequests = createLatestRequest();
   let priceTimer;
@@ -191,8 +192,16 @@ export function mountCatalog(container) {
     return card;
   }
 
+  function restorePagerFocus() {
+    // preventScroll: a page change has just scrolled to the top of the results.
+    restoreFocus?.({ preventScroll: true });
+    restoreFocus = undefined;
+  }
+
   function showLoading() {
     retry.hidden = true;
+    const active = document.activeElement;
+    if (active === previous || active === next) restoreFocus ??= keepFocus(active === previous ? next : previous, count);
     previous.disabled = next.disabled = true;
     grid.setAttribute("aria-busy", "true");
     const hasProducts = grid.querySelector(".product-card");
@@ -211,6 +220,7 @@ export function mountCatalog(container) {
       grid.removeAttribute("aria-busy");
       count.textContent = "";
     }
+    restorePagerFocus();
   }
 
   function setPriceError(message = "") {
@@ -311,11 +321,14 @@ export function mountCatalog(container) {
         }));
       }
     } finally {
-      if (isCurrent()) grid.removeAttribute("aria-busy");
+      if (isCurrent()) {
+        grid.removeAttribute("aria-busy");
+        restorePagerFocus();
+      }
     }
   }
 
-  function resetPage() { page = 1; update(); }
+  function resetPage() { page = 1; restoreFocus = undefined; update(); }
 
   function clearAllFilters() {
     category = "";

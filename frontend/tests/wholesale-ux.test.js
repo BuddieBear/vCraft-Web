@@ -1,6 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allocationPreview, progressStatus, quoteProgress } from "../src/pages/wholesale/view.js";
+import { allocationPreview, mountPageList, progressStatus, quoteProgress } from "../src/pages/wholesale/view.js";
+
+test("keyboard paging keeps focus on a pager button that still works", async t => {
+  const document = { body: {}, activeElement: null };
+  class Element extends EventTarget {
+    children = []; dataset = {}; textContent = ""; disabled = false; isConnected = true;
+    constructor(tag) { super(); this.tabIndex = tag === "button" ? 0 : -1; }
+    get childElementCount() { return this.children.length; }
+    get firstElementChild() { return this.children[0]; }
+    set innerHTML(_value) { this.children = ["button", "span", "button"].map(tag => new Element(tag)); }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    setAttribute() {}
+    matches() { return false; }
+    remove() {}
+    focus() { if (!this.disabled) document.activeElement = this; }
+  }
+  document.createElement = tag => new Element(tag);
+  document.createDocumentFragment = () => new Element("fragment");
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+  Object.assign(globalThis, { document, window: { scrollY: 0 } });
+  t.mock.method(globalThis, "fetch", async url => {
+    const page = Number(new URL(url, "http://x").searchParams.get("page"));
+    return Response.json({ data: [{}], pagination: { page, hasNext: page < 3 } });
+  });
+  const target = new Element("div");
+  const list = mountPageList(target, {
+    key: "k", path: "/x", label: "x", render() {}, state: new Map(), signal: new AbortController().signal, auth: false,
+  });
+  await list.ready;
+  const [previous, , next] = target.children.at(-1).children[1].children;
+  const idle = () => new Promise(resolve => setTimeout(resolve, 10));
+  const press = async button => { button.focus(); button.dispatchEvent(new Event("click")); await idle(); return document.activeElement; };
+  assert.equal(await press(next), next, "middle page");
+  assert.equal(await press(next), previous, "last page");
+  assert.equal(await press(previous), previous, "middle page going back");
+  assert.equal(await press(previous), next, "first page");
+  assert.equal(next.tabIndex, 0);
+  const elsewhere = new Element("button");
+  next.dispatchEvent(new Event("click"));
+  elsewhere.focus();
+  await idle();
+  assert.equal(document.activeElement, elsewhere, "focus moved by the user stays put");
+});
 
 test("buyer progress distinguishes dispatch, private drafts and expired requests", t => {
   t.after(() => { delete globalThis.document; });
