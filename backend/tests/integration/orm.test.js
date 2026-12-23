@@ -216,6 +216,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("input-validation-6-1", inputValidation61Test);
         runTestSuite("seo-8-2", fileURLToPath(new URL("./seo.test.js", import.meta.url)));
         runTestSuite("retail-payments-p5", fileURLToPath(new URL("./retail-payments-p5.test.js", import.meta.url)));
+        runTestSuite("wholesale-phase3", fileURLToPath(new URL("./wholesale-phase3.test.js", import.meta.url)));
     } finally {
         await prisma.$disconnect();
     }
