@@ -16,6 +16,7 @@ function renderPage(product, { origin, path, title, eyebrow, attribution, cover,
   <link rel="icon" href="/public/favicon.svg">
   <link rel="stylesheet" href="/src/styles/main.css">
   <link rel="stylesheet" href="/src/styles/trace.css">
+  <link rel="stylesheet" href="/src/styles/phase6-accessibility.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
