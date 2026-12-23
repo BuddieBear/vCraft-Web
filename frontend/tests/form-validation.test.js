@@ -14,6 +14,7 @@ import {
   validVietnamLongitude,
 } from "../src/data/input-values.js";
 import { validateImageFiles } from "../src/data/upload-validation.js";
+import { mountWholesale } from "../src/pages/wholesale.page.js";
 
 class FakeElement extends EventTarget {
   constructor(tagName = "input", name = "") {
@@ -316,4 +317,34 @@ test("datetime-local badInput uses localized Vietnamese message", t => {
   form.dispatchEvent(invalid);
   assert.equal(publishedAt.getAttribute("aria-invalid"), "true");
   assert.match(form.children.find(child => child.className === "field-error").textContent, /ngày giờ hợp lệ/);
+});
+
+test("lot lookup accepts pasted spaces and keeps the 50-character limit in the pattern", t => {
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+  const element = () => Object.assign(new EventTarget(), { childElementCount: 1, dataset: {}, replaceChildren() {} });
+  const elements = new Map();
+  const container = element();
+  container.querySelector = selector => elements.get(selector) ?? elements.set(selector, element()).get(selector);
+  Object.assign(globalThis, {
+    window: new EventTarget(),
+    document: { querySelector: () => null, createDocumentFragment: element },
+  });
+  mountWholesale(container, { resolveProfile: () => new Promise(() => {}), onChange() {} }, { journal: true });
+
+  const input = { value: "" };
+  const commit = value => {
+    input.value = value;
+    const event = new Event("change");
+    Object.defineProperty(event, "target", { value: input });
+    elements.get("[data-lookup-lot]").dispatchEvent(event);
+    return input.value;
+  };
+  assert.equal(commit("  E2E-A-001 "), "E2E-A-001");
+  assert.equal(commit("    "), "", "only spaces counts as empty");
+
+  const field = container.innerHTML.match(/<input name="code"[^>]*>/)[0];
+  assert.doesNotMatch(field, /maxlength/, "maxlength would cut a pasted code before it is trimmed");
+  const pattern = new RegExp(`^(?:${field.match(/pattern="([^"]+)"/)[1]})$`, "v");
+  assert.ok(pattern.test("L".repeat(50)));
+  for (const invalid of ["L".repeat(51), "E2E A-001", "E2E@001"]) assert.ok(!pattern.test(invalid), invalid);
 });
