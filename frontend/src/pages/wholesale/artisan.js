@@ -1,6 +1,6 @@
 import { mountMoneyPreview } from "../../components/money-preview.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
-import { formatPrice } from "../../components/ui.js";
+import { confirmAction, formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
 import { bidPriceError, bidPriceMax, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
@@ -14,6 +14,7 @@ import { renderWorkshopStatusBanner } from "../../components/workshop-status.js"
 import { bidImageAudience, imageGallery, mountImageSelection, quoteImageAudience } from "./images.js";
 
 const openWorkshop = { label: "Mở Xưởng của tôi", href: sitePaths.workshop };
+const openQuotesAction = { label: "Xem yêu cầu đang mở", href: sitePaths.bidding + "#dau-thau" };
 
 function showBiddingRestriction(root, workshop) {
   if (workshop.verificationStatus === "APPROVED" && !workshop.isSuspended) return false;
@@ -33,6 +34,7 @@ export function artisanView(root, tools) {
   if (showBiddingRestriction(root, tools)) return;
   if (!tools.isSuspended) {
     const quotes = listSection(root, "Đang mời chào giá");
+    quotes.id = "dau-thau";
     tools.list(quotes, {
       key: "artisan-quotes", path: "/wholesale/open-quotes", label: "yêu cầu chào giá", empty: "Chưa có yêu cầu chào giá phù hợp đang mở.",
       emptyAction: { ...openWorkshop, description: "Trong lúc chờ yêu cầu mới, bạn có thể cập nhật hồ sơ hoặc sản phẩm của xưởng." },
@@ -48,7 +50,7 @@ export function artisanView(root, tools) {
   assignments.classList.add("trade-list-full");
   tools.list(history, {
     key: "artisan-bids", path: "/wholesale/open-quotes?view=mine", label: "báo giá của tôi", empty: "Bạn chưa gửi báo giá nào.",
-    emptyAction: { ...openWorkshop, description: "Các báo giá bạn gửi sẽ xuất hiện ở đây." },
+    emptyAction: tools.isSuspended ? undefined : { ...openQuotesAction, description: "Các báo giá bạn gửi sẽ xuất hiện ở đây." },
     filter: {
       statuses: quoteFilterStatuses.filter(status => status !== "DRAFT" && status !== "PENDING_DISPATCH"),
       placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…",
@@ -59,7 +61,7 @@ export function artisanView(root, tools) {
   });
   tools.list(assignments, {
     key: "assignments", path: "/wholesale/assignments", label: "đơn được phân công", empty: "Chưa có đơn được phân công.",
-    emptyAction: { ...openWorkshop, description: "Khi được phân công sản xuất, bạn có thể theo dõi đơn tại đây." },
+    emptyAction: tools.isSuspended ? undefined : { ...openQuotesAction, description: "Khi được phân công sản xuất, bạn có thể theo dõi đơn tại đây." },
     filter: {
       statuses: ["ALL", "ASSIGNED", "IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED", "CANCELLED"],
       placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…", emptyLabel: "đơn",
@@ -249,11 +251,19 @@ function mountBatchForm(details, assignmentId, remaining, { form, list }, pageSi
 }
 
 export function renderBatch(target, batch, { button, form }, canCancel = false) {
+  const options = typeof canCancel === "object" && canCancel !== null
+    ? { canCancel: Boolean(canCancel.canCancel), canEditQuantity: Boolean(canCancel.canEditQuantity) }
+    : { canCancel: Boolean(canCancel), canEditQuantity: false };
+  const isStandalone = batch.orderAssignmentId == null;
+  const allocated = Number(batch.allocatedQuantity ?? 0);
   const block = document.createElement("div");
   block.className = "trade-batch";
   const stages = productionStepTitles(batch.productionSteps);
   const step = batch.logs.length;
   block.append(paragraph(`Lô ${batch.batchCode} · ${batch.totalQuantity} sản phẩm · ${step}/${stages.length} công đoạn`));
+  if (isStandalone && allocated > 0) {
+    block.append(paragraph(`Đã phân bổ bán lẻ: ${allocated}/${batch.totalQuantity}`));
+  }
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
@@ -297,15 +307,97 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (editable && step < stages.length) {
     block.append(logForm(form, batchId, stages[step], body => saveBatch("/logs", { ...body, stepOrder: step + 1 })));
   } else if (editable) block.append(button("Hoàn thành lô", () => saveBatch("/complete")));
-  if (canCancel && ["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
-    const cancel = button("Hủy lô nhập sai");
-    const action = button("Xác nhận hủy lô", () => saveBatch("/cancel"));
-    action.hidden = true;
-    cancel.addEventListener("click", () => {
-      action.hidden = !action.hidden;
-      cancel.textContent = action.hidden ? "Hủy lô nhập sai" : "Giữ lô";
+  const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
+  if (isStandalone && options.canEditQuantity && isActiveBatch) {
+    const isCompleted = batch.status === "COMPLETED";
+    const minQuantity = Math.max(1, allocated);
+    const editDetails = document.createElement("details");
+    editDetails.className = "trade-batch";
+    const editSummary = document.createElement("summary");
+    editSummary.textContent = "Điều chỉnh số lượng lô";
+    editDetails.append(editSummary);
+    const editForm = form(`
+      <label>Số lượng lô mới<input name="totalQuantity" type="number" min="${minQuantity}" max="2147483647" step="1" required></label>
+      ${isCompleted ? `<label>Lý do đính chính (ghi nhật ký kiểm toán)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>` : ""}`,
+    "Lưu số lượng", async values => {
+      const totalQuantity = Number(values.get("totalQuantity"));
+      if (!Number.isInteger(totalQuantity) || totalQuantity < minQuantity || totalQuantity > 2147483647) {
+        const message = allocated > 0
+          ? `Nhập số nguyên từ ${minQuantity} (không thấp hơn số đã phân bổ) đến 2.147.483.647.`
+          : "Nhập số nguyên từ 1 đến 2.147.483.647.";
+        throw Object.assign(new Error(message), { fields: [{ name: "totalQuantity", message }] });
+      }
+      const reason = isCompleted ? String(values.get("reason") ?? "").trim() : "";
+      if (isCompleted && (reason.length < 5 || reason.length > 500)) {
+        const message = "Nhập lý do đính chính từ 5 đến 500 ký tự.";
+        throw Object.assign(new Error(message), { fields: [{ name: "reason", message }] });
+      }
+      return saveBatch("", { totalQuantity, ...(reason && { reason }) }, "PATCH");
     });
-    block.append(cancel, action);
+    const quantityInput = editForm.elements.namedItem("totalQuantity");
+    if (quantityInput) quantityInput.value = String(batch.totalQuantity);
+    editDetails.append(editForm);
+    block.append(editDetails);
+  }
+  if (options.canCancel && isActiveBatch) {
+    if (isStandalone) {
+      if (allocated > 0) {
+        const note = paragraph("Lô đã phân bổ cho đơn bán lẻ, không thể hủy.");
+        note.className = "field-hint";
+        block.append(note);
+      } else if (batch.status === "IN_PROGRESS") {
+        block.append(button("Hủy lô", () => saveBatch("/cancel"), "button", {
+          variant: "warning-outline",
+          confirm: {
+            title: "Hủy lô sản xuất?",
+            message: `Hủy lô ${batch.batchCode}? Lô đã hủy sẽ không còn được tính vào sản xuất.`,
+            confirmLabel: "Xác nhận hủy lô",
+            cancelLabel: "Giữ lô",
+            tone: "warning",
+          },
+        }));
+      } else {
+        const cancelDetails = document.createElement("details");
+        cancelDetails.className = "trade-batch";
+        const cancelSummary = document.createElement("summary");
+        cancelSummary.textContent = "Hủy lô đã hoàn thành";
+        cancelDetails.append(cancelSummary);
+        const cancelForm = form(
+          `<label>Lý do hủy lô (tối thiểu 5 ký tự)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>`,
+          "Hủy lô",
+          payload => saveBatch("/cancel", payload),
+          {
+            prepare: async (values, activeControl) => {
+              const reason = String(values.get("reason") ?? "").trim();
+              if (reason.length < 5 || reason.length > 500) {
+                const message = "Nhập lý do hủy lô từ 5 đến 500 ký tự.";
+                throw Object.assign(new Error(message), { fields: [{ name: "reason", message }] });
+              }
+              const accepted = await confirmAction({
+                title: "Hủy lô đã hoàn thành?",
+                message: `Hủy lô ${batch.batchCode} sẽ được ghi vào nhật ký kiểm toán với lý do đã nhập.`,
+                confirmLabel: "Xác nhận hủy lô",
+                cancelLabel: "Giữ lô",
+                tone: "warning",
+                trigger: activeControl,
+              });
+              return accepted ? { reason } : null;
+            },
+          },
+        );
+        cancelDetails.append(cancelForm);
+        block.append(cancelDetails);
+      }
+    } else {
+      const cancel = button("Hủy lô nhập sai");
+      const action = button("Xác nhận hủy lô", () => saveBatch("/cancel"));
+      action.hidden = true;
+      cancel.addEventListener("click", () => {
+        action.hidden = !action.hidden;
+        cancel.textContent = action.hidden ? "Hủy lô nhập sai" : "Giữ lô";
+      });
+      block.append(cancel, action);
+    }
   }
   target.append(block);
 }

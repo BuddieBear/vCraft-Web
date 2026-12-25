@@ -17,14 +17,20 @@
   overflow-y: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
-  scroll-padding-block: 106px 16px;
+  scroll-padding-block: 106px 28px;
 }
 
 #cart-dialog::backdrop { background: rgb(37 19 31 / .58); }
 
-#cart-dialog > *:not(.cart-header) {
+#cart-dialog > *:not(.cart-header, .toast-stack) {
   width: min(calc(100% - (var(--cart-gutter) * 2)), 500px);
   margin-inline: auto;
+}
+
+#cart-dialog .toast-stack {
+  inset: 16px 16px auto auto;
+  width: min(380px, calc(100vw - 32px));
+  margin: 0;
 }
 
 #cart-dialog > .cart-header {
@@ -283,10 +289,39 @@
 
 #cart-dialog .field-error {
   display: block;
-  margin-top: 3px;
+  margin-top: 4px;
+  padding-block: 2px;
   color: var(--status-danger-ink);
-  font-size: .78rem;
-  line-height: 1.35;
+  font-size: .8rem;
+  font-weight: 600;
+  line-height: 1.4;
+  scroll-margin-block: 106px 28px;
+}
+
+.order-review {
+  margin-block: 8px 4px;
+  padding-bottom: 10px;
+}
+
+.order-review .account-form {
+  gap: 10px;
+  margin-block: 10px 6px;
+  padding-bottom: 8px;
+}
+
+.order-review .field-error {
+  display: block;
+  margin-top: 2px;
+  padding-block: 2px;
+  color: var(--status-danger-ink);
+  font-size: .82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  scroll-margin-block: 106px 28px;
+}
+
+.order-review [aria-invalid="true"] {
+  border-color: var(--rust);
 }
 
 #cart-dialog .recent-recipients {
@@ -353,14 +388,19 @@
 #cart-dialog .checkout-form [data-checkout-status] { margin: 0; color: var(--status-danger-ink); font-size: .84rem; line-height: 1.45; }
 #cart-dialog .checkout-form [data-checkout-status]:empty { margin-top: -14px; }
 
-#cart-dialog > [data-action="orders"] {
-  display: block;
+#cart-dialog > [data-action="orders"],
+#cart-dialog .cart-orders-nav [data-orders-toggle] {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
-  margin-top: 17px;
   color: var(--rust);
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: .16em;
+}
+
+#cart-dialog .cart-orders-nav {
+  margin-top: 14px;
 }
 
 #cart-dialog > [data-orders-status]:not(:empty) { margin-top: 8px; }
@@ -429,7 +469,7 @@
     --cart-gutter: clamp(24px, 4vw, 38px);
   }
 
-  #cart-dialog > *:not(.cart-header) { width: min(calc(100% - (var(--cart-gutter) * 2)), 520px); }
+  #cart-dialog > *:not(.cart-header, .toast-stack) { width: min(calc(100% - (var(--cart-gutter) * 2)), 520px); }
   #cart-dialog > .cart-header { min-height: 92px; }
   #cart-dialog .cart-workshops { gap: 16px; }
   #cart-dialog .cart-workshop-header { padding: 17px 18px 15px; }
@@ -441,5 +481,239 @@
 
 @media (min-width: 1200px) {
   #cart-dialog { width: min(640px, calc(100vw - 48px)); }
-  #cart-dialog > *:not(.cart-header) { width: min(calc(100% - (var(--cart-gutter) * 2)), 550px); }
+  #cart-dialog > *:not(.cart-header, .toast-stack) { width: min(calc(100% - (var(--cart-gutter) * 2)), 550px); }
+}
+
+/* Phase 7 bank transfer instructions, VietQR and VNPay status */
+#cart-dialog .checkout-vnpay-note {
+  margin: 5px 0 0;
+  color: var(--soft-ink);
+  font-size: .79rem;
+  line-height: 1.45;
+}
+
+.checkout-bank-confirmation {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.checkout-bank-confirmation h3 {
+  color: var(--indigo);
+  font: 700 1.25rem / 1.25 var(--serif);
+}
+
+.checkout-bank-lead {
+  color: var(--soft-ink);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+
+.checkout-bank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.checkout-bank-actions .button {
+  flex: 1 1 10rem;
+  min-height: 44px;
+}
+
+.bank-transfer-box {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-block: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--rust);
+  border-radius: 8px;
+  background: var(--mist);
+  overflow-wrap: anywhere;
+}
+
+.bank-transfer-box.is-compact {
+  padding: 11px 12px;
+  gap: 8px;
+}
+
+.bank-transfer-title {
+  margin: 0;
+  color: var(--indigo);
+  font: 700 .98rem / 1.3 var(--serif);
+}
+
+.bank-transfer-pending-note,
+.bank-transfer-note,
+.bank-transfer-adjusted-note {
+  margin: 0;
+  color: var(--soft-ink);
+  font-size: .84rem;
+  line-height: 1.45;
+}
+
+.bank-transfer-adjusted-note {
+  padding: 8px 10px;
+  border: 1px solid var(--status-warning-line);
+  border-radius: 6px;
+  background: var(--status-warning-bg);
+  color: var(--status-warning-ink);
+  font-weight: 600;
+}
+
+.bank-transfer-layout {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bank-transfer-fields {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.bank-transfer-fields dt {
+  color: var(--soft-ink);
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.bank-transfer-fields dd {
+  margin: 2px 0 0;
+  color: var(--indigo);
+  font-size: .9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.bank-transfer-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bank-transfer-value {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.bank-transfer-copy-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: .8rem;
+}
+
+.bank-transfer-qr-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+}
+
+.bank-transfer-qr {
+  width: 180px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: var(--white);
+}
+
+.bank-transfer-box.is-compact .bank-transfer-qr {
+  width: 140px;
+}
+
+.bank-transfer-qr-wrap figcaption {
+  color: var(--soft-ink);
+  font-size: .76rem;
+  text-align: center;
+}
+
+.bank-transfer-reconciliation {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.reconcile-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  padding: 4px 10px;
+  border: 1px solid var(--status-neutral-line);
+  border-radius: 999px;
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-ink);
+  font-size: .78rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.reconcile-badge.is-exact {
+  border-color: var(--status-success-line);
+  background: var(--status-success-bg);
+  color: var(--status-success-ink);
+}
+
+.reconcile-badge.is-underpaid {
+  border-color: var(--status-warning-line);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-ink);
+}
+
+.reconcile-badge.is-overpaid {
+  border-color: var(--status-info-line);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+}
+
+.bank-transfer-reconciliation-meta,
+.bank-transfer-reconciliation-note {
+  margin: 0;
+  color: var(--soft-ink);
+  font-size: .82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.order-payment-status-box {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--status-info-line);
+  border-radius: 6px;
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+  font-size: .86rem;
+  line-height: 1.45;
+}
+
+.order-payment-status-box p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.order-payment-status-box .button {
+  justify-self: start;
+  min-height: 44px;
+  background: var(--white);
+}
+
+@media (min-width: 520px) {
+  .bank-transfer-layout:has(.bank-transfer-qr-wrap) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
 }

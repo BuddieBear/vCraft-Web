@@ -4,7 +4,7 @@ import { request, requestBlob, signedIn } from "../api/http.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { createTableScrollRegion, renderDailyRevenueChart, renderDonutChart, renderHorizontalFunnel } from "../components/charts.js";
 import { retailStatusLabel } from "../data/retail-status.js";
-import { sitePaths } from "../site-paths.js";
+import { sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
 import { formatDateTimeVN } from "../data/formatters.js";
 
@@ -26,6 +26,35 @@ const RETAIL_TONES = {
   DELIVERED: "success",
   CANCELLED: "danger",
 };
+
+export function buildWorkshopKpiHighlights(workshops = {}) {
+  const highlights = [];
+  if (Number.isFinite(workshops.storefrontVisible)) {
+    highlights.push(`Hiển thị công khai trên gian hàng: ${workshops.storefrontVisible}`);
+  }
+  if (Number.isFinite(workshops.referenceCount)) {
+    highlights.push(`Cơ sở tham khảo làng nghề: ${workshops.referenceCount}`);
+  }
+  highlights.push(
+    `Đón khách (tài khoản xác minh): ${workshops.openForVisitors ?? 0}`,
+    `Chờ duyệt mới: ${workshops.pending ?? 0}`,
+    `Đổi định danh: ${workshops.identityReview ?? 0}`,
+  );
+  return highlights;
+}
+
+export function buildWorkshopBreakdownSubtitle(workshops = {}, liveLabel = "Hiện tại") {
+  const parts = [`${liveLabel} · Tổng ${workshops.total ?? 0} hồ sơ tài khoản xưởng`];
+  if (Number.isFinite(workshops.storefrontVisible)) {
+    parts.push(`${workshops.storefrontVisible} hiển thị công khai trên gian hàng`);
+  }
+  parts.push(`${workshops.openForVisitors ?? 0} xưởng xác minh mở cửa đón khách`);
+  if (workshops.identityReview) parts.push(`${workshops.identityReview} chờ đổi định danh`);
+  if (Number.isFinite(workshops.referenceCount)) {
+    parts.push(`Không gộp ${workshops.referenceCount} cơ sở tham khảo làng nghề`);
+  }
+  return parts.join(" · ");
+}
 
 function kpiCard({ title, value, pictogram, days, highlights, action, alert = false }) {
   const card = document.createElement("article");
@@ -114,7 +143,7 @@ function buildTopWorkshopsTable(topWorkshops) {
     if (item.isStorefrontVisible) {
       const link = document.createElement("a");
       link.className = "text-link";
-      link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: item.id });
+      link.href = verifiedWorkshopPath(item.id);
       link.textContent = item.workshopName;
       nameCell.append(link);
     } else {
@@ -215,8 +244,8 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
           : { href: sitePaths.administration, label: "Kiểm duyệt xưởng" },
       }),
       kpiCard({
-        title: "Xưởng đang hoạt động", value: workshops.approved, pictogram: "thread",
-        highlights: [`Đón khách: ${workshops.openForVisitors}`, `Chờ duyệt mới: ${workshops.pending}`, `Đổi định danh: ${workshops.identityReview}`],
+        title: "Xưởng có tài khoản đã duyệt", value: workshops.approved, pictogram: "thread",
+        highlights: buildWorkshopKpiHighlights(workshops),
         action: { href: sitePaths.administration, label: "Quản lý hồ sơ xưởng" },
       }),
       kpiCard({
@@ -255,8 +284,8 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     breakdownEl.replaceChildren(
       panelCard(
         "Trạng thái hồ sơ xưởng",
-        `${liveLabel} · Tổng ${workshops.total} hồ sơ xưởng · ${workshops.openForVisitors} xưởng mở cửa tham quan${workshops.identityReview ? ` · ${workshops.identityReview} chờ đổi định danh` : ""}`,
-        renderDonutChart(workshopSegments, { centerLabel: "Tổng xưởng", centerValue: workshops.total }),
+        buildWorkshopBreakdownSubtitle(workshops, liveLabel),
+        renderDonutChart(workshopSegments, { centerLabel: "Tài khoản xưởng", centerValue: workshops.total }),
         { href: sitePaths.administration, label: "Mở danh sách xưởng" },
       ),
       panelCard(

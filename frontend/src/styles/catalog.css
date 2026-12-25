@@ -57,6 +57,21 @@
 }
 
 .catalog .product-image { border-radius: 9px; }
+.catalog .product-image:has(.product-image-placeholder)::before { content: none; }
+.catalog .product-image-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 28% 16px 16px;
+  text-align: center;
+  color: var(--soft-ink);
+  font-size: .88rem;
+  font-weight: 500;
+  line-height: 1.4;
+  background: url("../../public/favicon.svg") center 38% / 22% auto no-repeat,
+    linear-gradient(135deg, #f0e2d0, #fcf7ef 50%, #f0e2d0);
+}
 .catalog .product-info { padding: 13px 0 6px; gap: 5px; }
 .catalog .product-badges:empty { display: none; }
 

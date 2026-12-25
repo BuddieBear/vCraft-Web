@@ -420,9 +420,11 @@ model RetailOrder {
   shippingAddress String            @map("shipping_address") @db.Text
   shippingNote    String?           @map("shipping_note") @db.Text
   totalAmount     Decimal           @map("total_amount") @db.Decimal(12, 2)
-  paymentMethod   PaymentMethod     @default(COD) @map("payment_method")
-  paymentStatus   PaymentStatus     @default(UNPAID) @map("payment_status")
-  status          RetailOrderStatus @default(PENDING)
+  paymentMethod          PaymentMethod     @default(COD) @map("payment_method")
+  paymentStatus          PaymentStatus     @default(UNPAID) @map("payment_status")
+  paymentInstructions    Json?             @map("payment_instructions")
+  transferReconciliation Json?             @map("transfer_reconciliation")
+  status                 RetailOrderStatus @default(PENDING)
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 

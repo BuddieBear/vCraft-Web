@@ -1,6 +1,5 @@
+import { setCartItem, listCart, checkout, listOrdersWithCounts, getOrder, listSalesWithCounts, listAdminSalesWithCounts, changeOrderStatus, changeWorkshopOrderStatus } from "../services/retail.service.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { setCartItem, listCart, checkout, listOrders, getOrder, listSalesWithCounts, listAdminSalesWithCounts, changeOrderStatus, changeWorkshopOrderStatus } from "../services/retail.service.js";
-import { listPage } from "../routes/schemas.js";
 
 export async function adminOrderList(req, res) {
     const query = req.validatedQuery;
@@ -30,12 +29,28 @@ export async function putCartItem(req, res) {
     res.set("Cache-Control", "private, no-store").json({ data: await setCartItem({ userId: req.user.id, productId: req.validatedParams.id, quantity: req.validatedBody.quantity }) });
 }
 
+function extractClientIp(req) {
+    const raw = req.ip || req.socket?.remoteAddress || "127.0.0.1";
+    const cleaned = typeof raw === "string" ? raw.trim().replace(/^::ffff:/i, "") : "";
+    if (!cleaned || cleaned === "::1") return "127.0.0.1";
+    return cleaned;
+}
+
 export async function placeOrder(req, res) {
-    res.set("Cache-Control", "private, no-store").status(201).json({ data: await checkout({ ...req.validatedBody, userId: req.user.id, requireConfirmation: true }) });
+    res.set("Cache-Control", "private, no-store").status(201).json({
+        data: await checkout({
+            ...req.validatedBody,
+            userId: req.user.id,
+            requireConfirmation: true,
+            clientIp: extractClientIp(req),
+        }),
+    });
 }
 
 export async function orders(req, res) {
-    res.set("Cache-Control", "private, no-store").json(await listPage(req.validatedQuery, options => listOrders(req.user.id, options)));
+    const query = req.validatedQuery;
+    const q = query.q?.trim() || undefined;
+    res.set("Cache-Control", "private, no-store").json(await listOrdersWithCounts(req.user.id, { ...query, q }));
 }
 
 export async function order(req, res) {

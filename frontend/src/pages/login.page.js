@@ -2,11 +2,13 @@ import { uploadImages } from "../api/media.js";
 import { icon, keepFocus } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { signInPath, sitePaths } from "../site-paths.js";
-import { mediaUrl, onSessionChange, request, setToken, signedIn } from "../api/http.js";
+import { mediaUrl, notifySessionRevoked, onSessionChange, request, setToken, signedIn } from "../api/http.js";
+import { confirmAction } from "../components/confirm-modal.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
 import { bindFormErrors, clearFormErrors, clearFormFieldError, showFormErrors } from "../components/form-errors.js";
 import { maxPasswordBytes, newPasswordError, passwordBytes } from "../components/password-fields.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
+import { formatDateTimeVN } from "../data/formatters.js";
 import { accountPhoneError, normalizeIdentifier, normalizeVietnamesePhone, usernameError, usernamePattern, validRecipientPhone } from "../data/input-values.js";
 import { validateImageFiles } from "../data/upload-validation.js";
 
@@ -128,16 +130,20 @@ function mountAvatarEditor(form, getProfile) {
   };
 }
 
-export function mountAccount(dialog, trigger) {
-  const dialogUx = enhanceDialog(dialog, { trigger });
+export function mountAccount(dialog, trigger, { notify } = {}) {
+  const lifecycle = new AbortController();
+  const dialogUx = enhanceDialog(dialog, { trigger, signal: lifecycle.signal });
+  const sessionExpiredMessage = "Phiên đăng nhập đã hết hạn hoặc bị thu hồi. Vui lòng đăng nhập lại.";
   let profile;
   let version = 0;
   let loading;
   let profileError;
   let avatarEditor;
+  let expiredNoticeShown = false;
   const profileWrite = createSubmitGuard();
   const passwordWrite = createSubmitGuard();
   const logoutWrite = createSubmitGuard();
+  const sessionWrite = createSubmitGuard();
   const users = new Set();
 
   function syncDialog() {
@@ -184,6 +190,7 @@ export function mountAccount(dialog, trigger) {
     const pending = ++version;
     profile = null;
     profileError = undefined;
+    if (signedIn()) expiredNoticeShown = false;
     const label = signedIn() ? "Tài khoản" : "Đăng nhập";
     trigger.setAttribute("aria-label", label);
     trigger.querySelector("span").textContent = label;
@@ -287,6 +294,15 @@ export function mountAccount(dialog, trigger) {
               <p class="trade-feedback" role="status" aria-live="polite"></p>
             </form>
           </details>
+
+          <details class="account-accordion" data-sessions-accordion>
+            <summary><span>Phiên đăng nhập đang hoạt động</span>${icon("plus")}</summary>
+            <div class="account-form" data-sessions-panel>
+              <p class="field-hint">Danh sách các tab và trình duyệt đang giữ phiên đăng nhập của bạn.</p>
+              <p class="trade-feedback" data-sessions-status role="status" aria-live="polite"></p>
+              <div class="account-form" data-sessions-list></div>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -388,7 +404,8 @@ export function mountAccount(dialog, trigger) {
           await request("/auth/password/change", {
             method: "POST", auth: true, body: { currentPassword, newPassword },
           });
-          if (signedIn()) setToken(null);
+          notifySessionRevoked("all");
+          if (signedIn()) setToken(null, "password-changed");
           keepLocked();
           location.assign(signInUrl("password-changed"));
         }, { lockControls: [logout, profileSaveBtn], statusEl: feedback, pendingLabel: "Đang cập nhật…" });
@@ -396,6 +413,101 @@ export function mountAccount(dialog, trigger) {
         if (!showFormErrors(passwordForm, error.fields)) feedback.textContent = error.message;
         else feedback.textContent = "";
       }
+    });
+
+    const sessionsAccordion = dialog.querySelector("[data-sessions-accordion]");
+    const sessionsStatus = dialog.querySelector("[data-sessions-status]");
+    const sessionsList = dialog.querySelector("[data-sessions-list]");
+    let sessionsRequestId = 0;
+
+    function renderSessions(rows, pending) {
+      if (pending !== sessionsRequestId || !dialog.open) return;
+      if (!Array.isArray(rows) || !rows.length) {
+        sessionsList.replaceChildren();
+        sessionsStatus.textContent = "Chưa có phiên đăng nhập đang hoạt động.";
+        return;
+      }
+      sessionsStatus.textContent = "";
+      const cards = rows.map(session => {
+        const card = document.createElement("article");
+        card.className = "notification-item";
+        card.dataset.sessionId = session.id;
+
+        const head = document.createElement("header");
+        head.className = "notification-item-head";
+        const badge = document.createElement("span");
+        badge.className = "account-role-badge";
+        badge.textContent = session.isCurrent ? "Phiên hiện tại" : "Phiên khác";
+        head.append(badge);
+
+        const created = document.createElement("p");
+        created.className = "field-hint";
+        created.textContent = "Đăng nhập: " + (formatDateTimeVN(session.createdAt) || "Không rõ");
+
+        const expires = document.createElement("p");
+        expires.className = "field-hint";
+        expires.textContent = "Hết hạn: " + (formatDateTimeVN(session.expiresAt) || "Không rõ");
+
+        card.append(head, created, expires);
+
+        if (!session.isCurrent) {
+          const actions = document.createElement("div");
+          actions.className = "trade-toolbar";
+          const revokeBtn = document.createElement("button");
+          revokeBtn.type = "button";
+          revokeBtn.className = "button button-outline";
+          revokeBtn.dataset.revokeSession = session.id;
+          revokeBtn.textContent = "Thu hồi phiên này";
+          revokeBtn.addEventListener("click", async () => {
+            if (sessionWrite.pending || profileWrite.pending || passwordWrite.pending || logoutWrite.pending) return;
+            const accepted = await confirmAction({
+              title: "Thu hồi phiên đăng nhập",
+              message: "Tab hoặc trình duyệt đang dùng phiên này sẽ bị đăng xuất ngay lập tức.",
+              confirmLabel: "Thu hồi phiên này",
+              cancelLabel: "Giữ lại",
+              tone: "warning",
+              trigger: revokeBtn,
+            });
+            if (!accepted || !dialog.open || !signedIn()) return;
+            const revokeVersion = version;
+            try {
+              await sessionWrite.run(revokeBtn, async () => {
+                await request(`/auth/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE", auth: true });
+                notifySessionRevoked("other");
+              }, { statusEl: sessionsStatus, pendingLabel: "Đang thu hồi phiên…" });
+              if (revokeVersion !== version || !dialog.open || !signedIn()) return;
+              await loadSessions("Đã thu hồi phiên đăng nhập khác.");
+            } catch (error) {
+              if (revokeVersion === version && dialog.open) sessionsStatus.textContent = error.message;
+            }
+          });
+          actions.append(revokeBtn);
+          card.append(actions);
+        }
+        return card;
+      });
+      sessionsList.replaceChildren(...cards);
+    }
+
+    async function loadSessions(successMessage = "") {
+      if (!signedIn() || !dialog.open) return;
+      const pending = ++sessionsRequestId;
+      const currentVersion = version;
+      sessionsStatus.textContent = "Đang tải danh sách phiên…";
+      try {
+        const { data } = await request("/auth/sessions", { auth: true });
+        if (pending !== sessionsRequestId || currentVersion !== version || !dialog.open || !signedIn()) return;
+        renderSessions(data, pending);
+        if (successMessage) sessionsStatus.textContent = successMessage;
+      } catch (error) {
+        if (pending !== sessionsRequestId || currentVersion !== version || !dialog.open) return;
+        sessionsList.replaceChildren();
+        sessionsStatus.textContent = error.message;
+      }
+    }
+
+    sessionsAccordion.addEventListener("toggle", () => {
+      if (sessionsAccordion.open) loadSessions();
     });
 
     logout.addEventListener("click", signOut);
@@ -406,7 +518,7 @@ export function mountAccount(dialog, trigger) {
         await logoutWrite.run(logout, async ({ keepLocked }) => {
           try { await request("/auth/logout", { method: "POST", auth: true }); }
           catch (error) { if (signedIn()) throw error; }
-          if (signedIn()) setToken(null);
+          if (signedIn()) setToken(null, "logout");
           keepLocked();
           location.replace(sitePaths.home);
         }, { lockControls: [profileSaveBtn, getPasswordSaveBtn()], statusEl: status, pendingLabel: "Đang đăng xuất…" });
@@ -416,11 +528,43 @@ export function mountAccount(dialog, trigger) {
     }
   }
 
-  onSessionChange(loadProfile);
-  trigger.addEventListener("click", open);
+  function showSessionExpiredNotice() {
+    if (logoutWrite.pending || passwordWrite.pending || expiredNoticeShown) return;
+    expiredNoticeShown = true;
+    const status = dialog.querySelector?.("[data-account-status]");
+    if (status) status.textContent = sessionExpiredMessage;
+    if (notify) {
+      notify(sessionExpiredMessage, "warning");
+      return;
+    }
+    if (typeof document === "undefined") return;
+    const notice = document.querySelector?.("#notice");
+    if (!notice || notice.textContent?.includes("Phiên đăng nhập")) return;
+    const banner = document.createElement("div");
+    banner.className = "toast-item";
+    banner.dataset.tone = "warning";
+    banner.dataset.sessionExpiredNotice = "1";
+    banner.setAttribute("role", "alert");
+    banner.setAttribute("aria-live", "assertive");
+    const text = document.createElement("p");
+    text.className = "toast-message";
+    text.textContent = sessionExpiredMessage;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "toast-close";
+    close.setAttribute("aria-label", "Đóng thông báo");
+    close.textContent = "×";
+    close.addEventListener("click", () => banner.remove(), { once: true });
+    banner.append(text, close);
+    notice.append(banner);
+  }
+
+  const unsubscribeSession = onSessionChange(loadProfile);
+  globalThis.window?.addEventListener("vcraft:session-expired", showSessionExpiredNotice, { signal: lifecycle.signal });
+  trigger.addEventListener("click", open, { signal: lifecycle.signal });
   dialog.addEventListener("close", () => {
     if (!dialog.open) avatarEditor?.dispose();
-  });
+  }, { signal: lifecycle.signal });
   loadProfile();
 
   function signInUrl(reason) {
@@ -470,6 +614,11 @@ export function mountAccount(dialog, trigger) {
     onChange(listener) {
       users.add(listener);
       return () => users.delete(listener);
+    },
+    destroy() {
+      lifecycle.abort();
+      unsubscribeSession?.();
+      avatarEditor?.dispose();
     },
   };
 }

@@ -123,6 +123,7 @@ export const workshopReferences = [
     {
         slug: "nhaxasilk",
         isOpenForVisitors: false,
+        visitorStatusUnknown: true,
         name: "Công ty CP Lụa Nha Xá (Nhaxasilk)",
         description: "Vải lụa hoa, satin đổi sắc, khăn nhuộm tự nhiên và áo dài may sẵn.",
         location: {
@@ -201,12 +202,12 @@ export const workshopReferences = [
         }],
         products: [
             {
-                slug: "khan-lua-da-sac-xanh-den-vu-viet", name: "Khăn lụa đa sắc màu xanh đen", type: "Khăn lụa", price: 300000, unit: "mét dài",
+                slug: "khan-lua-da-sac-xanh-den-vu-viet", name: "Khăn lụa đa sắc màu xanh đen", type: "Khăn lụa", price: 300000, unit: "chiếc",
                 image: "https://luatotamnhaxa.vn/wp-content/uploads/2025/03/lua-to-tam-nha-xa-18-500x500.png",
                 url: "https://luatotamnhaxa.vn/san-pham/khan-lua-da-sac-mau-xanh-den",
             },
             {
-                slug: "khan-lua-tron-mot-mau-vu-viet", name: "Khăn lụa tơ tằm trơn một màu", type: "Khăn lụa", price: 300000, unit: "mét dài",
+                slug: "khan-lua-tron-mot-mau-vu-viet", name: "Khăn lụa tơ tằm trơn một màu", type: "Khăn lụa", price: 300000, unit: "chiếc",
                 image: "https://luatotamnhaxa.vn/wp-content/uploads/2025/03/lua-to-tam-nha-xa-13-1-500x500.png",
                 url: "https://luatotamnhaxa.vn/san-pham/khan-lua-to-tam-tron-mot-mau",
             },
@@ -236,7 +237,7 @@ export const workshopReferences = [
                 url: "https://luatotamnhaxa.vn/san-pham/lua-hoa-sen-ho-diep-shd01",
             },
             {
-                slug: "khan-dui-choang-co-mau-xanh-navy", name: "Khăn đũi choàng cổ màu xanh navy", type: "Khăn đũi", price: 500000, unit: "mét dài",
+                slug: "khan-dui-choang-co-mau-xanh-navy", name: "Khăn đũi choàng cổ màu xanh navy", type: "Khăn đũi", price: 500000, unit: "chiếc",
                 image: "https://luatotamnhaxa.vn/wp-content/uploads/2025/03/lua-to-tam-nha-xa-7-600x600.png",
                 url: "https://luatotamnhaxa.vn/san-pham/khan-dui-choang-co-mau-xanh-navy",
             },
@@ -245,6 +246,7 @@ export const workshopReferences = [
     {
         slug: "son-thuy-silk",
         isOpenForVisitors: false,
+        visitorStatusUnknown: true,
         name: "Sơn Thúy Silk",
         description: "Vải satin và lụa dệt họa tiết của cơ sở Lê Thanh Sơn.",
         location: {
@@ -273,6 +275,7 @@ export const workshopReferences = [
     {
         slug: "thuc-lien-silk",
         isOpenForVisitors: false,
+        visitorStatusUnknown: true,
         name: "Thực Liên Silk",
         description: "Cơ sở gia đình dệt, nhuộm lụa và làm phụ kiện từ lụa tại Nha Xá.",
         location: {
@@ -282,7 +285,7 @@ export const workshopReferences = [
         products: [
             {
                 slug: "vai-to-tam-thuc-lien", name: "Vải lụa tơ tằm Thực Liên", type: "Vải lụa tơ tằm", price: null, unit: "mét dài",
-                image: "https://image.vietnamnews.vn//uploadvnnews/Article/2024/1/25/328497_luag.jpg",
+                image: "https://image.vietnamnews.vn/uploadvnnews/Article/2024/1/25/328497_luag.jpg",
                 imageCredit: "Ảnh sản phẩm của Thực Liên Silk · Phạm Thị Lan Hương, Việt Nam News",
                 url: "https://vietnamnews.vn/sunday-features/1639800/silk-village-preserves-ancient-weaving-craft.html",
             },
@@ -292,7 +295,7 @@ export const workshopReferences = [
             url: "https://image.vietnamnews.vn/uploadvnnews/Article/2024/1/25/328498_luah.jpg",
             caption: "Máy dệt tại Thực Liên Silk",
             credit: "Việt Nam News · Phạm Thị Lan Hương",
-            source: "https://vietnamnews.vn/sunday/features/1639800/silk-village-preserves-ancient-weaving-craft.html",
+            source: "https://vietnamnews.vn/sunday-features/1639800/silk-village-preserves-ancient-weaving-craft.html",
         }],
         source: "https://vietnamnews.vn/sunday-features/1639800/silk-village-preserves-ancient-weaving-craft.html",
     },

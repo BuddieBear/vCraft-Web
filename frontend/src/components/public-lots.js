@@ -1,4 +1,5 @@
 import { escapeHtml as html, formatDateVN } from "../data/formatters.js";
+import { saleUnitLabel } from "../data/display-labels.js";
 
 import { batchTracePath as batchPath } from "../site-paths.js";
 export { batchPath };
@@ -24,12 +25,13 @@ export function renderProductLots(lots, timeline) {
 }
 
 export function appendLotLinks(row, line) {
+  const unit = line.saleUnitAtPurchase ? " " + saleUnitLabel(line.saleUnitAtPurchase) : "";
   let remaining = line.quantity;
   for (const { batch, quantity } of line.lots ?? []) {
     const link = document.createElement("a");
     link.className = "text-link order-lot";
     link.href = batchPath(batch.batchCode);
-    link.textContent = `Lô ${batch.batchCode} · ${quantity} · Xem nhật ký`;
+    link.textContent = `Lô ${batch.batchCode} · ${quantity}${unit} · Xem nhật ký`;
     row.append(link);
     remaining -= quantity;
   }
@@ -37,7 +39,7 @@ export function appendLotLinks(row, line) {
     const link = document.createElement("a");
     link.className = "text-link order-lot";
     link.href = "/trace/product/" + encodeURIComponent(line.product.slug) + "#nhat-ky";
-    link.textContent = `${remaining} chưa có mã lô · Xem các lô của sản phẩm`;
+    link.textContent = `${remaining}${unit} chưa có mã lô · Xem các lô của sản phẩm`;
     row.append(link);
   }
 }

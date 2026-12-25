@@ -56,7 +56,7 @@ test("static assets, HTML routes, and public/private APIs enforce tiered Cache-C
     const homeRes = await requestRaw(baseUrl, "/", { "Accept-Encoding": "gzip" });
     assert.equal(homeRes.status, 200);
     assert.equal(homeRes.headers["cache-control"], "no-cache");
-    assert.match(homeRes.headers.link ?? "", /nha-xa-weaver\.webp>;\s*rel=preload;\s*as=image/);
+    assert.match(homeRes.headers.link ?? "", /hero-loom\.webp>;\s*rel=preload;\s*as=image/);
     assert.equal(homeRes.headers["content-encoding"], "gzip");
 
     // 5. Malformed legacy batch URL: no-store without a database lookup

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { Prisma } from "@prisma/client";
 import { createDatabaseAdapter, db, getDatabaseDialect } from "../../src/database/adapter.js";
 import { prisma } from "../../src/database/prisma.js";
 import { pingDatabase } from "../../src/repositories/health.repository.js";
@@ -65,9 +66,105 @@ test("MySQL locks the order in the caller transaction and rejects unimplemented 
         return id;
     } };
     assert.equal(await mysql.locks.lockRetailOrder(tx, "order"), "order");
-    for (const method of Object.values(mysql.analytics)) {
-        await assert.rejects(method({}), { code: "UNSUPPORTED_DATABASE_OPERATION" });
+    await assert.rejects(mysql.locks.lockBatchCode({}, "BATCH-1"), { code: "UNSUPPORTED_DATABASE_OPERATION" });
+    for (const group of ["artisanSearch", "newsSearch", "retailOrderSearch", "wholesaleSearch"]) {
+        for (const method of Object.values(mysql[group])) {
+            await assert.rejects(method({}), { code: "UNSUPPORTED_DATABASE_OPERATION" });
+        }
     }
+});
+
+test("MySQL InnoDB row locks bind parameters accurately and skip queries for empty ID lists", async () => {
+    const mysql = createDatabaseAdapter({ dialect: "mysql" });
+    const calls = [];
+    const tx = {
+        async $queryRaw(strings, ...values) {
+            const sql = strings.join("?").replace(/\s+/g, " ").trim();
+            calls.push({ sql, values });
+            return [{ ok: true }];
+        },
+    };
+
+    assert.deepEqual(await mysql.locks.lockQuotation(tx, "quote-1"), [{ ok: true }]);
+    assert.deepEqual(await mysql.locks.lockArtisanAssignment(tx, "assign-1", "art-1"), [{ ok: true }]);
+    assert.deepEqual(await mysql.locks.lockAssignment(tx, "assign-2"), [{ ok: true }]);
+    assert.deepEqual(await mysql.locks.lockActiveUserPassword(tx, "user-1"), [{ ok: true }]);
+    assert.deepEqual(await mysql.locks.lockTradingArtisan(tx, "user-2"), [{ ok: true }]);
+    assert.deepEqual(await mysql.locks.lockWorkshopForUser(tx, "user-3"), [{ ok: true }]);
+
+    assert.deepEqual(await mysql.locks.lockWorkshopStates(tx, []), []);
+    assert.deepEqual(await mysql.locks.lockBidWorkshops(tx, []), []);
+    assert.equal(calls.length, 6);
+
+    assert.deepEqual(await mysql.locks.lockWorkshopStates(tx, ["w-1", "w-2"]), [{ ok: true }]);
+    assert.deepEqual(await mysql.locks.lockBidWorkshops(tx, ["w-3"]), [{ ok: true }]);
+    assert.equal(calls.length, 8);
+
+    assert.match(calls[0].sql, /SELECT id FROM quotation_requests WHERE id = \? FOR UPDATE/);
+    assert.deepEqual(calls[0].values, ["quote-1"]);
+
+    assert.match(calls[1].sql, /SELECT allocated_quantity FROM order_assignments WHERE id = \? AND artisan_id = \? FOR UPDATE/);
+    assert.deepEqual(calls[1].values, ["assign-1", "art-1"]);
+
+    assert.match(calls[2].sql, /SELECT id FROM order_assignments WHERE id = \? FOR UPDATE/);
+    assert.deepEqual(calls[2].values, ["assign-2"]);
+
+    assert.match(calls[3].sql, /SELECT password_hash FROM users WHERE id = \? AND is_active FOR UPDATE/);
+    assert.deepEqual(calls[3].values, ["user-1"]);
+
+    assert.match(calls[4].sql, /FROM artisan_profiles a JOIN users u ON u\.id = a\.user_id WHERE a\.user_id = \? AND a\.verification_status = 'APPROVED' AND NOT a\.is_suspended AND u\.is_active AND u\.role = 'ARTISAN' FOR SHARE OF a/);
+    assert.deepEqual(calls[4].values, ["user-2"]);
+
+    assert.match(calls[5].sql, /FROM artisan_profiles a JOIN users u ON u\.id = a\.user_id WHERE u\.id = \? AND u\.is_active AND u\.role = 'ARTISAN' FOR UPDATE OF a/);
+    assert.deepEqual(calls[5].values, ["user-3"]);
+
+    assert.match(calls[6].sql, /FROM artisan_profiles a JOIN users u ON u\.id = a\.user_id WHERE a\.id IN \(\?\) ORDER BY a\.id FOR SHARE OF a, u/);
+    assert.deepEqual(calls[6].values[0], Prisma.join(["w-1", "w-2"]));
+
+    assert.match(calls[7].sql, /FROM artisan_profiles a JOIN users u ON u\.id = a\.user_id WHERE a\.id IN \(\?\) AND a\.verification_status = 'APPROVED' AND NOT a\.is_suspended AND u\.is_active AND u\.role = 'ARTISAN' ORDER BY a\.id FOR SHARE OF a, u/);
+    assert.deepEqual(calls[7].values[0], Prisma.join(["w-3"]));
+});
+
+test("MySQL analytics reuses portable aggregation with Decimal precision and Vietnam date grouping", async () => {
+    const mysql = createDatabaseAdapter({ dialect: "mysql" });
+    const portable = createDatabaseAdapter({ dialect: "portable" });
+    assert.equal(mysql.analytics.listDailyRetailTotals, portable.analytics.listDailyRetailTotals);
+    assert.equal(mysql.analytics.listRetailTotalsByWorkshop, portable.analytics.listRetailTotalsByWorkshop);
+
+    const orders = [
+        {
+            createdAt: new Date("2026-12-20T18:30:00.000Z"), // 2026-12-21 in Asia/Ho_Chi_Minh
+            status: "DELIVERED",
+            paymentMethod: "COD",
+            paymentStatus: "PAID",
+            totalAmount: new Prisma.Decimal("150000.50"),
+            items: [{ artisanId: "art-1", subtotal: new Prisma.Decimal("150000.50") }],
+            fulfillments: [{ artisanId: "art-1", status: "DELIVERED", paymentStatus: "PAID" }],
+        },
+        {
+            createdAt: new Date("2026-12-20T19:00:00.000Z"),
+            status: "CANCELLED",
+            paymentMethod: "COD",
+            paymentStatus: "UNPAID",
+            totalAmount: new Prisma.Decimal("99000.00"),
+            items: [],
+            fulfillments: [],
+        },
+    ];
+    const client = { retailOrder: { findMany: async () => orders } };
+    const daily = await mysql.analytics.listDailyRetailTotals(client, new Date("2026-12-20T00:00:00.000Z"));
+    assert.equal(daily.length, 1);
+    assert.equal(daily[0].day, "2026-12-21");
+    assert.equal(daily[0].order_count, 1);
+    assert.equal(daily[0].delivered_count, 1);
+    assert.equal(daily[0].revenue.toString(), "150000.5");
+
+    const byWorkshop = await mysql.analytics.listRetailTotalsByWorkshop(client, new Date("2026-12-20T00:00:00.000Z"));
+    assert.equal(byWorkshop.length, 1);
+    assert.equal(byWorkshop[0].artisan_id, "art-1");
+    assert.equal(byWorkshop[0].retail_revenue.toString(), "150000.5");
+    assert.equal(byWorkshop[0].paid_revenue.toString(), "150000.5");
+    assert.equal(byWorkshop[0].retail_item_count, 1);
 });
 
 test("health repository can use an isolated provider with the shared Prisma client", async () => {
@@ -99,6 +196,23 @@ test("concurrent PostgreSQL locks retain the caller transaction and tagged param
     const ids = ["tx-a", "tx-b"];
     const results = await Promise.all(ids.map(id => pg.locks.lockRetailOrder(transaction(id), id)));
     assert.deepEqual(results, ids.map(id => [{ id }]));
+});
+
+test("lockProductBatch uses FOR UPDATE on PostgreSQL and MySQL and rejects on portable", async () => {
+    const pg = createDatabaseAdapter({ dialect: "postgresql" });
+    const mysql = createDatabaseAdapter({ dialect: "mysql" });
+    const portable = createDatabaseAdapter({ dialect: "portable" });
+    const pgTx = { async $queryRaw(strings, id) {
+        assert.match(strings.join("?"), /FROM product_batches WHERE id = \?::uuid FOR UPDATE/);
+        return [{ id }];
+    } };
+    const mysqlTx = { async $queryRaw(strings, id) {
+        assert.match(strings.join("?"), /FROM product_batches WHERE id = \? FOR UPDATE/);
+        return [{ id }];
+    } };
+    assert.deepEqual(await pg.locks.lockProductBatch(pgTx, "batch-1"), [{ id: "batch-1" }]);
+    assert.deepEqual(await mysql.locks.lockProductBatch(mysqlTx, "batch-1"), [{ id: "batch-1" }]);
+    await assert.rejects(portable.locks.lockProductBatch({}, "batch-1"), { code: "UNSUPPORTED_DATABASE_OPERATION" });
 });
 
 test("portable operations reject unsupported locks and scoped searches before accessing data", async () => {

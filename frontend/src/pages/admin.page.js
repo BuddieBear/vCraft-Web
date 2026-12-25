@@ -1,6 +1,7 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
 import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
+import { mountCoordinatePicker } from "../components/coordinate-picker.js";
 import { mountPasswordMeter } from "../components/password-meter.js";
 import { validatePasswordBytes } from "../data/password-policy.js";
 import { normalizeIdentifier, usernameError, usernamePattern, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
@@ -33,7 +34,70 @@ function evidencePhoto(value, label, lazy = true) {
   return link;
 }
 
-function renderEvidence(target, workshop) {
+function renderIdentityDiffTable(workshop) {
+  const pending = workshop.pendingIdentity;
+  const rows = [
+    [
+      "Tên xưởng",
+      workshop.workshopName,
+      pending.workshopName,
+      workshop.workshopName !== pending.workshopName,
+    ],
+    [
+      "Địa chỉ",
+      workshop.address,
+      pending.address,
+      workshop.address !== pending.address,
+    ],
+    [
+      "Vĩ độ / Kinh độ",
+      `${workshop.latitude}, ${workshop.longitude}`,
+      `${pending.latitude}, ${pending.longitude}`,
+      Number(workshop.latitude) !== Number(pending.latitude) || Number(workshop.longitude) !== Number(pending.longitude),
+    ],
+  ];
+  const section = document.createElement("section");
+  section.className = "admin-identity-diff";
+  section.setAttribute("aria-label", "So sánh thay đổi định danh");
+  const title = document.createElement("h4");
+  title.textContent = "So sánh thông tin định danh (Trước / Sau)";
+  const table = document.createElement("table");
+  table.className = "admin-identity-diff-table";
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const label of ["Trường thông tin", "Hiện tại", "Đề nghị mới"]) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = document.createElement("tbody");
+  for (const [label, before, after, changed] of rows) {
+    const tr = document.createElement("tr");
+    tr.className = changed ? "is-changed" : "is-unchanged";
+    const fieldCell = document.createElement("th");
+    fieldCell.scope = "row";
+    fieldCell.textContent = label;
+    const beforeCell = document.createElement("td");
+    beforeCell.textContent = before ?? "Chưa cung cấp";
+    const afterCell = document.createElement("td");
+    afterCell.textContent = after ?? "Chưa cung cấp";
+    if (changed) {
+      const badge = document.createElement("span");
+      badge.className = "identity-diff-badge";
+      badge.textContent = "Thay đổi";
+      afterCell.append(" ", badge);
+    }
+    tr.append(fieldCell, beforeCell, afterCell);
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  section.append(title, table);
+  return section;
+}
+
+export function renderEvidence(target, workshop) {
   target.replaceChildren();
   const info = document.createElement("dl");
   const { user } = workshop;
@@ -49,11 +113,6 @@ function renderEvidence(target, workshop) {
     ["Danh xưng", workshop.artisanTitle],
     ["Số năm kinh nghiệm", workshop.experienceYears],
     ["Lịch sử xưởng và tiểu sử", workshop.familyHistory],
-    ...(workshop.pendingIdentity ? [
-      ["Tên đang chờ duyệt", workshop.pendingIdentity.workshopName],
-      ["Địa chỉ đang chờ duyệt", workshop.pendingIdentity.address],
-      ["Tọa độ đang chờ duyệt", workshop.pendingIdentity.latitude + ", " + workshop.pendingIdentity.longitude],
-    ] : []),
     ...(workshop.rejectionReason ? [["Lý do từ chối gần nhất", workshop.rejectionReason]] : []),
   ]) {
     const term = document.createElement("dt");
@@ -92,7 +151,10 @@ function renderEvidence(target, workshop) {
     item.textContent = "Xưởng chưa cung cấp chứng nhận.";
     list.append(item);
   }
-  target.append(info, heading, gallery.childElementCount ? gallery : missing, certificates, list);
+  const blocks = [info];
+  if (workshop.pendingIdentity) blocks.push(renderIdentityDiffTable(workshop));
+  blocks.push(heading, gallery.childElementCount ? gallery : missing, certificates, list);
+  target.append(...blocks);
 }
 
 function reviewPanel(item, decide, listStatus, mutations) {
@@ -130,7 +192,7 @@ function reviewPanel(item, decide, listStatus, mutations) {
         form.innerHTML = `<label>Lý do từ chối<textarea name="reason" required maxlength="2000"></textarea></label>
           <div class="trade-toolbar">
             <button class="button button-primary" type="submit" value="APPROVED" formnovalidate>${data.pendingIdentity ? "Duyệt thay đổi" : "Duyệt hồ sơ"}</button>
-            <button class="button button-danger-outline" type="submit" value="REJECTED">Từ chối</button>
+            <button class="button button-danger-outline" type="submit" value="REJECTED">${data.pendingIdentity ? "Từ chối thay đổi" : "Từ chối"}</button>
           </div>`;
         bindFormErrors(form);
         form.addEventListener("submit", async event => {
@@ -219,7 +281,7 @@ function workshopBadges(item) {
   return badges;
 }
 
-export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutations, onReload, onSave, confirmSignal }) {
+export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, mutations, onReload, onSave, confirmSignal, confirmState }) {
   const snapshot = JSON.stringify(item);
   if (previousCard && cardSnapshots.get(previousCard) === snapshot) return previousCard;
   const card = document.createElement("article");
@@ -247,6 +309,7 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
   const actionOptions = item.verificationStatus === "APPROVED"
     ? [[item.isSuspended ? "Mở lại xưởng" : "Đình chỉ xưởng", "/suspension", { isSuspended: !item.isSuspended }, item.isSuspended ? "Đã mở lại xưởng." : "Đã đình chỉ xưởng."]]
     : [];
+  let confirming = false;
   for (const [label, endpoint, payloadBody, actionMessage] of actionOptions) {
     const button = document.createElement("button");
     button.type = "button";
@@ -254,9 +317,12 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
     button.textContent = label;
     button.disabled = !item.user.isActive;
     button.addEventListener("click", async () => {
-      if (mutations?.pending) return;
-      if (payloadBody.isSuspended) {
-        const confirmed = await confirmAction({
+      if (mutations?.pending || confirming || confirmState?.pending) return;
+      confirming = true;
+      if (confirmState) confirmState.pending = true;
+      let confirmed = false;
+      try {
+        confirmed = await confirmAction(payloadBody.isSuspended ? {
           title: "Đình chỉ xưởng",
           message: `Đình chỉ “${item.workshopName}”? Cho đến khi mở lại, hồ sơ và sản phẩm bị ẩn khỏi trang công khai; xưởng không thể đăng hay sửa sản phẩm, tạo lô độc lập, nhận đơn lẻ mới hoặc gửi chào giá; chào giá đã gửi không được chọn hay phân công. Nhật ký lô đã có vẫn công khai; đơn đã phân công vẫn tiếp tục.`,
           confirmLabel: "Xác nhận đình chỉ",
@@ -264,16 +330,28 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
           tone: "danger",
           trigger: button,
           signal: confirmSignal?.(),
+        } : {
+          title: "Mở lại xưởng",
+          message: `Mở lại “${item.workshopName}”? Hồ sơ và các sản phẩm đang công bố sẽ hiển thị trở lại trên trang công khai; xưởng có thể đăng hoặc sửa sản phẩm, nhận đơn lẻ và gửi chào giá mới.`,
+          confirmLabel: "Xác nhận mở lại",
+          cancelLabel: "Quay lại",
+          tone: "primary",
+          trigger: button,
+          signal: confirmSignal?.(),
         });
-        if (!confirmed) return;
-        if (!button.isConnected) {
-          status.textContent = "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.";
-          status.tabIndex = -1;
-          status.focus({ preventScroll: true });
-          status.scrollIntoView({ block: "center" });
-          return;
-        }
+      } finally {
+        confirming = false;
+        if (confirmState) confirmState.pending = false;
       }
+      if (!confirmed) return;
+      if (!button.isConnected) {
+        status.textContent = "Danh sách vừa tải lại. Hãy kiểm tra và thử lại.";
+        status.tabIndex = -1;
+        status.focus({ preventScroll: true });
+        status.scrollIntoView({ block: "center" });
+        return;
+      }
+      if (mutations?.pending) return;
       onSave(button, async () => {
         const payload = {
           ...payloadBody,
@@ -295,7 +373,12 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
   }
   card.append(header, body, reviewPanel(item, review ? async decision => {
     await request(`/admin/artisans/${encodeURIComponent(item.id)}/verification`, { method: "PATCH", auth: true, body: decision });
-    await onReload(false, decision.status === "APPROVED" ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.") : "Đã từ chối hồ sơ.", true);
+    const message = decision.status === "APPROVED"
+      ? (item.pendingIdentity ? "Đã duyệt thay đổi định danh." : "Đã duyệt hồ sơ.")
+      : (item.pendingIdentity
+        ? "Đã từ chối thay đổi định danh. Xưởng vẫn giữ trạng thái đang hoạt động."
+        : "Đã từ chối hồ sơ.");
+    await onReload(false, message, true);
   } : null, status, mutations));
   if (item.rejectionReason) {
     const reason = document.createElement("p");
@@ -350,6 +433,11 @@ export function mountArtisanAdministration(section, account) {
   const list = content.querySelector(".trade-content");
   const form = content.querySelector("form");
   mountPasswordMeter(form.elements.namedItem("password"), { idPrefix: "admin-artisan-password" });
+  mountCoordinatePicker({
+    latInput: form.elements.namedItem("latitude"),
+    lngInput: form.elements.namedItem("longitude"),
+    after: form.querySelector(".workshop-coordinates"),
+  });
   const access = section.querySelector("[data-admin-access]");
   const dashboardLink = section.querySelector("[data-admin-dashboard-link]");
   const more = section.querySelector("[data-more]");
@@ -366,6 +454,7 @@ export function mountArtisanAdministration(section, account) {
   const cardSnapshots = new WeakMap();
   const requests = createLatestRequest();
   const mutations = createSubmitGuard();
+  const confirmState = { pending: false };
   let paused = false;
   let countsQuery;
   let confirmations = new AbortController();
@@ -400,7 +489,7 @@ export function mountArtisanAdministration(section, account) {
         count.dataset.count = value;
         count.textContent = "…";
         button.append(text, count);
-        button.addEventListener("click", () => { if (mutations.pending) return; activeStatus = value; load(); });
+        button.addEventListener("click", () => { if (mutations.pending || confirmState.pending) return; activeStatus = value; load(); });
         tabs.append(button);
       }
     }
@@ -504,6 +593,7 @@ export function mountArtisanAdministration(section, account) {
         },
         onSave: save,
         confirmSignal: () => confirmations.signal,
+        confirmState,
       }));
       preserveScroll(() => {
         if (append) list.append(...cards);
@@ -553,7 +643,7 @@ export function mountArtisanAdministration(section, account) {
   const issueSection = content.querySelector("[data-issue-artisan]");
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (mutations.pending) return;
+    if (mutations.pending || confirmState.pending) return;
     clearFormErrors(form);
     status.textContent = "";
     const raw = Object.fromEntries(new FormData(form));
@@ -590,7 +680,7 @@ export function mountArtisanAdministration(section, account) {
     }, error => showFormErrors(form, error.fields), { inert: form, pendingLabel: "Đang cấp tài khoản…" });
   });
   clearSearch.addEventListener("click", () => {
-    if (mutations.pending) return;
+    if (mutations.pending || confirmState.pending) return;
     search.value = "";
     search.focus({ preventScroll: true });
     load();
@@ -617,7 +707,7 @@ export function mountArtisanAdministration(section, account) {
     list.removeAttribute("aria-busy");
     more.disabled = false;
   }, () => { paused = false; load(); });
-  more.addEventListener("click", () => { if (!mutations.pending) load(true); });
+  more.addEventListener("click", () => { if (!mutations.pending && !confirmState.pending) load(true); });
   account.onChange(() => {
     confirmations.abort();
     confirmations = new AbortController();

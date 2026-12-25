@@ -112,21 +112,28 @@ function assertRetailAddable(product) {
   }
 }
 
-export function addGuestCartItem(product, storage) {
+const MAX_CART_QUANTITY = 2147483647;
+
+export function addGuestCartItem(product, storage, quantity = 1) {
   assertRetailAddable(product);
+  const addedQuantity = Math.floor(Number(quantity));
+  if (!Number.isFinite(addedQuantity) || addedQuantity < 1) {
+    throw new Error("Số lượng sản phẩm không hợp lệ.");
+  }
   const items = readGuestCart(storage);
   const stock = Number(product.stockQuantity);
+  const limit = Math.min(stock, MAX_CART_QUANTITY);
   const existing = items.find(entry => entry.product.id === product.id);
-  const nextQuantity = (existing?.quantity || 0) + 1;
-  if (nextQuantity > stock) {
-    throw new Error(`Sản phẩm chỉ còn ${stock} trong kho.`);
+  const nextQuantity = (existing?.quantity || 0) + addedQuantity;
+  if (nextQuantity > limit) {
+    throw new Error(`Sản phẩm chỉ còn ${limit} trong kho.`);
   }
   if (existing) {
     delete existing.mergeTarget;
     existing.quantity = nextQuantity;
     existing.product = sanitizeItem({ product, quantity: nextQuantity }).product;
   } else {
-    items.push(sanitizeItem({ product, quantity: 1 }));
+    items.push(sanitizeItem({ product, quantity: nextQuantity }));
   }
   return writeGuestCart(items, storage);
 }

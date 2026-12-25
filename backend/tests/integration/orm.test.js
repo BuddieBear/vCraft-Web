@@ -217,6 +217,15 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("seo-8-2", fileURLToPath(new URL("./seo.test.js", import.meta.url)));
         runTestSuite("retail-payments-p5", fileURLToPath(new URL("./retail-payments-p5.test.js", import.meta.url)));
         runTestSuite("wholesale-phase3", fileURLToPath(new URL("./wholesale-phase3.test.js", import.meta.url)));
+        runTestSuite("retail-phase4", fileURLToPath(new URL("./retail-phase4.test.js", import.meta.url)));
+        runTestSuite("traceability-standalone-lots", fileURLToPath(new URL("./traceability-standalone-lots.test.js", import.meta.url)));
+        runTestSuite("phase5-reviews", fileURLToPath(new URL("./phase5-reviews.test.js", import.meta.url)));
+        runTestSuite("phase5-workshop-review", fileURLToPath(new URL("./phase5-workshop-review.test.js", import.meta.url)));
+        runTestSuite("phase5-news-draft", fileURLToPath(new URL("./phase5-news-draft.test.js", import.meta.url)));
+        runTestSuite("phase5-admin-ops", fileURLToPath(new URL("./phase5-admin-ops.test.js", import.meta.url)));
+        runTestSuite("bank-transfer-p7", fileURLToPath(new URL("./bank-transfer-p7.test.js", import.meta.url)));
+        runTestSuite("vnpay-p7", fileURLToPath(new URL("./vnpay-p7.test.js", import.meta.url)));
+        runTestSuite("auth-sessions-phase8", fileURLToPath(new URL("./auth-sessions-phase8.test.js", import.meta.url)));
     } finally {
         await prisma.$disconnect();
     }

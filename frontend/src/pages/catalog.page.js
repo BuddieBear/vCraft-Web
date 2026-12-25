@@ -155,17 +155,28 @@ export function mountCatalog(container) {
   function productCard(product) {
     const card = document.createElement("article");
     card.className = "product-card";
-    card.innerHTML = `<a class="product-open"><span class="product-image"><img width="414" height="414" loading="lazy" decoding="async" alt=""></span><span class="product-info"><span class="product-tag"></span><span class="product-name"></span><span class="product-workshop"></span><span class="product-badges"></span><span class="product-bottom"><strong></strong><span class="card-arrow">${icon("upRight")}</span></span></span></a>`;
+    card.innerHTML = `<a class="product-open"><span class="product-image"></span><span class="product-info"><span class="product-tag"></span><span class="product-name"></span><span class="product-workshop"></span><span class="product-badges"></span><span class="product-bottom"><strong></strong><span class="card-arrow">${icon("upRight")}</span></span></span></a>`;
     const link = card.querySelector("a");
     link.href = productPagePath(product.slug);
     link.setAttribute("aria-label", "Xem " + product.name);
     const gallery = normalizeGallery(product.mediaUrls, mediaUrl);
     const src = gallery[0];
-    const image = card.querySelector("img");
+    const imageWrap = card.querySelector(".product-image");
     if (src) {
+      const image = document.createElement("img");
+      image.width = 414;
+      image.height = 414;
+      image.loading = "lazy";
+      image.decoding = "async";
       image.src = src;
       image.alt = product.name;
-    } else image.remove();
+      imageWrap.append(image);
+    } else {
+      const placeholder = document.createElement("span");
+      placeholder.className = "product-image-placeholder";
+      placeholder.textContent = "Chưa có ảnh sản phẩm";
+      imageWrap.append(placeholder);
+    }
     addProductPreview(link, product.shortDescription || product.description ||
       `${product.category?.name || "Sản phẩm"} của ${product.artisan.workshopName}, bán theo ${saleUnitLabel(product.saleUnit)}.`);
     card.querySelector(".product-tag").textContent = product.category?.name || "Lụa Nha Xá";

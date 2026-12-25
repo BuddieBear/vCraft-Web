@@ -113,7 +113,44 @@ Dự án đi kèm [Dockerfile](../Dockerfile) dùng `node:22-bookworm-slim` (gli
   ```
   *(Lưu ý: `docker run --env-file` không tự bỏ dấu ngoặc kép quanh giá trị như Node/Docker Compose — hãy giữ giá trị không ngoặc kép như trong [`.env.example`](../.env.example). Chỉ bật `TRUST_PROXY=1` khi cổng `5000` không mở trực tiếp ra Internet mà chỉ nhận lưu lượng từ reverse proxy/PaaS; khi chạy thử trực tiếp không qua proxy thì đặt `-e TRUST_PROXY=false`. Bên trong container, `DATABASE_URL` không được trỏ tới `localhost`/`127.0.0.1` nếu PostgreSQL nằm ngoài container.)*
 
-## 5. Smoke test sau khi deploy
+## 5. Kiểm tra cấu hình trước triển khai & diễn tập migration
+
+### Kiểm tra biến môi trường (`npm run ops:check-env`)
+
+Trước khi mở traffic hoặc sau mỗi lần đổi `.env`, chạy lệnh sau để rà soát nhanh cấu hình:
+
+```bash
+npm run ops:check-env
+```
+
+Script `scripts/check-deploy-env.js` kiểm tra và **không bao giờ in giá trị bí mật** ra màn hình (chỉ in tên biến, trạng thái `OK` / `WARN` / `ERROR` và lý do ngắn gọn):
+- **Cốt lõi:** `NODE_ENV`, `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `JWT_SECRET` (tối thiểu 32 byte, không phải giá trị mẫu/yếu).
+- **Bảo mật & proxy:** `TRUST_PROXY` (từ chối `true`), `CORS_ALLOWED_ORIGINS`, `SITE_CSP_REPORT_ONLY`.
+- **QR & URL công khai:** `PUBLIC_APP_URL`, `QR_BASE_URL` (bắt buộc HTTPS và cảnh báo nếu trỏ `localhost`/`127.0.0.1` ở production).
+- **Email đặt lại mật khẩu:** cặp `RESEND_API_KEY` + `PASSWORD_RESET_FROM` (cảnh báo nếu thiếu một trong hai).
+- **Ảnh & upload:** kiểm tra tính hợp lệ của `UPLOAD_DIR`.
+- **Thanh toán:** đồng bộ đủ 6 biến `BANK_TRANSFER_*` kèm mã BIN 6 chữ số nếu bật chuyển khoản; đủ 5 biến `VNP_TMN_CODE`, `VNP_HASH_SECRET`, `VNP_URL`, `VNP_RETURN_URL`, `VNP_IPN_URL` khi đặt `PAYMENT_PROVIDER=vnpay`.
+
+Lệnh trả mã thoát `1` nếu có bất kỳ mục `ERROR` nào (và `0` khi chỉ có `OK`/`WARN`).
+
+### Diễn tập migration & phương án khôi phục (`npm run ops:rehearse-migration`)
+
+Trước khi chạy migration trên môi trường thật, diễn tập trước trên bản sao PostgreSQL cục bộ có tên bắt đầu bằng `vcraft_orm_test_` hoặc `vcraft_rehearsal_` (script chủ động từ chối host từ xa hoặc tên DB khác để tránh chạm DB thật):
+
+```bash
+REHEARSAL_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/vcraft_rehearsal_copy?schema=public npm run ops:rehearse-migration
+```
+
+Trên Windows PowerShell:
+
+```powershell
+$env:REHEARSAL_DATABASE_URL = "postgresql://postgres@127.0.0.1:5432/vcraft_rehearsal_copy?schema=public"
+npm run ops:rehearse-migration
+```
+
+Script thực hiện 4 bước: (1) xác thực URL cục bộ an toàn, (2) đếm số dòng các bảng lõi trước migration, (3) chạy `prisma migrate status` và `prisma migrate deploy`, (4) đối chiếu số dòng sau migration để bảo đảm không mất dòng dữ liệu nào. Trên môi trường thật, luôn chụp bản sao `pg_dump -Fc` trước khi migrate và dừng ghi + khôi phục bằng `pg_restore --clean --if-exists --no-owner` nếu có lỗi.
+
+## 6. Smoke test sau khi deploy
 
 1. **Health check:** Gọi `GET https://<domain>/api/health` phải trả HTTP `200` với `{ "data": { "status": "ok", "database": "ok" } }`.
 2. **Đăng nhập 3 vai trò:** Thử đăng nhập lần lượt bằng tài khoản `BUYER`, `ARTISAN` và `ADMIN` (hoặc tài khoản demo đã seed) để kiểm tra phiên đăng nhập (Bearer token) và màn hình theo vai trò.

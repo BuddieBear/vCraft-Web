@@ -35,6 +35,10 @@ test("SEO documents follow publication, storefront and private access rules", as
             workshopName: "Xưởng QA", address: "Nha Xá", latitude: 20.614, longitude: 105.932, verificationStatus: "APPROVED",
             user: { create: { fullName: "QA", email: "seo82@example.invalid", role: "ARTISAN", passwordHash: "disabled" } },
         } });
+        const demoArtisan = await prisma.artisanProfile.create({ data: {
+            workshopName: "Xưởng Demo Nội Bộ", address: "Nha Xá", latitude: 20.614, longitude: 105.932, verificationStatus: "APPROVED",
+            user: { create: { fullName: "Demo", email: "seo82-demo@nhaxa.example", role: "ARTISAN", passwordHash: "disabled" } },
+        } });
         const product = await prisma.product.create({ data: {
             artisanId: artisan.id, slug: "seo82-product", name: "Lụa", price: "12000", stockQuantity: 1,
         } });
@@ -59,12 +63,29 @@ test("SEO documents follow publication, storefront and private access rules", as
         assert.equal(document.match(/\/tin-tuc\/seo82-/g).length, 26);
         assert.doesNotMatch(document, /seo82-draft|seo82-later|\/api\/|\/trace\/private\/|\/quan-tri/);
         assert.match(document, /xmlns="http:\/\/www.sitemaps.org\/schemas\/sitemap\/0.9"/);
-        for (const path of ["/san-pham/seo82-product", "/ho-so-xuong/co-so/nhaxasilk", "/mau-lua/lua-hoa-sen-shd21", "/tin-tuc/seo82-25"]) {
+        for (const path of ["/san-pham/seo82-product", "/ho-so-xuong/" + artisan.id, "/ho-so-xuong/co-so/nhaxasilk", "/mau-lua/lua-hoa-sen-shd21", "/tin-tuc/seo82-25"]) {
             assert.ok(document.includes("<loc>" + base + path + "</loc>"), path);
             const html = await read(path + "?utm_source=x");
             assert.ok(html.includes('rel="canonical" href="' + base + path + '"'));
             for (const tag of ["<title>", 'name="description"', 'rel="canonical"']) assert.equal(html.split(tag).length, 2);
         }
+        assert.ok(!document.includes("/ho-so-xuong/" + demoArtisan.id));
+        const legacyRedirect = await fetch(base + "/ho-so-xuong?xuong=" + artisan.id + "&utm_source=x", { redirect: "manual" });
+        assert.equal(legacyRedirect.status, 308);
+        assert.equal(legacyRedirect.headers.get("location"), "/ho-so-xuong/" + artisan.id);
+        const upperRedirect = await fetch(base + "/ho-so-xuong?xuong=" + artisan.id.toUpperCase(), { redirect: "manual" });
+        assert.equal(upperRedirect.status, 308);
+        assert.equal(upperRedirect.headers.get("location"), "/ho-so-xuong/" + artisan.id);
+        await read("/ho-so-xuong?xuong=" + demoArtisan.id);
+        await read("/ho-so-xuong?xuong=not-a-uuid");
+        const workshopHtml = await read("/ho-so-xuong/" + artisan.id);
+        assert.match(workshopHtml, /<title>Xưởng QA · vCraft<\/title>/);
+        const demoWorkshopHtml = await read("/ho-so-xuong/" + demoArtisan.id, "text/html", "GET", 404);
+        assert.match(demoWorkshopHtml, /name="robots" content="noindex"/);
+        assert.doesNotMatch(demoWorkshopHtml, /rel="canonical"/);
+        const invalidWorkshopHtml = await read("/ho-so-xuong/not-a-uuid", "text/html", "GET", 404);
+        assert.match(invalidWorkshopHtml, /name="robots" content="noindex"/);
+        assert.doesNotMatch(invalidWorkshopHtml, /rel="canonical"/);
         const html = await read("/tin-tuc/seo82-0");
         assert.match(html, /Lụa &amp; &quot;gấm&quot;/);
         assert.ok(html.includes("Tin &lt;mới&gt; $&amp;"));
@@ -82,6 +103,8 @@ test("SEO documents follow publication, storefront and private access rules", as
         await prisma.product.update({ where: { id: product.id }, data: { isPublished: false } });
         const after = await xml();
         assert.match(after, /\/tin-tuc\/seo82-published</);
+        assert.ok(after.includes("<loc>" + base + "/ho-so-xuong/" + artisan.id + "</loc>"));
+        assert.ok(!after.includes("/ho-so-xuong/" + demoArtisan.id));
         assert.doesNotMatch(after, /\/san-pham\/seo82-(?:renamed-)?product</);
         process.env.PUBLIC_APP_URL = "https://public.example/";
         assert.ok((await xml()).includes("<loc>https://public.example/</loc>"));

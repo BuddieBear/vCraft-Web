@@ -1,4 +1,4 @@
-import { quotePagePath } from "../../site-paths.js";
+import { batchTracePath, quotePagePath } from "../../site-paths.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { renderTimeline } from "../traceability.page.js";
 import { batchQr } from "../../components/batch-qr.js";
@@ -41,6 +41,11 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
           loadTimeline(details, batch, signal);
         },
       });
+      const batchLink = document.createElement("a");
+      batchLink.className = "text-link order-lot";
+      batchLink.href = batchTracePath(batch.batchCode);
+      batchLink.textContent = `Xem trang chi tiết lô ${batch.batchCode}`;
+      section.append(batchLink);
     }
     panel.append(section);
   }

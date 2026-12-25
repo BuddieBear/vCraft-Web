@@ -7,12 +7,15 @@ export const sitePaths = Object.freeze({
   wholesale: "/dat-si",
   bidding: "/dau-thau",
   workshop: "/xuong-cua-toi",
+  myOrders: "/don-hang-cua-toi",
+  paymentResult: "/thanh-toan",
   retailOrders: "/don-ban-le",
   map: "/ban-do",
   news: "/tin-tuc",
   notifications: "/thong-bao",
   administration: "/quan-ly-xuong",
   dashboard: "/quan-tri",
+  adminSystem: "/quan-tri-he-thong",
 });
 
 export const signInPath = "/dang-nhap";
@@ -60,6 +63,11 @@ export function referenceWorkshopPath(slug) {
   return referenceWorkshopRoot + "/" + encodeURIComponent(slug);
 }
 
+export function verifiedWorkshopPath(id) {
+  const value = id == null ? "" : String(id).trim();
+  return value ? sitePaths.artisans + "/" + encodeURIComponent(value) : sitePaths.artisans;
+}
+
 export function quotePagePath(id) {
   return quotePageRoot + "/" + encodeURIComponent(id);
 }
@@ -84,6 +92,11 @@ export function quoteDraftPath(slug, reference) {
 
 export function newsArticlePath(slug) {
   return sitePaths.news + "/" + encodeURIComponent(slug);
+}
+
+export function paymentResultPath(orderId) {
+  if (!orderId) return sitePaths.paymentResult;
+  return sitePaths.paymentResult + "?" + new URLSearchParams({ don: String(orderId) });
 }
 
 export function pageSegment(path, root) {

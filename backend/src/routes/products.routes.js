@@ -22,11 +22,22 @@ function validatePricing(v, ctx) {
     } catch { /* The field error below also covers unparsable amounts. */ }
     ctx.addIssue({ code: "custom", path: ["price"], message: productPricingError });
 }
+function validateUniquePieceStock(v, ctx) {
+    if (v.isUniquePiece && v.stockQuantity > 1) {
+        ctx.addIssue({ code: "custom", path: ["stockQuantity"], message: "Sản phẩm độc bản chỉ có tồn kho tối đa là 1." });
+    }
+}
 const productionSteps = z.array(z.string().trim().min(1).max(150)).min(1).max(maxProductionSteps)
     .refine(steps => new Set(steps.map(productionStepKey)).size === steps.length, "Tên các công đoạn phải khác nhau.");
 const editableProduct = productFields.extend({ productionSteps: productionSteps.optional() });
-const productBody = editableProduct.superRefine(validatePricing);
-const replaceBody = editableProduct.extend({ expectedStockQuantity: stockQuantity, expectedRevision: stockQuantity }).superRefine(validatePricing);
+const productBody = editableProduct.superRefine((v, ctx) => {
+    validatePricing(v, ctx);
+    validateUniquePieceStock(v, ctx);
+});
+const replaceBody = editableProduct.extend({ expectedStockQuantity: stockQuantity, expectedRevision: stockQuantity }).superRefine((v, ctx) => {
+    validatePricing(v, ctx);
+    validateUniquePieceStock(v, ctx);
+});
 const own = [authenticate, (_req, res, next) => {
     res.set("Cache-Control", "private, no-store");
     next();

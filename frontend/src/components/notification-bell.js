@@ -9,6 +9,11 @@ import { formatDateTimeVN } from "../data/formatters.js";
 
 const retryDelays = [2000, 4000, 8000, 15000, 30000];
 const MAX_BACKOFF_MS = 30000;
+const emptyActionsByRole = {
+  ADMIN: { label: "Mở tổng quan quản trị", href: sitePaths.dashboard },
+  ARTISAN: { label: "Mở Xưởng của tôi", href: sitePaths.workshop },
+  BUYER: { label: "Khám phá sản phẩm đang bán", href: sitePaths.catalog + "?mua=1" },
+};
 
 export function computeBackoffDelay(attempt, randomFn = Math.random) {
   const index = Math.min(Math.max(0, Math.floor(Number(attempt) || 0)), retryDelays.length - 1);
@@ -255,12 +260,19 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
     }
     if (!drawerItems.length) {
       status.textContent = "";
-      if (!list.querySelector("[data-empty-state]")) list.replaceChildren(createEmptyState({
-        compact: true,
-        title: "Bạn chưa có thông báo mới",
-        description: "Cập nhật về đơn hàng, báo giá và xưởng dệt sẽ xuất hiện tại đây.",
-        actions: [{ label: "Khám phá danh mục lụa", href: sitePaths.catalog + "?mua=1", primary: true }],
-      }));
+      const role = account.profile?.role;
+      const actionKey = Object.hasOwn(emptyActionsByRole, role) ? role : "BUYER";
+      const existing = list.querySelector("[data-empty-state]");
+      if (!existing || existing.dataset.role !== actionKey) {
+        const empty = createEmptyState({
+          compact: true,
+          title: "Bạn chưa có thông báo mới",
+          description: "Cập nhật về đơn hàng, báo giá và xưởng dệt sẽ xuất hiện tại đây.",
+          actions: [{ ...emptyActionsByRole[actionKey], primary: true }],
+        });
+        empty.dataset.role = actionKey;
+        list.replaceChildren(empty);
+      }
       return;
     }
     status.textContent = "";
@@ -445,7 +457,7 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
             revoked = true;
             stopStream();
             abortTransientFetches();
-            clearToken(null);
+            clearToken(null, account?.revokingSelf ? "logout" : "revoked");
             if (!account?.revokingSelf) {
               notify?.("Phiên đăng nhập đã kết thúc từ thiết bị khác. Vui lòng đăng nhập lại.", "warning");
             }
@@ -607,11 +619,26 @@ export function mountNotificationBell(dialog, trigger, badge, account, notify, o
     if (dialog.open) renderDrawerBody();
   });
 
+  function onSessionExpired() {
+    if (destroyed) return;
+    sessionToken = null;
+    stopStream();
+    abortTransientFetches();
+    resetDrawerState();
+    setUnreadCount(0);
+    trigger.hidden = true;
+    if (dialog.open) dialog.close();
+    if (!account?.revokingSelf && isSignedIn()) {
+      clearToken(null);
+    }
+  }
+
   doc?.addEventListener("visibilitychange", onVisibilityChange, listenerOptions);
   win?.addEventListener("pagehide", onPageHide, listenerOptions);
   win?.addEventListener("pageshow", onPageShow, listenerOptions);
   win?.addEventListener("online", onOnline, listenerOptions);
   win?.addEventListener("offline", onOffline, listenerOptions);
+  win?.addEventListener("vcraft:session-expired", onSessionExpired, listenerOptions);
 
   syncSession();
 

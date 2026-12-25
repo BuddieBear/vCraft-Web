@@ -1,6 +1,6 @@
 import { request } from "../api/http.js";
 import { icon } from "../components/ui.js";
-import { referenceWorkshopPath, sitePaths } from "../site-paths.js";
+import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { suggestionValue } from "../data/search-highlight.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
@@ -25,10 +25,14 @@ const workshopLogoExtensions = new Map([
   ["htx-hong-tien", "webp"], // Hồ sơ HTX Hồng Tiến trên IDTC
 ]);
 
-function setWorkshopLogo(image, slug) {
+function setWorkshopLogo(image, slug, container = null) {
   const extension = workshopLogoExtensions.get(slug);
   if (!extension) return;
-  image.addEventListener("error", () => image.removeAttribute("src"), { once: true });
+  image.classList.add(extension === "svg" ? "is-logo-svg" : "is-logo-webp");
+  image.addEventListener("error", () => {
+    image.removeAttribute("src");
+    if (container) container.hidden = true;
+  }, { once: true });
   image.src = `/public/images/workshop-logos/${slug}.${extension}`;
 }
 
@@ -41,8 +45,8 @@ function card(link, className) {
 
 export function mountReferenceWorkshops(section) {
   section.innerHTML = `
-    <h2 id="reference-workshops">Xưởng thật tại làng nghề</h2>
-    <p>Thông tin tham khảo từ nguồn công khai. Vui lòng liên hệ xưởng để xác nhận trước khi mua hoặc đến thăm.</p>
+    <h2 id="reference-workshops">Cơ sở tham khảo tại làng nghề</h2>
+    <p>Thông tin tham khảo từ nguồn công khai, tách biệt với các xưởng đã xác minh tài khoản trên vCraft (chưa gắn giao dịch hay đánh giá trực tiếp). Vui lòng liên hệ cơ sở để xác nhận trước khi mua hoặc đến thăm.</p>
     <p class="reference-status" role="status">Đang tải danh sách cơ sở…</p>
     <div class="reference-grid"></div>`;
   const status = section.querySelector("[role=status]");
@@ -56,7 +60,7 @@ export function mountReferenceWorkshops(section) {
     try {
       const { data } = await request("/artisans/reference", { signal });
       if (!isCurrent()) return;
-      section.querySelector("h2").textContent = `${data.length} cơ sở làng nghề được giới thiệu`;
+      section.querySelector("h2").textContent = `${data.length} cơ sở tham khảo làng nghề`;
       grid.replaceChildren(...data.map(workshop => {
         const link = document.createElement("a");
         link.href = referenceWorkshopPath(workshop.slug);
@@ -104,12 +108,15 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
   section.innerHTML = `
     <div class="village-intro showroom-intro">
       <div class="showroom-intro-copy">
-        <p class="eyebrow"><span></span>Xưởng lụa Nha Xá</p>
+        <p class="eyebrow"><span></span>Thông tin tham khảo làng nghề</p>
         <h1 id="artisans-title" class="page-title">Cơ sở dệt lụa</h1>
         <p class="workshop-story"></p>
       </div>
-      <img class="is-workshop-logo" alt="" width="480" height="278" decoding="async">
+      <div class="showroom-logo-frame">
+        <img class="is-workshop-logo" alt="" width="480" height="278" decoding="async">
+      </div>
     </div>
+    <p class="reference-verification-note" role="note" data-verification-note>Hồ sơ tham khảo từ nguồn công khai · Cơ sở này chưa có liên kết chủ thể đã xác minh, chưa gắn tài khoản giao dịch hoặc đánh giá trực tiếp trên vCraft.</p>
     <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
     <article class="trade-card reference-showroom" hidden>
       <dl>
@@ -148,7 +155,25 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     const info = section.querySelector("article");
     const locationInfo = workshop.location;
     section.querySelector(".workshop-story").textContent = workshop.description;
-    setWorkshopLogo(section.querySelector(".showroom-intro img"), slug);
+    const logoFrame = section.querySelector(".showroom-logo-frame");
+    const logoImage = section.querySelector(".showroom-intro img");
+    setWorkshopLogo(logoImage, slug, logoFrame);
+    if (logoFrame) logoFrame.hidden = !workshopLogoExtensions.has(slug);
+    const verificationNote = section.querySelector("[data-verification-note]");
+    if (verificationNote) {
+      if (workshop.verifiedAccountId) {
+        verificationNote.textContent = "Cơ sở này đã có liên kết tài khoản xưởng xác minh trên vCraft. Bạn có thể xem hồ sơ tài khoản để đặt mua hoặc đánh giá trực tiếp.";
+        const verifiedLink = document.createElement("a");
+        verifiedLink.className = "text-link";
+        verifiedLink.href = verifiedWorkshopPath(workshop.verifiedAccountId);
+        verifiedLink.textContent = "Xem tài khoản xưởng đã xác minh";
+        verificationNote.append(" ", verifiedLink);
+        verificationNote.classList.add("is-verified");
+      } else {
+        verificationNote.textContent = "Hồ sơ tham khảo từ nguồn công khai · Cơ sở này chưa có liên kết chủ thể đã xác minh, chưa gắn tài khoản giao dịch hoặc đánh giá trực tiếp trên vCraft.";
+        verificationNote.classList.remove("is-verified");
+      }
+    }
     info.querySelector("[data-address]").textContent = locationInfo.address;
     info.querySelector("[data-hours]").textContent = [
       locationInfo.workingHours || "Chưa xác minh được giờ làm việc. Vui lòng xác nhận trước khi đến.",

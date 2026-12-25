@@ -4,7 +4,7 @@ import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { captureDetails, preserveScroll, restoreDetails, restoreScroll } from "../components/partial-updates.js";
 import { confirmAction, icon, keepFocus } from "../components/ui.js";
-import { retailPaymentMethods } from "../data/payment-labels.js";
+import { reconciliationStateLabel, retailPaymentMethods } from "../data/payment-labels.js";
 import { retailStatusLabels as orderStates } from "../data/retail-status.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { sitePaths } from "../site-paths.js";
@@ -15,7 +15,7 @@ const pageSize = 12;
 const validSorts = ["newest", "oldest", "total_desc", "total_asc"];
 const statusKeys = Object.keys(orderStates);
 
-export function mountRetailOrders(section, account) {
+export function mountRetailOrders(section, account, notify) {
   section.innerHTML = `
     <div class="section-heading"><div><p class="eyebrow"><span></span>Quản lý bán hàng</p><h1 id="retail-orders-title" class="page-title">Đơn bán lẻ</h1></div></div>
     <div class="retail-access"></div>
@@ -23,7 +23,7 @@ export function mountRetailOrders(section, account) {
       <div class="retail-filter-bar">
         <div class="retail-search-row">
           <label class="search-field">${icon("search")}<span class="sr-only">Tìm đơn bán lẻ</span><input id="retail-order-search" type="search" maxlength="100" placeholder=""></label>
-          <label class="sort-field retail-sort-field"><span class="sr-only">Sắp xếp</span><select id="retail-order-sort"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="total_desc">Tổng tiền cao đến thấp</option><option value="total_asc">Tổng tiền thấp đến cao</option></select></label>
+          <label class="sort-field retail-sort-field"><span class="retail-filter-label">Sắp xếp</span><select id="retail-order-sort"><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="total_desc">Tổng tiền cao đến thấp</option><option value="total_asc">Tổng tiền thấp đến cao</option></select></label>
           <button type="button" class="button button-outline" id="clear-retail-filters" hidden>Xóa bộ lọc</button>
           <button type="button" class="button button-outline" data-refresh>Tải lại đơn lẻ</button>
         </div>
@@ -256,7 +256,75 @@ export function mountRetailOrders(section, account) {
   }
 
   function renderContent(data, seller) {
-    content.replaceChildren(...(data.length ? data.map(order => renderOrderCard(order, { seller, appendAction })) : [renderEmpty(seller)]));
+    content.replaceChildren(...(data.length
+      ? data.map(order => renderOrderCard(order, {
+        seller,
+        appendAction,
+        onReconcile: seller ? undefined : handleReconcile,
+      }))
+      : [renderEmpty(seller)]));
+  }
+
+  async function handleReconcile({ order, form, button, feedback, payload }) {
+    if (saving || confirming || loading) return;
+    if (!Number.isFinite(payload.receivedAmount) || payload.receivedAmount < 0) {
+      feedback.textContent = "Vui lòng nhập số tiền thực nhận hợp lệ.";
+      return;
+    }
+    const profile = account.profile;
+    const savedScrollY = window.scrollY;
+    const card = form.closest(".retail-order");
+    saving = true;
+    syncControls();
+    feedback.textContent = "";
+    try {
+      await mutations.run(button, async () => {
+        const res = await request(`/payments/bank-transfer/${encodeURIComponent(order.id)}/reconcile`, {
+          method: "POST",
+          auth: true,
+          body: payload,
+        });
+        if (profile !== account.profile) return;
+        const nextData = res?.data ?? {};
+        const nextFulfillments = nextData.fulfillments
+          ?? (nextData.paymentStatus === "PAID" && Array.isArray(order.fulfillments)
+            ? order.fulfillments.map(part => (part.status !== "CANCELLED" ? { ...part, paymentStatus: "PAID" } : part))
+            : order.fulfillments);
+        const updatedOrder = { ...order, ...nextData, fulfillments: nextFulfillments };
+        const recStatus = updatedOrder.transferReconciliation?.matchStatus ?? updatedOrder.transferReconciliation?.status;
+        const message = recStatus
+          ? `Đã đối chiếu đơn ${order.orderCode}: ${reconciliationStateLabel(recStatus)}.`
+          : `Đã ghi nhận đối chiếu đơn ${order.orderCode}.`;
+        const tone = recStatus === "EXACT" ? "success" : recStatus ? "warning" : "info";
+        if (card?.isConnected) {
+          const details = captureDetails(card);
+          const nextCard = renderOrderCard(updatedOrder, {
+            seller: false,
+            appendAction,
+            onReconcile: handleReconcile,
+          });
+          card.replaceWith(nextCard);
+          restoreDetails(nextCard, details);
+          nextCard.querySelector(".reconcile-feedback").textContent = message;
+        }
+        status.textContent = message;
+        notify?.(message, tone);
+        refreshBackofficeBadge("retailOrders");
+      }, {
+        lockControls: form.querySelectorAll("input, button"),
+        statusEl: feedback,
+        pendingLabel: "Đang ghi nhận…",
+      });
+    } catch (error) {
+      if (profile === account.profile) {
+        feedback.textContent = error.message || "Không thể ghi nhận đối chiếu.";
+        notify?.(feedback.textContent, "error");
+      }
+    } finally {
+      saving = false;
+      syncControls();
+      if (profile === account.profile) restoreScroll(savedScrollY);
+    }
   }
 
   function clearFilters() {

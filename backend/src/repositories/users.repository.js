@@ -188,6 +188,31 @@ export function createAuthSession({ userId, expectedHash, jti, expiresAt }) {
     });
 }
 export function findActiveSession(userId, jti) { return prisma.authSession.findFirst({ where: { userId, jti, revokedAt: null, expiresAt: { gt: new Date() } }, select: { id: true } }); }
+export function listActiveSessionsForUser(userId, now = new Date()) {
+    return prisma.authSession.findMany({
+        where: { userId, revokedAt: null, expiresAt: { gt: now } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, jti: true, createdAt: true, expiresAt: true },
+    });
+}
+export function revokeOtherSessionForUser({ userId, sessionId, currentJti, now = new Date() }) {
+    return prisma.$transaction(async (tx) => {
+        const session = await tx.authSession.findFirst({
+            where: { id: sessionId, userId, revokedAt: null, expiresAt: { gt: now } },
+            select: { id: true, jti: true },
+        });
+        if (!session) return null;
+        if (session.jti === currentJti) {
+            throw new ApiError(400, "CANNOT_REVOKE_CURRENT_SESSION", "Hãy dùng nút Đăng xuất để thoát phiên hiện tại.");
+        }
+        const updated = await tx.authSession.updateMany({
+            where: { id: sessionId, userId, revokedAt: null, expiresAt: { gt: now } },
+            data: { revokedAt: now },
+        });
+        if (!updated.count) return null;
+        return { id: session.id, jti: session.jti };
+    });
+}
 export function revokeAuthSession(userId, jti) { return prisma.authSession.updateMany({ where: { userId, jti, revokedAt: null }, data: { revokedAt: new Date() } }); }
 export function revokeAllAuthSessions(userId) { return prisma.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }); }
 export function createPasswordResetToken(userId, expectedHash, token, expiresAt) {

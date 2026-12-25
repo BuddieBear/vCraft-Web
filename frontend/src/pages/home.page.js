@@ -47,7 +47,7 @@ function renderStory(story, index) {
         fetchpriority="${index ? "low" : "high"}">
       <div class="hero-copy section-shell">
         <p class="eyebrow"><span></span>Làng dệt Nha Xá, Ninh Bình</p>
-        <h1 id="${index ? "story-" + index : "hero-title"}">${story.title} <em>${story.subtitle}</em></h1>
+        <${index ? "h2" : "h1"} id="${index ? "story-" + index : "hero-title"}" class="hero-slide-title">${story.title} <em>${story.subtitle}</em></${index ? "h2" : "h1"}>
         <p class="hero-intro">${story.intro}</p>
         <div class="hero-actions">
           <a class="button button-primary" href="${story.href}">${story.action} ${icon("arrow")}</a>
@@ -221,7 +221,7 @@ function mountStories(container) {
     slides[current].inert = true;
     current = (current + step + slides.length) % slides.length;
     slides[current].inert = false;
-    const title = slides[current].querySelector("h1");
+    const title = slides[current].querySelector(".hero-slide-title, h1");
     container.setAttribute("aria-labelledby", title.id);
     hero.querySelector("[data-index]").textContent = String(current + 1).padStart(2, "0");
     announcement.textContent = manual ? title.textContent : "";

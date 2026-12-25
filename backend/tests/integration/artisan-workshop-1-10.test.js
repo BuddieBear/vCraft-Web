@@ -70,7 +70,7 @@ test("workshop review, editing, certificates and product publishing respect arti
         await assertStorefrontVisibility(demo, false);
         const productBody = (name, extras = {}) => ({
             name, slug: "qa110-" + suffix + "-" + name.toLowerCase(), rawMaterial: "Tơ tằm",
-            pricingMode: "FIXED", price: "1500.25", saleUnit: "METER", stockQuantity: 5,
+            pricingMode: "FIXED", price: "1500.25", saleUnit: "METER", stockQuantity: 1,
             weaveType: "LUA_VAN", productionSteps: steps, mediaUrls: [], isUniquePiece: true, ...extras,
         });
         const offer = { proposedPrice: "2200", proposedCompletionDays: 7, note: "Báo giá kiểm thử" };

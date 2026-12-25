@@ -39,6 +39,47 @@ export async function storefrontWorkshopIds(client, ids) {
     return new Set(matches.map(({ id }) => id));
 }
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function listStorefrontArtisanIds() {
+    if (db.dialect === "mysql") {
+        const workshops = await prisma.artisanProfile.findMany({
+            where: publicWorkshop,
+            select: { id: true, updatedAt: true, user: { select: { email: true } } },
+            orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        });
+        return workshops
+            .filter(({ user }) => !user.email.toLowerCase().endsWith(demoWorkshopDomain))
+            .map(({ id, updatedAt }) => ({ id, updatedAt }));
+    }
+    return prisma.artisanProfile.findMany({
+        where: publicStorefront,
+        select: { id: true, updatedAt: true },
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+    });
+}
+
+export async function findStorefrontArtisanMeta(id) {
+    if (typeof id !== "string" || !uuidPattern.test(id)) return null;
+    const normalizedId = id.toLowerCase();
+    if (db.dialect === "mysql") {
+        const workshop = await prisma.artisanProfile.findFirst({
+            where: { id: normalizedId, ...publicWorkshop },
+            select: {
+                id: true, workshopName: true, address: true, artisanTitle: true, updatedAt: true,
+                user: { select: { email: true } },
+            },
+        });
+        if (!workshop || workshop.user.email.toLowerCase().endsWith(demoWorkshopDomain)) return null;
+        const { user: _user, ...meta } = workshop;
+        return meta;
+    }
+    return prisma.artisanProfile.findFirst({
+        where: { id: normalizedId, ...publicStorefront },
+        select: { id: true, workshopName: true, address: true, artisanTitle: true, updatedAt: true },
+    });
+}
+
 export async function listPublicArtisans({ skip = 0, take = 24, visitorsOnly = false, storefront = false } = {}) {
     const workshops = await prisma.artisanProfile.findMany({
         where: { ...(storefront ? publicStorefront : publicWorkshop), ...(visitorsOnly ? { isOpenForVisitors: true } : {}) },
@@ -136,15 +177,24 @@ export async function updateOwnWorkshop(userId, { expectedVersion, workshopName,
     return updated;
 }
 
-export async function resubmitWorkshop(userId) {
+export async function resubmitWorkshop(userId, expectedVersion) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async tx => {
         createdNotifications = [];
         const [row] = await db.locks.lockWorkshopForUser(tx, userId);
         if (!row) return { count: 0 };
-        const workshop = await tx.artisanProfile.findUnique({ where: { id: row.id }, select: { workshopName: true } });
+        const workshop = await tx.artisanProfile.findUnique({ where: { id: row.id }, select: { workshopName: true, reviewVersion: true } });
+        if (expectedVersion !== undefined && workshop && workshop.reviewVersion !== expectedVersion) {
+            throw new ApiError(409, "WORKSHOP_CHANGED", "Hồ sơ xưởng đã thay đổi ở phiên khác. Hãy tải lại trang trước khi nộp lại hồ sơ.");
+        }
         const updated = await tx.artisanProfile.updateMany({
-            where: { id: row.id, userId, verificationStatus: "REJECTED", user: { isActive: true, role: "ARTISAN" } },
+            where: {
+                id: row.id,
+                userId,
+                verificationStatus: "REJECTED",
+                user: { isActive: true, role: "ARTISAN" },
+                ...(expectedVersion !== undefined ? { reviewVersion: expectedVersion } : {}),
+            },
             data: { verificationStatus: "PENDING", reviewVersion: { increment: 1 } },
         });
         if (updated.count === 1 && workshop) {

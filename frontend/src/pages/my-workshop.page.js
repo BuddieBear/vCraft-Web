@@ -6,11 +6,13 @@ import { formatPrice } from "../components/ui.js";
 import { pricingModeLabels, saleUnitLabel, saleUnits } from "../data/display-labels.js";
 import { weaveTypeLabel, weaveTypes } from "../data/weave-types.js";
 import { validateImageFiles } from "../data/upload-validation.js";
-import { productPagePath, productTraceSegment, sitePaths } from "../site-paths.js";
+import { productPagePath, productTraceSegment, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
+import { mountCoordinatePicker } from "../components/coordinate-picker.js";
+import { mountPublicReviews } from "../components/public-reviews.js";
 import { createEmptyState } from "../components/ui-states.js";
 import { clearFormFieldError } from "../components/form-errors.js";
 import { resolveSlug } from "../data/formatters.js";
@@ -20,6 +22,16 @@ import { slugError, validVietnamLatitude, validVietnamLongitude, vietnamLatitude
 const imageTypes = "image/jpeg,image/png,image/webp";
 const maxProductImages = 20;
 const productListUpdate = { refresh: ["my-products"] };
+const recentProfileFeedback = new Map();
+const feedbackTtlMs = 15_000;
+
+function consumeProfileFeedback(workshopId) {
+  if (!workshopId) return null;
+  const entry = recentProfileFeedback.get(workshopId);
+  recentProfileFeedback.delete(workshopId);
+  if (!entry || Date.now() - entry.at > feedbackTtlMs) return null;
+  return entry;
+}
 
 async function selectedImages(values, name, maxCount) {
   const files = values.getAll(name).filter(file => file?.name);
@@ -110,7 +122,7 @@ function workshopLinks(workshop) {
   const links = document.createElement("nav");
   links.className = "trade-toolbar workshop-status-links";
   links.setAttribute("aria-label", "Điều hướng quản lý xưởng");
-  const publicProfile = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
+  const publicProfile = verifiedWorkshopPath(workshop.id);
   for (const [href, text] of [
     [sitePaths.bidding, "Bảng đấu thầu"], [sitePaths.retailOrders, "Đơn bán lẻ của xưởng"],
     ["#san-pham-va-nhat-ky", "Sản phẩm và nhật ký"],
@@ -135,17 +147,26 @@ export async function workshopView(root, tools) {
     banner.append(tools.button("Nộp lại hồ sơ để duyệt", async () => {
       if (!canResubmit || tools.signal.aborted) return false;
       canResubmit = false;
-      const { data } = await write("/artisans/me/resubmit").catch(error => {
+      const body = typeof workshop.reviewVersion === "number"
+        ? { expectedVersion: workshop.reviewVersion }
+        : undefined;
+      const { data } = await write("/artisans/me/resubmit", body).catch(error => {
         canResubmit = true;
         throw error;
       });
-      if (!tools.signal.aborted) banner.replaceWith(renderWorkshopStatusBanner(data));
+      if (!tools.signal.aborted) {
+        workshop.reviewVersion = data.reviewVersion;
+        workshop.verificationStatus = data.verificationStatus;
+        banner.replaceWith(renderWorkshopStatusBanner(data));
+      }
     }));
   }
   root.append(banner);
   const profile = card(root, workshop.workshopName, workshop.address, "h2");
   profile.classList.add("workshop-profile-editor");
-  profile.append(profileForm(tools.form, workshop));
+  const savedFeedback = consumeProfileFeedback(workshop.id);
+  const editor = profileForm(tools.form, workshop, savedFeedback);
+  profile.append(editor);
   const certificates = listSection(root, "Chứng nhận chất lượng");
   mountCertificates(certificates, workshop, tools);
   const products = listSection(root, "Sản phẩm và nhật ký của xưởng");
@@ -158,6 +179,10 @@ export async function workshopView(root, tools) {
     products.append(message);
     return;
   }
+  const reviewsSection = listSection(root, "Đánh giá từ khách hàng");
+  reviewsSection.id = "danh-gia-khach-hang";
+  reviewsSection.classList.add("trade-list-full", "workshop-reviews-section");
+  mountPublicReviews(reviewsSection, { mine: true });
   try {
     const { data: categories } = await request("/categories", { signal: tools.signal });
     if (tools.signal.aborted) return;
@@ -180,7 +205,7 @@ export async function workshopView(root, tools) {
   }
 }
 
-function profileForm(form, workshop) {
+export function profileForm(form, workshop, initialFeedback = null) {
   const uploadCover = createImageUploader("cover");
   const uploadGallery = createImageUploader("gallery");
   const rawOriginalLat = workshop.pendingIdentity?.latitude ?? workshop.latitude;
@@ -188,6 +213,7 @@ function profileForm(form, workshop) {
   const originalLatitude = rawOriginalLat == null ? NaN : Number(rawOriginalLat);
   const originalLongitude = rawOriginalLng == null ? NaN : Number(rawOriginalLng);
   const profile = form(`
+    <p class="workshop-profile-feedback" role="status" data-profile-feedback hidden></p>
     <label>Tên xưởng<input name="workshopName" maxlength="200" required></label>
     <label>Danh xưng nghệ nhân<input name="artisanTitle" maxlength="150"></label>
     <label>Số năm kinh nghiệm<input name="experienceYears" type="number" min="0" max="32767" step="1"></label>
@@ -199,8 +225,8 @@ function profileForm(form, workshop) {
     </div>
     <label>Giờ tham quan<input name="openingHours" maxlength="100" placeholder="Ví dụ 08:00–17:00"></label>
     <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Đón khách tham quan</label>
-    <label>Ảnh bìa mới<input name="cover" type="file" accept="${imageTypes}"></label>
-    <label>Thêm ảnh xưởng mới, tối đa 4 ảnh cả bộ<input name="gallery" type="file" accept="${imageTypes}" multiple></label>`, "Lưu hồ sơ xưởng", async values => {
+    <label>Ảnh bìa mới<input name="cover" type="file" accept="${imageTypes}"><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>
+    <label>Thêm ảnh xưởng mới, tối đa 4 ảnh cả bộ<input name="gallery" type="file" accept="${imageTypes}" multiple><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>`, "Lưu hồ sơ xưởng", async values => {
     const workshopName = values.get("workshopName").trim();
     const address = values.get("address").trim();
     if (!workshopName) throw fieldError("workshopName", "Nhập tên xưởng.");
@@ -226,7 +252,7 @@ function profileForm(form, workshop) {
     const gallery = await uploadGallery(galleryFiles);
     const removedCover = workshop.coverImageUrl && !values.has("keepCover");
     const changedGallery = retainedGallery.length !== workshop.galleryImages.length || gallery.length > 0;
-    return write("/artisans/me", {
+    const response = await write("/artisans/me", {
       expectedVersion: workshop.reviewVersion,
       ...(workshopName !== (workshop.pendingIdentity?.workshopName ?? workshop.workshopName) && { workshopName }),
       ...(address !== (workshop.pendingIdentity?.address ?? workshop.address) && { address }),
@@ -239,7 +265,30 @@ function profileForm(form, workshop) {
       ...(coverImageUrl || removedCover ? { coverImageUrl: coverImageUrl ?? null } : {}),
       ...(changedGallery && { galleryImages: [...retainedGallery, ...gallery] }),
     }, "PATCH");
+    const hasPendingIdentity = Boolean(response?.data?.pendingIdentity);
+    const message = hasPendingIdentity
+      ? "Đã lưu hồ sơ và gửi đề nghị đổi định danh để Ban quản lý duyệt."
+      : "Đã lưu thông tin hồ sơ xưởng.";
+    if (inlineFeedback) {
+      inlineFeedback.textContent = message;
+      inlineFeedback.classList?.toggle?.("is-identity", hasPendingIdentity);
+      inlineFeedback.hidden = false;
+    }
+    if (workshop.id) {
+      recentProfileFeedback.set(workshop.id, {
+        message,
+        hasPendingIdentity,
+        at: Date.now(),
+      });
+    }
+    return { message };
   });
+  const inlineFeedback = profile.querySelector?.("[data-profile-feedback]");
+  if (inlineFeedback && initialFeedback?.message) {
+    inlineFeedback.textContent = initialFeedback.message;
+    inlineFeedback.classList?.toggle?.("is-identity", Boolean(initialFeedback.hasPendingIdentity));
+    inlineFeedback.hidden = false;
+  }
   for (const name of ["workshopName", "artisanTitle", "experienceYears", "familyHistory", "address", "latitude", "longitude", "openingHours"]) {
     profile.elements.namedItem(name).value = workshop.pendingIdentity?.[name] ?? workshop[name] ?? "";
   }
@@ -251,10 +300,18 @@ function profileForm(form, workshop) {
     field.removeAttribute("max");
   }
   profile.elements.namedItem("isOpenForVisitors").checked = workshop.isOpenForVisitors;
-  if (workshop.verificationStatus === "APPROVED") {
+  const coordsRow = profile.querySelector?.(".workshop-coordinates");
+  if (workshop.verificationStatus === "APPROVED" && coordsRow) {
     const note = paragraph("Thay đổi tên xưởng, địa chỉ hoặc tọa độ sẽ chuyển sang hàng đợi Ban quản lý duyệt. Trang công khai giữ nguyên thông tin cũ cho tới khi được duyệt.");
     note.className = "field-hint";
-    profile.querySelector(".workshop-coordinates").after(note);
+    coordsRow.after(note);
+  }
+  if (coordsRow) {
+    mountCoordinatePicker({
+      latInput: profile.elements.namedItem("latitude"),
+      lngInput: profile.elements.namedItem("longitude"),
+      after: coordsRow,
+    });
   }
   mountMediaPicker(profile, "cover", [workshop.coverImageUrl].filter(Boolean), "keepCover", "Ảnh bìa hiện tại", () => "Giữ ảnh bìa");
   mountMediaPicker(profile, "gallery", workshop.galleryImages, "keepGallery", "Bộ ảnh xưởng hiện tại", index => "Giữ ảnh " + (index + 1));
@@ -278,7 +335,7 @@ function mountCertificates(target, workshop, { form, button, expand }) {
       <label>Tên chứng nhận<input name="title" maxlength="200" required></label>
       <label>Đơn vị cấp<input name="issuingAuthority" maxlength="200" required></label>
        <label>Năm cấp<input name="issuedYear" type="number" min="1800" max="${new Date().getFullYear()}" step="1" required></label>
-      <label>Ảnh chứng nhận<input name="images" type="file" accept="${imageTypes}" required></label>`, "Lưu chứng nhận", async values => {
+      <label>Ảnh chứng nhận<input name="images" type="file" accept="${imageTypes}" required><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>`, "Lưu chứng nhận", async values => {
         const title = values.get("title").trim();
         const issuingAuthority = values.get("issuingAuthority").trim();
         if (!title) throw fieldError("title", "Nhập tên chứng nhận.");
@@ -325,7 +382,7 @@ async function republishProduct(product) {
   return productListUpdate;
 }
 
-function productForm(form, categories, product) {
+export function productForm(form, categories, product) {
   const uploadProductImages = createImageUploader("images");
   const editor = form(`
     <label>Tên sản phẩm<input name="name" maxlength="255" required></label>
@@ -351,7 +408,8 @@ function productForm(form, categories, product) {
     <label>Giá bán (đồng)<input name="price" type="number" min="0" max="9999999999.99" step="0.01"></label>
     <label>Đơn vị bán<select name="saleUnit"></select></label>
      <label>Số lượng còn hàng<input name="stockQuantity" type="number" min="0" max="2147483647" step="1" required></label>
-    <label>Thêm ảnh sản phẩm, tối đa 4 ảnh mới<input name="images" type="file" accept="${imageTypes}" multiple></label>
+     <p class="field-hint" data-unique-stock-hint hidden></p>
+    <label>Thêm ảnh sản phẩm, tối đa 4 ảnh mới<input name="images" type="file" accept="${imageTypes}" multiple><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>
     <label class="trade-choice"><input name="isUniquePiece" type="checkbox"> Sản phẩm độc bản</label>
     <label class="trade-choice"><input name="isPublished" type="checkbox"> Hiển thị trong danh mục</label>`, product ? "Lưu sản phẩm" : "Đăng sản phẩm", async values => {
     const name = values.get("name").trim();
@@ -373,6 +431,9 @@ function productForm(form, categories, product) {
     }
     if (!values.get("stockQuantity") || !Number.isInteger(stockQuantity) || stockQuantity < 0 || stockQuantity > 2147483647) {
       throw fieldError("stockQuantity", "Nhập số lượng nguyên từ 0 đến 2.147.483.647.");
+    }
+    if (values.has("isUniquePiece") && stockQuantity > 1) {
+      throw fieldError("stockQuantity", "Sản phẩm độc bản chỉ có tồn kho tối đa là 1.");
     }
     const retained = retainedImages(values, "keepMedia", product?.mediaUrls ?? []);
     const files = await selectedImages(values, "images", 4);
@@ -430,10 +491,24 @@ function productForm(form, categories, product) {
     price.closest("label").hidden = price.disabled;
     updatePreview();
   }
+  const stockInput = fields.namedItem("stockQuantity");
+  const isUniquePiece = fields.namedItem("isUniquePiece");
+  const uniqueStockHint = editor.querySelector("[data-unique-stock-hint]");
+  function syncUniquePiece() {
+    const unique = Boolean(isUniquePiece.checked);
+    stockInput.max = unique ? "1" : "2147483647";
+    if (uniqueStockHint) {
+      uniqueStockHint.hidden = !unique;
+      uniqueStockHint.textContent = unique ? "Sản phẩm độc bản có tồn kho tối đa 1." : "";
+    }
+    if (!unique) clearFormFieldError(stockInput);
+  }
+  isUniquePiece.addEventListener("change", syncUniquePiece);
   pricing.addEventListener("change", syncPrice);
   saleUnit.addEventListener("change", updatePreview);
-  editor.addEventListener("reset", () => queueMicrotask(() => { syncPrice(); syncSlug(); syncSteps(); }));
+  editor.addEventListener("reset", () => queueMicrotask(() => { syncPrice(); syncSlug(); syncSteps(); syncUniquePiece(); }));
   syncPrice();
+  syncUniquePiece();
   const name = fields.namedItem("name");
   const slug = fields.namedItem("slug");
   if (product) slug.placeholder = "Để trống để giữ mã hiện tại";
@@ -474,12 +549,13 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
   const visibility = !product.isPublished ? "Đang ẩn"
     : isSuspended ? "Tạm ẩn do xưởng bị đình chỉ"
     : isStorefrontVisible ? "Đang công bố" : "Không hiển thị trong danh mục công khai";
+  const isContact = product.pricingMode === "CONTACT";
   const panel = card(target, product.name, [categories.find(item => item.id === product.categoryId)?.name,
-    product.weaveType && weaveTypeLabel(product.weaveType), productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
+    product.weaveType && weaveTypeLabel(product.weaveType), !isContact && productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
   panel.classList.add("workshop-product");
   const badges = document.createElement("div");
   badges.className = "product-status-badges";
-  for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.pricingMode === "FIXED" && product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {
+  for (const label of [visibility, product.isUniquePiece && "Độc bản", isContact && "Báo giá liên hệ", product.pricingMode === "FIXED" && product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {
     const badge = document.createElement("span");
     badge.textContent = label;
     badges.append(badge);
@@ -487,12 +563,13 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
   panel.append(badges, paragraph(`Tồn kho ${product.stockQuantity} · ${productionStepTitles(product.productionSteps).length} công đoạn`));
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
+    const actions = document.createElement("div");
+    actions.className = "trade-toolbar product-manage-actions";
     const link = document.createElement("a");
     link.href = isStorefrontVisible ? productPagePath(product.slug) : "/trace/product/" + productTraceSegment(product.slug);
     link.className = "text-link";
     link.textContent = isStorefrontVisible ? "Xem trang sản phẩm" : "Xem trang quy trình";
-    panel.append(link);
-    panel.append(tools.button("Ẩn sản phẩm", async () => {
+    actions.append(link, tools.button("Ẩn sản phẩm", async () => {
       await write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");
       return productListUpdate;
     }, "button", {
@@ -505,6 +582,7 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
         tone: "warning",
       },
     }));
+    panel.append(actions);
   } else if (!isSuspended) panel.append(tools.button("Công bố lại", () => republishProduct(product)));
   if (!isSuspended) tools.expand(panel, {
     key: "edit-product-" + product.id, label: "Sửa sản phẩm",
@@ -521,7 +599,7 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
         key, path: "/traceability/mine?" + new URLSearchParams({ productId: product.id }),
         label: "lô của " + product.name, empty: "Sản phẩm chưa có lô.",
         render(rows, batchTarget) {
-          for (const batch of rows) renderBatch(batchTarget, batch, tools);
+          for (const batch of rows) renderBatch(batchTarget, batch, tools, isSuspended ? false : { canCancel: true, canEditQuantity: true });
         },
       }, pageSignal);
     },

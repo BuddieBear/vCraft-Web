@@ -22,6 +22,8 @@
     "test:phase2": "node scripts/phase0/run.js phase2",
     "test:parity": "node --test backend/tests/parity/retail.test.js",
     "db:test": "node --test backend/tests/integration/orm.test.js",
+    "ops:check-env": "node scripts/check-deploy-env.js",
+    "ops:rehearse-migration": "node scripts/rehearse-migration.js",
     "test": "npm run db:test"
   },
   "dependencies": {

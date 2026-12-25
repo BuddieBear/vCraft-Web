@@ -1,5 +1,6 @@
-import { mediaUrl, request } from "../api/http.js";
+import { mediaUrl, request, signedIn } from "../api/http.js";
 import { bindPageLifecycle, createLatestRequest } from "./async-control.js";
+import { confirmAction } from "./confirm-modal.js";
 import { icon, keepFocus } from "./ui.js";
 import { formatDateVN, formatNumberVN } from "../data/formatters.js";
 
@@ -7,7 +8,7 @@ const ratings = [5, 4, 3, 2, 1];
 const filterValues = [0, ...ratings];
 let nextSection = 0;
 
-function renderReview(review, workshop) {
+function renderReview(review, { showTarget = false, onDelete = null } = {}) {
   const item = document.createElement("li");
   const header = document.createElement("header");
   const author = document.createElement("strong");
@@ -19,10 +20,12 @@ function renderReview(review, workshop) {
   time.textContent = formatDateVN(review.createdAt);
   header.append(author, time);
   rating.className = "public-review-rating";
-  rating.textContent = [
-    `${review.rating}/5 sao`,
-    workshop && (review.targetType === "ARTISAN" ? "Về xưởng" : "Về sản phẩm"),
-  ].filter(Boolean).join(" · ");
+  const targetLabel = showTarget
+    ? (review.targetType === "ARTISAN"
+      ? "Về xưởng"
+      : (review.product?.name ? `Về sản phẩm: ${review.product.name}` : "Về sản phẩm"))
+    : "";
+  rating.textContent = [`${review.rating}/5 sao`, targetLabel].filter(Boolean).join(" · ");
   if (review.isVerifiedPurchase) {
     const badge = document.createElement("span");
     badge.className = "review-verified-badge";
@@ -54,6 +57,15 @@ function renderReview(review, workshop) {
     gallery.append(link);
   }
   if (gallery.childElementCount) item.append(gallery);
+  if (typeof onDelete === "function" && review.id) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button button-danger-outline";
+    remove.dataset.reviewDelete = review.id;
+    remove.textContent = "Xóa đánh giá";
+    remove.addEventListener("click", () => onDelete(review, remove));
+    item.append(remove);
+  }
   return item;
 }
 
@@ -78,15 +90,20 @@ function renderDistribution(distribution, total) {
   });
 }
 
-export function mountPublicReviews(parent, { productSlug, workshopId }) {
-  const workshop = Boolean(workshopId);
-  const path = workshop ? "/reviews/artisans/" + encodeURIComponent(workshopId) : "/reviews/products/" + encodeURIComponent(productSlug);
+export function mountPublicReviews(parent, { productSlug, workshopId, mine = false }) {
+  const isMine = Boolean(mine);
+  const workshop = !isMine && Boolean(workshopId);
+  const showTarget = isMine || workshop;
+  const path = isMine
+    ? "/reviews/mine"
+    : (workshop ? "/reviews/artisans/" + encodeURIComponent(workshopId) : "/reviews/products/" + encodeURIComponent(productSlug));
+  const headingText = isMine ? "Đánh giá về xưởng của tôi" : (workshop ? "Đánh giá về xưởng" : "Đánh giá sản phẩm");
   const titleId = "public-reviews-title-" + ++nextSection;
   const section = document.createElement("section");
   section.className = "public-reviews";
   section.setAttribute("aria-labelledby", titleId);
   section.innerHTML = `
-    <h2 id="${titleId}">${workshop ? "Đánh giá về xưởng" : "Đánh giá sản phẩm"}</h2>
+    <h2 id="${titleId}">${headingText}</h2>
     <div class="public-review-overview" hidden>
       <div class="public-review-score">
         <span class="sr-only">Điểm trung bình</span>
@@ -114,7 +131,10 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
   const more = section.querySelector("[data-review-more]");
   let rating = 0;
   let page = 1;
+  let canModerate = false;
+  let rolePromise = (isMine || !signedIn()) ? Promise.resolve(false) : null;
   const requests = createLatestRequest();
+  let roleAbort = null;
   let pending = false;
 
   const buttons = filterValues.map(value => {
@@ -126,6 +146,52 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
     filters.append(button);
     return button;
   });
+
+  function resolveModeration() {
+    if (rolePromise) return rolePromise;
+    roleAbort = new AbortController();
+    rolePromise = request("/auth/me", { auth: true, signal: roleAbort.signal })
+      .then(profile => {
+        canModerate = profile?.data?.role === "ADMIN";
+        return canModerate;
+      })
+      .catch(error => {
+        if (error?.name === "AbortError") rolePromise = null;
+        canModerate = false;
+        return false;
+      })
+      .finally(() => {
+        roleAbort = null;
+      });
+    return rolePromise;
+  }
+
+  async function handleDelete(review, trigger) {
+    const accepted = await confirmAction({
+      title: "Xóa đánh giá",
+      message: "Bạn có chắc muốn xóa đánh giá này? Điểm trung bình sẽ được cập nhật tự động.",
+      confirmLabel: "Xóa đánh giá",
+      cancelLabel: "Giữ lại",
+      tone: "danger",
+      trigger,
+    });
+    if (!accepted) return;
+    trigger.disabled = true;
+    status.textContent = "Đang xóa đánh giá…";
+    try {
+      await request("/reviews/" + encodeURIComponent(review.id), {
+        method: "DELETE",
+        auth: true,
+      });
+      page = 1;
+      list.replaceChildren();
+      await load();
+      if (!status.textContent) status.textContent = "Đã xóa đánh giá.";
+    } catch (error) {
+      trigger.disabled = false;
+      status.textContent = error?.message || "Chưa xóa được đánh giá.";
+    }
+  }
 
   function selectRating(value) {
     if (rating === value) return;
@@ -147,7 +213,11 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
     list.setAttribute("aria-busy", "true");
     status.textContent = "Đang tải đánh giá…";
     try {
-      const result = await request(path + "?" + params, { signal });
+      const requestOptions = isMine ? { signal, auth: true } : { signal };
+      const [result, allowDelete] = await Promise.all([
+        request(path + "?" + params, requestOptions),
+        resolveModeration(),
+      ]);
       if (!isCurrent() || !section.isConnected) return;
       const { totalReviews, averageRating } = result.summary;
       overview.hidden = filters.hidden = totalReviews === 0;
@@ -161,18 +231,24 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
           buttons[index + 1].textContent = `${value} sao (${formatNumberVN(result.distribution?.[value] ?? 0)})`;
         });
       }
-      list.append(...result.data.map(review => renderReview(review, workshop)));
+      const onDelete = allowDelete ? handleDelete : null;
+      list.append(...result.data.map(review => renderReview(review, { showTarget, onDelete })));
       const emptyRating = rating && page === 1 && result.data.length === 0 && totalReviews > 0;
       status.textContent = emptyRating ? `Chưa có đánh giá mức ${rating} sao.` : totalReviews === 0 ? "Chưa có đánh giá." : "";
       reset.hidden = !emptyRating;
       more.hidden = !result.pagination.hasNext;
       more.textContent = "Xem thêm đánh giá";
       page++;
-    } catch {
+    } catch (error) {
       if (!isCurrent()) return;
-      status.textContent = "Chưa tải được đánh giá.";
-      more.textContent = "Thử lại";
-      more.hidden = false;
+      if (isMine && (error?.status === 401 || error?.status === 403)) {
+        status.textContent = error.status === 401 ? "Vui lòng đăng nhập lại để xem đánh giá." : "Bạn không có quyền xem đánh giá này.";
+        more.hidden = true;
+      } else {
+        status.textContent = "Chưa tải được đánh giá.";
+        more.textContent = "Thử lại";
+        more.hidden = false;
+      }
     } finally {
       if (isCurrent()) {
         pending = false;
@@ -187,6 +263,9 @@ export function mountPublicReviews(parent, { productSlug, workshopId }) {
     buttons[0].focus();
   });
   more.addEventListener("click", load);
-  bindPageLifecycle(() => requests.abort(), () => { if (pending && section.isConnected) load(); });
+  bindPageLifecycle(() => {
+    requests.abort();
+    roleAbort?.abort();
+  }, () => { if (pending && section.isConnected) load(); });
   load();
 }

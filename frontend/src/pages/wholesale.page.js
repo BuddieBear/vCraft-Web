@@ -1,3 +1,4 @@
+import { request } from "../api/http.js";
 import { batchPath } from "../components/public-lots.js";
 import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
@@ -42,16 +43,19 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       </div>
       ${journalIndex ? `<p>Tra cứu nhật ký công khai bằng mã lô hoặc quét QR trên sản phẩm.</p>
       <form class="trade-toolbar" data-lookup-lot>
-        <label>Mã lô <input name="code" required pattern="[A-Za-z0-9_\\-]{1,50}" title="Mã lô tối đa 50 ký tự, gồm chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." placeholder="Ví dụ NX-004"></label>
+        <label>Mã lô <input name="code" required pattern="[A-Za-z0-9_\\-]{1,50}" title="Mã lô tối đa 50 ký tự, gồm chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." placeholder="Nhập mã lô trên sản phẩm"></label>
         <button class="button button-primary" type="submit">Xem nhật ký</button>
       </form>
-      <button class="text-button text-link" type="button" data-retail-history aria-haspopup="dialog" hidden>Theo dõi đơn bán lẻ</button>` : ""}
-      ${workshop || bidding ? `<a class="text-link" href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
-    <div class="trade-toolbar">
+      <div class="trade-toolbar" data-journal-order-links hidden>
+        <button class="text-button text-link" type="button" data-retail-history aria-haspopup="dialog" hidden>Theo dõi đơn bán lẻ</button>
+        ${sitePaths.myOrders ? `<a class="text-link" href="${sitePaths.myOrders}" data-my-orders-link hidden>Mở trang đơn hàng đầy đủ</a>` : ""}
+      </div>` : ""}
+      ${workshop || bidding ? `<a class="text-link" data-workshop-catalog-link href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
+    <div class="trade-toolbar" data-wholesale-toolbar hidden>
       <button class="button button-outline" type="button" data-refresh>Tải lại</button>
       <p role="status"></p>
     </div>
-    <div data-wholesale-error></div>
+    <div data-wholesale-error hidden></div>
     <div class="trade-content"></div>`;
   const lookup = container.querySelector("[data-lookup-lot]");
   if (lookup) bindFormErrors(lookup);
@@ -72,11 +76,70 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
   }
   const content = container.querySelector(".trade-content");
   const saveFeedback = (workshop || bidQuoteId) ? mountWholesaleSaveFeedback(container) : undefined;
+  const toolbar = container.querySelector("[data-wholesale-toolbar]");
   const status = container.querySelector("[role=status]");
   const refresh = container.querySelector("[data-refresh]");
+  const catalogLink = container.querySelector("[data-workshop-catalog-link]");
+  const journalOrderLinks = container.querySelector("[data-journal-order-links]");
   const retailHistory = container.querySelector("[data-retail-history]");
+  const myOrdersLink = container.querySelector("[data-my-orders-link]");
   if (retailHistory && openRetailHistory) retailHistory.addEventListener("click", openRetailHistory);
   const errorSlot = container.querySelector("[data-wholesale-error]");
+
+  function syncToolbar() {
+    if (toolbar) toolbar.hidden = Boolean(refresh.hidden && !(status.textContent ?? "").trim());
+  }
+  function setStatus(text) {
+    status.textContent = text;
+    syncToolbar();
+  }
+  function setRefreshHidden(hidden) {
+    refresh.hidden = hidden;
+    syncToolbar();
+  }
+  function setCatalogLinkHidden(hidden) {
+    if (catalogLink) catalogLink.hidden = hidden;
+  }
+  function syncErrorSlot() {
+    errorSlot.hidden = !errorSlot.childElementCount && !(errorSlot.textContent ?? "").trim();
+  }
+  function clearError() {
+    errorSlot.replaceChildren();
+    syncErrorSlot();
+  }
+
+  let recentController;
+  let recentLoaded = false;
+  async function loadRecentLots() {
+    if (!journalIndex || !lookup || recentLoaded) return;
+    recentController?.abort();
+    const controller = recentController = new AbortController();
+    try {
+      const result = await request("/traceability/public/recent", { signal: controller.signal });
+      if (controller.signal.aborted || lookup.isConnected === false) return;
+      const lots = Array.isArray(result?.data)
+        ? result.data.filter(lot => typeof lot?.batchCode === "string" && lot.batchCode.trim())
+        : [];
+      recentLoaded = true;
+      if (!lots.length) return;
+      const codeInput = lookup.elements?.namedItem?.("code") ?? lookup.querySelector?.('input[name="code"]');
+      if (codeInput) codeInput.placeholder = "Ví dụ " + lots[0].batchCode;
+      const chips = document.createElement("nav");
+      chips.className = "lot-quick-chips";
+      chips.setAttribute("aria-label", "Lô sản xuất công khai gần đây");
+      for (const lot of lots) {
+        const link = document.createElement("a");
+        link.className = "lot-chip";
+        link.href = batchPath(lot.batchCode);
+        const productName = typeof lot.product?.name === "string" ? lot.product.name.trim() : "";
+        link.textContent = productName ? `${lot.batchCode} · ${productName}` : lot.batchCode;
+        chips.append(link);
+      }
+      lookup.after(chips);
+    } catch {
+      // Silent fallback: keep neutral placeholder and render zero chip containers.
+    }
+  }
   const requiredRole = bidding || workshop ? "Nghệ nhân" : journal || quoteId ? "Người mua đã tạo yêu cầu" : "Người mua hoặc Ban quản lý";
   let activeLoad;
   let visibleView;
@@ -94,6 +157,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     const locked = busy || loading || mutations.pending;
     if (locked) restoreFocus ??= keepFocus(status);
     refresh.disabled = content.inert = locked;
+    syncToolbar();
     if (!locked) {
       restoreFocus?.();
       restoreFocus = undefined;
@@ -181,7 +245,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     restoreFocus ??= keepFocus(status);
     busy = true;
     syncControls();
-    status.textContent = "";
+    setStatus("");
     try {
       await mutations.run(control, async ({ keepLocked }) => {
         const result = await action();
@@ -203,7 +267,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           } else if (refreshed) {
             const view = visibleView;
             await refreshed;
-            if (profile === account.profile && view === visibleView) status.textContent = message;
+            if (profile === account.profile && view === visibleView) setStatus(message);
           } else await load(message, savedScrollY);
           saved = true;
           if (fields && !paused && profile === account.profile) saveFeedback?.success(message);
@@ -234,7 +298,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         if (conflictReload) {
           const refreshed = listKey && refreshLists(visibleView?.reloadLists, [listKey]);
           if (refreshed) {
-            status.textContent = failure.message;
+            setStatus(failure.message);
             await refreshed;
           } else await load(failure.message, savedScrollY);
         } else {
@@ -253,6 +317,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
 
   function showLoadError(options) {
     errorSlot.replaceChildren(createErrorState({ requiredRole, live: "assertive", ...options }));
+    syncErrorSlot();
   }
 
   let paused = false;
@@ -262,7 +327,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     const controller = activeLoad = new AbortController();
     const { signal } = controller;
     const root = document.createDocumentFragment();
-    errorSlot.replaceChildren();
+    clearError();
     loading = true;
     syncControls();
     const skeleton = !content.childElementCount && createSkeleton("card-list", { count: 2 });
@@ -270,15 +335,16 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       content.append(skeleton);
       signal.addEventListener("abort", () => skeleton.remove(), { once: true });
     }
-    refresh.hidden = true;
-    status.textContent = "Đang xác minh tài khoản…";
+    setRefreshHidden(true);
+    setCatalogLinkHidden(false);
+    setStatus("Đang xác minh tài khoản…");
     let profile;
     try {
       profile = account.profile ?? await account.resolveProfile();
     } catch (error) {
       if (signal.aborted) return;
       discardView();
-      status.textContent = "";
+      setStatus("");
       showLoadError({ error, onRetry: () => load() });
       loading = false;
       syncControls();
@@ -294,8 +360,12 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     }
     loading = Boolean(profile);
     syncControls();
-    refresh.hidden = !profile;
-    if (retailHistory) retailHistory.hidden = profile?.role !== "BUYER" || !openRetailHistory;
+    setRefreshHidden(!profile);
+    const showRetailHistory = profile?.role === "BUYER" && Boolean(openRetailHistory);
+    const showMyOrders = profile?.role === "BUYER" && Boolean(myOrdersLink);
+    if (retailHistory) retailHistory.hidden = !showRetailHistory;
+    if (myOrdersLink) myOrdersLink.hidden = !showMyOrders;
+    if (journalOrderLinks) journalOrderLinks.hidden = !showRetailHistory && !showMyOrders;
     if (!profile) {
       discardView();
       if (journalIndex) {
@@ -326,12 +396,12 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       } else {
         showLoadError({ kind: "auth", title: "Đăng nhập để xem " + title.toLowerCase() });
       }
-      status.textContent = "";
+      setStatus("");
       loading = false;
       syncControls();
       return;
     }
-    status.textContent = journal ? "Đang tải nhật ký lô…" : workshop ? "Đang tải hồ sơ xưởng…" : "Đang tải yêu cầu…";
+    setStatus(journal ? "Đang tải nhật ký lô…" : workshop ? "Đang tải hồ sơ xưởng…" : "Đang tải yêu cầu…");
     try {
       const reloadLists = new Map();
       const initialLists = visibleView ? [] : null;
@@ -355,25 +425,29 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       };
       if (journalIndex && profile.role !== "BUYER") {
         discardView();
-        status.textContent = "";
+        setStatus("");
         const artisan = profile.role === "ARTISAN";
         const link = document.createElement("a");
         link.className = "button button-primary";
         link.href = artisan ? sitePaths.bidding + "#don-phan-cong" : sitePaths.wholesale;
         link.textContent = artisan ? "Xem đơn được phân công" : "Điều phối đặt sỉ";
         content.append(paragraph("Nhật ký đơn đặt sỉ dành cho tài khoản người mua."), link);
-        refresh.hidden = true;
+        setRefreshHidden(true);
         return;
       }
       if (quoteId && profile.role !== "BUYER") {
         discardView();
-        status.textContent = "";
+        setStatus("");
+        setRefreshHidden(true);
+        setCatalogLinkHidden(true);
         showLoadError({ kind: "forbidden" });
         return;
       }
       if ((bidding || workshop) && profile.role !== "ARTISAN") {
         discardView();
-        status.textContent = "";
+        setStatus("");
+        setRefreshHidden(true);
+        setCatalogLinkHidden(true);
         showLoadError({ kind: "forbidden" });
         return;
       }
@@ -412,7 +486,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       preserveScroll(() => {
         content.replaceChildren(root);
         breadcrumb?.setCurrent(currentLabel ?? breadcrumbLabel);
-        status.textContent = message || "";
+        setStatus(message || "");
       }, savedScrollY);
       if (focusAssignments) {
         content.querySelector("#don-phan-cong")?.scrollIntoView();
@@ -422,7 +496,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       if (!signal.aborted) {
         controller.abort();
         if ([401, 403, 404].includes(error.status)) discardView();
-        status.textContent = message ? message + " Chưa tải lại được dữ liệu." : "";
+        if (error.status === 403) {
+          setRefreshHidden(true);
+          setCatalogLinkHidden(true);
+        }
+        setStatus(message ? message + " Chưa tải lại được dữ liệu." : "");
         showLoadError({
           error, onRetry: () => load(), actions: error.status === 404
             ? [{ label: "Về danh sách", href: journal ? sitePaths.journal : bidding ? sitePaths.bidding : sitePaths.wholesale }]
@@ -443,7 +521,12 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     updateMetadata();
     activeLoad?.abort();
     visibleView?.controller.abort();
-  }, () => { paused = false; load(); });
+    recentController?.abort();
+  }, () => {
+    paused = false;
+    load();
+    if (!recentLoaded) loadRecentLots();
+  });
   account.onChange(() => { saveFeedback?.clear(); pages.clear(); openSections.clear(); discardView(); load(); });
   const edited = new WeakSet();
   function markEdited(event) {
@@ -477,7 +560,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           if (!view?.reloadLists.size || !refreshLists(view.reloadLists)) load();
         }
       }
-      catch (error) { if (view === visibleView) status.textContent = error.message; }
+      catch (error) { if (view === visibleView) setStatus(error.message); }
       finally { confirming = false; syncControls(); }
       return;
     }
@@ -486,8 +569,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       load();
       return;
     }
-    status.textContent = "";
+    setStatus("");
   });
+  syncToolbar();
+  syncErrorSlot();
+  loadRecentLots();
   load();
 }
 

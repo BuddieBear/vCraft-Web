@@ -1,6 +1,6 @@
 import { mountReferenceShowroom, mountReferenceWorkshops } from "./workshop-reference.page.js";
 import { mediaUrl, request } from "../api/http.js";
-import { sitePaths } from "../site-paths.js";
+import { sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { card, mountPageList, paragraph } from "./wholesale/view.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
@@ -8,9 +8,9 @@ import { createErrorState } from "../components/ui-states.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { workshopCover } from "../components/workshop-cover.js";
 
-export function renderArtisans(container, referenceSlug) {
+export function renderArtisans(container, referenceSlug, routeWorkshopId) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
-  const workshopId = new URLSearchParams(location.search).get("xuong");
+  const workshopId = routeWorkshopId || new URLSearchParams(location.search).get("xuong");
   if (workshopId) {
     const requests = createLatestRequest();
     let pending = false;
@@ -31,7 +31,10 @@ export function renderArtisans(container, referenceSlug) {
       <a class="text-link" href="${sitePaths.map}">Bản đồ làng nghề</a>
     </div>
     <section class="workshop-directory trade-list-section" aria-labelledby="registered-workshops-title">
-      <h2 id="registered-workshops-title">Xưởng đã xác minh trên vCraft</h2>
+      <div class="workshop-directory-head">
+        <h2 id="registered-workshops-title">Xưởng đã xác minh trên vCraft</h2>
+        <p class="workshop-directory-note">Các xưởng có tài khoản đã được Ban quản lý duyệt, hỗ trợ đặt mua và đánh giá trực tiếp trên nền tảng.</p>
+      </div>
     </section>
     <section class="reference-workshops" aria-labelledby="reference-workshops"></section>`;
   let directory;
@@ -50,7 +53,7 @@ export function renderArtisans(container, referenceSlug) {
           entry.append(paragraph(visitorStatus(workshop)));
           const link = document.createElement("a");
           link.className = "text-link";
-          link.href = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
+          link.href = verifiedWorkshopPath(workshop.id);
           link.textContent = "Xem hồ sơ và sản phẩm";
           entry.append(link);
         }
@@ -67,6 +70,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     <h1 id="artisans-title" class="page-title">Hồ sơ xưởng</h1>
     <p class="reference-status" role="status">Đang tải hồ sơ…</p>
     <article class="trade-card workshop-showroom" hidden>
+      <p class="workshop-scope-badge is-verified">Tài khoản xưởng đã xác minh trên vCraft</p>
       <div data-workshop-cover></div>
       <p class="workshop-address"></p>
       <p class="workshop-hours"></p>

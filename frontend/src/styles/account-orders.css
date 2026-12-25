@@ -177,15 +177,30 @@
   background: var(--mist);
 }
 
-#don-ban-le .retail-filter-bar { margin: 0; }
+#don-ban-le .retail-filter-bar { display: grid; gap: 12px; margin: 0; padding-block: 4px; }
+#don-ban-le .retail-search-row { align-items: center; gap: 10px 12px; }
 #don-ban-le .retail-search-row .search-field { flex: 1 1 18rem; }
-#don-ban-le .retail-sort-field { flex: 0 1 14rem; }
+#don-ban-le .retail-sort-field {
+  flex: 0 1 17rem;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px 6px;
+}
+#don-ban-le .retail-filter-label {
+  flex: none;
+  color: var(--soft-ink);
+  font-size: .88rem;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+}
 #don-ban-le .retail-search-row :is(.search-field, .sort-field) {
   min-height: 46px;
   border-radius: 6px;
 }
 
 #don-ban-le .retail-search-row :is(input, select) { min-height: 44px; font-size: 1rem; }
+#don-ban-le .retail-sort-field select { padding: 8px 10px 8px 4px; line-height: 1.4; }
 #don-ban-le .retail-status-tab { min-width: 0; min-height: 44px; text-align: start; }
 #don-ban-le .retail-status-tab[aria-pressed="true"] {
   background: var(--rust);
@@ -265,4 +280,394 @@
   #don-ban-le .retail-search-row > .button { min-width: 0; padding-inline: 8px; }
   #don-ban-le .retail-status-tab { justify-content: space-between; padding-inline: 8px; }
   #don-ban-le .retail-order .account-form > .button { flex-basis: 100%; }
+}
+
+/* Shared order financial breakdown */
+.order-finance-summary {
+  margin-block: 4px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--rust);
+  border-radius: 6px;
+  background: var(--mist);
+  color: var(--ink);
+  font-size: .92rem;
+  line-height: 1.5;
+}
+
+/* Cart drawer order history navigation */
+.cart-orders-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.cart-full-history-link {
+  min-height: 44px;
+  color: var(--rust);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Standalone buyer order history */
+#don-hang-cua-toi {
+  max-width: 76rem;
+  padding-block: clamp(24px, 4vw, 56px);
+  overflow-wrap: anywhere;
+}
+
+#don-hang-cua-toi > .section-heading { margin-bottom: 18px; }
+#don-hang-cua-toi #buyer-orders-title { color: var(--indigo); }
+#don-hang-cua-toi .buyer-order-back { margin-bottom: 16px; }
+#don-hang-cua-toi .buyer-order-back .button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+#don-hang-cua-toi .buyer-detail-status:not(:empty) { margin-bottom: 12px; }
+
+#don-hang-cua-toi .retail-toolbar {
+  padding: clamp(12px, 2vw, 20px);
+  margin-block: 0 20px;
+  border: 1px solid var(--line);
+  background: var(--mist);
+}
+
+#don-hang-cua-toi .retail-filter-bar { margin: 0; }
+#don-hang-cua-toi .retail-search-row .search-field { flex: 1 1 18rem; }
+#don-hang-cua-toi .retail-sort-field { flex: 0 1 14rem; }
+#don-hang-cua-toi .retail-search-row :is(.search-field, .sort-field) {
+  min-height: 46px;
+  border-radius: 6px;
+}
+#don-hang-cua-toi .retail-search-row :is(input, select) { min-height: 44px; font-size: 1rem; }
+#don-hang-cua-toi .retail-status-tab { min-width: 0; min-height: 44px; text-align: start; }
+#don-hang-cua-toi .retail-status-tab[aria-pressed="true"] {
+  background: var(--rust);
+  border-color: var(--rust);
+}
+#don-hang-cua-toi .retail-status-tab .tab-count { flex: none; }
+#don-hang-cua-toi .retail-status-tab[aria-pressed="true"] .tab-count { color: var(--rust); }
+
+@media (hover: hover) {
+  #don-hang-cua-toi .retail-status-tab:enabled[aria-pressed="false"]:hover { background: var(--cream); }
+}
+
+#don-hang-cua-toi .cart-order-list { gap: clamp(12px, 2vw, 20px); }
+#don-hang-cua-toi .cart-order-card {
+  padding: clamp(14px, 2.5vw, 24px);
+  border-inline-start: 3px solid var(--rust);
+  border-radius: 8px;
+  background: var(--white);
+}
+#don-hang-cua-toi .cart-order-header strong {
+  color: var(--indigo);
+  font-size: clamp(1.1rem, 2vw, 1.35rem);
+}
+#don-hang-cua-toi .cart-order-detail summary {
+  min-height: 44px;
+  padding-block: 12px;
+  color: var(--rust);
+}
+#don-hang-cua-toi .cart-order-detail .order-lot {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-start: 8px;
+}
+#don-hang-cua-toi .cart-order-card > .button { min-height: 44px; }
+#don-hang-cua-toi .retail-pagination { justify-content: center; margin-top: 20px; }
+
+/* Lot journal quick filter chips (used on /nhat-ky-lo) */
+.lot-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+
+.lot-quick-chips :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--indigo);
+  font-size: .92rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lot-quick-chips :is(a, button):is([aria-pressed="true"], [aria-current="page"], .is-active) {
+  border-color: var(--rust);
+  background: var(--rust);
+  color: var(--white);
+}
+
+.lot-quick-chips :is(a, button):focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .lot-quick-chips :is(a, button):not([aria-pressed="true"], [aria-current="page"], .is-active):hover {
+    background: var(--cream);
+  }
+}
+
+@media (max-width: 480px) {
+  #don-hang-cua-toi .retail-search-row,
+  #don-hang-cua-toi .retail-status-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  #don-hang-cua-toi .retail-search-row > label { grid-column: 1 / -1; }
+  #don-hang-cua-toi .retail-search-row > .button { min-width: 0; padding-inline: 8px; }
+  #don-hang-cua-toi .retail-status-tab { justify-content: space-between; padding-inline: 8px; }
+}
+
+/* Phase 7 admin bank transfer reconciliation form */
+#don-ban-le .retail-order .reconcile-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 10px 12px;
+  margin-block: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+#don-ban-le .retail-order .reconcile-form-title {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--indigo);
+  font: 700 1rem / 1.3 var(--serif);
+}
+
+#don-ban-le .retail-order .reconcile-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--indigo);
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+#don-ban-le .retail-order .reconcile-form input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: .95rem;
+}
+
+#don-ban-le .retail-order .reconcile-form input:focus {
+  border-color: var(--rust);
+  box-shadow: var(--focus-ring);
+}
+
+#don-ban-le .retail-order .reconcile-form > .button {
+  align-self: end;
+  min-height: 44px;
+}
+
+#don-ban-le .retail-order .reconcile-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+  min-height: 0;
+}
+
+#don-ban-le .retail-order .reconcile-feedback:empty {
+  display: none;
+}
+
+/* Phase 7 standalone payment result page (/thanh-toan) */
+#thanh-toan {
+  max-width: 52rem;
+  padding-block: clamp(24px, 4vw, 56px);
+  overflow-wrap: anywhere;
+}
+
+#thanh-toan > .section-heading {
+  margin-bottom: 18px;
+}
+
+#thanh-toan #payment-result-title {
+  color: var(--indigo);
+}
+
+.payment-result-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--rust);
+  border-radius: 10px;
+  background: var(--white);
+}
+
+.payment-result-card.is-paid {
+  border-inline-start-color: var(--status-success-line);
+}
+
+.payment-result-card.is-pending {
+  border-inline-start-color: var(--status-warning-line);
+}
+
+.payment-result-card.is-failed,
+.payment-result-card.is-expired {
+  border-inline-start-color: var(--status-danger-line);
+}
+
+.payment-result-card.is-refunded {
+  border-inline-start-color: var(--status-info-line);
+}
+
+.payment-result-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.payment-result-heading {
+  margin: 0;
+  color: var(--indigo);
+  font: 700 clamp(1.25rem, 2.5vw, 1.65rem) / 1.25 var(--serif);
+}
+
+.payment-result-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border: 1px solid var(--status-neutral-line);
+  border-radius: 999px;
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-ink);
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.payment-result-badge.is-paid {
+  border-color: var(--status-success-line);
+  background: var(--status-success-bg);
+  color: var(--status-success-ink);
+}
+
+.payment-result-badge.is-pending {
+  border-color: var(--status-warning-line);
+  background: var(--status-warning-bg);
+  color: var(--status-warning-ink);
+}
+
+.payment-result-badge.is-failed,
+.payment-result-badge.is-expired {
+  border-color: var(--status-danger-line);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-ink);
+}
+
+.payment-result-badge.is-refunded {
+  border-color: var(--status-info-line);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+}
+
+.payment-result-message {
+  margin: 0;
+  color: var(--ink);
+  font-size: .96rem;
+  line-height: 1.55;
+}
+
+.payment-result-server-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--mist);
+  color: var(--soft-ink);
+  font-size: .88rem;
+  line-height: 1.45;
+}
+
+.payment-result-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+
+.payment-result-details dt {
+  color: var(--soft-ink);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.payment-result-details dd {
+  margin: 2px 0 0;
+  color: var(--indigo);
+  font-size: .94rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.payment-result-refunds {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.payment-result-refunds h3 {
+  margin: 0;
+  color: var(--indigo);
+  font: 700 1rem / 1.3 var(--serif);
+}
+
+.payment-result-refunds ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  color: var(--soft-ink);
+  font-size: .88rem;
+  line-height: 1.5;
+}
+
+.payment-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.payment-result-actions .button {
+  min-height: 44px;
+}
+
+.payment-result-feedback {
+  margin: 0;
+}
+
+.payment-result-feedback:empty {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .payment-result-actions .button {
+    flex: 1 1 100%;
+  }
+  #don-ban-le .retail-order .reconcile-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

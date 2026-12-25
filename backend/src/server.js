@@ -1,6 +1,6 @@
 import { app } from "./app.js";
-import { mockPaymentsEnabled } from "./config/payment.js";
-import { expireMockPayments } from "./services/payment.service.js";
+import { onlinePaymentsEnabled } from "./config/payment.js";
+import { expirePendingPayments } from "./services/payment.service.js";
 import { prisma } from "./database/prisma.js";
 import { jwtSecret } from "./config/security.js";
 import { parseHost, parsePort } from "./config/network.js";
@@ -15,8 +15,8 @@ const server = app.listen(port, host, () => {
     console.log(`vCraft API listening on http://${displayHost}:${port}`);
 });
 
-if (mockPaymentsEnabled()) {
-    const sweep = () => expireMockPayments().catch(() => console.error("Payment expiry sweep failed."));
+if (onlinePaymentsEnabled()) {
+    const sweep = () => expirePendingPayments().catch(() => console.error("Payment expiry sweep failed."));
     const timer = setInterval(sweep, 30_000);
     timer.unref();
     server.once("close", () => clearInterval(timer));
