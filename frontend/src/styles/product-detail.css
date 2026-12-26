@@ -1,0 +1,164 @@
+/* Both the silk reference and retail routes mount the same detail grid. */
+.product-detail-page .detail-grid {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(32px, 4vw, 64px);
+  align-items: start;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+.product-detail-page .detail-no-image {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.product-detail-page .detail-visual {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  background: transparent;
+}
+
+.product-detail-page .detail-image {
+  display: block;
+  max-height: clamp(360px, 70dvh, 680px);
+  background: var(--paper);
+  border-radius: 8px;
+}
+
+.product-detail-page .detail-visual figcaption {
+  justify-self: start;
+  text-align: left;
+  line-height: 1.5;
+}
+
+.product-detail-page .detail-gallery-thumbs {
+  justify-content: start;
+  margin-top: 4px;
+}
+
+.product-detail-page .detail-thumb-btn[aria-pressed="true"] {
+  border-color: var(--rust);
+  background: transparent;
+}
+
+.product-detail-page .detail-copy {
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(0px, 2vw, 28px) 0 0;
+  gap: 18px;
+}
+
+.product-detail-page .detail-heading .eyebrow {
+  color: var(--indigo);
+  font-size: .96rem;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 650;
+}
+
+.product-detail-page .unique-badge { justify-self: start; }
+
+.product-detail-page .detail-copy h1 {
+  margin: 0;
+  color: var(--indigo);
+  font-size: clamp(1.85rem, 3.25vw, 3rem);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+
+.product-detail-page .detail-price {
+  margin-top: 6px;
+  color: var(--rust);
+  font-size: clamp(1.3rem, 2vw, 1.65rem);
+  line-height: 1.35;
+}
+
+.product-detail-page .detail-source { line-height: 1.5; }
+
+/* Keep the purchasing controls and their feedback together above long stories. */
+.product-detail-page .detail-copy > :is(.product-description, .detail-specs, .detail-story) {
+  order: 1;
+}
+
+.product-detail-page .detail-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.product-detail-page .detail-actions .button {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: 12px;
+  font-size: .94rem;
+}
+
+.product-detail-page .detail-actions .button-primary {
+  flex-basis: 100%;
+  color: var(--paper);
+  background: var(--rust);
+  border-color: var(--rust);
+}
+
+.product-detail-page .detail-actions .button-primary:is(:hover, :focus-visible):enabled,
+.product-detail-page .detail-actions a.button-primary:is(:hover, :focus-visible) {
+  background: var(--indigo);
+  border-color: var(--indigo);
+}
+
+.product-detail-page .detail-role-note { margin: 0; }
+.product-detail-page .detail-specs dt { flex-shrink: 0; }
+.product-detail-page .detail-story { border-color: var(--rust); }
+
+/* Separate the workshop's batch records from the general production guide. */
+.product-detail-page .detail-journal {
+  border-inline-start: 3px solid var(--rust);
+  padding-inline-start: clamp(14px, 2vw, 30px);
+  line-height: 1.65;
+}
+
+.product-detail-page .product-lots { margin: 0; }
+.product-detail-page .product-lots ul { margin-bottom: 0; }
+.product-detail-page .lot-timeline { margin-bottom: 0; }
+.product-detail-page .product-lots .text-link { max-width: 100%; }
+
+.product-detail-page :is(.product-lots, .production-guide) h2 {
+  margin-bottom: 10px;
+  color: var(--indigo);
+  font: 500 clamp(1.5rem, 2.5vw, 2.15rem)/1.25 var(--serif);
+}
+
+.product-detail-page .lot-timeline h2 { font-size: 1.3rem; }
+
+.product-detail-page .detail-grid > .production-guide {
+  padding: clamp(24px, 3vw, 40px) 0 0;
+}
+
+.product-detail-page .production-steps details {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.product-detail-page .production-steps summary { padding: 12px 4px; }
+.product-detail-page .production-steps details[open] summary,
+.product-detail-page .production-steps summary:is(:hover, :focus-visible) {
+  background: var(--mist);
+}
+
+.product-detail-page .production-step-body { padding: 16px 0; }
+.product-detail-page .production-step-body img { height: auto; }
+
+@media (max-width: 740px) {
+  .product-detail-page { padding-top: 12px; }
+  .product-detail-page .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .product-detail-page .detail-image { max-height: clamp(240px, 42dvh, 420px); }
+  .product-detail-page .detail-copy { padding: 0; gap: 14px; }
+  .product-detail-page .detail-thumb-btn { width: 54px; height: 54px; }
+  .product-detail-page .detail-actions .button-outline { flex-basis: 8rem; }
+}

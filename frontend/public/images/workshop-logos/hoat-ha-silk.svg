@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 278">
+  <title>Hoạt Hà Silk</title>
+  <rect width="480" height="278" rx="12" fill="#fffdf8"/>
+  <path d="M56 139h90m188 0h90" stroke="#c88439" stroke-opacity=".38"/>
+  <circle cx="240" cy="106" r="62" fill="#8b3924"/>
+  <g transform="translate(192 64)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 52q15-30 27-30t27 30 M15 53h66 M33 53V40m30 13V40 M29 63h38" stroke="#fff8e9" stroke-width="3.5"/>
+    <path d="M34 77h28" stroke="#c88439" stroke-width="2.5"/>
+  </g>
+  <text x="240" y="219" text-anchor="middle" font-family="Times New Roman, serif" font-weight="bold" font-size="36" fill="#8b3924">Hoạt Hà Silk</text>
+</svg>

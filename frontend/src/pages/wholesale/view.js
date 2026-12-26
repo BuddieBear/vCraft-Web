@@ -16,10 +16,10 @@ export const quoteFilterStatuses = ["ALL", ...openQuoteStates, "BUYER_ACCEPTED",
 export const hasQuoteJournal = status => quoteSteps.indexOf(status) >= quoteSteps.indexOf("BUYER_ACCEPTED");
 
 export function quoteProgress(status) {
-  if (status === "CANCELLED") return paragraph(wholesaleStatusLabel(status));
+  if (status === "CANCELLED") return statusPill(status);
   const steps = status === "PENDING_DISPATCH" ? [status, ...quoteSteps.slice(1)] : quoteSteps;
   const current = steps.indexOf(status);
-  if (current < 0) return paragraph(wholesaleStatusLabel(status));
+  if (current < 0) return statusPill(status);
   const list = document.createElement("ol");
   list.className = "quote-progress";
   list.setAttribute("aria-label", "Tiến độ đặt sỉ");
@@ -91,6 +91,21 @@ export function quoteMeta(record) {
 export const quoteExpired = quote => (daysUntilDeadline(quote.deadline) ?? 0) < 0;
 export const progressStatus = quote => openQuoteStates.includes(quote.status) && quoteExpired(quote) ? "EXPIRED" : quote.status;
 export const quoteLabel = quote => progressStatus(quote) === "EXPIRED" ? "Đã hết hạn" : wholesaleStatusLabel(quote.status);
+
+export function statusPill(status, label = wholesaleStatusLabel(status)) {
+  const badge = document.createElement("span");
+  badge.className = "quote-status-pill";
+  badge.dataset.status = status;
+  badge.textContent = label;
+  return badge;
+}
+
+export function markQuoteCard(panel, status, label) {
+  const summary = panel.querySelector(":scope > p");
+  summary.className = "quote-card-summary";
+  summary.prepend(statusPill(status, label), " ");
+}
+
 export function allocationPreview(output, quote, bids, allocations) {
   if (!allocations.length) {
     output.textContent = "Chọn một báo giá để giao toàn bộ hoặc chọn nhiều báo giá để chia số lượng.";
@@ -429,10 +444,10 @@ export function paragraph(text) {
   return p;
 }
 
-export function card(target, title, subtitle) {
+export function card(target, title, subtitle, heading = "h3") {
   const panel = document.createElement("article");
   panel.className = "trade-card";
-  const h = document.createElement("h3");
+  const h = document.createElement(heading);
   h.textContent = title;
   panel.append(h, paragraph(subtitle));
   target.append(panel);

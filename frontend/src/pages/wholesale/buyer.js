@@ -12,7 +12,7 @@ import { createAttachmentUploader } from "../../api/media.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, get, hasQuoteJournal, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 
 const broadcastConfirmation = {
@@ -141,8 +141,9 @@ async function draftSource(query, signal) {
 }
 
 export async function buyerView(root, { form, query, list, signal }) {
-  const create = card(root, "Tạo yêu cầu", "Gửi yêu cầu để nhận báo giá. Bạn sẽ chọn xưởng và chốt giá trước khi sản xuất.");
-  const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.");
+  const create = card(root, "Tạo yêu cầu", "Gửi yêu cầu để nhận báo giá. Bạn sẽ chọn xưởng và chốt giá trước khi sản xuất.", "h2");
+  create.classList.add("quote-create");
+  const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.", "h2");
   const shortcut = document.createElement("a");
   shortcut.className = "text-link";
   shortcut.href = "#yeu-cau-cua-ban";
@@ -163,7 +164,7 @@ export async function buyerView(root, { form, query, list, signal }) {
         link.className = "text-link";
         link.href = quotePagePath(quote.id);
         link.textContent = quote.title;
-        item.append(link, paragraph(quoteLabel(quote)), quoteMeta(quote));
+        item.append(link, statusPill(progressStatus(quote), quoteLabel(quote)), quoteMeta(quote));
         if (hasQuoteJournal(quote.status)) item.append(journalLink(quote.id));
         items.append(item);
       }
@@ -190,7 +191,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>
     <label>Ảnh mẫu / logo đính kèm (tối đa 4 ảnh)<input name="attachments" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
     <label>Hoặc dán liên kết ảnh mẫu<input name="attachmentUrl" type="url" maxlength="500" placeholder="https://…" pattern="https?://.+" title="Nhập liên kết bắt đầu bằng http:// hoặc https://"></label>
-    <label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Màu, kích thước, yêu cầu cá nhân hóa hoặc thời gian mong muốn"></textarea></label>
+    <label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>
     <fieldset class="quote-workshops">
       <legend>Hình thức gửi yêu cầu</legend>
       <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng nhận trực tiếp</label>
@@ -310,7 +311,8 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   const quote = await get(path, signal);
   if (signal.aborted) return;
   setBreadcrumbLabel?.(quote.title, quote.id);
-  const panel = card(root, quote.title, quoteLabel(quote) + " · " + quote.targetQuantity + " sản phẩm");
+  const panel = card(root, quote.title, quote.targetQuantity + " sản phẩm", "h2");
+  markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
   panel.classList.add("quote-detail");
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
@@ -373,7 +375,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     const due = new Date(quote.deadline).getTime();
     const today = new Date(vietnamToday() + "T00:00:00Z").getTime();
     let sumErrorField;
-    const bids = form("", "Chốt báo giá", async values => {
+    async function prepareAcceptance(values, trigger) {
       const bidIds = values.getAll("bid");
       if (!bidIds.length) throw Object.assign(new Error("Chọn ít nhất một báo giá."), { fields: [{ name: "bid", message: "Chọn ít nhất một báo giá." }] });
       const limit = Math.min(quote.targetQuantity, 100);
@@ -394,16 +396,22 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         workshopName(options.find(bid => bid.id === bidId)) + " × " + quantity);
       if (!await confirmAction({
         title: "Chốt báo giá đã chọn?", message: summary.join(", ") + ". " + preview.textContent,
-        confirmLabel: "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal,
+        confirmLabel: "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
       }) || signal.aborted || !bids.isConnected) return false;
-      await write(path + "/accept", { bidIds, allocations, bidVersions });
+      return { bidIds, allocations, bidVersions };
+    }
+    const bids = form("", "Chốt báo giá", async payload => {
+      await write(path + "/accept", payload);
       return quoteJournalPath(quote.id);
-    });
+    }, { primary: true, prepare: prepareAcceptance });
     const choices = [];
     const preview = paragraph("");
+    preview.className = "quote-allocation-preview";
     preview.setAttribute("aria-live", "polite");
     bids.querySelector('button[type="submit"]').before(paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫."), preview);
     for (const bid of options) {
+      const option = document.createElement("div");
+      option.className = "quote-bid-option";
       const label = document.createElement("label");
       label.className = "trade-choice";
       const choice = document.createElement("input");
@@ -411,8 +419,29 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       choice.name = "bid";
       choice.value = bid.id;
       const late = today + bid.proposedCompletionDays * 86400000 > due;
-      label.append(choice, bidText(bid) + (bid.note ? " · " + bid.note : "") + (late ? " · Thời gian sản xuất vượt ngày cần hàng" : ""));
-      if (bid.sampleImages?.length) label.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
+      const details = document.createElement("span");
+      const name = document.createElement("strong");
+      name.textContent = workshopName(bid);
+      const price = document.createElement("span");
+      price.textContent = "Tổng giá chào · " + formatPrice(bid.proposedPrice);
+      const duration = document.createElement("span");
+      duration.textContent = `Thời gian hoàn thành · ${bid.proposedCompletionDays} ngày`;
+      details.append(name, price, duration);
+      if (late) {
+        const warning = document.createElement("span");
+        warning.className = "quote-bid-warning";
+        warning.textContent = "Thời gian sản xuất vượt ngày cần hàng";
+        details.append(warning);
+      }
+      if (bid.note) {
+        const note = document.createElement("span");
+        note.className = "quote-bid-note";
+        note.textContent = bid.note;
+        details.append(note);
+      }
+      label.append(choice, details);
+      option.append(label);
+      if (bid.sampleImages?.length) option.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
       const allocation = document.createElement("label");
       const quantity = document.createElement("input");
       quantity.type = "number";
@@ -421,7 +450,8 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       quantity.max = String(quote.targetQuantity);
       quantity.required = true;
       allocation.append("Số lượng giao cho " + workshopName(bid), quantity);
-      bids.querySelector('button[type="submit"]').before(label, allocation);
+      option.append(allocation);
+      preview.before(option);
       choices.push({ choice, allocation, quantity });
     }
     function syncQuantities() {
@@ -445,7 +475,8 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     for (const bid of quote.bids) {
       if (unavailable.includes(bid)) continue;
       const block = document.createElement("div");
-      block.append(paragraph(bidText(bid) + " · " + wholesaleStatusLabel(bid.status)));
+      block.className = "quote-bid-option";
+      block.append(paragraph(bidText(bid)), statusPill(bid.status));
       if (bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá"));
       panel.append(block);
     }

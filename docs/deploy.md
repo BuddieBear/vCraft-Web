@@ -19,7 +19,9 @@ Sao chép [`.env.example`](../.env.example) sang `.env` (hoặc cấu hình bi�
 | `JWT_SECRET` | Chuỗi ngẫu nhiên ít nhất 32 byte UTF-8, không dùng giá trị mẫu và không chứa `CHANGE_ME`. Tạo bằng `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. |
 | `QR_BASE_URL` | URL gốc `http://` hoặc `https://` không kèm user, query hay `#`, ví dụ `https://vcraft.example/trace`. Đặt đúng domain truy cập thật trước khi tạo mã QR cho điện thoại quét. |
 | `UPLOAD_DIR` | Thư mục lưu ảnh tải lên (mặc định `storage/uploads`, trong Docker đặt `/app/storage/uploads`). Cần nằm trên ổ đĩa bền vững vì chứa cả ảnh công khai (`/uploads/...`) và ảnh lô sỉ riêng (`private-batches/`). |
-| `PUBLIC_APP_URL`, `PASSWORD_RESET_FROM`, `RESEND_API_KEY` | Tùy chọn cho tính năng đặt lại mật khẩu qua Resend. Ở `NODE_ENV=production`, phải khai báo đủ cả 3 (`PUBLIC_APP_URL` dùng `https://` không có path/query/hash, `PASSWORD_RESET_FROM` thuộc tên miền đã xác minh); nếu thiếu, API từ chối yêu cầu đặt lại mật khẩu với `503 RESET_MAIL_UNAVAILABLE`. |
+| `PUBLIC_APP_URL`, `PASSWORD_RESET_FROM`, `RESEND_API_KEY` | Khai báo đủ cả 3 để gửi email qua Resend. Ở `NODE_ENV=production`, `PUBLIC_APP_URL` phải dùng `https://` và chỉ gồm origin, còn `PASSWORD_RESET_FROM` phải thuộc tên miền đã xác minh. Thiếu cấu hình thì API trả `503 RESET_MAIL_UNAVAILABLE`. |
+
+Khi chạy `npm start` ở môi trường development với cả `PASSWORD_RESET_FROM` và `RESEND_API_KEY` để trống, gửi yêu cầu khôi phục bằng tài khoản thử rồi mở liên kết in trong terminal của máy chủ. Liên kết dùng địa chỉ `127.0.0.1` với cổng `PORT` của ứng dụng và hết hạn sau 15 phút.
 
 Lưu ý thêm:
 - **Cùng origin (`CORS_ALLOWED_ORIGINS`):** Để trống khi giao diện và API phục vụ từ cùng một máy chủ Express (trong `production`, để trống mặc định không cho phép cross-origin).

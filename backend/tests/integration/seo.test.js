@@ -38,6 +38,17 @@ test("SEO documents follow publication, storefront and private access rules", as
         const product = await prisma.product.create({ data: {
             artisanId: artisan.id, slug: "seo82-product", name: "Lụa", price: "12000", stockQuantity: 1,
         } });
+        const demoDetail = await fetch(base + "/san-pham/hong-dat", { redirect: "manual" });
+        assert.equal(demoDetail.status, 302);
+        assert.equal(demoDetail.headers.get("location"), "/trace/product/hong-dat");
+        const demoGuide = await read("/trace/product/hong-dat");
+        assert.match(demoGuide, /href="\/danh-muc"/);
+        assert.doesNotMatch(demoGuide, /href="\/san-pham\/hong-dat"/);
+        await read("/danh-muc");
+        const referenceGuide = await read("/trace/product/reference/lua-hoa-sen-shd21");
+        assert.match(referenceGuide, /href="\/mau-lua\/lua-hoa-sen-shd21"/);
+        assert.match(await read("/trace/product/seo82-product"), /href="\/san-pham\/seo82-product"/);
+        await read("/trace/product/missing-82", "text/html", "GET", 404);
         const article = { authorAdminId: admin.id, category: "POLICY_SUPPORT", title: 'Lụa & "gấm"', content: "  Tin <mới>  $&  " };
         await prisma.communityNews.createMany({ data: [
             ...Array.from({ length: 26 }, (_, i) => ({ ...article, slug: "seo82-" + i })),
@@ -65,10 +76,13 @@ test("SEO documents follow publication, storefront and private access rules", as
             assert.doesNotMatch(body, /rel="canonical"/);
         }
         await prisma.communityNews.update({ where: { slug: "seo82-draft" }, data: { publishedAt: new Date(0), slug: "seo82-published" } });
+        await prisma.product.update({ where: { id: product.id }, data: { slug: "seo82-renamed-product" } });
+        assert.match(await read("/trace/product/seo82-product"), /href="\/san-pham\/seo82-renamed-product"/);
+        await read("/san-pham/seo82-renamed-product");
         await prisma.product.update({ where: { id: product.id }, data: { isPublished: false } });
         const after = await xml();
         assert.match(after, /\/tin-tuc\/seo82-published</);
-        assert.doesNotMatch(after, /\/san-pham\/seo82-product</);
+        assert.doesNotMatch(after, /\/san-pham\/seo82-(?:renamed-)?product</);
         process.env.PUBLIC_APP_URL = "https://public.example/";
         assert.ok((await xml()).includes("<loc>https://public.example/</loc>"));
         assert.ok((await read("/")).includes('href="https://public.example/"'));

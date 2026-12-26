@@ -40,6 +40,11 @@ export async function buyerPayment(buyerId, filter) {
         where: { ...filter, order: { buyerId, paymentMethod: "VNPAY" } }, select: summary,
     });
     if (!attempt) throw notFound();
+    // Reads must not settle the order or release stock ahead of the expiry job.
+    if (attempt.status === "PENDING" && attempt.expiresAt.getTime() <= Date.now()) {
+        if (filter.status === "PENDING") throw notFound();
+        return { ...attempt, status: "EXPIRED" };
+    }
     return attempt;
 }
 

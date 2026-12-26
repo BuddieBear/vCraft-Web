@@ -64,7 +64,10 @@ function renderCartItem({ product, quantity }, subtotal) {
   actions.querySelector("span").textContent = quantity;
   const purchasable = available(product);
   actions.querySelector('[data-action="increase"]').disabled = !purchasable || quantity >= product.stockQuantity;
-  line.append(name, price);
+  const description = document.createElement("div");
+  description.className = "cart-item-description";
+  description.append(name, price);
+  line.append(description);
   if (subtotal !== null) line.append(sum);
   if (!purchasable || quantity > product.stockQuantity) {
     const warning = document.createElement("p");

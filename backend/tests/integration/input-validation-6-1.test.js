@@ -131,7 +131,9 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
         const formatted21 = await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+84  (912)  345 - 678" } });
         assert.equal(formatted21.status, 200);
         assert.equal(formatted21.json.data.phone, "0912345678");
-        assertValidation(await request("/auth/me", { method: "PATCH", token: buyer, body: { phone: "+840912345678" } }), "phone");
+        assertValidation(await request("/auth/me", {
+            method: "PATCH", token: buyer, body: { phone: "+840912345678" },
+        }), "phone", "Số điện thoại phải có từ 8 đến 15 chữ số.");
 
         const resetReq = await request("/auth/password/reset/request", { method: "POST", body: { identifier: "  BUYER@NHAXA.EXAMPLE  " } });
         assert.equal(resetReq.status, 200);

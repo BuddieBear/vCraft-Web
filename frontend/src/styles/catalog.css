@@ -1,0 +1,93 @@
+/* Both listings share the same photo and caption rhythm. */
+.catalog:has(> .reference-filters, > .catalog-layout) .catalog-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 30rem);
+  gap: 4px;
+  padding: 4px;
+  background: var(--mist);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.catalog:has(> .reference-filters, > .catalog-layout) .catalog-switch .button {
+  min-width: 0;
+  min-height: 46px;
+  padding: 9px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--indigo);
+  font-size: clamp(.86rem, 1.25vw, .97rem);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.catalog:has(> .reference-filters, > .catalog-layout) .catalog-switch .button:hover { border-color: var(--rust); }
+.catalog:has(> .reference-filters, > .catalog-layout) .catalog-switch .button[aria-current="page"] {
+  color: var(--paper, #fcfaf6);
+  background: var(--rust);
+}
+
+.catalog:has(> .reference-filters, > .catalog-layout) .catalog-switch .button:focus-visible,
+.catalog .product-card:focus-within,
+.catalog > .reference-grid .reference-product:focus-within {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+.catalog .catalog-tools {
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.catalog .category-list button { overflow-wrap: anywhere; }
+.catalog .catalog-fields { gap: 10px; }
+.catalog .price-filter-group { padding: 0; border: 0; }
+.catalog .price-filter-group legend { padding: 0 0 8px; }
+.catalog .catalog-body { min-width: 0; overflow-wrap: anywhere; }
+
+.catalog .product-grid { row-gap: 30px; }
+.catalog .product-grid .product-card {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.catalog .product-image { border-radius: 9px; }
+.catalog .product-info { padding: 13px 0 6px; gap: 5px; }
+.catalog .product-badges:empty { display: none; }
+
+.catalog .product-name,
+.catalog > .reference-grid .reference-product-title {
+  color: var(--indigo);
+  font: 550 clamp(1rem, 1.45vw, 1.24rem)/1.4 var(--serif);
+}
+
+.catalog .product-name { display: block; }
+.catalog .product-open:hover .product-name,
+.catalog > .reference-grid .reference-product-open:hover .reference-product-title {
+  color: var(--rust);
+}
+
+.catalog .product-workshop,
+.catalog > .reference-grid .reference-product-owner {
+  font-size: .88rem;
+  line-height: 1.45;
+  padding-bottom: 3px;
+}
+
+.catalog .product-bottom strong,
+.catalog > .reference-grid .reference-product-copy strong {
+  color: var(--rust);
+  font-size: clamp(.92rem, 1.2vw, 1.03rem);
+  line-height: 1.45;
+}
+
+@media (max-width: 520px) {
+  /* Native selects need room for the full type name and dropdown arrow. */
+  .catalog > .reference-filters { grid-template-columns: minmax(0, 1fr); }
+  .catalog .product-grid .card-arrow { display: none; }
+}

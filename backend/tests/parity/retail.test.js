@@ -168,6 +168,12 @@ test("P4 catalog", async t => {
     assert.equal(rows[0].price, price);
     assert.equal(rows[0].stockQuantity, 1);
     assert.deepEqual(expect(await request(search), 200), rows);
+    for (const term of ["KHĂN  LỤA".normalize("NFD"), "́ khăn lụa", "khän lua"]) {
+        const query = path + "&q=" + encodeURIComponent(term) + "&minPrice=11.99&maxPrice=11.99";
+        assert.deepEqual(expect(await request(query), 200), rows, term);
+        assert.deepEqual(expect(await request(query + "&page=2&limit=1"), 200), []);
+    }
+    assert.deepEqual(expect(await request(search + "&maxPrice=11.98"), 200), []);
     await prisma.user.update({ where: { id: seller }, data: { email: randomUUID() + "@NHAXA.EXAMPLE" } });
     assert.deepEqual(expect(await request(path), 200), []);
     assert.deepEqual(expect(await request(search), 200), []);

@@ -16,6 +16,7 @@ function renderPage(product, { origin, path, title, eyebrow, attribution, cover,
   <link rel="icon" href="/public/favicon.svg">
   <link rel="stylesheet" href="/src/styles/main.css">
   <link rel="stylesheet" href="/src/styles/trace.css">
+  <link rel="stylesheet" href="/src/styles/phase6-accessibility.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Đến nội dung chính</a>
@@ -43,7 +44,7 @@ function renderPage(product, { origin, path, title, eyebrow, attribution, cover,
 </html>`;
 }
 
-export function renderProductProductionPage(product, reference, origin, lots = [], timeline) {
+export function renderProductProductionPage(product, reference, origin, { hasProductDetail = reference, lots = [], timeline } = {}) {
     const cover = normalizeGallery(product.mediaUrls, imageUrl)[0];
     return renderPage(product, {
         origin, path: "/trace/product/" + productTraceSegment(product.slug, reference),
@@ -51,8 +52,8 @@ export function renderProductProductionPage(product, reference, origin, lots = [
         eyebrow: "Quy trình sản xuất",
         attribution: product.artisan.workshopName,
         cover,
-        back: productPagePath(product.slug, reference),
-        backLabel: "Về chi tiết sản phẩm",
+        back: hasProductDetail ? productPagePath(product.slug, reference) : sitePaths.catalog,
+        backLabel: hasProductDetail ? "Về chi tiết sản phẩm" : "Xem danh mục lụa tham khảo",
         body: (reference ? "" : renderProductLots(lots, timeline)) + renderProductionGuide(product, { reference, cover, showQr: true }),
     });
 }

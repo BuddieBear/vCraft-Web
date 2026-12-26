@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
+import { readNodeEnv } from "./runtime.js";
 
 const envPath = fileURLToPath(new URL("../../../.env", import.meta.url));
 if (existsSync(envPath)) loadEnvFile(envPath);
@@ -39,5 +40,5 @@ export function readDatabaseUrl(name) {
 export const env = Object.freeze({
     databaseDialect,
     databaseUrl: databaseDialect === "mysql" ? readMySqlTestUrl() : readDatabaseUrl("DATABASE_URL"),
-    nodeEnv: process.env.NODE_ENV ?? "development",
+    nodeEnv: readNodeEnv(),
 });

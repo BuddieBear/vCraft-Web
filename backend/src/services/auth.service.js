@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import { jwtSecret } from "../config/security.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
-import { normalizeIdentifier, normalizeVietnamesePhone, recipientPhoneError, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
+import { accountPhoneError, normalizeIdentifier, normalizeVietnamesePhone, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { validatePasswordBytes } from "../../../frontend/src/data/password-policy.js";
 import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
 import { revokeSessionStreams } from "./notification-stream.js";
@@ -88,19 +88,12 @@ export async function requestPasswordReset(identifier) {
     if (!user) return { accepted: true };
     const token = randomBytes(32).toString("base64url");
     if (!await createPasswordResetToken(user.id, user.passwordHash, token, new Date(Date.now() + 15 * 60_000))) return { accepted: true };
-    if (deliver) {
-        // Mail delivery may be slow and happens only for an existing account.
-        void deliver(user.email, token).catch(error => {
-            console.error("Password recovery email delivery failed.", { code: error.code });
-        });
-        return { accepted: true };
-    }
-    if (process.env.NODE_ENV === "test") {
-        return { accepted: true, resetToken: token };
-    }
-    if (process.env.NODE_ENV === "development") {
-        console.info(`Password reset link for ${user.email}: /dang-nhap#reset=${token}`);
-    }
+    // A missing transport is reserved for the integration-test token response.
+    if (!deliver) return { accepted: true, resetToken: token };
+    // Mail delivery may be slow and happens only for an existing account.
+    void deliver(user.email, token).catch(error => {
+        console.error("Password recovery email delivery failed.", { code: error.code });
+    });
     return { accepted: true };
 }
 
@@ -125,9 +118,9 @@ export async function updateProfile(userId, data) {
     if (data.fullName !== undefined) allowed.fullName = data.fullName.trim();
     if (data.username !== undefined) allowed.username = normalizeUsername(data.username);
     if (data.phone !== undefined) {
-        if (data.phone !== null && typeof data.phone !== "string") throw new ApiError(400, "INVALID_PHONE", recipientPhoneError);
+        if (data.phone !== null && typeof data.phone !== "string") throw new ApiError(400, "INVALID_PHONE", accountPhoneError);
         const phone = normalizeVietnamesePhone(data.phone) || null;
-        if (phone && !validRecipientPhone(phone)) throw new ApiError(400, "INVALID_PHONE", recipientPhoneError);
+        if (phone && !validRecipientPhone(phone)) throw new ApiError(400, "INVALID_PHONE", accountPhoneError);
         allowed.phone = phone;
     }
     if (data.avatarUrl !== undefined) allowed.avatarUrl = data.avatarUrl?.trim() || null;

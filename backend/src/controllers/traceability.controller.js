@@ -1,4 +1,5 @@
 import { getPublicProductionProduct, getProductLots, getPublicBatch } from "../services/traceability.service.js";
+import { getCatalogProduct } from "../services/products.service.js";
 import { renderProductProductionPage, renderBatchPage } from "../presenters/traceability.presenter.js";
 import { publicOrigin, sendNotFound, traceSecurityHeaders } from "../config/site-pages.js";
 
@@ -13,10 +14,15 @@ export function productionPage(reference) {
         const { slug } = request.params;
         const product = slug.length <= 280 ? await getPublicProductionProduct(slug, reference) : null;
         if (!product) return traceNotFound(response);
-        const lots = reference ? [] : await getProductLots(product.id);
+        const [lots, storefrontProduct] = reference ? [[], null] : await Promise.all([
+            getProductLots(product.id),
+            getCatalogProduct(product.slug, { storefront: true }),
+        ]);
         const latest = lots.find(lot => lot._count.logs);
         const timeline = latest && await getPublicBatch(latest.batchCode);
-        return sendTracePage(response, renderProductProductionPage(product, reference, publicOrigin(request.socket.localPort), lots, timeline));
+        return sendTracePage(response, renderProductProductionPage(product, reference, publicOrigin(request.socket.localPort), {
+            hasProductDetail: reference || Boolean(storefrontProduct), lots, timeline,
+        }));
     };
 }
 

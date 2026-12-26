@@ -13,9 +13,11 @@ test("validation responses localize Zod messages while preserving the API error 
     note: z.string().min(3),
     summary: z.string().max(2),
     recipient: z.string(),
+    phone: z.string(),
+    recipientPhone: z.string(),
   }).safeParse({
     price: 0, pricingMode: "UNKNOWN", productId: "not-a-uuid",
-    title: "", note: "a", summary: "abc",
+    title: "", note: "a", summary: "abc", phone: 123, recipientPhone: 123,
   });
   assert.equal(result.success, false);
   let status;
@@ -36,6 +38,8 @@ test("validation responses localize Zod messages while preserving the API error 
       { name: "note", message: "Nhập ít nhất 3 ký tự." },
       { name: "summary", message: "Nhập tối đa 2 ký tự." },
       { name: "recipient", message: "Kiểm tra định dạng hoặc giá trị của mục này." },
+      { name: "phone", message: "Số điện thoại phải có từ 8 đến 15 chữ số." },
+      { name: "recipientPhone", message: "Số điện thoại người nhận phải có từ 8 đến 15 chữ số." },
     ],
   });
 });

@@ -79,7 +79,7 @@ function renderPage() {
         <button class="icon-button" type="button" id="search-button" aria-label="Tìm sản phẩm">${icon("search")}</button>
         <button class="icon-button notification-trigger" type="button" id="notification-button" aria-label="Mở thông báo" aria-haspopup="dialog" hidden>${icon("bell")}<span id="notification-count" aria-hidden="true" hidden>0</span></button>
         <button class="icon-button cart-trigger" type="button" id="cart-button" aria-label="Mở giỏ hàng (0)" aria-haspopup="dialog">${icon("bag")}<span id="cart-count" aria-hidden="true">0</span></button>
-        <button class="icon-button" type="button" id="account-button" aria-label="Hồ sơ" aria-haspopup="dialog">${icon("user")}<span>Đăng nhập</span></button>
+        <button class="icon-button" type="button" id="account-button" aria-label="Đăng nhập">${icon("user")}<span>Đăng nhập</span></button>
       </div>
     </div>`;
   mountStickyHeader(header, { isHome: path === sitePaths.home });

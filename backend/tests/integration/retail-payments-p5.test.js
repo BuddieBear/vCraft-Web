@@ -235,10 +235,13 @@ test("P5 late success cannot reopen a buyer-cancelled order", async t => {
 });
 
 test("P5 expiry is repeatable and blocks late success", async t => {
-    const { event, verify } = await purchase(t);
+    const { event, verify, path, token } = await purchase(t);
     await prisma.retailPaymentAttempt.update({
         where: { reference: event.reference }, data: { expiresAt: new Date(Date.now() - 60000) },
     });
+    assert.equal((await request(path, 200, { token })).status, "EXPIRED");
+    await request("/payments/order/" + event.orderId, 404, { token });
+    await verify("PENDING", "UNPAID", "200000", [3]);
     await expireMockPayments();
     await verify("EXPIRED", "UNPAID", "0", [5]);
     await expireMockPayments();

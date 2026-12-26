@@ -34,13 +34,14 @@ router.get("/sitemap.xml", async (request, response) => {
     response.type("application/xml").send(sitemap(origin, entries));
 });
 
-function publicSlugPage(kind, findRecord, { demoRedirect = false } = {}) {
+function publicSlugPage(kind, findRecord, { guideFallback = false } = {}) {
     return async (request, response) => {
         const { slug } = request.params;
         if (!validSlug(slug)) return sendNotFound(response);
         const item = await findRecord(slug);
         if (item) return sendIndex(request, response, detailInfo(kind, item));
-        if (demoRedirect && await getPublicProductionProduct(slug, false)) {
+        // Keep previously shared catalog URLs usable whenever a public guide exists.
+        if (guideFallback && await getPublicProductionProduct(slug, false)) {
             return response.redirect(302, "/trace/product/" + productTraceSegment(slug));
         }
         return sendNotFound(response);
@@ -82,7 +83,7 @@ router.use((request, response, next) => {
 });
 
 router.get(signInPath, (_request, response) => response.set("Cache-Control", "no-cache").sendFile("login.html", { root: frontendDirectory }));
-router.get(productPageRoots.retail + "/:slug", publicSlugPage("product", slug => getCatalogProduct(slug, { storefront: true }), { demoRedirect: true }));
+router.get(productPageRoots.retail + "/:slug", publicSlugPage("product", slug => getCatalogProduct(slug, { storefront: true }), { guideFallback: true }));
 router.get(productPageRoots.reference + "/:slug", publicSlugPage("reference", findReferenceProduct));
 router.get(referenceWorkshopRoot + "/:slug", publicSlugPage("workshop", findReferenceWorkshop));
 router.get(sitePaths.news + "/:slug", publicSlugPage("news", getNews));

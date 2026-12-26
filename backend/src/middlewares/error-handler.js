@@ -2,7 +2,7 @@ import { isPersistenceConflict } from "../database/prisma.js";
 import { ZodError } from "zod";
 import { ApiError } from "./api-error.js";
 import multer from "multer";
-import { bidPriceError, productPricingError, quoteBudgetError, quoteDeadlineError, recipientPhoneError, slugError,
+import { accountPhoneError, bidPriceError, productPricingError, quoteBudgetError, quoteDeadlineError, recipientPhoneError, slugError,
     usernameError, vietnamLatitudeError, vietnamLongitudeError } from "../../../frontend/src/data/input-values.js";
 import { passwordMaxError, passwordMinError } from "../../../frontend/src/data/password-policy.js";
 
@@ -30,7 +30,8 @@ function validationFields(issues) {
             ? "Nhận xét không được vượt quá 10.000 ký tự."
             : "Nhập nhận xét trước khi gửi.";
         if (name === "mediaUrls" && issue.code === "too_big") message = "Mỗi đánh giá chỉ được đính kèm tối đa 4 ảnh.";
-        if (name === "phone" || name === "recipientPhone") message = recipientPhoneError;
+        if (name === "phone") message = accountPhoneError;
+        if (name === "recipientPhone") message = recipientPhoneError;
         if (name === "deadline") message = quoteDeadlineError;
         if (name === "latitude") message = vietnamLatitudeError;
         if (name === "longitude") message = vietnamLongitudeError;

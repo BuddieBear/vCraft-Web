@@ -5,7 +5,7 @@ import { prisma } from "../../src/database/prisma.js";
 import { passwordResetDelivery } from "../../src/services/password-reset-mail.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
-test("username auth, profile validation, admin issuance, password reset fallback and wholesale submitMode", async () => {
+test("username auth, profile validation, admin issuance, password reset fallback and wholesale submitMode", async t => {
     assertIsolatedTestDatabase();
     const server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
@@ -156,37 +156,64 @@ test("username auth, profile validation, admin issuance, password reset fallback
         });
         assert.equal(invalidDispatchTarget.status, 400);
 
-        // 11: passwordResetDelivery() across environments + development reset request omitting resetToken
+        // 11: Default development delivery and production configuration errors.
         const savedEnv = {
             NODE_ENV: process.env.NODE_ENV,
             RESEND_API_KEY: process.env.RESEND_API_KEY,
             PASSWORD_RESET_FROM: process.env.PASSWORD_RESET_FROM,
             PUBLIC_APP_URL: process.env.PUBLIC_APP_URL,
+            PORT: process.env.PORT,
+            HOST: process.env.HOST,
         };
+        const resetRequest = identifier => request("/auth/password/reset/request", { method: "POST", body: { identifier } });
+        const localDelivery = t.mock.method(console, "info", () => {});
         try {
             delete process.env.RESEND_API_KEY;
             delete process.env.PASSWORD_RESET_FROM;
             delete process.env.PUBLIC_APP_URL;
 
             process.env.NODE_ENV = "development";
-            assert.equal(passwordResetDelivery(), null);
-            const devReset = await request("/auth/password/reset/request", { method: "POST", body: { identifier: "auth_reg_buyer_2" } });
-            assert.equal(devReset.status, 200);
-            assert.deepEqual(devReset.json.data, { accepted: true });
-            assert.equal(devReset.json.data.resetToken, undefined);
+            assert.equal(typeof passwordResetDelivery(), "function");
 
+            delete process.env.NODE_ENV;
+            process.env.PORT = String(server.address().port);
+            process.env.HOST = "127.0.0.1";
+            process.env.PUBLIC_APP_URL = "https://catalog.example";
+            const devReset = await resetRequest("auth_reg_buyer_2");
+            const unknownReset = await resetRequest("unknown_reset_user");
+            assert.equal(devReset.status, 200);
+            assert.equal(unknownReset.status, 200);
+            assert.deepEqual(devReset.json.data, { accepted: true });
+            assert.deepEqual(unknownReset.json, devReset.json);
+            assert.equal(localDelivery.mock.callCount(), 1);
+            const [message] = localDelivery.mock.calls[0].arguments;
+            assert.match(message, /^Development password reset link: http:\/\//);
+            const link = new URL(message.slice("Development password reset link: ".length));
+            assert.equal(link.origin, base);
+            assert.equal(link.pathname, "/dang-nhap");
+            assert.equal((await fetch(link)).status, 200);
+            const token = new URLSearchParams(link.hash.slice(1)).get("reset");
+            assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+            const confirmed = await request("/auth/password/reset/confirm", { method: "POST", body: { token, newPassword: "Local-Reset-Password-123" } });
+            assert.equal(confirmed.status, 200);
+
+            delete process.env.PUBLIC_APP_URL;
             process.env.NODE_ENV = "test";
             assert.equal(passwordResetDelivery(), null);
 
             process.env.NODE_ENV = "production";
-            assert.throws(() => passwordResetDelivery(), (err) => err.status === 503 && err.code === "RESET_MAIL_UNAVAILABLE");
-
-            delete process.env.NODE_ENV;
-            assert.throws(() => passwordResetDelivery(), (err) => err.status === 503 && err.code === "RESET_MAIL_UNAVAILABLE");
+            const productionReset = await resetRequest("auth_reg_buyer_2");
+            const productionUnknown = await resetRequest("unknown_reset_user");
+            assert.equal(productionReset.status, 503);
+            assert.equal(productionUnknown.status, 503);
+            assert.equal(productionReset.json.error.code, "RESET_MAIL_UNAVAILABLE");
+            assert.deepEqual(productionUnknown.json, productionReset.json);
+            assert.equal(localDelivery.mock.callCount(), 1);
 
             process.env.NODE_ENV = "";
             assert.throws(() => passwordResetDelivery(), (err) => err.status === 503 && err.code === "RESET_MAIL_UNAVAILABLE");
         } finally {
+            localDelivery.mock.restore();
             for (const [key, value] of Object.entries(savedEnv)) {
                 if (value === undefined) delete process.env[key];
                 else process.env[key] = value;

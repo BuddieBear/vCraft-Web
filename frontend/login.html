@@ -8,6 +8,8 @@
   <title>Đăng nhập · vCraft</title>
   <link rel="icon" href="/public/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/src/styles/main.css">
+  <link rel="stylesheet" href="/src/styles/account-orders.css">
+  <link rel="stylesheet" href="/src/styles/phase6-accessibility.css">
   <script type="module" src="/src/pages/sign-in.page.js"></script>
 </head>
 <body>
@@ -36,7 +38,7 @@
       <details class="reset-manual-token" hidden>
         <summary>Đã có mã khôi phục? Nhập mã để đặt lại mật khẩu</summary>
         <form class="account-form" id="reset-token-form" method="post">
-          <label>Mã hoặc liên kết khôi phục<input id="manual-reset-token" name="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+          <label>Mã hoặc liên kết khôi phục<input id="manual-reset-token" name="token" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required></label>
           <button class="button button-outline" type="submit">Tiếp tục đặt lại</button>
         </form>
       </details>

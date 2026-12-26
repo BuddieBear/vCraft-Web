@@ -31,6 +31,7 @@ export function batchProgress(batch) {
 export function renderTimeline(target, batch, accordion) {
   const heading = document.createElement("h3");
   heading.textContent = batch.product.name + " · " + batch.product.artisan.workshopName;
+  target.classList.add("batch-timeline");
   target.replaceChildren(heading, batchProgress(batch));
   if (batch.logs.length) target.append(stageList(batch.logs, accordion));
   else {
@@ -50,8 +51,11 @@ function stageList(logs, accordion) {
     stage.innerHTML = `<summary><span class="stage-number"></span><span class="stage-overview"></span>${icon("plus")}</summary>`;
     stage.querySelector(".stage-number").textContent = String(index + 1).padStart(2, "0");
     stage.querySelector(".stage-overview").textContent = log.stageTitle;
-    renderStageNote(stage, log);
-    stage.append(stageMedia(log));
+    const body = document.createElement("div");
+    body.className = "stage-note";
+    renderStageNote(body, log);
+    body.append(stageMedia(log));
+    stage.append(body);
     stages.append(stage);
   }
   return stages;
@@ -70,7 +74,8 @@ function renderStageNote(target, log) {
 }
 
 function stageMedia(log) {
-  const media = document.createDocumentFragment();
+  const media = document.createElement("div");
+  media.className = "stage-media";
   for (const path of log.evidenceImageUrls) {
     const image = document.createElement("img");
     image.width = 480;

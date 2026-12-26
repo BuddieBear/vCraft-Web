@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 278">
+  <title>Mon Silk</title>
+  <rect width="480" height="278" rx="12" fill="#fffdf8"/>
+  <path d="M56 139h90m188 0h90" stroke="#c08851" stroke-opacity=".38"/>
+  <circle cx="240" cy="106" r="62" fill="#163e3d"/>
+  <g transform="translate(192 64)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 57 29 23 48 49 67 23 84 57 M20 52 30 35 48 57 66 35 76 52" stroke="#fff8e9" stroke-width="3.5"/>
+    <path d="M34 77h28" stroke="#c08851" stroke-width="2.5"/>
+  </g>
+  <text x="240" y="219" text-anchor="middle" font-family="Times New Roman, serif" font-weight="bold" font-size="36" fill="#163e3d">Mon Silk</text>
+</svg>

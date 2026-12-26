@@ -102,6 +102,7 @@ function reviewPanel(item, decide, listStatus, mutations) {
   const summary = document.createElement("summary");
   summary.textContent = "Xem hồ sơ và minh chứng";
   const result = document.createElement("div");
+  result.className = "workshop-review-evidence";
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   details.append(summary, status, result);
@@ -307,6 +308,7 @@ export function buildWorkshopCard(item, { previousCard, cardSnapshots, status, m
 }
 
 export function mountArtisanAdministration(section, account) {
+  section.classList.add("phase4-admin-page");
   section.innerHTML = `
     <div class="section-heading">
       <div><p class="eyebrow"><span></span>Ban quản lý làng nghề</p><h1 id="admin-title" class="page-title">Quản lý hồ sơ xưởng</h1></div>

@@ -6,11 +6,12 @@ import { formatPrice } from "../components/ui.js";
 import { pricingModeLabels, saleUnitLabel, saleUnits } from "../data/display-labels.js";
 import { weaveTypeLabel, weaveTypes } from "../data/weave-types.js";
 import { validateImageFiles } from "../data/upload-validation.js";
-import { productPagePath, sitePaths } from "../site-paths.js";
+import { productPagePath, productTraceSegment, sitePaths } from "../site-paths.js";
 import { createBatchForm, renderBatch } from "./wholesale/artisan.js";
 import { maxProductionSteps, productionStepKey, productionStepTitles } from "../data/production-steps.js";
 import { card, get, listSection, paragraph, write } from "./wholesale/view.js";
 import { renderWorkshopStatusBanner } from "../components/workshop-status.js";
+import { createEmptyState } from "../components/ui-states.js";
 import { clearFormFieldError } from "../components/form-errors.js";
 import { resolveSlug } from "../data/formatters.js";
 import { slugError, validVietnamLatitude, validVietnamLongitude, vietnamLatitudeError, vietnamLongitudeError,
@@ -111,8 +112,9 @@ function workshopLinks(workshop) {
   links.setAttribute("aria-label", "Điều hướng quản lý xưởng");
   const publicProfile = sitePaths.artisans + "?" + new URLSearchParams({ xuong: workshop.id });
   for (const [href, text] of [
-    ...(!workshop.isSuspended ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
     [sitePaths.bidding, "Bảng đấu thầu"], [sitePaths.retailOrders, "Đơn bán lẻ của xưởng"],
+    ["#san-pham-va-nhat-ky", "Sản phẩm và nhật ký"],
+    ...(workshop.isStorefrontVisible ? [[publicProfile, "Hồ sơ xưởng công khai"]] : []),
   ]) {
     const link = document.createElement("a");
     link.href = href;
@@ -128,16 +130,32 @@ export async function workshopView(root, tools) {
   if (tools.signal.aborted) return;
   const banner = renderWorkshopStatusBanner(workshop);
   if (workshop.verificationStatus === "APPROVED") banner.append(workshopLinks(workshop));
-  if (workshop.verificationStatus === "REJECTED") banner.append(tools.button("Nộp lại hồ sơ để duyệt", () => write("/artisans/me/resubmit")));
+  if (workshop.verificationStatus === "REJECTED") {
+    let canResubmit = true;
+    banner.append(tools.button("Nộp lại hồ sơ để duyệt", async () => {
+      if (!canResubmit || tools.signal.aborted) return false;
+      canResubmit = false;
+      const { data } = await write("/artisans/me/resubmit").catch(error => {
+        canResubmit = true;
+        throw error;
+      });
+      if (!tools.signal.aborted) banner.replaceWith(renderWorkshopStatusBanner(data));
+    }));
+  }
   root.append(banner);
-  const profile = card(root, workshop.workshopName, workshop.address);
+  const profile = card(root, workshop.workshopName, workshop.address, "h2");
+  profile.classList.add("workshop-profile-editor");
   profile.append(profileForm(tools.form, workshop));
   const certificates = listSection(root, "Chứng nhận chất lượng");
   mountCertificates(certificates, workshop, tools);
   const products = listSection(root, "Sản phẩm và nhật ký của xưởng");
-  products.classList.add("trade-list-full");
+  products.id = "san-pham-va-nhat-ky";
+  products.tabIndex = -1;
+  products.classList.add("trade-list-full", "workshop-product-list");
   if (workshop.verificationStatus !== "APPROVED") {
-    products.append(paragraph("Sau khi hồ sơ được duyệt, bạn có thể đăng sản phẩm, tạo lô và chào giá."));
+    const message = paragraph("Sau khi hồ sơ được duyệt, bạn có thể đăng sản phẩm, tạo lô và chào giá.");
+    message.className = "workspace-note";
+    products.append(message);
     return;
   }
   try {
@@ -150,11 +168,15 @@ export async function workshopView(root, tools) {
     tools.list(products, {
       key: "my-products", path: "/products/mine", label: "sản phẩm của xưởng", empty: "Xưởng chưa đăng sản phẩm nào.",
       render(rows, target, pageSignal) {
-        for (const product of rows) renderProduct(target, product, categories, tools, pageSignal, workshop.isSuspended);
+        for (const product of rows) renderProduct(target, product, categories, tools, pageSignal, workshop);
       },
     });
   } catch (error) {
-    if (!tools.signal.aborted) products.append(paragraph("Chưa tải được dữ liệu sản phẩm. Bấm Tải lại để thử lại. " + error.message));
+    if (!tools.signal.aborted) {
+      const message = paragraph("Chưa tải được dữ liệu sản phẩm. Bấm Tải lại để thử lại. " + error.message);
+      message.className = "workspace-note is-error";
+      products.append(message);
+    }
   }
 }
 
@@ -240,6 +262,9 @@ function profileForm(form, workshop) {
 }
 
 function mountCertificates(target, workshop, { form, button, expand }) {
+  if (!workshop.certificates.length) {
+    target.append(createEmptyState({ title: "Xưởng chưa có chứng nhận.", compact: true }));
+  }
   for (const item of workshop.certificates) {
     const entry = card(target, item.title, `${item.issuingAuthority} · ${item.issuedYear}`);
     pictures(entry, [item.certificateImageUrl], "Ảnh chứng nhận");
@@ -445,10 +470,13 @@ function productForm(form, categories, product) {
   return editor;
 }
 
-function renderProduct(target, product, categories, tools, pageSignal, isSuspended) {
-  const visibility = isSuspended && product.isPublished ? "Tạm ẩn do xưởng bị đình chỉ" : product.isPublished ? "Đang công bố" : "Đang ẩn";
+function renderProduct(target, product, categories, tools, pageSignal, { isSuspended, isStorefrontVisible }) {
+  const visibility = !product.isPublished ? "Đang ẩn"
+    : isSuspended ? "Tạm ẩn do xưởng bị đình chỉ"
+    : isStorefrontVisible ? "Đang công bố" : "Không hiển thị trong danh mục công khai";
   const panel = card(target, product.name, [categories.find(item => item.id === product.categoryId)?.name,
     product.weaveType && weaveTypeLabel(product.weaveType), productPrice(product.price, product.saleUnit)].filter(Boolean).join(" · "));
+  panel.classList.add("workshop-product");
   const badges = document.createElement("div");
   badges.className = "product-status-badges";
   for (const label of [visibility, product.isUniquePiece && "Độc bản", product.pricingMode === "CONTACT" && "Liên hệ", product.pricingMode === "FIXED" && product.stockQuantity <= 0 && "Hết hàng"].filter(Boolean)) {
@@ -460,9 +488,9 @@ function renderProduct(target, product, categories, tools, pageSignal, isSuspend
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
     const link = document.createElement("a");
-    link.href = productPagePath(product.slug);
+    link.href = isStorefrontVisible ? productPagePath(product.slug) : "/trace/product/" + productTraceSegment(product.slug);
     link.className = "text-link";
-    link.textContent = "Xem trang sản phẩm";
+    link.textContent = isStorefrontVisible ? "Xem trang sản phẩm" : "Xem trang quy trình";
     panel.append(link);
     panel.append(tools.button("Ẩn sản phẩm", async () => {
       await write("/products/" + encodeURIComponent(product.id), undefined, "DELETE");

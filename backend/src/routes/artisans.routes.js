@@ -14,7 +14,7 @@ const own = [authenticate, (_req, res, next) => {
     next();
 }, authorize("ARTISAN")];
 router.get("/reference", (_req, res) => res.set("Cache-Control", "public, max-age=60").json({
-    data: workshopReferences.map(({ slug, name, description, location, isOpenForVisitors, products }) => ({ slug, name, description, location, isOpenForVisitors: Boolean(isOpenForVisitors), productCount: products.length })),
+    data: workshopReferences.map(({ slug, name, description, location, isOpenForVisitors, visitorStatusUnknown, products }) => ({ slug, name, description, location, isOpenForVisitors: Boolean(isOpenForVisitors), visitorStatusUnknown: Boolean(visitorStatusUnknown), productCount: products.length })),
 }));
 router.get("/reference/products", (_req, res) => res.set("Cache-Control", "public, max-age=60").json({
     data: workshopReferences.flatMap(({ name, products }) => products.map(product => ({ ...product, workshopName: name }))),

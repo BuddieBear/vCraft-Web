@@ -192,8 +192,10 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       <div class="cart-workshops"></div>
       <div class="cart-total" hidden><span>Tổng cộng</span><strong></strong></div>
       <form class="account-form checkout-form" hidden>
-        <label>Tên người nhận<input name="recipientName" autocomplete="name" maxlength="120" required></label>
-        <label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" required></label>
+        <div class="checkout-contact">
+          <div><label>Tên người nhận<input name="recipientName" autocomplete="name" maxlength="120" required></label></div>
+          <div><label>Số điện thoại<input name="recipientPhone" type="tel" autocomplete="tel" inputmode="tel" required></label></div>
+        </div>
         <label>Địa chỉ giao hàng<textarea name="shippingAddress" autocomplete="street-address" minlength="${shippingAddressMin}" maxlength="2000" required></textarea></label>
         <label>Ghi chú giao hàng<textarea name="shippingNote" maxlength="2000"></textarea></label>
         <fieldset class="checkout-payment">
@@ -242,7 +244,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
     total.querySelector("strong").textContent = hasPriced ? formatPrice(decimalFromCents(grandTotal)) : "Liên hệ";
     if (workshopCount > 1) {
       const note = document.createElement("p");
-      note.className = "cart-footnote";
+      note.className = "cart-footnote cart-workshop-note";
       note.textContent = `Đơn hàng gồm ${workshopCount} xưởng — mỗi xưởng sẽ xác nhận và giao phần hàng riêng.`;
       total.before(note);
     }

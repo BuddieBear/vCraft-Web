@@ -20,7 +20,7 @@ const stories = [
     image: "hero-loom", alt: "Người thợ đưa con thoi qua những sợi tơ trên khung cửi gỗ",
     title: "Lụa Nha Xá", subtitle: "bên sông Hồng",
     intro: "Khám phá những tấm lụa tơ tằm và câu chuyện của các gia đình giữ nghề dệt ở Nha Xá.",
-    action: "Khám phá sản phẩm", href: sitePaths.catalog,
+    action: "Xem mẫu lụa", href: sitePaths.catalog,
   },
   {
     image: "hero-nha-xa", alt: "Người thợ hong tấm lụa màu nâu đồng trong sân xưởng",
@@ -46,12 +46,12 @@ function renderStory(story, index) {
         width="${wide ? 1600 : 1280}" height="${wide ? 900 : 960}" decoding="async"
         fetchpriority="${index ? "low" : "high"}">
       <div class="hero-copy section-shell">
-        <p class="eyebrow"><span></span>Nha Xá · Ninh Bình</p>
+        <p class="eyebrow"><span></span>Làng dệt Nha Xá, Ninh Bình</p>
         <h1 id="${index ? "story-" + index : "hero-title"}">${story.title} <em>${story.subtitle}</em></h1>
         <p class="hero-intro">${story.intro}</p>
         <div class="hero-actions">
           <a class="button button-primary" href="${story.href}">${story.action} ${icon("arrow")}</a>
-          <a class="button button-outline" href="#${homeMapId}">${icon("pin")} Bản đồ làng nghề</a>
+          <a class="button button-outline" href="${sitePaths.wholesale}">Yêu cầu báo giá</a>
         </div>
       </div>
     </div>`;
@@ -66,9 +66,10 @@ export function renderHome(container) {
     <div class="hero" role="region" aria-label="Câu chuyện làng lụa" aria-roledescription="Trình chiếu">
       ${renderHeroSlides()}
       <div class="hero-controls section-shell">
-        <div class="hero-position" aria-hidden="true">
-          <span data-index>01</span>
-          <span class="hero-total">/ ${String(stories.length).padStart(2, "0")}</span>
+        <div class="hero-position">
+          <span aria-hidden="true" data-index>01</span>
+          <span aria-hidden="true" class="hero-total">/ ${String(stories.length).padStart(2, "0")}</span>
+          <a class="hero-map-link" href="#${homeMapId}">${icon("pin")} Bản đồ làng nghề</a>
         </div>
         <span class="sr-only" aria-live="polite"></span>
         <div class="hero-arrows">

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
-import { tradingWorkshop } from "./artisans.repository.js";
+import { storefrontWorkshopIds, tradingWorkshop } from "./artisans.repository.js";
 
 const RETAIL_STATUSES = ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"];
 const QUOTE_STATUSES = [
@@ -235,7 +235,7 @@ async function readSnapshot(prisma, days) {
         })
         : [];
 
-    const topWorkshops = activeWorkshops
+    const rankedWorkshops = activeWorkshops
         .map(workshop => {
             const agg = workshopTotals.get(workshop.id);
             const totalValue = agg.retailRevenue.add(agg.wholesaleValue);
@@ -255,8 +255,11 @@ async function readSnapshot(prisma, days) {
             const cmp = b._sortTotal.comparedTo(a._sortTotal);
             return cmp !== 0 ? cmp : a.workshopName.localeCompare(b.workshopName, "vi");
         })
-        .slice(0, 5)
-        .map(({ _sortTotal, ...item }) => item);
+        .slice(0, 5);
+    const visible = await storefrontWorkshopIds(prisma, rankedWorkshops.map(workshop => workshop.id));
+    const topWorkshops = rankedWorkshops.map(({ _sortTotal, ...item }) => ({
+        ...item, isStorefrontVisible: visible.has(item.id),
+    }));
 
     const platform = {
         draftCount: liveDraftCount,
