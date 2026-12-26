@@ -34,14 +34,12 @@ export const products = [
     image: "scarf-lotus.webp", alt: "Khăn lụa hồng với họa tiết sen đỏ trên nền đá sáng",
     price: 890000, unit: "chiếc", size: "70 × 70 cm", material: "Lụa tơ tằm",
     description: "Những cánh sen đỏ thẫm được vẽ trên nền hồng dịu. Khăn vuông có thể quàng cổ, buộc tóc hoặc gấp thành một món quà nhỏ.",
-    batch: "NX-001",
   },
   {
     id: "reu-co", name: "Vải lụa vân Rêu Cổ", category: "Vải tơ tằm", artisanId: "nep-van",
     image: "silk-moss.webp", alt: "Vải lụa xanh rêu xếp nếp mềm",
     price: 620000, unit: "mét", size: "Khổ 90 cm", material: "Lụa vân tơ tằm",
     description: "Lụa màu rêu với hoa văn dệt chìm, thay đổi sắc độ khi xoay dưới ánh sáng. Phù hợp để may áo, khăn hoặc các chi tiết trang trí.",
-    batch: "NX-002",
   },
   {
     id: "ngoc-trai", name: "Khăn vuông lụa Ngọc Trai", category: "Khăn lụa", artisanId: "nep-van",
@@ -54,7 +52,6 @@ export const products = [
     image: "scarf-indigo.webp", alt: "Khăn lụa chàm xếp thành các nếp sóng",
     price: 560000, unit: "chiếc", size: "45 × 160 cm", material: "Lụa tơ tằm nhuộm màu",
     description: "Màu chàm đậm nhạt trải theo chiều khăn, gợi mặt nước trong bóng râm. Dáng dài dễ quàng nhiều kiểu.",
-    batch: "NX-003",
   },
   {
     id: "ca-vat-dat-nung", name: "Cà vạt lụa Đất Nung", category: "Phụ kiện", artisanId: "soi-moc",
@@ -115,7 +112,6 @@ export const products = [
     image: "silk-rose.webp", alt: "Vải satin nâu ánh hồng rủ qua bề mặt đá",
     price: 690000, unit: "mét", size: "Khổ 110 cm", material: "Satin tơ tằm",
     description: "Mẫu lụa lấy cảm hứng từ mẻ nhuộm củ nâu. Mặt satin ánh nâu hồng, phù hợp làm khăn hoặc may áo dáng rủ.",
-    batch: "NX-004",
   },
   {
     id: "to-moc", name: "Vải lụa Tơ Mộc không nhuộm", category: "Vải tơ tằm", artisanId: "thoi-nau",
@@ -181,45 +177,4 @@ export const products = [
 
 export const productionStages = ["Ươm tơ", "Mắc cửi", "Dệt lụa", "Nhuộm màu", "Cán láng"];
 
-export const batches = [
-  {
-    code: "NX-001",
-    notes: [
-      "Sợi được rút từ kén và gom thành những guồng tơ mảnh trước khi lên khung.",
-      "Các sợi dọc được luồn và dàn đều trên khung để mặt vải lên đúng khổ.",
-      "Con thoi đưa sợi ngang qua lớp sợi dọc, từng lượt tạo nên mặt vải.",
-      "Tấm lụa được nhuộm nền hồng dịu trước khi hoàn thiện họa tiết sen.",
-      "Lụa được làm phẳng nhẹ để bề mặt mượt và giữ được độ rủ.",
-    ],
-  },
-  {
-    code: "NX-002",
-    notes: [
-      "Xưởng gom sợi theo độ mảnh để phần vân chìm giữ được đường nét rõ.",
-      "Sợi dọc được dàn theo khổ 90 cm. Hai biên vải được kiểm tra độ căng trước khi dệt.",
-      "Các mảng vân được dệt trực tiếp trong mặt vải, tạo sự khác biệt khi ánh sáng đổi góc.",
-      "Mẫu thử được phơi khô để đối chiếu màu rêu trước khi nhuộm cả tấm.",
-      "Mặt vải được cán nhẹ để giữ cảm giác mềm và độ nổi của đường vân.",
-    ],
-  },
-  {
-    code: "NX-003",
-    notes: [
-      "Tơ được chia thành các guồng nhỏ để dễ kiểm tra và gỡ những đoạn sợi rối.",
-      "Khung được chỉnh cho khổ khăn dài. Xưởng dệt thử một đoạn để kiểm tra biên.",
-      "Mặt khăn dệt trơn để phần chuyển màu chàm hiện rõ sau khi nhuộm.",
-      "Hai đầu khăn được nhúng với thời gian khác nhau, tạo dải màu đậm nhạt.",
-      "Khăn được hong phẳng, hoàn thiện mép và gấp theo chiều chuyển màu.",
-    ],
-  },
-  {
-    code: "NX-004",
-    notes: [
-      "Tơ được gom theo độ mảnh để mặt satin lên đều.",
-      "Sợi dọc được lên khung theo khổ 110 cm. Xưởng kiểm tra lực căng ở hai biên.",
-      "Tấm satin được dệt trơn để giữ một mặt óng, sẵn sàng cho mẻ nhuộm.",
-      "Xưởng thử nước nhuộm củ nâu trên một mảnh lụa, hong để đối chiếu sắc độ rồi mới nhuộm cả lô.",
-      "Lụa được hong và làm phẳng nhẹ để giữ vẻ óng cùng độ rủ.",
-    ],
-  },
-];
+export const batches = [];

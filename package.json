@@ -24,6 +24,7 @@
     "db:test": "node --test backend/tests/integration/orm.test.js",
     "ops:check-env": "node scripts/check-deploy-env.js",
     "ops:rehearse-migration": "node scripts/rehearse-migration.js",
+    "ops:smoke-staging": "node scripts/staging-smoke.js",
     "test": "npm run db:test"
   },
   "dependencies": {

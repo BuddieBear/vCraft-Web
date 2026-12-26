@@ -651,8 +651,8 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
   {
     t.mock.method(globalThis, "fetch", async () => Response.json({
       data: [
-        { batchCode: "NX-001", status: "COMPLETED", product: { name: "Khăn lụa hoa sen" }, logCount: 5 },
-        { batchCode: "NX-002", status: "IN_PROGRESS", product: { name: "Áo dài tơ tằm" }, logCount: 2 },
+        { batchCode: "LO-2026-01", status: "COMPLETED", product: { name: "Khăn lụa hoa sen" }, logCount: 5 },
+        { batchCode: "LO-2026-02", status: "IN_PROGRESS", product: { name: "Áo dài tơ tằm" }, logCount: 2 },
       ],
     }));
     const dom = makeJournalContainer();
@@ -663,14 +663,14 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
     }, { journal: true });
     await flush();
 
-    assert.equal(dom.lookupInput.placeholder, "Ví dụ NX-001");
+    assert.equal(dom.lookupInput.placeholder, "Ví dụ LO-2026-01");
     const chips = dom.container.querySelector(".lot-quick-chips");
     assert.ok(chips);
     const links = chips.querySelectorAll(".lot-chip");
     assert.equal(links.length, 2);
-    assert.equal(links[0].href, "/trace/batch/NX-001");
-    assert.equal(links[0].textContent, "NX-001 · Khăn lụa hoa sen");
-    assert.equal(links[1].href, "/trace/batch/NX-002");
+    assert.equal(links[0].href, "/trace/batch/LO-2026-01");
+    assert.equal(links[0].textContent, "LO-2026-01 · Khăn lụa hoa sen");
+    assert.equal(links[1].href, "/trace/batch/LO-2026-02");
     assert.equal(dom.refreshBtn.hidden, true);
     assert.equal(dom.statusEl.textContent, "");
     assert.equal(dom.toolbar.hidden, true);
@@ -714,5 +714,64 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
     assert.equal(dom.journalOrderLinks.hidden, false);
     dom.retailHistory.dispatchEvent(new Event("click"));
     assert.equal(opened, true);
+  }
+});
+
+test("journal page handles ?lo= query parameter with safe validation and navigation", async t => {
+  setupDom(t);
+
+  // Case 1: Valid lot code -> fills input and navigates to /trace/batch/<code >.
+  {
+    const navigated = [];
+    const fetches = [];
+    t.mock.method(globalThis, "fetch", async url => {
+      fetches.push(url);
+      return Response.json({ data: [] });
+    });
+    const dom = makeJournalContainer();
+    mountWholesale(dom.container, {
+      profile: null,
+      resolveProfile: async () => null,
+      requireSignIn() {},
+      onChange() {},
+    }, {
+      journal: true,
+      query: new URLSearchParams("lo=LO-2026-01"),
+      navigate: url => navigated.push(url),
+    });
+    await flush();
+
+    assert.equal(dom.lookupInput.value, "LO-2026-01");
+    assert.deepEqual(navigated, ["/trace/batch/LO-2026-01"]);
+    assert.equal(dom.lookupForm.querySelector(".field-error"), null);
+    assert.deepEqual(fetches, []);
+  }
+
+  // Case 2: Invalid lot code -> fills input, does not navigate, displays Vietnamese validation error.
+  {
+    const navigated = [];
+    t.mock.method(globalThis, "fetch", async () => Response.json({ data: [] }));
+    const dom = makeJournalContainer();
+    mountWholesale(dom.container, {
+      profile: null,
+      resolveProfile: async () => null,
+      requireSignIn() {},
+      onChange() {},
+    }, {
+      journal: true,
+      query: new URLSearchParams("lo=<bad!>"),
+      navigate: url => navigated.push(url),
+    });
+    await flush();
+
+    assert.equal(dom.lookupInput.value, "<bad!>");
+    assert.deepEqual(navigated, []);
+    const errorNote = dom.lookupForm.querySelector(".field-error");
+    assert.ok(errorNote);
+    assert.equal(errorNote.getAttribute("role"), "alert");
+    assert.match(errorNote.textContent, /Mã lô tối đa 50 ký tự/);
+    assert.equal(dom.lookupInput.getAttribute("aria-invalid"), "true");
+    assert.equal(dom.lookupInput.placeholder, "Nhập mã lô trên sản phẩm");
+    assert.equal(dom.container.querySelector(".lot-quick-chips"), null);
   }
 });

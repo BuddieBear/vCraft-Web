@@ -11,7 +11,7 @@
 
 **vCraft** là nền tảng web được thiết kế riêng cho Ban quản lý (BQL) và các hộ gia đình nghệ nhân của một làng nghề truyền thống. Thay vì chỉ là sàn thương mại điện tử thông thường, hệ thống tập trung vào:
 1. **Triển lãm số (Digital Exhibition)**: Tôn vinh câu chuyện văn hóa, tác phẩm độc bản và tiểu sử các nghệ nhân lão thành.
-2. **Nhật ký lô và mã QR**. Khách có thể quét QR hoặc nhập mã tại [/nhat-ky-lo](http://127.0.0.1:5000/nhat-ky-lo) để xem công đoạn, ngày ghi và ảnh. Thử [lô NX-004](http://127.0.0.1:5000/trace/batch/NX-004) sau khi seed. Xem [hướng dẫn nâng cấp](docs/api.md#cập-nhật-truy-xuất-lô-công-khai).
+2. **Nhật ký lô và mã QR**. Khách có thể quét QR hoặc nhập mã tại [/nhat-ky-lo](http://127.0.0.1:5000/nhat-ky-lo) để xem công đoạn, ngày ghi và ảnh. Dữ liệu seed không còn tạo sẵn lô mặc định `NX-001`..`NX-004`; để thử tra cứu, dùng mã lô thật do nghệ nhân tạo tại [/xuong-cua-toi](http://127.0.0.1:5000/xuong-cua-toi) rồi mở nhanh bằng `/nhat-ky-lo?lo=<mã>` hoặc `/trace/batch/<mã>`. Xem [hướng dẫn nâng cấp](docs/api.md#cập-nhật-truy-xuất-lô-công-khai).
 3. **Bản đồ tương tác làng nghề (Interactive Map)**: Định vị GPS các xưởng dệt, hỗ trợ du khách xem thông tin, giờ mở cửa và trạng thái đón khách trải nghiệm.
 4. **Song hành 2 mô hình giao thương**:
    - **B2C (Bán lẻ)**: Giỏ hàng, đơn hàng lẻ, theo dõi giao hàng và đánh giá chất lượng sản phẩm.
@@ -21,7 +21,7 @@
 
 ## 🏆 Đối chiếu 9 tiêu chí chấm điểm INT3306
 
-**P.1 · Hướng dẫn chấm nhanh.** Sau khi [khởi tạo PostgreSQL](#4-khởi-tạo-postgresql-phát-triển) và [chạy ứng dụng](#5-chạy-api-danh-mục), mở [trang chủ](http://127.0.0.1:5000/) hoặc [đăng nhập](http://127.0.0.1:5000/dang-nhap). Các liên kết demo dùng cổng mặc định 5000. Nếu dùng máy chủ khác, mở đường dẫn tương ứng trên máy chủ đó. Thay `:slug` hoặc `:code` bằng định danh lấy từ giao diện. Có thể bắt đầu với mã lô `NX-001` ngay sau khi seed.
+**P.1 · Hướng dẫn chấm nhanh.** Sau khi [khởi tạo PostgreSQL](#4-khởi-tạo-postgresql-phát-triển) và [chạy ứng dụng](#5-chạy-api-danh-mục), mở [trang chủ](http://127.0.0.1:5000/) hoặc [đăng nhập](http://127.0.0.1:5000/dang-nhap). Các liên kết demo dùng cổng mặc định 5000. Nếu dùng máy chủ khác, mở đường dẫn tương ứng trên máy chủ đó. Thay `:slug` hoặc `:code` bằng định danh lấy từ giao diện. Dữ liệu seed không còn tạo sẵn lô mặc định `NX-001`..`NX-004`; để thử tra cứu nhật ký lô, dùng mã lô thật do nghệ nhân tạo tại [/xuong-cua-toi](http://127.0.0.1:5000/xuong-cua-toi) (có thể mở nhanh qua `/nhat-ky-lo?lo=<mã>` hoặc `/trace/batch/<mã>`).
 
 ### Bảng đối chiếu
 
@@ -64,7 +64,7 @@ Xưởng Nếp Vân được tạo với trạng thái `APPROVED`. Trước khi 
 | Bước | Vai trò | URL | Thao tác | Kết quả cần thấy |
 | ---: | --- | --- | --- | --- |
 | 1 | Guest | [Trang chủ](http://127.0.0.1:5000/) → [Mẫu](http://127.0.0.1:5000/danh-muc) → [Mở bán](http://127.0.0.1:5000/danh-muc?mua=1) | So sánh mẫu tham khảo với hàng mở bán. Thêm sản phẩm đã chuẩn bị vào giỏ. | Số lượng trong giỏ tăng. Khách có thể xem và thêm hàng trước khi đăng nhập. |
-| 2 | Guest → BUYER | [/nhat-ky-lo](http://127.0.0.1:5000/nhat-ky-lo) | Nhập mã NX-004 khi chưa đăng nhập. Sau đó đăng nhập bằng tài khoản đã chốt đơn sỉ. | Khách xem được lô theo mã. Tài khoản chỉ thấy danh sách đơn của mình. |
+| 2 | Guest → BUYER | [/nhat-ky-lo](http://127.0.0.1:5000/nhat-ky-lo) | Nhập mã lô thật do nghệ nhân tạo tại [/xuong-cua-toi](http://127.0.0.1:5000/xuong-cua-toi) (hoặc mở nhanh `/nhat-ky-lo?lo=<mã>`, `/trace/batch/<mã>`) khi chưa đăng nhập; dữ liệu seed không còn tạo sẵn lô mặc định `NX-001`..`NX-004`. Sau đó đăng nhập bằng tài khoản đã chốt đơn sỉ. | Khách xem được lô theo mã. Tài khoản chỉ thấy danh sách đơn của mình. |
 | 3 | Guest | [/tin-tuc](http://127.0.0.1:5000/tin-tuc) | ADMIN đăng trước một bài bằng **Đăng ngay**. Khách mở bài từ danh sách. | Trang `/tin-tuc/:slug` hiện tiêu đề và nội dung đã công bố. |
 | 4 | BUYER | [/dang-nhap](http://127.0.0.1:5000/dang-nhap) → giỏ hàng | Đăng nhập từ giỏ. Bấm **Chọn thông tin từ đơn trước**, chọn người nhận, sửa địa chỉ và đặt hàng. Nếu chưa có lịch sử, đặt đơn đầu bằng tay rồi thêm hàng lần nữa. | Giỏ được đồng bộ. Người mua kiểm tra được thông tin trước khi gửi và thấy đơn trong lịch sử. |
 | 5 | BUYER | [/dat-si](http://127.0.0.1:5000/dat-si) | Nhập tên và yêu cầu sản phẩm, chọn nhanh 50, đặt ngày cần hàng trong tương lai. Chọn trực tiếp Nếp Vân và gửi. | Yêu cầu đã gửi xuất hiện trong danh sách. Xưởng được chọn có thể chào giá. |
@@ -98,7 +98,7 @@ Kết quả cú pháp và unit test được xác nhận tại `f12798e`; lượ
 | Ranh giới kiến trúc | `node --test backend/tests/unit/architecture-boundaries.test.js` | PASS | [14/14 bài](backend/tests/unit/architecture-boundaries.test.js) |
 | Header bảo mật | `node --test backend/tests/unit/security-headers.test.js` | PASS | [2/2 bài](backend/tests/unit/security-headers.test.js) |
 | SEO và định tuyến | `node --test backend/tests/unit/seo.test.js frontend/tests/error-states.test.js` | PASS | [4 bài SEO](backend/tests/unit/seo.test.js) và [4 bài về URL cũ, trang lỗi](frontend/tests/error-states.test.js). Kiểm tra HTTP trong [features](backend/tests/integration/features.test.js) và [SEO](backend/tests/integration/seo.test.js) thuộc lượt PostgreSQL. |
-| Chrome | `/`, `/#san-pham`, `/danh-muc?mua=1`, `/nhat-ky-lo`, `/tin-tuc`, `/ban-do`, `/gio-hang`, `/dat-si`, `/dau-thau`, `/xuong-cua-toi`, `/quan-tri`, `/quan-ly-xuong`, `/san-pham/khong-ton-tai` | PASS | 97/97 kiểm tra (trang công khai, 4 vai trò Guest/BUYER/ARTISAN/ADMIN, URL cũ, 404, reduced-motion) trên 4 kích thước 360 × 800, 430 × 932, 768 × 1024, 1440 × 900; 0 tràn ngang, 0 lỗi console ngoài dự kiến |
+| Chrome | `/`, `/#san-pham`, `/danh-muc?mua=1`, `/nhat-ky-lo`, `/tin-tuc`, `/ban-do`, hộp thoại giỏ hàng (`#cart-dialog`), `/dat-si`, `/dau-thau`, `/xuong-cua-toi`, `/quan-tri`, `/quan-ly-xuong`, `/san-pham/khong-ton-tai` | PASS | 97/97 kiểm tra (12 URL thực + hộp thoại giỏ hàng `#cart-dialog`, không có route `/gio-hang`; bao gồm trang công khai, 4 vai trò Guest/BUYER/ARTISAN/ADMIN, URL cũ, 404, reduced-motion) trên 4 kích thước 360 × 800, 430 × 932, 768 × 1024, 1440 × 900; 0 tràn ngang, 0 lỗi console ngoài dự kiến |
 
 Lượt Chrome tổng duyệt P.3 kiểm tra đồng thời các trang công khai, chuyển hướng từ URL/hash cũ, tra cứu lô theo quyền truy cập, toàn bộ luồng 4 vai trò (Guest, BUYER, ARTISAN, ADMIN), trang lỗi 404, chế độ giảm chuyển động và chiều rộng tài liệu trên 4 kích thước màn hình. Kịch bản 10 bước ở trên dành cho giảng viên thao tác theo từng vai trò.
 

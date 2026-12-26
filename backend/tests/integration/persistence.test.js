@@ -80,8 +80,10 @@ test("repositories, public DTO and product audit transaction", async () => {
 
     const id = randomUUID();
     const slug = `persistence-test-${id}`;
+    const fixtureBatchCode = `PERSIST-${id}`;
     const auditFilter = { targetTable: "products", targetRecordId: id, action: "PRODUCT_HIDDEN" };
     let created = false;
+    let fixtureBatch;
 
     try {
         const credentials = await findActiveCredentialsByEmail("buyer@nhaxa.example");
@@ -91,16 +93,31 @@ test("repositories, public DTO and product audit transaction", async () => {
         assert.equal(profile.id, credentials.id);
         assert.ok(!Object.hasOwn(profile, "passwordHash"));
 
-        assert.equal(await findBatchTimeline("NX-004", credentials.id), null);
         assert.equal(toProductDetailJson(await getCatalogProduct("hong-dat")).data.price, "690000");
         assert.equal(toProductDetailJson(await getCatalogProduct("hop-nang")).data.price, null);
 
         const reference = await prisma.product.findUniqueOrThrow({
             where: { slug: "hong-dat" },
-            select: { artisanId: true, artisan: { select: { userId: true } } },
+            select: { id: true, artisanId: true, artisan: { select: { userId: true } } },
         });
         const owner = { productId: id, userId: reference.artisan.userId };
-        const timeline = await findBatchTimeline("NX-004");
+        fixtureBatch = await createOwnedBatch(owner.userId, {
+            productId: reference.id,
+            batchCode: fixtureBatchCode,
+            qrCodeUrl: `/trace/batch/${fixtureBatchCode}`,
+            totalQuantity: 12,
+        });
+        for (const title of fixtureBatch.productionSteps) {
+            await addOwnedLog(owner.userId, fixtureBatch.id, {
+                stageTitle: title,
+                description: "Persistence fixture stage log",
+                evidenceImageUrls: [],
+            });
+        }
+        await completeOwnedBatch(owner.userId, fixtureBatch.id);
+
+        assert.equal(await findBatchTimeline(fixtureBatchCode, credentials.id), null);
+        const timeline = await findBatchTimeline(fixtureBatchCode);
         assert.equal(timeline.product.slug, "hong-dat");
         assert.deepEqual(timeline.logs.map(({ stepOrder }) => stepOrder), [1, 2, 3, 4, 5]);
         assert.ok(!Object.hasOwn(timeline, "orderAssignmentId"));
@@ -108,7 +125,7 @@ test("repositories, public DTO and product audit transaction", async () => {
         try {
             await prisma.user.update({ where: { id: owner.userId }, data: { isActive: false } });
             assert.equal(await getCatalogProduct("hong-dat"), null);
-            assert.equal((await findBatchTimeline("NX-004")).batchCode, "NX-004");
+            assert.equal((await findBatchTimeline(fixtureBatchCode)).batchCode, fixtureBatchCode);
         } finally {
             await prisma.user.update({ where: { id: owner.userId }, data: { isActive: true } });
         }
@@ -138,6 +155,10 @@ test("repositories, public DTO and product audit transaction", async () => {
         assert.deepEqual(audit[0].metadata, { isPublished: false });
     } finally {
         try {
+            if (fixtureBatch) {
+                await prisma.batchLog.deleteMany({ where: { batchId: fixtureBatch.id } });
+                await prisma.productBatch.deleteMany({ where: { id: fixtureBatch.id } });
+            }
             if (created) {
                 await prisma.$transaction([
                     prisma.auditLog.deleteMany({ where: auditFilter }),

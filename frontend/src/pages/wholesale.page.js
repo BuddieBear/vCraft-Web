@@ -1,7 +1,7 @@
 import { request } from "../api/http.js";
 import { batchPath } from "../components/public-lots.js";
 import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
-import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
+import { bindFormErrors, clearFormErrors, setFormFieldError, showFormErrors } from "../components/form-errors.js";
 import { bindPageLifecycle } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { preserveScroll, refreshLists, restoreScroll } from "../components/partial-updates.js";
@@ -12,6 +12,9 @@ import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
 import { createToastStack } from "../components/toast.js";
 
+const lotCodePattern = /^[A-Za-z0-9_-]{1,50}$/;
+const lotCodeFormatMessage = "Mã lô tối đa 50 ký tự, gồm chữ không dấu, số, dấu gạch ngang hoặc gạch dưới.";
+
 export function mountWholesaleSaveFeedback(container) {
   const stack = document.createElement("div");
   stack.className = "toast-stack";
@@ -21,7 +24,7 @@ export function mountWholesaleSaveFeedback(container) {
   return createToastStack(stack);
 }
 
-export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, openRetailHistory }) {
+export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, openRetailHistory, navigate = url => location.assign(url) }) {
   const journalIndex = journal && !quoteId;
   const title = journalIndex ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
     : bidding ? "Đấu thầu đặt sỉ" : journal ? "Nhật ký đơn đặt sỉ" : quoteId ? "Chi tiết yêu cầu đặt sỉ" : "Đặt hàng sỉ";
@@ -58,13 +61,30 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     <div data-wholesale-error hidden></div>
     <div class="trade-content"></div>`;
   const lookup = container.querySelector("[data-lookup-lot]");
+  const lookupInput = lookup?.elements?.namedItem?.("code") ?? lookup?.querySelector?.('input[name="code"]');
   if (lookup) bindFormErrors(lookup);
   // change fires before validation on both Enter and click, so pasted spaces never reach the pattern.
   lookup?.addEventListener("change", ({ target }) => { target.value = target.value.trim(); });
   lookup?.addEventListener("submit", event => {
     event.preventDefault();
-    location.assign(batchPath(event.currentTarget.elements.code.value.trim()));
+    const code = (event.currentTarget.elements?.code?.value ?? event.currentTarget.elements?.namedItem?.("code")?.value ?? "").trim();
+    if (!lotCodePattern.test(code)) {
+      if (lookupInput) setFormFieldError(lookupInput, lotCodeFormatMessage);
+      return;
+    }
+    navigate(batchPath(code));
   });
+  if (journalIndex) {
+    const queryLot = query?.get?.("lo")?.trim() ?? "";
+    if (queryLot) {
+      if (lookupInput) lookupInput.value = queryLot;
+      if (lotCodePattern.test(queryLot)) {
+        navigate(batchPath(queryLot));
+        return;
+      }
+      if (lookupInput) setFormFieldError(lookupInput, lotCodeFormatMessage);
+    }
+  }
   let breadcrumb;
   if (quoteId || bidQuoteId) {
     const trail = [{ label: "Trang chủ", href: sitePaths.home }];
@@ -351,7 +371,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       return;
     }
     if (signal.aborted) return;
-    if (query && !quoteId) {
+    if (query && !quoteId && !journal && !bidding && !workshop) {
       const heading = profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : title;
       container.querySelector("[data-area]").textContent =
         profile?.role === "ADMIN" ? "Ban quản lý làng nghề" : profile?.role === "ARTISAN" ? "Không gian nghệ nhân" : "Kết nối với xưởng";

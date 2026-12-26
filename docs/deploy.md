@@ -159,3 +159,55 @@ Script thực hiện 4 bước: (1) xác thực URL cục bộ an toàn, (2) đ�
    - Quét **1 QR lô sỉ riêng** (mở `/trace/private/:code`), xác nhận chuyển hướng đăng nhập rồi quay lại đúng nhật ký lô khi dùng tài khoản có quyền.
 4. **Kiểm tra bản đồ:** Mở mục bản đồ làng nghề, xác nhận marker xưởng và nền bản đồ tải bình thường, không có lỗi CSP trong DevTools Console.
 5. **Thử upload 1 ảnh:** Đăng nhập `ARTISAN` hoặc `ADMIN`, tải lên 1 ảnh (JPEG/PNG/WebP ≤ 5 MB) và kiểm tra ảnh hiển thị bình thường; với Docker/PaaS, khởi động lại container để xác nhận ảnh vẫn tồn tại trên volume bền vững.
+
+## 7. Triển khai Staging lặp lại (Staging Deploy Harness — Issue #47)
+
+Workflow [`.github/workflows/deploy-staging.yml`](../.github/workflows/deploy-staging.yml) cung cấp quy trình triển khai staging tách biệt hoàn toàn khỏi dev/production qua GitHub Environment `staging` (không commit secret vào repository).
+
+### Secrets & Variables cần khai báo trong GitHub Environment `staging`
+
+| Tên | Loại | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `STAGING_BASE_URL` | Variable | Có | Origin `https://...` của staging (không kèm query/hash), dùng cho `ops:check-env` và `ops:smoke-staging`. |
+| `UPLOAD_DIR` | Variable | Không | Đường dẫn volume ảnh bền vững (mặc định `/app/storage/uploads`). |
+| `STAGING_DATABASE_URL` | Secret | Có | Chuỗi kết nối PostgreSQL 18 runtime của staging (tách riêng khỏi DB dev/prod). |
+| `STAGING_MIGRATION_DATABASE_URL` | Secret | Có | Chuỗi kết nối PostgreSQL 18 dùng chạy `npx prisma migrate deploy` trên staging. |
+| `STAGING_JWT_SECRET` | Secret | Có | Secret JWT tối thiểu 32 byte UTF-8, riêng cho staging. |
+| `STAGING_DEPLOY_WEBHOOK_URL` | Secret | Không | Webhook trigger redeploy trên PaaS/VPS; workflow gửi JSON `{ ref, sha, image }` bằng `POST` nếu được đặt. |
+| `SMOKE_LOGIN_IDENTIFIER` | Secret | Không | Email/tên đăng nhập tài khoản demo để smoke test luồng `login → me → logout` (dùng kèm `SMOKE_LOGIN_PASSWORD`). |
+| `SMOKE_LOGIN_PASSWORD` | Secret | Không | Mật khẩu tương ứng với `SMOKE_LOGIN_IDENTIFIER` (không bao giờ được in ra log). |
+
+Nếu thiếu bất kỳ biến/secret bắt buộc nào (`STAGING_BASE_URL`, `STAGING_DATABASE_URL`, `STAGING_MIGRATION_DATABASE_URL`, `STAGING_JWT_SECRET`), workflow sẽ **dừng và báo lỗi rõ tên biến cần đặt** thay vì báo thành công giả.
+
+### Chạy triển khai lặp lại từ một commit SHA / branch / tag
+
+1. Vào GitHub → **Actions** → **Deploy Staging** → **Run workflow**.
+2. Nhập input `ref` (mặc định `main`, hoặc truyền tag / commit SHA 40 ký tự để deploy lại đúng phiên bản).
+3. Workflow thực hiện tuần tự: checkout đúng `ref` và chốt `DEPLOY_SHA` → kiểm tra schema/syntax → kiểm tra cấu hình bằng `npm run ops:check-env` → build Docker image `vcraft-web:staging-${DEPLOY_SHA}` từ `Dockerfile` → chạy `npx prisma migrate deploy` trên `STAGING_MIGRATION_DATABASE_URL` → gọi `STAGING_DEPLOY_WEBHOOK_URL` (nếu có) → chạy cổng kiểm tra bắt buộc `npm run ops:smoke-staging` → ghi tóm tắt `DEPLOY_SHA`, `STAGING_BASE_URL` và kết quả smoke vào Job Summary.
+
+### Chạy smoke test thủ công (`npm run ops:smoke-staging`)
+
+Script [`scripts/staging-smoke.js`](../scripts/staging-smoke.js) kiểm tra: `GET /api/health` (`data.status === "ok"` và `data.database === "ok"`), `GET /dang-nhap` & `GET /danh-muc` (HTTP `200`, `text/html`), và nếu đặt đủ cặp `SMOKE_LOGIN_IDENTIFIER` + `SMOKE_LOGIN_PASSWORD` sẽ kiểm tra thêm `POST /api/auth/login` → `GET /api/auth/me` → `POST /api/auth/logout` (dọn phiên sạch, không in mật khẩu hoặc token).
+
+```bash
+STAGING_BASE_URL=https://staging.example.com npm run ops:smoke-staging
+```
+
+Trên Windows PowerShell:
+
+```powershell
+$env:STAGING_BASE_URL = "https://staging.example.com"
+npm run ops:smoke-staging
+```
+
+### Quy trình Rollback về phiên bản ứng dụng trước
+
+1. **Deploy lại image / SHA trước đó:** Chạy lại workflow **Deploy Staging** qua `workflow_dispatch` với `ref` là commit SHA ổn định trước đó (hoặc trên VPS/PaaS trỏ lại image tag `vcraft-web:staging-<previous-sha>`).
+2. **Nguyên tắc tương thích migration (*expand-and-contract*):** Mọi migration đưa lên staging nên theo hướng mở rộng trước (thêm cột/bảng nullable hoặc tương thích ngược) và chỉ xóa cột/bảng cũ ở bản phát hành sau khi mã ứng dụng mới đã chạy ổn định. Nhờ vậy, rollback mã ứng dụng về SHA trước vẫn chạy an toàn trên schema mới.
+3. **Không tự động rollback DB hoặc xóa dữ liệu:** Quy trình rollback **KHÔNG** tự động chạy `migrate reset`, xóa bảng hay ghi đè dữ liệu staging. Nếu buộc phải khôi phục dữ liệu sau một migration lỗi, dừng ghi và thực hiện thủ công từ bản sao `pg_dump -Fc` đã chụp trước khi migrate.
+4. **Chạy lại smoke gate:** Sau khi rollback xong, chạy `npm run ops:smoke-staging` (hoặc để workflow tự chạy) để xác nhận `/api/health`, trang đăng nhập/danh mục và luồng auth đều xanh.
+
+### Kiểm tra tính bền vững của `UPLOAD_DIR` sau redeploy / rollback
+
+- `UPLOAD_DIR` (mặc định `/app/storage/uploads` trong Docker) phải luôn gắn vào **named volume hoặc persistent disk cố định** nằm ngoài vòng đời container (xem mục 4).
+- Trước và sau mỗi đợt redeploy hoặc rollback trên staging, kiểm tra một tệp ảnh đã tải lên trước đó (công khai hoặc riêng tư qua đúng quyền) vẫn tải được bình thường và không bị mất khi container cũ bị thay thế.

@@ -252,6 +252,7 @@ async function mountContent(section, account, cart, notify) {
     case sitePaths.journal:
       return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, {
         quoteId: journalQuoteId, journal: true,
+        query: new URLSearchParams(location.search),
         openRetailHistory: event => cart.open(event, { showHistory: true }),
       });
     case sitePaths.artisans:
