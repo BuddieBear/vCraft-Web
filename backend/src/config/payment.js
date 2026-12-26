@@ -1,3 +1,11 @@
+import { bankTransferConfig, bankTransferConfigured } from "./bank-transfer.js";
+
+function isHttpUrl(value) {
+    if (!value || !URL.canParse(value)) return false;
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+}
+
 // The mock IPN endpoint and payment method only exist in isolated PostgreSQL tests.
 export function mockPaymentsEnabled(settings = process.env) {
     const { NODE_ENV, PAYMENT_PROVIDER, MOCK_PAYMENT_SECRET, DATABASE_DIALECT,
@@ -11,4 +19,61 @@ export function mockPaymentsEnabled(settings = process.env) {
         && /^\/vcraft_orm_test_[a-z0-9_]+$/.test(url.pathname)
         && [...url.searchParams].every(([key, value]) => (key === "schema" && value === "public")
             || ["connection_limit", "pool_timeout", "connect_timeout", "sslmode"].includes(key));
+}
+
+export function mockPaymentConfig(settings = process.env) {
+    if (!mockPaymentsEnabled(settings)) return null;
+    return { secret: settings.MOCK_PAYMENT_SECRET };
+}
+
+export function paymentHoldMinutes(settings = process.env) {
+    const raw = settings.PAYMENT_HOLD_MINUTES?.trim();
+    if (!raw) return 15;
+    if (!/^[1-9]\d*$/.test(raw)) return 15;
+    const value = Number(raw);
+    return value >= 1 && value <= 120 ? value : 15;
+}
+
+export function vnpayConfig(settings = process.env) {
+    if (settings.PAYMENT_PROVIDER?.trim() !== "vnpay") return null;
+    const tmnCode = settings.VNP_TMN_CODE?.trim() ?? "";
+    const hashSecret = settings.VNP_HASH_SECRET?.trim() ?? "";
+    const url = settings.VNP_URL?.trim() ?? "";
+    const returnUrl = settings.VNP_RETURN_URL?.trim() ?? "";
+    const rawIpnUrl = settings.VNP_IPN_URL?.trim() ?? "";
+
+    if (!tmnCode || !hashSecret || !isHttpUrl(url) || !isHttpUrl(returnUrl)) return null;
+    if (rawIpnUrl && !isHttpUrl(rawIpnUrl)) return null;
+
+    return {
+        tmnCode,
+        hashSecret,
+        url,
+        returnUrl,
+        ipnUrl: rawIpnUrl || null,
+    };
+}
+
+export function vnpayPaymentsEnabled(settings = process.env) {
+    return Boolean(vnpayConfig(settings));
+}
+
+export function onlinePaymentsEnabled(settings = process.env) {
+    return mockPaymentsEnabled(settings) || vnpayPaymentsEnabled(settings);
+}
+
+export function paymentCapabilities(settings = process.env) {
+    const btConfig = bankTransferConfig(settings);
+    const vnpay = vnpayPaymentsEnabled(settings);
+    const mock = mockPaymentsEnabled(settings);
+    return {
+        bankTransfer: {
+            enabled: bankTransferConfigured(settings),
+            collectionScope: btConfig?.collectionScope ?? "ORDER",
+        },
+        vnpay: {
+            enabled: vnpay || mock,
+            mode: vnpay ? "sandbox" : (mock ? "mock" : "off"),
+        },
+    };
 }

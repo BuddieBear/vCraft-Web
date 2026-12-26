@@ -239,8 +239,8 @@ svg { flex: 0 0 auto; }
 .eyebrow span { display: inline-block; width: 15px; height: 1px; background: currentColor; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 500; }
 h1 { margin-top: 12px; font-size: clamp(3.2rem, 6.15vw, 5.65rem); letter-spacing: -.065em; line-height: 1.06; }
-.hero h1 { margin-top: 20px; font-size: clamp(3.75rem, 6.1vw, 6.5rem); line-height: 1.05; letter-spacing: -.05em; }
-.hero h1 em { display: block; margin-top: 4px; color: var(--gold); font-size: .74em; letter-spacing: -.035em; }
+.hero .hero-slide-title { margin-top: 20px; font-size: clamp(3.75rem, 6.1vw, 6.5rem); line-height: 1.05; letter-spacing: -.05em; }
+.hero .hero-slide-title em { display: block; margin-top: 4px; color: var(--gold); font-size: .74em; letter-spacing: -.035em; }
 h2 em { color: var(--rust); font-weight: inherit; }
 .hero-intro { color: #fff8eb; max-width: min(43%, 428px); margin-top: 24px; font-size: clamp(1rem, 1.23vw, 1.16rem); line-height: 1.65; text-wrap: pretty; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
@@ -293,7 +293,7 @@ h2 em { color: var(--rust); font-weight: inherit; }
   .hero-photo { transition: opacity .85s ease, transform .85s ease; }
   .hero-slide:not([inert]) .hero-photo { animation: story-zoom var(--story-duration) ease-out both; }
   .hero-slide[inert] .hero-photo { transition-delay: .2s, 0s; }
-  .hero-slide:not([inert]) .hero-copy { animation: detail-enter 1.15s .16s ease-in-out both; }
+  .hero-slide:not([inert]) .hero-copy { transition: opacity .35s ease, visibility 0s; }
   .hero-slide[inert] .hero-copy { transition: opacity .16s ease, visibility 0s .16s; }
   .hero:is(.is-paused, :focus-within) .hero-photo { animation-play-state: paused; }
   @media (hover: hover) {
@@ -1528,7 +1528,7 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
   .nav-links.is-open { inset-inline: -20px; padding-inline: 20px; }
   .hero-slide { min-height: clamp(546px, 72svh, 670px); align-items: end; }
   .hero-copy { padding-block: 155px 90px; }
-  .hero h1 { font-size: clamp(3rem, 13vw, 4.6rem); margin-top: 14px; }
+  .hero .hero-slide-title { font-size: clamp(3rem, 13vw, 4.6rem); margin-top: 14px; }
   .hero .eyebrow { font-size: .85rem; }
   .hero-map-link { font-size: .8rem; }
   .hero-intro { margin-top: 16px; font-size: .96rem; max-width: 390px; }
@@ -1928,6 +1928,16 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
 .order-review .field-hint { margin: 0; color: var(--soft-ink); font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .public-review-overview { grid-template-columns: minmax(0, 1fr); } }
 .trade-batch { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.admin-quote-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin-block: 14px; }
+.admin-quote-details dt { font-weight: 650; }
+.admin-quote-details dd { margin: 0; white-space: pre-wrap; }
+.admin-quote-list, .admin-quote-list ul { padding-inline-start: 20px; }
+.admin-quote-list li + li { margin-block-start: 8px; }
+.admin-quote-intervention { padding: 12px; background: var(--cream); border: 1px solid var(--line); border-radius: 4px; }
+@media (max-width: 480px) {
+  .admin-quote-details { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .admin-quote-details dd + dt { margin-block-start: 8px; }
+}
 .production-editor, .production-evidence { min-width: 0; margin: 0; border: 1px solid var(--line); }
 .production-editor legend, .production-evidence legend { padding-inline: 4px; font-weight: 650; }
 .production-editor p, .production-note, .reference-showroom dd { color: var(--soft-ink); }
@@ -2198,6 +2208,13 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
   gap: 10px;
   margin-block: 12px;
 }
+.bid-sample-gallery figure {
+  max-width: 170px;
+  margin: 0;
+}
+.bid-sample-gallery figcaption {
+  font-size: .875rem;
+}
 .bid-sample-gallery img {
   width: min(150px, 100%);
   aspect-ratio: 4 / 3;
@@ -2313,7 +2330,7 @@ body:has(dialog[open]) .scroll-top-button { opacity: 0; pointer-events: none; vi
   .hero-actions .button { padding-inline: 10px; font-size: .79rem; }
   .header-inner .icon-button { min-width: 34px; padding: 4px; }
 }
-@media (max-width: 1360px) {
+@media (max-width: 960px) {
   #account-button span, #account-button::before { display: none; }
   #account-button { margin: 0; border-radius: 50%; }
 }

@@ -13,6 +13,7 @@ const categorySlugs = {
     "Quà tặng": "qua-tang",
 };
 const stageCodes = ["UOM_TO", "MAC_CUI", "DET_LUA", "NHUOM_MAU", "CAN_LANG"];
+const legacyDemoBatchCodes = ["NX-001", "NX-002", "NX-003", "NX-004"];
 const requiredMigrations = [
     "20261108000200_product_pricing_and_sale_units",
     "20261124000000_account_usernames",
@@ -66,7 +67,7 @@ async function seed() {
         passwordHash: await hash(password, 12),
     })));
 
-    await prisma.$transaction(async (tx) => {
+    const removedLegacyBatches = await prisma.$transaction(async (tx) => {
         // Serialize demo seed writers so concurrent upserts cannot race.
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('vcraft:nha-xa:seed'))::text`;
         const [{ batchDate }] = await tx.$queryRaw`SELECT CURRENT_DATE AS "batchDate"`;
@@ -146,6 +147,16 @@ async function seed() {
             }
             productIds.set(product.id, record.id);
         }
+        // Issue #49: remove unattached legacy demo batches when re-seeding an older database.
+        const removed = batches.length === 0
+            ? await tx.productBatch.deleteMany({
+                where: {
+                    batchCode: { in: legacyDemoBatchCodes },
+                    orderAssignmentId: null,
+                    retailLots: { none: {} },
+                },
+            })
+            : { count: 0 };
         for (const batch of batches) {
             const product = products.find(({ batch: code }) => code === batch.code);
             if (!product || batch.notes.length !== stageCodes.length) {
@@ -178,9 +189,13 @@ async function seed() {
                 throw new Error(`Conflicting demo batch product: ${batch.code}`);
             }
         }
+        return removed;
     }, { timeout: 30_000 });
 
-    process.stdout.write(`Nha Xá seed ready: ${accounts.length} accounts, ${artisans.length} workshops, ${products.length} products, ${batches.length} batches.\n`);
+    const cleanupNote = removedLegacyBatches.count > 0
+        ? ` (removed ${removedLegacyBatches.count} unattached legacy demo batches)`
+        : "";
+    process.stdout.write(`Nha Xá seed ready: ${accounts.length} accounts, ${artisans.length} workshops, ${products.length} products, ${batches.length} batches${cleanupNote}.\n`);
 }
 
 try {

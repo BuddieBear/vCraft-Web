@@ -11,7 +11,7 @@ import * as portable from "./portable.js";
 import { locks as mysqlLocks } from "./mysql.js";
 
 const postgresql = { analytics, artisanSearch, health, newsSearch, productSearch, retailOrderSearch, locks, wholesaleSearch };
-const mysql = { locks: mysqlLocks, health: portable.health, productSearch: portable.productSearch };
+const mysql = { locks: mysqlLocks, health: portable.health, productSearch: portable.productSearch, analytics: portable.analytics };
 const providers = { postgresql, portable, mysql };
 
 export function getDatabaseDialect(value = env.databaseDialect ?? "postgresql") {

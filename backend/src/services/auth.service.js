@@ -6,7 +6,7 @@ import { ApiError } from "../middlewares/api-error.js";
 import { passwordResetDelivery } from "./password-reset-mail.js";
 import { accountPhoneError, normalizeIdentifier, normalizeVietnamesePhone, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { validatePasswordBytes } from "../../../frontend/src/data/password-policy.js";
-import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, revokeAllAuthSessions, revokeAuthSession, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
+import { createBuyer, createAuthSession, createPasswordResetToken, consumePasswordResetToken, findActiveCredentialsByIdentifier, findActiveSession, findPasswordHashById, findUserById, findValidPasswordResetToken, listActiveSessionsForUser, revokeAllAuthSessions, revokeAuthSession, revokeOtherSessionForUser, updatePasswordAndRevokeSessions, updateUserProfile } from "../repositories/users.repository.js";
 import { revokeSessionStreams } from "./notification-stream.js";
 
 const dummyHash = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6Ttx1g0skAUsV/2jU3BZid7jKkDmO";
@@ -132,5 +132,24 @@ export async function updateProfile(userId, data) {
 export async function revokeAllSessions(userId) {
     await revokeAllAuthSessions(userId);
     revokeSessionStreams(userId);
+    return { success: true };
+}
+
+export async function listMySessions(userId, currentJti) {
+    const rows = await listActiveSessionsForUser(userId);
+    return rows.map((row) => ({
+        id: row.id,
+        isCurrent: row.jti === currentJti,
+        createdAt: row.createdAt,
+        expiresAt: row.expiresAt,
+    }));
+}
+
+export async function revokeMyOtherSession(userId, sessionId, currentJti) {
+    const revoked = await revokeOtherSessionForUser({ userId, sessionId, currentJti });
+    if (!revoked) {
+        throw new ApiError(404, "SESSION_NOT_FOUND", "Không tìm thấy phiên đăng nhập đang hoạt động.");
+    }
+    revokeSessionStreams(userId, revoked.jti);
     return { success: true };
 }

@@ -21,12 +21,15 @@ const pages = new Map([
   [sitePaths.wholesale, { id: "dat-si", titleId: "wholesale-title", className: "section-shell wholesale", title: "Đặt sỉ" }],
   [sitePaths.bidding, { id: "dau-thau", titleId: "wholesale-title", className: "section-shell wholesale", title: "Đấu thầu" }],
   [sitePaths.workshop, { id: "xuong-cua-toi", titleId: "workshop-title", className: "section-shell wholesale", title: "Xưởng của tôi" }],
+  [sitePaths.myOrders, { id: "don-hang-cua-toi", titleId: "buyer-orders-title", className: "section-shell wholesale", title: "Đơn hàng của tôi" }],
+  [sitePaths.paymentResult, { id: "thanh-toan", titleId: "payment-result-title", className: "section-shell wholesale payment-result-page", title: "Kết quả thanh toán" }],
   [sitePaths.retailOrders, { id: "don-ban-le", titleId: "retail-orders-title", className: "section-shell wholesale", title: "Đơn bán lẻ" }],
   [sitePaths.map, { id: "ban-do", titleId: "map-title", className: "section-shell wholesale", title: "Bản đồ làng nghề" }],
   [sitePaths.news, { id: "tin-tuc", titleId: "news-title", className: "section-shell wholesale", title: "Tin cộng đồng" }],
   [sitePaths.notifications, { id: "thong-bao", titleId: "notifications-title", className: "section-shell wholesale", title: "Thông báo" }],
   [sitePaths.administration, { id: "quan-ly-xuong", titleId: "admin-title", className: "section-shell wholesale", title: "Quản lý xưởng" }],
   [sitePaths.dashboard, { id: "quan-tri", titleId: "dashboard-title", className: "section-shell wholesale", title: "Tổng quan quản trị" }],
+  [sitePaths.adminSystem, { id: "quan-tri-he-thong", titleId: "admin-system-title", className: "section-shell wholesale", title: "Quản trị hệ thống" }],
 ]);
 const requestedPath = location.pathname.replace(/\/+$/, "");
 const productPage = matchProductPage(requestedPath);
@@ -35,8 +38,10 @@ const journalQuoteId = pageSegment(requestedPath, quoteJournalRoot);
 const bidQuoteId = pageSegment(requestedPath, sitePaths.bidding);
 const articleSlug = pageSegment(requestedPath, sitePaths.news);
 const referenceWorkshopSlug = pageSegment(requestedPath, referenceWorkshopRoot);
+const rawWorkshopSegment = referenceWorkshopSlug ? null : pageSegment(requestedPath, sitePaths.artisans);
+const verifiedWorkshopId = rawWorkshopSegment && rawWorkshopSegment.toLowerCase() !== "co-so" ? rawWorkshopSegment : null;
 const path = productPage ? sitePaths.catalog : quoteId ? sitePaths.wholesale : journalQuoteId ? sitePaths.journal : bidQuoteId ? sitePaths.bidding : articleSlug ? sitePaths.news
-  : referenceWorkshopSlug ? sitePaths.artisans : pages.has(requestedPath) ? requestedPath : sitePaths.home;
+  : (referenceWorkshopSlug || verifiedWorkshopId) ? sitePaths.artisans : pages.has(requestedPath) ? requestedPath : sitePaths.home;
 function redirectLegacyHash() {
   if (path !== sitePaths.home) return false;
   const legacyPage = [...pages].find(([, page]) => location.hash === "#" + page.id);
@@ -68,7 +73,8 @@ function renderPage() {
         <a href="${sitePaths.artisans}">Xưởng lụa</a>
         <a href="${sitePaths.journal}">Nhật ký lô</a>
         <a data-trade href="${sitePaths.wholesale}">Đặt sỉ</a>
-        <a href="${sitePaths.retailOrders}" data-role-nav hidden>Đơn lẻ</a>
+        <a href="${sitePaths.myOrders}" data-buyer-orders-nav hidden>Đơn của tôi</a>
+        <a href="${sitePaths.retailOrders}" data-role-nav hidden>Đơn bán lẻ</a>
         <a href="${sitePaths.workshop}" data-workshop-nav hidden>Xưởng của tôi</a>
         <a href="${sitePaths.dashboard}" data-dashboard-nav hidden>Tổng quan</a>
         <a href="${sitePaths.administration}" data-administration-nav hidden>Quản lý xưởng</a>
@@ -159,6 +165,7 @@ function renderPage() {
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
   const nav = header.querySelector("#nav");
   const tradeLink = header.querySelector("[data-trade]");
+  const buyerOrdersLink = header.querySelector("[data-buyer-orders-nav]");
   const workshopLink = header.querySelector("[data-workshop-nav]");
   const dashboardLink = header.querySelector("[data-dashboard-nav]");
   const administrationLink = header.querySelector("[data-administration-nav]");
@@ -173,12 +180,14 @@ function renderPage() {
   }
   function syncNavigation(profile) {
     const role = profile?.role || "GUEST";
+    const buyer = role === "BUYER";
     const artisan = role === "ARTISAN";
     const admin = role === "ADMIN";
     header.dataset.role = role;
     header.querySelector('a[href="' + sitePaths.journal + '"]').hidden = false;
+    buyerOrdersLink.hidden = !buyer;
     retailLink.hidden = !artisan && !admin;
-    retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn lẻ";
+    retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn bán lẻ";
     workshopLink.hidden = !artisan;
     dashboardLink.hidden = !admin;
     dashboardLink.textContent = "Quản trị";
@@ -187,7 +196,8 @@ function renderPage() {
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;
     tradeLink.textContent = artisan ? "Đấu thầu" : admin ? "Điều phối đặt sỉ" : "Đặt sỉ";
     const currentLinks = [
-      [tradeLink, path === sitePaths.wholesale || path === sitePaths.bidding],
+      [tradeLink, path === tradeLink.href],
+      [buyerOrdersLink, path === sitePaths.myOrders],
       [retailLink, path === sitePaths.retailOrders],
       [workshopLink, path === sitePaths.workshop],
       [dashboardLink, path === sitePaths.dashboard],
@@ -198,7 +208,7 @@ function renderPage() {
       if (current && !link.hidden) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    const adminDesktopRoutes = [sitePaths.dashboard, sitePaths.administration, sitePaths.wholesale, sitePaths.retailOrders, sitePaths.news, sitePaths.notifications];
+    const adminDesktopRoutes = [sitePaths.dashboard, sitePaths.administration, sitePaths.wholesale, sitePaths.retailOrders, sitePaths.news, sitePaths.adminSystem, sitePaths.notifications];
     const artisanDesktopRoutes = [sitePaths.workshop, sitePaths.bidding, sitePaths.retailOrders, sitePaths.notifications];
     if (admin && adminDesktopRoutes.includes(path)) dashboardLink.dataset.desktopActive = "true";
     else delete dashboardLink.dataset.desktopActive;
@@ -242,10 +252,11 @@ async function mountContent(section, account, cart, notify) {
     case sitePaths.journal:
       return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, {
         quoteId: journalQuoteId, journal: true,
+        query: new URLSearchParams(location.search),
         openRetailHistory: event => cart.open(event, { showHistory: true }),
       });
     case sitePaths.artisans:
-      return (await import("./pages/artisan-profile.page.js")).renderArtisans(section, referenceWorkshopSlug);
+      return (await import("./pages/artisan-profile.page.js")).renderArtisans(section, referenceWorkshopSlug, verifiedWorkshopId);
     case sitePaths.catalog:
       return mountCatalogPage(section);
     case sitePaths.wholesale:
@@ -254,8 +265,12 @@ async function mountContent(section, account, cart, notify) {
       return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { bidding: true, bidQuoteId });
     case sitePaths.workshop:
       return (await import("./pages/wholesale.page.js")).mountWholesale(section, account, { workshop: true });
+    case sitePaths.myOrders:
+      return (await import("./pages/buyer-orders.page.js")).mountBuyerOrders(section, account, notify);
+    case sitePaths.paymentResult:
+      return (await import("./pages/payment-result.page.js")).mountPaymentResult(section, account, notify);
     case sitePaths.retailOrders:
-      return (await import("./pages/retail-orders.page.js")).mountRetailOrders(section, account);
+      return (await import("./pages/retail-orders.page.js")).mountRetailOrders(section, account, notify);
     case sitePaths.news: {
       const { mountNews, mountNewsArticle } = await import("./pages/news.page.js");
       return articleSlug ? mountNewsArticle(section, articleSlug) : mountNews(section, account);
@@ -268,6 +283,8 @@ async function mountContent(section, account, cart, notify) {
       return (await import("./pages/admin.page.js")).mountArtisanAdministration(section, account);
     case sitePaths.dashboard:
       return (await import("./pages/admin-dashboard.page.js")).mountAdminDashboard(section, account, notify);
+    case sitePaths.adminSystem:
+      return (await import("./pages/admin-system.page.js")).mountAdminSystem(section, account, notify);
   }
 }
 

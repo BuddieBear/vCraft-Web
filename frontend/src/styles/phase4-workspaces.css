@@ -42,7 +42,11 @@
 }
 
 .phase4-dashboard-page {
-  & :is(.dashboard-content, .dashboard-data) { gap: var(--workspace-gap); }
+  & :is(.dashboard-content, .dashboard-data) {
+    min-width: 0;
+    max-width: 100%;
+    gap: var(--workspace-gap);
+  }
   & :is([data-dashboard-status], [data-export-status]):empty { margin: 0; }
 
   & .dashboard-toolbar {
@@ -112,7 +116,23 @@
     color: var(--soft-ink);
   }
 
-  & .dashboard-panel { padding: var(--workspace-padding); }
+  & .dashboard-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--workspace-padding);
+  }
+  & .dashboard-panel > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  & .dashboard-panel .trade-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
 
   & .dashboard-panel-head {
     padding-bottom: 12px;
@@ -127,6 +147,9 @@
   & .dashboard-panel-head p { margin: 4px 0 0; }
 
   & .dashboard-table-wrap {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
     border: 1px solid var(--line);
     border-radius: 4px;
   }
@@ -236,6 +259,63 @@
 
   & .workshop-review-evidence dd { margin: 0; }
 
+  & .admin-identity-diff {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+
+  & .admin-identity-diff h4 {
+    margin: 0;
+    font-size: .96rem;
+  }
+
+  & .admin-identity-diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--white);
+    font-size: .92rem;
+  }
+
+  & .admin-identity-diff-table :is(th, td) {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  & .admin-identity-diff-table thead th {
+    background: var(--workspace-tint);
+    color: var(--soft-ink);
+    font-weight: 650;
+  }
+
+  & .admin-identity-diff-table tbody tr:last-child > * { border-bottom: 0; }
+
+  & .admin-identity-diff-table tbody tr.is-changed {
+    background: var(--status-warning-bg);
+  }
+
+  & .admin-identity-diff-table tbody tr.is-changed th {
+    color: var(--status-warning-ink);
+  }
+
+  & .identity-diff-badge {
+    display: inline-flex;
+    padding: 2px 7px;
+    border: 1px solid var(--status-warning-line);
+    border-radius: 999px;
+    background: var(--white);
+    color: var(--status-warning-ink);
+    font-size: .75rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
   @media (max-width: 440px) {
     & .workshop-review-evidence > dl {
       grid-template-columns: minmax(0, 1fr);
@@ -342,7 +422,25 @@
     border-top: 3px solid var(--rust);
   }
 
-  & .quote-detail { width: min(100%, 62rem); }
+  & .trade-list-section .trade-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding-block: 6px;
+    line-height: 1.45;
+  }
+
+  & .trade-list-section .trade-choice input {
+    width: auto;
+    min-width: 18px;
+    min-height: 18px;
+    margin: 0;
+    accent-color: var(--rust);
+    flex: none;
+  }
+
+  & .quote-detail { width: min(100%, 62rem); margin-inline: auto; }
 
   & :is(.quote-notes, .quote-allocation-preview, .workspace-note) {
     padding: 12px;
@@ -462,13 +560,81 @@
 #xuong-cua-toi {
   & .workshop-status-banner { padding: var(--workspace-padding); }
   & .workshop-status-banner > p { margin: 0; }
+  & .workshop-status-banner.is-approved .workshop-rejection-reason {
+    padding: 8px 10px;
+    border: 1px solid var(--status-warning-line);
+    border-radius: 4px;
+    background: var(--white);
+    color: var(--status-warning-ink);
+    font-weight: 600;
+  }
+  & .workshop-profile-feedback {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--status-success-line);
+    border-inline-start-width: 4px;
+    border-radius: 4px;
+    background: var(--status-success-bg);
+    color: var(--status-success-ink);
+    font-weight: 600;
+  }
+  & .workshop-profile-feedback.is-identity {
+    border-color: var(--status-info-line);
+    background: var(--status-info-bg);
+    color: var(--status-info-ink);
+  }
   & .workshop-status-links { gap: 2px 20px; }
   & .workshop-product-list { scroll-margin-top: 1rem; }
   & .workshop-product { border-inline-start: 3px solid var(--line); }
+  & .product-manage-actions {
+    gap: 10px 14px;
+    margin-block: 8px;
+  }
+  & .product-manage-actions > .text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   & .workshop-product-list > details { margin-bottom: 14px; }
+  & .workshop-reviews-section { scroll-margin-top: 1rem; }
 
   @media (min-width: 900px) {
     & > .trade-content { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+  }
+}
+
+:is(.phase4-admin-page, #xuong-cua-toi) {
+  & .coordinate-picker {
+    display: grid;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--workspace-tint);
+  }
+
+  & .coordinate-picker-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  & .coordinate-picker-button {
+    min-height: 44px;
+    font-size: .88rem;
+  }
+
+  & .coordinate-picker-status {
+    margin: 0;
+  }
+
+  & .coordinate-picker-status:empty {
+    display: none;
+  }
+
+  & .coordinate-picker-status.is-center-estimate {
+    color: var(--status-info-ink);
+    font-weight: 600;
   }
 }
 

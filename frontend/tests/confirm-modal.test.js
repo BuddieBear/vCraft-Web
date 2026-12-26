@@ -156,7 +156,7 @@ test("confirmation handles dialog lifecycle, safe text, focus, cancellation and 
   await expectClosed(result);
 });
 
-test("suspending a workshop asks for confirmation first, reopening does not", async t => {
+test("suspending and reopening a workshop both ask for confirmation first", async t => {
   const { document, Element, window } = mockDocument();
   t.after(() => {
     delete globalThis.HTMLElement;
@@ -196,7 +196,18 @@ test("suspending a workshop asks for confirmation first, reopening does not", as
 
   const reopen = mount(true);
   reopen.dispatchEvent(new Event("click"));
-  assert.equal(open().length, 0);
+  reopen.dispatchEvent(new Event("click"));
+  assert.equal(open().length, 1, "reopening requires confirmation and ignores double clicks");
+  assert.deepEqual(saved, [suspend], "reopening sends nothing before confirmation");
+  const [reopenDialog] = open();
+  assert.match(reopenDialog.children[0].children[1].textContent, /Xưởng Thử/);
+  dispatch(reopenDialog, "cancel");
+  await idle();
+  assert.deepEqual(saved, [suspend], "cancelling reopen sends nothing");
+  assert.equal(document.activeElement, reopen);
+  reopen.dispatchEvent(new Event("click"));
+  buttons(open()[0]).at(-1).dispatchEvent(new Event("click"));
+  await idle();
   assert.deepEqual(saved, [suspend, reopen]);
 
   // The list reloads behind the dialog, replacing the card that opened it.

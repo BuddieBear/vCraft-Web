@@ -38,11 +38,11 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
         return { status: response.status, headers: response.headers, body: payload };
     }
 
-    async function uploadImage(token) {
+    async function uploadImage(token, query = "") {
         const form = new FormData();
         form.append("images", new Blob([ONE_BY_ONE_PNG], { type: "image/png" }), "one-by-one.png");
 
-        const response = await fetch(base + "/api/media/images", {
+        const response = await fetch(base + "/api/media/images" + query, {
             method: "POST",
             headers: { Authorization: `Bearer ${token}` },
             body: form,
@@ -125,19 +125,29 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             .toISOString()
             .slice(0, 10);
 
-        // W-03: buyers may upload public quote attachments, but not private batch media.
-        const upload = await uploadImage(buyerToken);
+        // W-03: ordinary uploads remain public and wholesale attachments use private media.
+        const publicUpload = await uploadImage(buyerToken);
+        assert.equal(publicUpload.status, 201);
+        assert.ok(Array.isArray(publicUpload.body.data.urls));
+        assert.equal(publicUpload.body.data.urls.length, 1);
+        const [publicUrl] = publicUpload.body.data.urls;
+        assert.match(publicUrl, /^\/uploads\/.+\.webp$/);
+        const publicImage = await fetch(base + publicUrl);
+        assert.equal(publicImage.status, 200);
+        assert.match(publicImage.headers.get("content-type") || "", /^image\/webp/);
+        await publicImage.arrayBuffer();
+
+        const upload = await uploadImage(buyerToken, "?scope=wholesale");
         assert.equal(upload.status, 201);
-        assert.ok(Array.isArray(upload.body.data.urls));
         assert.equal(upload.body.data.urls.length, 1);
-        assert.match(upload.body.data.urls[0], /^\/uploads\/.+\.webp$/);
+        assert.match(upload.body.data.urls[0], /^\/api\/media\/wholesale\/[0-9a-f-]{36}\.webp$/);
 
         const attachmentQuote = await request("/wholesale/quotes", {
             method: "POST",
             token: buyerToken,
             body: {
                 title: "Quote with uploaded attachment",
-                specifications: "Public attachment regression test",
+                specifications: "Private attachment regression test",
                 targetQuantity: 10,
                 deadline: futureDeadline,
                 targetArtisanId: artisanProfile.id,
@@ -148,19 +158,8 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
         assert.equal(attachmentQuote.status, 201);
         assert.deepEqual(attachmentQuote.body.data.attachmentUrls, upload.body.data.urls);
 
-        const privateUpload = await uploadImage(`${buyerToken}`);
-        assert.equal(privateUpload.status, 201);
-
         const batchId = (await prisma.productBatch.findFirst({ select: { id: true } }))?.id ?? "00000000-0000-0000-0000-000000000000";
-        const privateAttempt = await fetch(`${base}/api/media/images?batchId=${batchId}`, {
-            method: "POST",
-            headers: { Authorization: `Bearer ${buyerToken}` },
-            body: (() => {
-                const form = new FormData();
-                form.append("images", new Blob([ONE_BY_ONE_PNG], { type: "image/png" }), "private.png");
-                return form;
-            })(),
-        });
+        const privateAttempt = await uploadImage(buyerToken, `?batchId=${batchId}`);
         assert.equal(privateAttempt.status, 404);
 
         // W-06: accepting a bid leaves allocation to the admin, and allocation is idempotently guarded.

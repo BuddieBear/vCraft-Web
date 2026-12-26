@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
@@ -24,6 +24,7 @@ const workshopMatchingTest = fileURLToPath(new URL("./workshop-matching.test.js"
 const deployReadinessTest = fileURLToPath(new URL("./deploy-readiness.test.js", import.meta.url));
 const adminAnalyticsSseTest = fileURLToPath(new URL("./admin-analytics-and-sse.test.js", import.meta.url));
 const wholesaleBatchE2eTest = fileURLToPath(new URL("./wholesale-batch-e2e.test.js", import.meta.url));
+const wholesaleMediaP2Test = fileURLToPath(new URL("./wholesale-media-p2.test.js", import.meta.url));
 const edgeCasesSection15Test = fileURLToPath(new URL("./edge-cases-section-1-5.test.js", import.meta.url));
 const specAuditFixesTest = fileURLToPath(new URL("./spec-audit-fixes.test.js", import.meta.url));
 const batchLookup11Test = fileURLToPath(new URL("./batch-lookup-1-1.test.js", import.meta.url));
@@ -161,6 +162,43 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("deploy-readiness", deployReadinessTest);
         runTestSuite("admin-analytics-and-sse", adminAnalyticsSseTest);
         runTestSuite("wholesale-batch-e2e", wholesaleBatchE2eTest);
+        // Replay the migration on historical data, including a public absolute URL.
+        const filename = randomUUID() + ".webp";
+        const unmarkedFilename = randomUUID() + ".webp";
+        const oldAvatar = (await prisma.user.findUniqueOrThrow({ where: { id: buyer.id } })).avatarUrl;
+        const [, legacyQuote] = await prisma.$transaction([
+            prisma.user.update({ where: { id: buyer.id }, data: {
+                avatarUrl: "https://site.example/uploads/" + unmarkedFilename + "?size=small",
+            } }),
+            prisma.quotationRequest.create({ data: {
+                buyerId: buyer.id,
+                title: "Wholesale media legacy fixture",
+                specifications: "Existing root uploads",
+                targetQuantity: 10,
+                deadline: new Date(Date.now() + 7 * 86_400_000),
+                attachmentUrls: [filename, unmarkedFilename].map(name => "/uploads/" + name),
+            } }),
+        ]);
+        env.WHOLESALE_MEDIA_LEGACY_FIXTURE = JSON.stringify({ quoteId: legacyQuote.id, filename, unmarkedFilename });
+        try {
+            run(prismaCli, "db", "execute", "--schema", "prisma/schema.prisma", "--file",
+                "prisma/migrations/20261223000000_private_wholesale_images/migration.sql");
+            const migrated = await prisma.quotationRequest.findUniqueOrThrow({ where: { id: legacyQuote.id } });
+            assert.deepEqual(migrated.attachmentUrls, ["/api/media/wholesale/legacy/" + filename, "/uploads/" + unmarkedFilename]);
+            assert.equal(migrated.revision, 1);
+            // A malformed legacy reference without a privacy marker must not grant access.
+            await prisma.quotationRequest.update({ where: { id: legacyQuote.id }, data: {
+                attachmentUrls: [filename, unmarkedFilename].map(name => "/api/media/wholesale/legacy/" + name),
+            } });
+            runTestSuite("wholesale-media-p2", wholesaleMediaP2Test);
+        } finally {
+            delete env.WHOLESALE_MEDIA_LEGACY_FIXTURE;
+            await prisma.$transaction([
+                prisma.quotationRequest.delete({ where: { id: legacyQuote.id } }),
+                prisma.privateLegacyImage.deleteMany({ where: { filename } }),
+                prisma.user.update({ where: { id: buyer.id }, data: { avatarUrl: oldAvatar } }),
+            ]);
+        }
         runTestSuite("edge-cases-section-1-5", edgeCasesSection15Test);
         runTestSuite("spec-audit-fixes", specAuditFixesTest);
         runTestSuite("batch-lookup-1-1", batchLookup11Test);
@@ -178,6 +216,16 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("input-validation-6-1", inputValidation61Test);
         runTestSuite("seo-8-2", fileURLToPath(new URL("./seo.test.js", import.meta.url)));
         runTestSuite("retail-payments-p5", fileURLToPath(new URL("./retail-payments-p5.test.js", import.meta.url)));
+        runTestSuite("wholesale-phase3", fileURLToPath(new URL("./wholesale-phase3.test.js", import.meta.url)));
+        runTestSuite("retail-phase4", fileURLToPath(new URL("./retail-phase4.test.js", import.meta.url)));
+        runTestSuite("traceability-standalone-lots", fileURLToPath(new URL("./traceability-standalone-lots.test.js", import.meta.url)));
+        runTestSuite("phase5-reviews", fileURLToPath(new URL("./phase5-reviews.test.js", import.meta.url)));
+        runTestSuite("phase5-workshop-review", fileURLToPath(new URL("./phase5-workshop-review.test.js", import.meta.url)));
+        runTestSuite("phase5-news-draft", fileURLToPath(new URL("./phase5-news-draft.test.js", import.meta.url)));
+        runTestSuite("phase5-admin-ops", fileURLToPath(new URL("./phase5-admin-ops.test.js", import.meta.url)));
+        runTestSuite("bank-transfer-p7", fileURLToPath(new URL("./bank-transfer-p7.test.js", import.meta.url)));
+        runTestSuite("vnpay-p7", fileURLToPath(new URL("./vnpay-p7.test.js", import.meta.url)));
+        runTestSuite("auth-sessions-phase8", fileURLToPath(new URL("./auth-sessions-phase8.test.js", import.meta.url)));
     } finally {
         await prisma.$disconnect();
     }

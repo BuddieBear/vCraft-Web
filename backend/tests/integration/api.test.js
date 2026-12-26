@@ -24,7 +24,9 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal(denied.headers.get("access-control-allow-origin"), null);
         assert.equal((await request("/products")).status, 200);
         assert.equal((await fetch(base.slice(0, -4))).status, 200);
-        assert.equal((await request("/traceability/public/recent")).status, 404);
+        const recentPublic = await request("/traceability/public/recent");
+        assert.equal(recentPublic.status, 200);
+        assert.ok(Array.isArray(recentPublic.json?.data));
         const sorted = (await request("/products?sort=asc&limit=100")).json.data;
         assert.deepEqual(sorted.map(product => product.price), sorted.map(product => product.price)
             .sort((a, b) => (a === null ? Infinity : Number(a)) - (b === null ? Infinity : Number(b))));

@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { registerBuyer, login, logout, changePassword, requestPasswordReset, resetPassword, getProfile, updateProfile, revokeAllSessions } from "../services/auth.service.js";
+import { registerBuyer, login, logout, changePassword, requestPasswordReset, resetPassword, getProfile, updateProfile, revokeAllSessions, listMySessions, revokeMyOtherSession } from "../services/auth.service.js";
 import { authenticate } from "../middlewares/authenticate.js";
 import { validate } from "../middlewares/validate-request.js";
 import { authLimit, passwordLimit } from "../middlewares/rate-limit.js";
-import { mediaUrl, newPassword } from "./schemas.js";
+import { byId, mediaUrl, newPassword } from "./schemas.js";
 import { normalizeVietnamesePhone, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { PASSWORD_MAX_BYTES, passwordMaxError, utf8ByteLength } from "../../../frontend/src/data/password-policy.js";
 const router = Router();
@@ -34,6 +34,11 @@ router.post("/register", privateResponse, authLimit, validate({ body: z.object({
 router.post("/login", authLimit, validate({ body: loginBody }), async (req, res) => res.set("Cache-Control", "no-store").json({ data: await login(req.validatedBody) }));
 router.post("/logout", authenticate, privateResponse, async (req, res) => res.json({ data: await logout(req.user.id, req.user.jti) }));
 router.post("/logout-all", authenticate, privateResponse, async (req, res) => res.json({ data: await revokeAllSessions(req.user.id) }));
+router.get("/sessions", authenticate, privateResponse, async (req, res) => res.json({ data: await listMySessions(req.user.id, req.user.jti) }));
+router.delete("/sessions/:id", authenticate, privateResponse, validate({ params: byId }), async (req, res) => {
+    await revokeMyOtherSession(req.user.id, req.validatedParams.id, req.user.jti);
+    res.status(204).end();
+});
 router.get("/me", authenticate, privateResponse, async (req, res) => res.json({ data: await getProfile(req.user.id) }));
 router.patch("/me", authenticate, privateResponse, validate({ body: z.object({ fullName: z.string().trim().min(1).max(120).optional(), username: optionalUsername, phone: optionalPhone, avatarUrl: optionalAvatarUrl }).strict() }), async (req, res) => res.json({ data: await updateProfile(req.user.id, req.validatedBody) }));
 router.post("/password/change", authenticate, privateResponse, passwordLimit, validate({ body: z.object({ currentPassword: enteredPassword, newPassword: z.string() }).strict() }), async (req, res) => res.json({ data: await changePassword(req.user.id, req.validatedBody.currentPassword, req.validatedBody.newPassword) }));

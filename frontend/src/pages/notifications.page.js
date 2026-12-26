@@ -162,7 +162,7 @@ export function mountNotifications(section, account) {
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = readRevision;
-        const { data } = await request(`/notifications?page=${page}&limit=24`, { auth: true, signal });
+        const { data, pagination } = await request(`/notifications?page=${page}&limit=24`, { auth: true, signal });
         if (!isCurrent()) return;
         if (readRevision !== revision) continue;
         list.querySelector("[data-skeleton]")?.remove();
@@ -177,7 +177,8 @@ export function mountNotifications(section, account) {
           actions: [{ ...(notificationActions[account.profile?.role] ?? notificationActions.BUYER), primary: true }],
         }));
         status.textContent = "";
-        more.hidden = data.length < 24;
+        const hasNext = typeof pagination?.hasNext === "boolean" ? pagination.hasNext : data.length >= 24;
+        more.hidden = !hasNext;
         page++;
         syncMarkAllButton();
         return;

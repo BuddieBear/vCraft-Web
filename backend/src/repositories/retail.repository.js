@@ -11,6 +11,7 @@ import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
 import { publishNotificationsCreated, publishRetailChange } from "../realtime/notification-stream.js";
+import { paymentHoldMinutes } from "../config/payment.js";
 
 function findCheckoutBuyer(tx, userId) {
         return tx.user.findFirst({ where: { id: userId, isActive: true, role: "BUYER" }, select: { id: true } });
@@ -87,7 +88,7 @@ async function createOrderNotifications(tx, { data, select }) {
     return tx.notification.createManyAndReturn({ data, select });
 }
 
-export async function checkoutOrder(userId, details, confirmedItems) {
+export async function checkoutOrder(userId, details, confirmedItems, { buildTransferSnapshot } = {}) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
@@ -113,13 +114,21 @@ export async function checkoutOrder(userId, details, confirmedItems) {
             lines.push({ ...(lots.length && { lots: { create: lots } }), productNameAtPurchase: product.name, saleUnitAtPurchase: product.saleUnit, productId: product.id, artisanId: product.artisanId, quantity: item.quantity, unitPrice: product.price, subtotal });
         }
         const artisanIds = new Set(lines.map(({ artisanId }) => artisanId));
+        const orderCode = `ORD-${randomUUID().replaceAll("-", "").slice(0, 24)}`;
+        const paymentInstructions = details.paymentMethod === "BANK_TRANSFER" && typeof buildTransferSnapshot === "function"
+            ? await buildTransferSnapshot({ orderCode, amount: total.toString() })
+            : undefined;
         const order = await createRetailOrder(tx, {
-            orderCode: `ORD-${randomUUID().replaceAll("-", "").slice(0, 24)}`, buyerId: userId,
-            ...details, totalAmount: total,
+            orderCode, buyerId: userId,
+            ...details,
+            ...(paymentInstructions ? { paymentInstructions } : {}),
+            totalAmount: total,
             items: { create: lines },
             fulfillments: { create: [...artisanIds].map(artisanId => ({ artisanId })) },
         });
-        if (order.paymentMethod === "VNPAY") order.paymentAttempt = await openPaymentAttempt(tx, order);
+        if (order.paymentMethod === "VNPAY") {
+            order.paymentAttempt = await openPaymentAttempt(tx, order, new Date(Date.now() + paymentHoldMinutes() * 60_000));
+        }
         const artisanUsers = await tx.artisanProfile.findMany({
             where: { id: { in: [...artisanIds] } },
             select: { userId: true },
@@ -174,7 +183,53 @@ export async function listBuyerCart(userId) {
 
 const fulfillmentWithWorkshop = { include: { artisan: { select: { workshopName: true } } }, orderBy: { artisanId: "asc" } };
 const lineWithName = { lots: lotDetails, product: { select: { name: true, slug: true } }, artisan: { select: { workshopName: true } } };
+const paymentRefundSelect = {
+    orderBy: [{ createdAt: "desc" }, { reference: "desc" }],
+    select: {
+        reference: true,
+        amount: true,
+        currency: true,
+        status: true,
+        expiresAt: true,
+        settledAt: true,
+        createdAt: true,
+        refunds: { select: { artisanId: true, amount: true } },
+    },
+};
+
+function latestPaymentAttempt(paymentAttempts = []) {
+    const latest = paymentAttempts[0];
+    if (!latest) return null;
+    return {
+        reference: latest.reference,
+        amount: latest.amount,
+        currency: latest.currency,
+        status: latest.status,
+        expiresAt: latest.expiresAt,
+        settledAt: latest.settledAt,
+        createdAt: latest.createdAt,
+    };
+}
+const buyerOrderInclude = {
+    items: { include: lineWithName },
+    fulfillments: fulfillmentWithWorkshop,
+    reviews: { select: { targetType: true, productId: true, artisanId: true } },
+    paymentAttempts: paymentRefundSelect,
+};
 const assignedArtisan = userId => ({ userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } });
+
+const zeroDecimal = () => new Prisma.Decimal(0);
+const sumDecimals = values => values.reduce((total, value) => total.add(value), zeroDecimal());
+
+function refundsByArtisan(paymentAttempts = []) {
+    const map = new Map();
+    for (const attempt of paymentAttempts) {
+        for (const refund of attempt.refunds ?? []) {
+            map.set(refund.artisanId, (map.get(refund.artisanId) ?? zeroDecimal()).add(refund.amount));
+        }
+    }
+    return map;
+}
 
 function orderHistory(order) {
     if (!order) return order;
@@ -184,23 +239,103 @@ function orderHistory(order) {
     return order;
 }
 
+function attachOrderBreakdown(order) {
+    if (!order) return order;
+    const { paymentAttempts, ...rest } = orderHistory(order);
+    const items = rest.items ?? [];
+    const itemsByArtisan = new Map();
+    for (const item of items) {
+        itemsByArtisan.set(item.artisanId, (itemsByArtisan.get(item.artisanId) ?? zeroDecimal()).add(item.subtotal));
+    }
+    const refunds = refundsByArtisan(paymentAttempts);
+    const totalRefunded = sumDecimals([...refunds.values()]);
+    const originalTotal = items.length ? sumDecimals(items.map(item => item.subtotal)) : (rest.totalAmount ?? zeroDecimal());
+    let cancelledTotal = zeroDecimal();
+    const fulfillments = (rest.fulfillments ?? []).map(part => {
+        const original = itemsByArtisan.get(part.artisanId) ?? zeroDecimal();
+        const isCancelled = part.status === "CANCELLED";
+        if (isCancelled) cancelledTotal = cancelledTotal.add(original);
+        const active = isCancelled ? zeroDecimal() : original;
+        const refunded = refunds.get(part.artisanId) ?? zeroDecimal();
+        return {
+            ...part,
+            originalAmount: original.toString(),
+            activeAmount: active.toString(),
+            refundedAmount: refunded.toString(),
+        };
+    });
+    return {
+        ...rest,
+        fulfillments,
+        paymentAttempt: latestPaymentAttempt(paymentAttempts),
+        originalTotalAmount: originalTotal.toString(),
+        cancelledAmount: cancelledTotal.toString(),
+        refundedAmount: totalRefunded.toString(),
+    };
+}
+
+function buyerSearchWhere(userId, q) {
+    const base = { buyerId: userId, buyer: { isActive: true, role: "BUYER" } };
+    if (!q) return base;
+    const contains = { contains: q, mode: "insensitive" };
+    return {
+        ...base,
+        OR: [
+            { orderCode: contains },
+            { recipientName: contains },
+            { items: { some: { productNameAtPurchase: contains } } },
+        ],
+    };
+}
+
+function buyerOrderBy(sort) {
+    if (sort === "oldest") return [{ createdAt: "asc" }, { id: "asc" }];
+    if (sort === "total_desc") return [{ totalAmount: "desc" }, ...recentOrders];
+    if (sort === "total_asc") return [{ totalAmount: "asc" }, ...recentOrders];
+    return recentOrders;
+}
+
 export async function listBuyerOrders(userId, { skip = 0, take = 24 } = {}) {
         const orders = await prisma.retailOrder.findMany({
             where: { buyerId: userId, buyer: { isActive: true, role: "BUYER" } },
-            include: {
-                items: { include: lineWithName },
-                fulfillments: fulfillmentWithWorkshop,
-                reviews: { select: { targetType: true, productId: true, artisanId: true } },
-            },
+            include: buyerOrderInclude,
             orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
         });
-        return orders.map(orderHistory);
+        return orders.map(attachOrderBreakdown);
 }
+
+export function listBuyerOrdersWithCounts(userId, { skip = 0, take = 24, status = "ALL", q, sort = "newest" } = {}) {
+    const baseWhere = buyerSearchWhere(userId, q);
+    const listWhere = status && status !== "ALL" ? { ...baseWhere, status } : baseWhere;
+    return prisma.$transaction(async tx => {
+        const orders = await tx.retailOrder.findMany({
+            where: listWhere,
+            include: buyerOrderInclude,
+            orderBy: buyerOrderBy(sort),
+            skip,
+            take,
+        });
+        const grouped = await tx.retailOrder.groupBy({
+            by: ["status"],
+            where: baseWhere,
+            _count: { _all: true },
+        });
+        const counts = { ALL: 0, PENDING: 0, CONFIRMED: 0, SHIPPING: 0, DELIVERED: 0, CANCELLED: 0 };
+        for (const row of grouped) {
+            if (row.status in counts) {
+                counts[row.status] = row._count._all;
+                counts.ALL += row._count._all;
+            }
+        }
+        return { rows: orders.map(attachOrderBreakdown), counts };
+    }, repeatableRead);
+}
+
 export async function findBuyerOrder(userId, id) {
-        return orderHistory(await prisma.retailOrder.findFirst({ where: { id, buyerId: userId, buyer: { isActive: true, role: "BUYER" } }, include: { items: { include: lineWithName }, fulfillments: fulfillmentWithWorkshop, reviews: { select: { targetType: true, productId: true, artisanId: true } } } }));
+        return attachOrderBreakdown(await prisma.retailOrder.findFirst({ where: { id, buyerId: userId, buyer: { isActive: true, role: "BUYER" } }, include: buyerOrderInclude }));
 }
 const recentOrders = [{ createdAt: "desc" }, { id: "desc" }];
-const orderRelations = { fulfillments: fulfillmentWithWorkshop, items: { include: lineWithName } };
+const orderRelations = { fulfillments: fulfillmentWithWorkshop, items: { include: lineWithName }, paymentAttempts: paymentRefundSelect };
 const repeatableRead = { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead };
 
 function preserveOrder(ids, rows) {
@@ -216,16 +351,31 @@ async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest
         where: { ...(ids && { id: { in: ids.map(({ id }) => id) } }), fulfillments: { some: { ...own, ...(status && { status }) } } },
         select: {
             id: true, orderCode: true, recipientName: true, recipientPhone: true, shippingAddress: true,
-            shippingNote: true, paymentMethod: true, createdAt: true,
+            shippingNote: true, paymentMethod: true, paymentInstructions: true, transferReconciliation: true, createdAt: true,
             fulfillments: { where: own, select: { artisanId: true, status: true, paymentStatus: true } },
             items: { where: own, select: { id: true, productId: true, productNameAtPurchase: true, saleUnitAtPurchase: true, quantity: true, unitPrice: true, subtotal: true, lots: lotDetails, product: lineWithName.product } },
+            paymentAttempts: paymentRefundSelect,
         },
         ...(!ids && { orderBy: recentOrders, skip, take }),
     });
     const orders = ids ? preserveOrder(ids, rows) : rows;
-    return orders.flatMap(({ fulfillments: [part], ...order }) => part ? [{
-        ...order, ...part, totalAmount: part.status === "CANCELLED" ? new Prisma.Decimal(0) : order.items.reduce((total, item) => total.add(item.subtotal), new Prisma.Decimal(0)),
-    }] : []);
+    return orders.flatMap(({ fulfillments: [part], paymentAttempts, ...order }) => {
+        if (!part) return [];
+        const original = sumDecimals(order.items.map(item => item.subtotal));
+        const isCancelled = part.status === "CANCELLED";
+        const active = isCancelled ? zeroDecimal() : original;
+        const cancelled = isCancelled ? original : zeroDecimal();
+        const refunded = refundsByArtisan(paymentAttempts).get(part.artisanId) ?? zeroDecimal();
+        return [{
+            ...order,
+            ...part,
+            paymentAttempt: latestPaymentAttempt(paymentAttempts),
+            totalAmount: active,
+            originalTotalAmount: original.toString(),
+            cancelledAmount: cancelled.toString(),
+            refundedAmount: refunded.toString(),
+        }];
+    });
 }
 
 async function adminOrders(tx, { skip, take, status, q, sort = "newest" }) {
@@ -247,7 +397,7 @@ export function listArtisanOrdersWithCounts(userId, options) {
 
 export function listAdminOrdersWithCounts(options) {
     return prisma.$transaction(async tx => ({
-        rows: (await adminOrders(tx, options)).map(orderHistory),
+        rows: (await adminOrders(tx, options)).map(attachOrderBreakdown),
         counts: await db.retailOrderSearch.countAdminOrdersByStatus(tx, { q: options.q }),
     }), repeatableRead);
 }

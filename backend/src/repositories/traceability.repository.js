@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
 import { defaultStageCodes, productionStepTitles, usesDefaultProductionSteps } from "../../../frontend/src/data/production-steps.js";
@@ -32,6 +33,37 @@ function privateLog(batchId, log) {
 }
 
 const activeBatch = { status: { in: ["IN_PROGRESS", "COMPLETED"] } };
+
+export async function listRecentPublicLots(limit = 6) {
+    const rows = await prisma.productBatch.findMany({
+        where: {
+            ...activeBatch,
+            logs: { some: {} },
+            product: {
+                isPublished: true,
+                artisan: {
+                    verificationStatus: "APPROVED",
+                    isSuspended: false,
+                    user: { isActive: true, role: "ARTISAN" },
+                },
+            },
+        },
+        orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+        take: limit,
+        select: {
+            batchCode: true,
+            status: true,
+            product: { select: { name: true } },
+            _count: { select: { logs: true } },
+        },
+    });
+    return rows.map(({ batchCode, status, product, _count }) => ({
+        batchCode,
+        status,
+        product: { name: product.name },
+        logCount: _count.logs,
+    }));
+}
 
 export function listProductLots(productId) {
     return prisma.productBatch.findMany({
@@ -132,7 +164,20 @@ export async function listOwnedBatches(userId, { skip, take, assignmentId, produ
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take,
     });
-    return batches.map(batch => ({ ...batch, logs: batch.logs.map(log => privateLog(batch.id, log)) }));
+    const batchIds = batches.map(batch => batch.id);
+    const allocations = batchIds.length
+        ? await prisma.retailItemLot.groupBy({
+            by: ["batchId"],
+            where: { batchId: { in: batchIds } },
+            _sum: { quantity: true },
+        })
+        : [];
+    const allocatedByBatch = new Map(allocations.map(row => [row.batchId, row._sum.quantity ?? 0]));
+    return batches.map(batch => ({
+        ...batch,
+        allocatedQuantity: allocatedByBatch.get(batch.id) ?? 0,
+        logs: batch.logs.map(log => privateLog(batch.id, log)),
+    }));
 }
 const editableBatch = userId => ({ ...editableOwner(userId), status: "IN_PROGRESS" });
 
@@ -203,6 +248,116 @@ export function editOwnedLog(userId, batchId, logId, { expectedRevision, ...data
         const log = await tx.batchLog.update({ where: { id: logId }, data: { ...data, evidenceImageUrls, revision: { increment: 1 } } });
         return privateLog(batchId, log);
     });
+}
+
+function requireCompletedBatchReason(reason) {
+    const cleanReason = reason?.trim();
+    if (!cleanReason || cleanReason.length < 5) {
+        throw new ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Cần nhập lý do đính chính (tối thiểu 5 ký tự) cho lô đã hoàn thành.",
+            [{ name: "reason", message: "Nhập lý do đính chính tối thiểu 5 ký tự." }],
+        );
+    }
+    return cleanReason;
+}
+
+export function updateOwnedStandaloneBatch(userId, batchId, { totalQuantity, reason }) {
+    return prisma.$transaction(async tx => {
+        await db.locks.lockProductBatch(tx, batchId);
+        const batch = await tx.productBatch.findFirst({
+            where: {
+                id: batchId,
+                ...editableOwner(userId),
+                orderAssignmentId: null,
+                status: { in: ["IN_PROGRESS", "COMPLETED"] },
+            },
+            select: { id: true, batchCode: true, totalQuantity: true, status: true },
+        });
+        if (!batch) return null;
+        const allocation = await tx.retailItemLot.aggregate({
+            where: { batchId },
+            _sum: { quantity: true },
+        });
+        const allocated = allocation._sum.quantity ?? 0;
+        if (totalQuantity < allocated) {
+            throw new ApiError(
+                409,
+                "BATCH_QUANTITY_BELOW_ALLOCATED",
+                `Số lượng lô không được nhỏ hơn số lượng đã phân bổ cho đơn bán lẻ (${allocated}).`,
+            );
+        }
+        if (batch.status === "COMPLETED") {
+            const cleanReason = requireCompletedBatchReason(reason);
+            await tx.auditLog.create({
+                data: {
+                    userId,
+                    action: "BATCH_CORRECTED",
+                    targetTable: "product_batches",
+                    targetRecordId: batchId,
+                    metadata: {
+                        batchCode: batch.batchCode,
+                        previousQuantity: batch.totalQuantity,
+                        newQuantity: totalQuantity,
+                        allocatedQuantity: allocated,
+                        reason: cleanReason,
+                    },
+                },
+            });
+        }
+        const updated = await tx.productBatch.update({
+            where: { id: batchId },
+            data: { totalQuantity },
+        });
+        return { ...updated, allocatedQuantity: allocated };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export function cancelOwnedStandaloneBatch(userId, batchId, { reason } = {}) {
+    return prisma.$transaction(async tx => {
+        await db.locks.lockProductBatch(tx, batchId);
+        const batch = await tx.productBatch.findFirst({
+            where: {
+                id: batchId,
+                ...editableOwner(userId),
+                orderAssignmentId: null,
+            },
+            select: { id: true, batchCode: true, status: true },
+        });
+        if (!batch) return null;
+        if (!["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
+            throw new ApiError(409, "BATCH_CANNOT_CANCEL", "Lô này đã bị hủy hoặc không thể hủy.");
+        }
+        const allocation = await tx.retailItemLot.aggregate({
+            where: { batchId },
+            _sum: { quantity: true },
+        });
+        const allocated = allocation._sum.quantity ?? 0;
+        if (allocated > 0) {
+            throw new ApiError(409, "BATCH_ALLOCATED_TO_ORDERS", "Không thể hủy lô đã được phân bổ cho đơn bán lẻ.");
+        }
+        if (batch.status === "COMPLETED") {
+            const cleanReason = requireCompletedBatchReason(reason);
+            await tx.auditLog.create({
+                data: {
+                    userId,
+                    action: "BATCH_CANCELLED",
+                    targetTable: "product_batches",
+                    targetRecordId: batchId,
+                    metadata: {
+                        batchCode: batch.batchCode,
+                        previousStatus: batch.status,
+                        reason: cleanReason,
+                    },
+                },
+            });
+        }
+        return tx.productBatch.update({
+            where: { id: batchId },
+            data: { status: "CANCELLED", completedAt: null },
+        });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
 export function cancelOwnedAssignmentBatch(userId, batchId) {

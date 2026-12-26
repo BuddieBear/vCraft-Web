@@ -24,6 +24,7 @@ function validationFields(issues) {
         if (issue.code === "too_big" && issue.origin === "string") message = `Nhập tối đa ${issue.maximum} ký tự.`;
         if (name === "maxBudget") message = quoteBudgetError;
         if (name === "price" && issue.code === "custom") message = productPricingError;
+        if (name === "stockQuantity" && issue.code === "custom") message = issue.message;
         if (name === "slug" && issue.code === "invalid_format") message = slugError;
         if (name === "rating") message = "Chọn mức đánh giá nguyên từ 1 đến 5 sao.";
         if (name === "comment") message = issue.code === "too_big"

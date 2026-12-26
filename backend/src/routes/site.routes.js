@@ -3,7 +3,7 @@ import { getSitemapEntries } from "../services/sitemap.service.js";
 import { detailInfo, metadata, pageInfo, robots, sitemap, validSlug } from "../presenters/seo.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { Router } from "express";
-import { privateBatchTraceRoot, productPageRoots, productTraceSegment, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, signInPath, sitePaths } from "../../../frontend/src/site-paths.js";
+import { privateBatchTraceRoot, productPageRoots, productTraceSegment, quoteJournalRoot, quotePageRoot, referenceWorkshopRoot, signInPath, sitePaths, verifiedWorkshopPath } from "../../../frontend/src/site-paths.js";
 import { isPublicTrace } from "../config/browser-policy.js";
 import { byId } from "./schemas.js";
 import { getCatalogProduct } from "../services/products.service.js";
@@ -11,6 +11,7 @@ import { findReferenceProduct, findReferenceWorkshop } from "../data/workshop-re
 import { productionPage, batchPage } from "../controllers/traceability.controller.js";
 import { getPublicProductionProduct } from "../services/traceability.service.js";
 import { getNews } from "../services/news.service.js";
+import { getStorefrontWorkshopMeta } from "../services/artisans.service.js";
 import { frontendDirectory, publicOrigin, sendNotFound, traceSecurityHeaders } from "../config/site-pages.js";
 
 const router = Router();
@@ -48,9 +49,10 @@ function publicSlugPage(kind, findRecord, { guideFallback = false } = {}) {
     };
 }
 
-const pages = new Set([...Object.values(sitePaths), signInPath]);
+const checkoutPath = sitePaths.checkout ?? "/thanh-toan";
+const pages = new Set([...Object.values(sitePaths), signInPath, checkoutPath]);
 const detailRoots = new Set([
-    ...Object.values(productPageRoots), referenceWorkshopRoot, sitePaths.news,
+    ...Object.values(productPageRoots), referenceWorkshopRoot, sitePaths.artisans, sitePaths.news,
     quotePageRoot, quoteJournalRoot, sitePaths.bidding, privateBatchTraceRoot,
     "/trace", "/trace/batch", "/trace/product", "/trace/product/reference",
 ]);
@@ -86,6 +88,25 @@ router.get(signInPath, (_request, response) => response.set("Cache-Control", "no
 router.get(productPageRoots.retail + "/:slug", publicSlugPage("product", slug => getCatalogProduct(slug, { storefront: true }), { guideFallback: true }));
 router.get(productPageRoots.reference + "/:slug", publicSlugPage("reference", findReferenceProduct));
 router.get(referenceWorkshopRoot + "/:slug", publicSlugPage("workshop", findReferenceWorkshop));
+router.get(sitePaths.artisans + "/:id", async (request, response) => {
+    const parsed = byId.safeParse(request.params);
+    if (!parsed.success) return sendNotFound(response);
+    const workshop = await getStorefrontWorkshopMeta(parsed.data.id);
+    if (!workshop) return sendNotFound(response);
+    return sendIndex(request, response, detailInfo("verifiedWorkshop", workshop));
+});
+router.get(sitePaths.artisans, async (request, response) => {
+    const query = new URLSearchParams(originalQuery(request));
+    const rawWorkshopId = query.get("xuong");
+    if (rawWorkshopId) {
+        const parsed = byId.safeParse({ id: rawWorkshopId });
+        if (parsed.success) {
+            const workshop = await getStorefrontWorkshopMeta(parsed.data.id);
+            if (workshop) return response.redirect(308, verifiedWorkshopPath(workshop.id));
+        }
+    }
+    return sendIndex(request, response);
+});
 router.get(sitePaths.news + "/:slug", publicSlugPage("news", getNews));
 router.get([quotePageRoot + "/:id", quoteJournalRoot + "/:id", sitePaths.bidding + "/:id"], (request, response) => {
     if (!byId.safeParse(request.params).success) return sendNotFound(response);
@@ -104,9 +125,13 @@ router.get("/trace/:code", (_request, response) => sendNotFound(response, traceS
 router.get(sitePaths.home, (_request, response) => {
     response.set(
         "Link",
-        '</public/images/nha-xa-weaver.webp>; rel=preload; as=image; imagesrcset="/public/images/nha-xa-weaver-small.webp 720w, /public/images/nha-xa-weaver.webp 1600w"; imagesizes="100vw"',
+        '</public/images/hero-loom.webp>; rel=preload; as=image; imagesrcset="/public/images/hero-loom-small.webp 640w, /public/images/hero-loom.webp 1280w"; imagesizes="(max-width: 760px) 100vw, 80vw"',
     );
     return sendIndex(_request, response);
+});
+router.get(checkoutPath, (request, response) => {
+    response.set("Cache-Control", "private, no-store");
+    return sendIndex(request, response);
 });
 router.get(Object.values(sitePaths), (request, response) => sendIndex(request, response));
 

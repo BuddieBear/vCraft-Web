@@ -4,6 +4,7 @@ import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { storefrontWorkshopIds, tradingWorkshop } from "./artisans.repository.js";
+import { workshopReferences } from "../data/workshop-references.js";
 
 const RETAIL_STATUSES = ["PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"];
 const QUOTE_STATUSES = [
@@ -84,7 +85,7 @@ async function readSnapshot(prisma, days) {
         db.analytics.listDailyRetailTotals(prisma, startUtc),
         prisma.quotationRequest.groupBy({
             by: ["status"],
-            where: { createdAt: { gte: startUtc } },
+            where: { cancelledFromDraft: false, createdAt: { gte: startUtc } },
             _count: { _all: true },
         }),
         prisma.bid.count({ where: { status: { not: "WITHDRAWN" }, createdAt: { gte: startUtc } } }),
@@ -120,16 +121,6 @@ async function readSnapshot(prisma, days) {
             ],
         } }),
     ]);
-
-    const workshops = {
-        approved,
-        pending,
-        identityReview,
-        suspended,
-        rejected,
-        openForVisitors,
-        total: approved + pending + suspended + rejected,
-    };
 
     const retailByStatus = Object.fromEntries(RETAIL_STATUSES.map(status => [status, 0]));
     const retailRevenueByStatus = Object.fromEntries(RETAIL_STATUSES.map(status => [status, "0.00"]));
@@ -228,12 +219,31 @@ async function readSnapshot(prisma, days) {
     }
 
     const candidateIds = [...workshopTotals.keys()];
-    const activeWorkshops = candidateIds.length
-        ? await prisma.artisanProfile.findMany({
-            where: { id: { in: candidateIds }, verificationStatus: "APPROVED", isSuspended: false },
-            select: { id: true, workshopName: true, address: true },
-        })
-        : [];
+    const [activeWorkshops, approvedWorkshopRows] = await Promise.all([
+        candidateIds.length
+            ? prisma.artisanProfile.findMany({
+                where: { id: { in: candidateIds }, verificationStatus: "APPROVED", isSuspended: false },
+                select: { id: true, workshopName: true, address: true },
+            })
+            : [],
+        prisma.artisanProfile.findMany({
+            where: { verificationStatus: "APPROVED", isSuspended: false },
+            select: { id: true },
+        }),
+    ]);
+
+    const visible = await storefrontWorkshopIds(prisma, approvedWorkshopRows.map(workshop => workshop.id));
+    const workshops = {
+        approved,
+        pending,
+        identityReview,
+        suspended,
+        rejected,
+        openForVisitors,
+        storefrontVisible: visible.size,
+        referenceCount: workshopReferences.length,
+        total: approved + pending + suspended + rejected,
+    };
 
     const rankedWorkshops = activeWorkshops
         .map(workshop => {
@@ -256,7 +266,6 @@ async function readSnapshot(prisma, days) {
             return cmp !== 0 ? cmp : a.workshopName.localeCompare(b.workshopName, "vi");
         })
         .slice(0, 5);
-    const visible = await storefrontWorkshopIds(prisma, rankedWorkshops.map(workshop => workshop.id));
     const topWorkshops = rankedWorkshops.map(({ _sortTotal, ...item }) => ({
         ...item, isStorefrontVisible: visible.has(item.id),
     }));

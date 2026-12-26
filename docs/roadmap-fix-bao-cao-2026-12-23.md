@@ -27,6 +27,8 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 2 · Vòng đời tệp tải lên
 
+[Kết quả kiểm thử](phase2-upload-results.md) · [Quy trình kiểm kê và phục hồi](phase2-media-operations.md)
+
 **Ưu tiên sớm cho quyền riêng tư.** B-M18, phần tệp của B#5 và B#7. Đây là thiết kế phòng vệ và dọn dữ liệu, không cần tái hiện sự cố truy cập trái phép để chốt kế hoạch.
 
 - **Frontend.** Đính kèm nháp, gỡ riêng từng ảnh mẫu, tải lại khi lỗi và bảo toàn ảnh đang dùng nếu lưu thất bại. Hiển thị nguồn tệp và quyền xem theo trạng thái nghiệp vụ.
@@ -35,6 +37,8 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 - **Nghiệm thu.** Hủy form, thay ảnh, gỡ tệp, lưu thất bại và retry không làm mất tệp còn tham chiếu. Test truy cập theo quyền bằng fixture riêng. Có báo cáo dry run, bản sao và kế hoạch phục hồi trước khi dọn. [Luồng media](../backend/src/services/media.service.js) · [Cấu hình phục vụ tệp](../backend/src/app.js)
 
 ## Phase 3 · Đặt sỉ, đấu thầu và điều phối
+
+[Quy tắc xử lý và kết quả kiểm thử Phase 3](phase3-wholesale-results.md)
 
 **Ưu tiên trước demo cho Admin xem chi tiết và Buyer hủy.** A-H01–H02, A-M01/M03/M04, B-H04–H05, B-M04/M06/M07, B#5/#7/#8.
 
@@ -48,6 +52,8 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 4 · Bán lẻ, tồn kho, lịch sử và truy xuất lô
 
+[Kết quả kiểm thử Phase 4](phase4-retail-results.md)
+
 **Ưu tiên trước demo cho số tiền và nhật ký.** A-M05/M08/M09, B-M01/M08/M09/M13/M14/M16, B#6/#13/#16. UI chọn số lượng phối hợp Phase 6.
 
 - **Frontend.** Hiển thị tổng ban đầu, giá trị hủy, số tiền còn hiệu lực và trạng thái hoàn tiền rõ ràng theo từng phần xưởng. Dùng đơn vị tại thời điểm mua cho số lượng lô. Thẻ Admin và Buyer cùng áp dụng quy tắc link lô đối với dòng hủy. Sửa CTA theo dõi từ nhật ký, dọn phần tử rỗng và chỉ hiển thị mã mẫu khi có lô demo công khai hợp lệ. Phát triển trang lịch sử riêng với lọc và tìm mã đơn sau khi hợp đồng dữ liệu ổn định.
@@ -59,12 +65,16 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 5 · Đánh giá, duyệt xưởng và quản trị
 
+[Kết quả kiểm thử Phase 5](phase5-results.md)
+
 - **Đánh giá.** Sửa hiển thị validation trong giỏ ngay ở lượt đầu. Bổ sung điểm sao/danh sách cho Artisan bằng dữ liệu hiện có. Với đơn nhiều xưởng, chốt điều kiện phần xưởng đã giao và đã thanh toán trước khi thay eligibility. Dùng cùng điều kiện ở API và UI. Đánh giá sửa/xóa, phản hồi và kiểm duyệt có thể triển khai lượt sau, với quyền theo tác giả/xưởng/Admin, kiểm tra trùng và cập nhật lại tổng điểm. Giữ lịch sử review cũ khi thêm metadata. [Repository](../backend/src/repositories/reviews.repository.js) · [Test review](../backend/tests/integration/verified-reviews-1-13.test.js)
 - **Quản lý xưởng.** So sánh trước/sau khi duyệt đổi định danh. Thông báo từ chối đổi định danh giữ trạng thái hoạt động hiện tại. Thêm xác nhận trước khi mở lại. Dọn request ghi lặp bằng guard UI và kiểm tra phiên bản trong API. Kiểm thử gửi lại hồ sơ, từ chối thay đổi, đình chỉ và mở lại với hai phiên. Thêm công cụ chọn tọa độ, có nhãn tọa độ khu vực nếu chọn trung tâm làng. [Trang Admin](../frontend/src/pages/admin.page.js) · [Repository nghệ nhân](../backend/src/repositories/artisans.repository.js)
 - **Tin tức và vận hành.** Hiện rõ Lưu nháp và Đăng bài. Dùng `publishedAt` tùy chọn hiện có, khóa trạng thái hợp lệ và bảo toàn ngày đăng khi sửa nội dung. Với B#17, triển khai theo thứ tự AuditLog đọc có phân trang, khóa Buyer, ẩn từng sản phẩm, quản lý danh mục. Chốt quy tắc danh mục đang có sản phẩm và đơn đang xử lý trước khi thay schema. [Route Admin](../backend/src/routes/admin.routes.js) · [Trang tin](../frontend/src/pages/news.page.js) · [Prisma schema](../prisma/schema.prisma)
 - **Nghiệm thu.** Gửi nhận xét rỗng/cuối chuỗi khoảng trắng hiện lỗi nhìn thấy được. Chỉ phần đã đủ điều kiện có CTA đánh giá. Xưởng đang hoạt động vẫn hoạt động khi hồ sơ đổi định danh bị từ chối. Tin nháp không hiện công khai. Tác vụ quản trị có audit và phân trang đúng biên.
 
 ## Phase 6 · Danh mục, bản đồ, giao diện và thông báo
+
+[Kết quả kiểm thử Phase 6](phase6-results.md)
 
 - **Trang công khai.** Căn ảnh logo thẻ xưởng cùng khung và giữ đúng tỷ lệ, placeholder cho sản phẩm thiếu ảnh, không sinh `src=""`, kiểm tra chất lượng ảnh tại kích thước render. Hiện lượng tồn và chọn số lượng cho FIXED. Tiếp tục bán CONTACT theo quy trình liên hệ với copy theo vai trò. Sửa ba đơn vị khăn và URL nguồn khi đối chiếu được trang cơ sở. Giữ thông tin mặt hàng tham khảo tách khỏi giao dịch trong hệ thống. [Trang chi tiết](../frontend/src/pages/product-detail.page.js) · [Dữ liệu tham khảo](../backend/src/data/workshop-references.js)
 - **Bản đồ và số đếm.** Tách chú thích KPI theo phạm vi xưởng đã duyệt, xưởng hiện công khai và cơ sở tham khảo. Trạng thái đón khách chưa xác minh có nhãn riêng. Kiểm tra popup chứa xưởng số 3 và ghim địa danh tại 360×800 và 1440 px. Tọa độ, giờ, ảnh và mặt hàng của 13 cơ sở lấy theo [báo cáo nguồn](research-workshop-profiles.md). Thêm bước xác nhận chủ thể trước khi nối hồ sơ tham khảo với xưởng có tài khoản để hiện đánh giá hoặc nhận yêu cầu sỉ. [Bản đồ](../frontend/src/pages/artisan-map.page.js) · [Analytics](../backend/src/repositories/admin-analytics.repository.js)
@@ -74,12 +84,16 @@ Gọi `A` là `bao-cao-loi-2026-12-23.md` và `B` là `bao-cao-loi-2026-12-23-2.
 
 ## Phase 7 · Chuyển khoản và VNPay sandbox
 
+[Kết quả kiểm thử Phase 7](phase7-results.md)
+
 - **Chuyển khoản.** Chốt tài khoản thu theo đơn hoặc theo phần xưởng. Dùng cấu hình đã xác nhận để hiển thị ngân hàng, chủ tài khoản, nội dung chuyển, giá trị và QR. Thiết kế cách đối chiếu đủ/thiếu/thừa tiền và hủy từng phần. Kiểm tra đơn cũ có hướng dẫn đã lưu vẫn đọc được nếu thông tin ngân hàng đổi.
 - **VNPay sandbox.** Tích hợp theo tài liệu chính thức và thư viện chuẩn, dùng bảng attempt/refund hiện có nếu đáp ứng được hợp đồng. Frontend có trang trạng thái, số tiền và hạn giữ kho. Backend và DB chuyển trạng thái tồn kho/thanh toán một lần, có ghi nhận đối soát và ca hoàn tiền. Dữ liệu thử tách khỏi giao dịch thật.
 - **Phụ thuộc.** Người dùng yêu cầu báo ngay khi cần khóa hay cấu hình tích hợp. Trước lượt chạy sandbox, cần bộ thông tin merchant, URL callback phù hợp và môi trường thử. Thông báo tên biến cần cấu hình qua kênh bí mật. Việc chốt tài khoản nhận tiền và luồng nhiều xưởng là đầu vào cho chuyển khoản thật. [Kết quả P5](p5-results.md) · [Test thanh toán](../backend/tests/integration/retail-payments-p5.test.js)
 - **Nghiệm thu.** Kiểm tra mock trước với thanh toán thành công, lỗi, hết hạn, phản hồi lặp và hoàn tiền từng phần. Chỉ ghi sandbox đạt khi đã chạy với cấu hình thật của sandbox. Xếp chuyển khoản trước sandbox nếu cần ưu tiên demo.
 
 ## Phase 8 · Vận hành và mở rộng có điều kiện
+
+[Kết quả kiểm thử Phase 8](phase8-results.md)
 
 - **Phiên đăng nhập.** B#3 đề xuất nút đăng xuất mọi thiết bị, trái yêu cầu hiện tại. Giữ một nút Đăng xuất. B#4 và danh sách phiên là mở rộng riêng sau khi chốt UX đăng nhập đa tab, hết hạn và thu hồi. Dùng [mô hình phiên hiện có](../prisma/schema.prisma) làm căn cứ, không đổi công nghệ xác thực chỉ để sửa nhãn UI.
 - **MySQL.** Giữ PostgreSQL làm mặc định. Đo phần còn thiếu trong [adapter](../backend/src/database/adapter.js). Mỗi nhóm mới cần kiểm tra kiểu dữ liệu, sắp xếp, múi giờ, giao dịch và migration tương ứng. Báo riêng năm luồng đã đạt parity và các luồng chưa kiểm thử. Không quy mọi sửa frontend thành thay đổi schema hai hệ.

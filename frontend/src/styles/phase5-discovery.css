@@ -15,7 +15,8 @@
 }
 .workshop-photo-placeholder { padding: 16px; color: var(--soft-ink); font-size: .85rem; text-align: center; }
 .workshop-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.map-popup .workshop-photo { max-height: 130px; }
+.map-popup .workshop-photo-figure { margin-bottom: 6px; }
+.map-popup .workshop-photo { max-height: 108px; }
 #ban-do .map-heading {
   padding-block: clamp(14px, 2.4vw, 30px);
   border-block-end: 1px solid var(--line);
@@ -36,6 +37,7 @@
 .map-places button:is(:hover, [aria-pressed="true"]) { background: var(--indigo); color: white; }
 .map-places button:disabled { opacity: .55; }
 .map-legend .map-legend-open { background: #087768; box-shadow: 0 0 0 2px white, 0 0 0 3px #087768; }
+.map-legend .map-legend-reference { background: #6b5d53; }
 .workshop-pin.numbered::before, .workshop-pin.numbered::after { display: none; }
 .map-pin-number {
   position: relative;
@@ -49,6 +51,7 @@
   font: 700 14px/1 system-ui, sans-serif;
   box-shadow: inset 0 0 0 2px white, 0 2px 6px #28142245;
 }
+.is-reference .map-pin-number { background: #6b5d53; }
 .is-area .map-pin-number { background: #5e426b; }
 .is-open .map-pin-number { outline: 3px solid #087768; }
 .workshop-pin:is(:hover, :focus-visible) .map-pin-number { background: var(--indigo); }
@@ -99,12 +102,77 @@
   border-color: var(--control-line);
   background: var(--white);
 }
-.map-directory-controls .map-visit-filter { margin-block: 3px; font-size: .86rem; }
+.map-directory-controls .map-visit-filter {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block: 4px;
+  font-size: .86rem;
+  line-height: 1.35;
+}
 .map-directory-controls .map-visit-filter input {
   width: 17px;
   height: 17px;
+  margin-top: 2px;
+  flex: 0 0 auto;
   accent-color: var(--rust);
 }
+.map-visit-filter-text {
+  flex: 1;
+  min-width: 0;
+  text-wrap: balance;
+}
+.map-scope-counts {
+  margin-block: -6px 10px;
+  color: var(--soft-ink);
+  font-size: .8rem;
+}
+.map-workshop-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-block-end: 7px;
+}
+.map-workshop-badges .map-visitor-badge { margin-bottom: 0; }
+.map-source-tag {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: .74rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.map-source-tag.is-verified {
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+  border-color: var(--status-info-line);
+}
+.map-source-tag.is-reference {
+  background: #f4efe8;
+  color: #493f37;
+  border-color: #b7a899;
+}
+.map-visitor-badge.is-closed {
+  --badge-bg: var(--status-danger-bg);
+  --badge-ink: var(--status-danger-ink);
+  --badge-line: var(--status-danger-line);
+}
+.map-visitor-badge.is-unknown {
+  --badge-bg: #f1efec;
+  --badge-ink: #3c3a37;
+  --badge-line: #8f8a83;
+  border-style: dashed;
+}
+.artisan-map.leaflet-container .leaflet-popup-content {
+  margin: 10px 44px 10px 12px;
+  font-size: .84rem;
+  line-height: 1.4;
+}
+.map-popup .map-workshop :is(h3, h4) { margin-bottom: 4px; font-size: 1rem; }
+.map-popup .map-workshop p { margin-bottom: 3px; font-size: .8rem; }
+.map-popup .map-visitor-badge,
+.map-popup .map-source-tag { padding: 2px 7px; font-size: .72rem; }
 .map-directory [data-workshop-state] { margin-block-end: 12px; }
 .map-directory .map-workshops { gap: 10px; }
 .map-workshops .map-workshop {
@@ -187,11 +255,47 @@
 .news-article .news-body { max-width: 67ch; font-size: 1.06rem; line-height: 1.8; }
 
 /* Workshop profiles */
-.artisans:has(.reference-workshops) .workshop-directory > h2,
+.artisans:has(.reference-workshops) .workshop-directory-head,
 .reference-workshops > h2 {
   padding-block-end: 12px;
   border-block-end: 1px solid var(--line);
   color: var(--indigo);
+}
+.workshop-directory-note {
+  margin-block-start: 6px;
+  color: var(--soft-ink);
+  font-size: .92rem;
+  line-height: 1.5;
+}
+.workshop-scope-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-block-end: 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--status-info-line);
+  border-radius: 999px;
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
+  font-size: .8rem;
+  font-weight: 650;
+}
+.reference-verification-note {
+  margin-block: 14px 18px;
+  padding: 12px 16px;
+  border: 1px solid #b7a899;
+  border-inline-start: 4px solid #6b5d53;
+  border-radius: 6px;
+  background: #f4efe8;
+  color: #38322e;
+  font-size: .92rem;
+  line-height: 1.5;
+}
+.reference-verification-note.is-verified {
+  border-color: var(--status-info-line);
+  border-inline-start-color: var(--status-info-ink);
+  background: var(--status-info-bg);
+  color: var(--status-info-ink);
 }
 .reference-workshops .reference-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 232px), 1fr));
@@ -199,12 +303,37 @@
 }
 .reference-workshops .reference-card { border-block-end: 3px solid var(--cream); }
 .reference-workshops .workshop-cover.is-workshop-logo,
+.showroom-logo-frame img.is-workshop-logo,
 .showroom-intro img.is-workshop-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
   object-fit: contain;
-  background: #fff;
-  padding: 16px;
+  object-position: center;
+  box-sizing: border-box;
+  background: #fffdf8;
+  padding: 12px 18px;
 }
-.reference-workshops .workshop-cover.is-workshop-logo:not([src]) { display: none; }
+.reference-workshops .workshop-cover.is-workshop-logo {
+  border-block-end: 1px solid var(--line);
+}
+.reference-workshops .workshop-cover.is-workshop-logo.is-logo-svg,
+.showroom-logo-frame img.is-workshop-logo.is-logo-svg,
+.showroom-intro img.is-workshop-logo.is-logo-svg {
+  padding: 6px 8px;
+}
+.reference-workshops .workshop-cover.is-workshop-logo:not([src]),
+.showroom-logo-frame[hidden],
+.showroom-logo-frame img.is-workshop-logo:not([src]) { display: none; }
+.showroom-logo-frame {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 24px);
+  background: #fffdf8;
+  border-inline-start: 1px solid var(--line);
+}
 .reference-workshops .reference-card .reference-link { margin-block-start: auto; }
 .village-intro.showroom-intro {
   display: grid;
@@ -355,10 +484,29 @@
     border-radius: 5px 0 0 5px;
   }
   .news-list > .news-preview:first-child:has(> img) h2 { font-size: clamp(1.65rem, 3vw, 2.75rem); }
-  .village-intro.showroom-intro:has(> img[src]) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .village-intro.showroom-intro:has(> img[src]),
+  .village-intro.showroom-intro:has(> .showroom-logo-frame:not([hidden])) {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
 }
 @media (max-width: 700px) {
   .showroom-intro > img { height: auto; max-height: 280px; }
+  .showroom-logo-frame {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+    padding: 12px 16px;
+  }
+  .showroom-logo-frame img.is-workshop-logo { max-height: 200px; }
   .reference-showroom dl { grid-template-columns: minmax(0, 1fr); }
   .batch-timeline .stage-note { padding-inline-start: 14px; }
+}
+@media (max-width: 480px) {
+  .reference-workshops .workshop-cover.is-workshop-logo {
+    aspect-ratio: 16 / 9;
+  }
+  .artisan-map.leaflet-container .leaflet-popup-content {
+    max-width: min(240px, calc(100cqi - 96px));
+    margin: 8px 40px 8px 10px;
+  }
+  .map-popup .workshop-photo { max-height: 88px; }
 }

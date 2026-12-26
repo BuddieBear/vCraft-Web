@@ -7,9 +7,47 @@ import { restoreStock } from "./retail-stock.js";
 import { publishRetailChange } from "../realtime/notification-stream.js";
 
 const summary = { reference: true, orderId: true, amount: true, currency: true, status: true, expiresAt: true };
+const buyerSummary = {
+    ...summary,
+    refunds: {
+        select: {
+            reference: true,
+            artisanId: true,
+            amount: true,
+            transactionId: true,
+            createdAt: true,
+        },
+        orderBy: { createdAt: "asc" },
+    },
+    order: {
+        select: {
+            orderCode: true,
+            paymentMethod: true,
+            status: true,
+            paymentStatus: true,
+        },
+    },
+};
+const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const captured = ["PAID", "PARTIALLY_REFUNDED", "REFUNDED"];
 const conflict = () => new ApiError(409, "PAYMENT_CONFLICT", "Thông báo không khớp với giao dịch hiện tại.");
 const notFound = () => new ApiError(404, "PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch.");
+
+function formatBuyerAttempt(attempt, expired) {
+    const { order, refunds, ...rest } = attempt;
+    return {
+        ...rest,
+        status: expired ? "EXPIRED" : rest.status,
+        orderCode: order.orderCode,
+        paymentMethod: order.paymentMethod,
+        orderStatus: order.status,
+        orderPaymentStatus: order.paymentStatus,
+        refunds: (refunds ?? []).map((row) => ({
+            ...row,
+            amount: row.amount.toString(),
+        })),
+    };
+}
 
 export function openPaymentAttempt(tx, order, expiresAt = new Date(Date.now() + 15 * 60_000)) {
     // Each workshop may be refunded separately, even when fractions cancel in the grand total.
@@ -37,14 +75,26 @@ export async function invalidatePaymentAttempt(tx, order) {
 
 export async function buyerPayment(buyerId, filter) {
     const attempt = await prisma.retailPaymentAttempt.findFirst({
-        where: { ...filter, order: { buyerId, paymentMethod: "VNPAY" } }, select: summary,
+        where: { ...filter, order: { buyerId, paymentMethod: "VNPAY" } }, select: buyerSummary,
     });
     if (!attempt) throw notFound();
     // Reads must not settle the order or release stock ahead of the expiry job.
-    if (attempt.status === "PENDING" && attempt.expiresAt.getTime() <= Date.now()) {
-        if (filter.status === "PENDING") throw notFound();
-        return { ...attempt, status: "EXPIRED" };
-    }
+    const expired = attempt.status === "PENDING" && attempt.expiresAt.getTime() <= Date.now();
+    if (expired && filter.status === "PENDING") throw notFound();
+    return formatBuyerAttempt(attempt, expired);
+}
+
+export function buyerOrderPayment(buyerId, orderId) {
+    return buyerPayment(buyerId, { orderId, status: "PENDING" });
+}
+
+export async function findPaymentByReference(reference) {
+    if (typeof reference !== "string" || !UUID_PATTERN.test(reference)) return null;
+    const attempt = await prisma.retailPaymentAttempt.findUnique({
+        where: { reference },
+        select: buyerSummary,
+    });
+    if (!attempt || attempt.order.paymentMethod !== "VNPAY") return null;
     return attempt;
 }
 
@@ -59,6 +109,16 @@ async function closeUnpaid(tx, order, status, transactionId) {
     await tx.retailPaymentAttempt.updateMany({
         where: { orderId: order.id, status: "PENDING" }, data: { status, transactionId },
     });
+}
+
+async function markPaid(tx, attempt, transactionId) {
+    const { order } = attempt;
+    const active = order.fulfillments.filter(part => part.status !== "CANCELLED");
+    if (!active.length || active.some(part => part.status !== "PENDING" || part.paymentStatus !== "UNPAID")) throw conflict();
+    await tx.retailPaymentAttempt.update({ where: { reference: attempt.reference },
+        data: { status: "PAID", transactionId, settledAt: new Date() } });
+    await tx.retailOrder.update({ where: { id: order.id }, data: { paymentStatus: "PAID" } });
+    await tx.retailFulfillment.updateMany({ where: { orderId: order.id, status: "PENDING" }, data: { paymentStatus: "PAID" } });
 }
 
 // Mock REFUNDED confirms both the cancellation of an unshipped workshop and its full refund.
@@ -111,12 +171,7 @@ async function applyEvent(tx, attempt, event) {
         await closeUnpaid(tx, order, event.status, event.transactionId);
         return true;
     }
-    const active = order.fulfillments.filter(part => part.status !== "CANCELLED");
-    if (!active.length || active.some(part => part.status !== "PENDING" || part.paymentStatus !== "UNPAID")) throw conflict();
-    await tx.retailPaymentAttempt.update({ where: { reference: attempt.reference },
-        data: { status: "PAID", transactionId: event.transactionId, settledAt: new Date() } });
-    await tx.retailOrder.update({ where: { id: order.id }, data: { paymentStatus: "PAID" } });
-    await tx.retailFulfillment.updateMany({ where: { orderId: order.id, status: "PENDING" }, data: { paymentStatus: "PAID" } });
+    await markPaid(tx, attempt, event.transactionId);
     return true;
 }
 
@@ -145,9 +200,115 @@ export async function settlePayment(reference, event) {
     return { applied: result.applied };
 }
 
-export function overdueAttempts() {
+function normalizeVnpayTransactionId(transactionNo) {
+    if (typeof transactionNo !== "string") return null;
+    const trimmed = transactionNo.trim();
+    if (!trimmed || trimmed === "0" || !/^[A-Za-z0-9_-]{1,64}$/.test(trimmed)) return null;
+    return trimmed;
+}
+
+export async function settleVnpayIpn({ reference, amountVnd, transactionId, responseCode, transactionStatus }) {
+    if (typeof reference !== "string" || !UUID_PATTERN.test(reference)) {
+        return { RspCode: "01", Message: "Order not found" };
+    }
+    const txId = normalizeVnpayTransactionId(transactionId);
+    const result = await prisma.$transaction(async (tx) => {
+        const key = await tx.retailPaymentAttempt.findUnique({ where: { reference }, select: { orderId: true } });
+        if (!key) return { applied: false, users: [], response: { RspCode: "01", Message: "Order not found" } };
+        await db.locks.lockRetailOrder(tx, key.orderId);
+        const attempt = await tx.retailPaymentAttempt.findUnique({
+            where: { reference },
+            include: {
+                refunds: true,
+                order: {
+                    include: {
+                        items: { orderBy: { productId: "asc" } },
+                        fulfillments: { include: { artisan: { select: { userId: true } } } },
+                    },
+                },
+            },
+        });
+        if (!attempt || attempt.order.paymentMethod !== "VNPAY") {
+            return { applied: false, users: [], response: { RspCode: "01", Message: "Order not found" } };
+        }
+        if (!attempt.amount.eq(new Prisma.Decimal(amountVnd))) {
+            return { applied: false, users: [], response: { RspCode: "04", Message: "Invalid amount" } };
+        }
+        if (attempt.status !== "PENDING") {
+            return { applied: false, users: [], response: { RspCode: "02", Message: "Order already confirmed" } };
+        }
+        const users = attempt.order.fulfillments.map((part) => part.artisan.userId);
+        if (attempt.expiresAt.getTime() <= Date.now()) {
+            await closeUnpaid(tx, attempt.order, "EXPIRED");
+            await tx.auditLog.create({
+                data: {
+                    userId: null,
+                    action: "VNPAY_PAYMENT_EXPIRED",
+                    targetTable: "retail_orders",
+                    targetRecordId: attempt.orderId,
+                    metadata: { reference, amount: attempt.amount.toString(), responseCode, transactionStatus },
+                },
+            });
+            return { applied: true, users, response: { RspCode: "02", Message: "Order already confirmed" } };
+        }
+        if (attempt.order.status !== "PENDING"
+            || attempt.order.paymentStatus !== "UNPAID"
+            || !attempt.order.totalAmount.eq(attempt.amount)) {
+            return { applied: false, users: [], response: { RspCode: "02", Message: "Order already confirmed" } };
+        }
+        if (txId) {
+            const duplicate = await tx.retailPaymentAttempt.findUnique({
+                where: { transactionId: txId },
+                select: { reference: true },
+            });
+            if (duplicate && duplicate.reference !== attempt.reference) {
+                return { applied: false, users: [], response: { RspCode: "99", Message: "Unknown error" } };
+            }
+        }
+        if (responseCode === "00" && transactionStatus === "00") {
+            await markPaid(tx, attempt, txId);
+            await tx.auditLog.create({
+                data: {
+                    userId: null,
+                    action: "VNPAY_PAYMENT_CONFIRMED",
+                    targetTable: "retail_orders",
+                    targetRecordId: attempt.orderId,
+                    metadata: {
+                        reference,
+                        transactionId: txId,
+                        amount: attempt.amount.toString(),
+                        responseCode,
+                        transactionStatus,
+                    },
+                },
+            });
+        } else {
+            await closeUnpaid(tx, attempt.order, "FAILED", txId);
+            await tx.auditLog.create({
+                data: {
+                    userId: null,
+                    action: "VNPAY_PAYMENT_FAILED",
+                    targetTable: "retail_orders",
+                    targetRecordId: attempt.orderId,
+                    metadata: {
+                        reference,
+                        transactionId: txId,
+                        amount: attempt.amount.toString(),
+                        responseCode,
+                        transactionStatus,
+                    },
+                },
+            });
+        }
+        return { applied: true, users, response: { RspCode: "00", Message: "Confirm Success" } };
+    });
+    if (result.applied) publishRetailChange(result.users);
+    return result.response;
+}
+
+export function overdueAttempts(now = new Date()) {
     return prisma.retailPaymentAttempt.findMany({
-        where: { status: "PENDING", expiresAt: { lte: new Date() } }, select: { reference: true },
+        where: { status: "PENDING", expiresAt: { lte: now } }, select: { reference: true },
         orderBy: { expiresAt: "asc" },
     });
 }

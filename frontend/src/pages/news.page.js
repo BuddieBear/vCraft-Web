@@ -14,6 +14,61 @@ import { newsCategories as categories, newsCategoryLabel, newsStates, newsStateL
 import { formatDateTimeVN, resolveSlug } from "../data/formatters.js";
 const pageSize = 24;
 
+export function formatDateTimeLocal(value) {
+  if (!value) return "";
+  const ts = Date.parse(value);
+  if (Number.isNaN(ts)) return "";
+  const date = new Date(ts);
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+}
+
+export function newsSavedMessage({ mode, editing } = {}) {
+  if (mode === "draft") return "Đã lưu bản nháp.";
+  if (editing?.publishedAt != null) return "Đã cập nhật bài viết.";
+  return "Đã đăng bài viết.";
+}
+
+export function buildNewsPayload({
+  values,
+  mode = "publish",
+  editing,
+  initialPublishedAt = "",
+  now = () => new Date(),
+}) {
+  const normalizedMode = mode === "draft" ? "draft" : "publish";
+  const rawPublishedAt = typeof values.publishedAt === "string" ? values.publishedAt.trim() : "";
+  const body = {
+    ...(editing?.id && { expectedVersion: editing.revision }),
+    title: String(values.title ?? "").trim(),
+    slug: resolveSlug(values.title, values.slug, editing?.slug),
+    category: values.category,
+    content: String(values.content ?? "").trim(),
+    thumbnailUrl: String(values.thumbnailUrl ?? "").trim() || null,
+    isPinned: Boolean(values.isPinned),
+  };
+  const fieldErrors = [];
+  if (!body.title) fieldErrors.push({ name: "title", message: "Vui lòng điền mục này." });
+  if (!body.content) fieldErrors.push({ name: "content", message: "Vui lòng điền mục này." });
+
+  if (normalizedMode === "draft") {
+    body.publishedAt = null;
+  } else if (editing?.publishedAt != null && rawPublishedAt === initialPublishedAt) {
+    // Không gửi publishedAt để backend bảo toàn nguyên vẹn giây/ms của ngày đăng gốc.
+  } else if (rawPublishedAt) {
+    const parsed = new Date(rawPublishedAt);
+    if (Number.isNaN(parsed.getTime())) {
+      fieldErrors.push({ name: "publishedAt", message: "Thời điểm đăng không hợp lệ." });
+    } else {
+      body.publishedAt = parsed.toISOString();
+    }
+  } else {
+    body.publishedAt = now().toISOString();
+  }
+
+  return { body, fieldErrors, mode: normalizedMode };
+}
+
 function publicationState(item) {
   if (!item.publishedAt) return "DRAFT";
   return Date.parse(item.publishedAt) > Date.now() ? "SCHEDULED" : "PUBLISHED";
@@ -167,12 +222,12 @@ export function mountNews(section, account) {
         <label>Nội dung<textarea name="content" maxlength="50000" required></textarea></label>
         <label>URL ảnh bìa<input name="thumbnailUrl" type="text" inputmode="url" maxlength="500" placeholder="https://… hoặc /uploads/…"></label>
         <label>Hoặc tải ảnh bìa từ máy (JPG/PNG/WebP, tối đa 5 MB)<input name="thumbnailFile" type="file" accept="image/jpeg,image/png,image/webp"></label>
-        <label>Thời điểm đăng (để trống để lưu bản nháp)<input name="publishedAt" type="datetime-local"></label>
+        <label>Thời điểm đăng (tùy chọn khi bấm “Đăng bài”, bỏ qua khi bấm “Lưu nháp”)<input name="publishedAt" type="datetime-local"></label>
         <label class="trade-choice"><input name="isPinned" type="checkbox">Ghim bài viết</label>
         <p role="status" data-form-status></p>
         <div class="trade-toolbar">
-          <button class="button button-primary" type="submit" data-mode="save">Đăng bài</button>
-          <button class="button button-outline" type="submit" data-mode="publish-now">Đăng ngay</button>
+          <button class="button button-primary" type="submit" data-mode="publish">Đăng bài</button>
+          <button class="button button-outline" type="submit" data-mode="draft">Lưu nháp</button>
           <button class="button button-outline" type="reset">Tạo bài mới</button>
         </div>
       </form>
@@ -186,7 +241,8 @@ export function mountNews(section, account) {
     <button class="button button-outline" type="button" data-more hidden>Xem thêm</button>`;
   const editor = section.querySelector(".news-editor");
   const form = editor.querySelector("form");
-  const submit = form.querySelector("[type=submit]");
+  const publishBtn = form.querySelector('button[data-mode="publish"]');
+  const draftBtn = form.querySelector('button[data-mode="draft"]');
   const formStatus = form.querySelector("[data-form-status]");
   const slugInput = form.elements.namedItem("slug");
   const titleInput = form.elements.namedItem("title");
@@ -205,6 +261,7 @@ export function mountNews(section, account) {
   let q = searchText(searchParams.get("q") || "");
   let admin;
   let editing;
+  let initialPublishedAt = "";
   let manualSlug = false;
   const uploads = new WeakMap();
   let page = 1;
@@ -315,16 +372,12 @@ export function mountNews(section, account) {
       formStatus.textContent = "";
       form.elements.namedItem("thumbnailFile").value = "";
       for (const name of ["title", "slug", "category", "content", "thumbnailUrl"]) form.elements.namedItem(name).value = item[name] || "";
-      const ts = item.publishedAt ? Date.parse(item.publishedAt) : NaN;
-      if (!Number.isNaN(ts)) {
-        const date = new Date(ts);
-        date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-        form.elements.namedItem("publishedAt").value = date.toISOString().slice(0, 16);
-      } else {
-        form.elements.namedItem("publishedAt").value = "";
-      }
+      const initialDate = formatDateTimeLocal(item.publishedAt);
+      initialPublishedAt = initialDate;
+      form.elements.namedItem("publishedAt").value = initialDate;
       form.elements.namedItem("isPinned").checked = item.isPinned;
-      submit.textContent = "Lưu thay đổi";
+      publishBtn.textContent = item.publishedAt != null ? "Cập nhật bài viết" : "Đăng bài";
+      draftBtn.textContent = "Lưu nháp";
       editor.open = true;
       form.elements.namedItem("title").focus();
     });
@@ -468,25 +521,37 @@ export function mountNews(section, account) {
 
   form.addEventListener("reset", () => {
     editing = undefined;
+    initialPublishedAt = "";
     manualSlug = false;
-    submit.textContent = "Đăng bài";
+    publishBtn.textContent = "Đăng bài";
+    draftBtn.textContent = "Lưu nháp";
     formStatus.textContent = "";
     clearFormErrors(form);
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (writing.pending || confirming) return;
-    const trigger = event.submitter ?? submit;
-    const publishNow = trigger.dataset.mode === "publish-now";
+    const trigger = event.submitter ?? publishBtn;
+    const currentEditing = editing;
+    const currentInitialPublishedAt = initialPublishedAt;
+    const mode = trigger.dataset.mode === "draft" ? "draft" : "publish";
     clearFormErrors(form);
     formStatus.textContent = "";
-    const { id } = editing || {};
-    const { publishedAt, thumbnailUrl, thumbnailFile, ...values } = Object.fromEntries(new FormData(form));
-    const body = { ...values, ...(id && { expectedVersion: editing.revision }), title: values.title.trim(), slug: resolveSlug(values.title, values.slug, editing?.slug), content: values.content.trim(), thumbnailUrl: thumbnailUrl?.trim() || null, isPinned: form.elements.namedItem("isPinned").checked };
-    const fieldErrors = [];
-    if (!body.title) fieldErrors.push({ name: "title", message: "Vui lòng điền mục này." });
-    if (!body.content) fieldErrors.push({ name: "content", message: "Vui lòng điền mục này." });
+    const { id } = currentEditing || {};
+    const { thumbnailFile, publishedAt, ...values } = Object.fromEntries(new FormData(form));
+    const rawPublishedAt = typeof publishedAt === "string" ? publishedAt.trim() : "";
+    const { body, fieldErrors } = buildNewsPayload({
+      values: { ...values, publishedAt, isPinned: form.elements.namedItem("isPinned").checked },
+      mode,
+      editing: currentEditing,
+      initialPublishedAt: currentInitialPublishedAt,
+    });
     if (showFormErrors(form, fieldErrors)) return;
+    const shouldRefreshNow = mode === "publish" && !rawPublishedAt
+      && !(currentEditing?.publishedAt != null && rawPublishedAt === currentInitialPublishedAt);
+    const pendingActionLabel = mode === "draft"
+      ? "Đang lưu bản nháp…"
+      : currentEditing?.publishedAt != null ? "Đang cập nhật bài viết…" : "Đang đăng bài viết…";
     const file = form.elements.namedItem("thumbnailFile").files?.[0];
     const restoreFocus = keepFocus(formStatus, editor.querySelector("summary"));
     const profile = account.profile;
@@ -506,20 +571,18 @@ export function mountNews(section, account) {
           body.thumbnailUrl = uploads.get(file);
         }
         if (profile !== account.profile) return false;
-        setLabel("Đang lưu bài viết…");
-        if (publishNow) body.publishedAt = new Date().toISOString();
-        else if (publishedAt) body.publishedAt = new Date(publishedAt).toISOString();
-        else body.publishedAt = null;
+        setLabel(pendingActionLabel);
+        if (shouldRefreshNow) body.publishedAt = new Date().toISOString();
         await request(id ? "/news/" + encodeURIComponent(id) : "/news", { method: id ? "PUT" : "POST", auth: true, body });
         return true;
-      }, { lockControls: form.querySelectorAll('button[type="submit"]'), inert: form,
-        pendingLabel: file && !uploads.has(file) ? "Đang tải ảnh bìa…" : "Đang lưu bài viết…" });
+      }, { lockControls: [publishBtn, draftBtn], inert: form,
+        pendingLabel: file && !uploads.has(file) ? "Đang tải ảnh bìa…" : pendingActionLabel });
       if (!saved || profile !== account.profile) return;
       preserveScroll(() => {
         form.reset();
         editor.open = false;
       });
-      await load(false, "Đã lưu bài viết.", true);
+      await load(false, newsSavedMessage({ mode, editing: currentEditing }), true);
     } catch (error) {
       if (profile === account.profile && !showFormErrors(form, error.fields)) formStatus.textContent = error.message;
     } finally { restoreFocus(); }

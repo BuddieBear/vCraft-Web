@@ -139,6 +139,7 @@ CREATE TABLE products (
     CHECK (average_rating = COALESCE(ROUND(CAST(rating_sum AS DECIMAL(32, 14)) / NULLIF(total_reviews, 0), 2), 5.00)),
     CONSTRAINT chk_products_pricing_mode CHECK (((pricing_mode = 'FIXED') AND (price IS NOT NULL)) OR ((pricing_mode = 'CONTACT') AND (price IS NULL))),
     CONSTRAINT chk_product_production_steps CHECK (JSON_LENGTH(production_steps) <= 12),
+    CONSTRAINT chk_products_unique_piece_stock CHECK (is_unique_piece = 0 OR stock_quantity <= 1),
     KEY idx_products_artisan (artisan_id),
     KEY idx_products_category (category_id),
     KEY idx_products_name_search (name),
@@ -149,6 +150,10 @@ CREATE TABLE products (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs;
 
 CREATE TABLE quotation_requests (
+    `cancelled_from_draft` BOOLEAN NOT NULL DEFAULT FALSE,
+    `closure_proposal` JSON,
+    `closure_reason` VARCHAR(500),
+    `follow_up_reason` VARCHAR(500),
     `revision` INTEGER NOT NULL DEFAULT 0,
     `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     CHECK (REGEXP_LIKE(id, '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', 'c')),
@@ -300,6 +305,8 @@ CREATE TABLE retail_orders (
     `total_amount` DECIMAL(12,2) NOT NULL,
     `payment_method` ENUM('COD', 'BANK_TRANSFER', 'VNPAY', 'MOMO') NOT NULL DEFAULT 'COD',
     `payment_status` ENUM('UNPAID', 'PAID', 'REFUNDED') NOT NULL DEFAULT 'UNPAID',
+    `payment_instructions` JSON NULL,
+    `transfer_reconciliation` JSON NULL,
     `status` ENUM('PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),

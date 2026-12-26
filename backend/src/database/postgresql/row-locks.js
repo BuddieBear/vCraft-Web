@@ -51,6 +51,13 @@ export function lockWorkshopForUser(tx, userId) {
 }
 
 // Lock in a stable order while accepting a bid or assigning previously accepted bids.
+export function lockWorkshopStates(tx, ids) {
+    return tx.$queryRaw`
+        SELECT a.id FROM artisan_profiles a JOIN users u ON u.id = a.user_id
+        WHERE a.id = ANY(${ids}::uuid[]) ORDER BY a.id FOR SHARE OF a, u
+    `;
+}
+
 export function lockBidWorkshops(tx, ids) {
     return tx.$queryRaw`
         SELECT a.id FROM artisan_profiles a JOIN users u ON u.id = a.user_id

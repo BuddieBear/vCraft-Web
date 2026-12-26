@@ -65,14 +65,22 @@ Khi hai quản trị viên cùng duyệt một hồ sơ, cơ chế optimistic lo
 
 `createDatabaseAdapter` tạo đối tượng bất biến. Repository gọi `db.productSearch`, `db.locks`, `db.analytics`, `db.health` hoặc các nhóm `artisanSearch`, `newsSearch`, `retailOrderSearch`, `wholesaleSearch`. Provider nhận client hiện có. Có thể truyền provider giả đầy đủ vào factory để kiểm thử. [Bộ unit](../backend/tests/unit/database-adapter.test.js) kiểm tra cả việc thiếu phương thức. [Provider portable](../backend/src/database/portable.js) báo `UNSUPPORTED_DATABASE_OPERATION` khi chưa có thao tác tương đương.
 
-| Chức năng | PostgreSQL mặc định | Portable chạy với Prisma PostgreSQL | MySQL 8.0.43 trong [P4](p4-results.md) |
+| Chức năng | PostgreSQL mặc định | Portable chạy với Prisma PostgreSQL | MySQL 8.0.43 (P4 + Phase 8) |
 |---|---|---|---|
-| Tìm sản phẩm | SQL chuẩn hóa dấu trước phân trang | Lọc từng nhóm 100 dòng, có thể quét nhiều nhóm | Đạt tìm tiếng Việt không dấu qua HTTP |
-| Analytics | SQL tổng hợp theo ngày và xưởng | Prisma và Decimal, tổng hợp trong bộ nhớ | Chưa chạy dashboard |
-| Health | SELECT 1 | SELECT 1 | Đã kiểm tra kết nối SQL, chưa chạy HTTP |
-| Khóa hàng | FOR UPDATE, FOR SHARE | Chưa hỗ trợ | Đã khóa đơn bằng FOR UPDATE khi hủy qua HTTP |
-| Tìm theo vai trò, tin tức | SQL theo từng nhóm | Chưa hỗ trợ | Chưa có provider tương ứng |
-| Đơn lẻ, đặt sỉ | Đã chạy integration | Thiếu khóa và truy vấn đặc thù cho toàn bộ luồng | Đạt 5 luồng bán lẻ qua HTTP. Chưa thử đặt sỉ |
+| Tìm sản phẩm | SQL chuẩn hóa dấu trước phân trang | Lọc từng nhóm 100 dòng, có thể quét nhiều nhóm | Dùng `portable.productSearch`; đã đạt tìm tiếng Việt không dấu qua HTTP trên MySQL 8.0.43 |
+| Analytics | SQL tổng hợp theo ngày và xưởng | Prisma và `Decimal`, tổng hợp trong bộ nhớ theo ngày Việt Nam | Đã nối `portable.analytics` trong adapter (unit test); không phụ thuộc bảng timezone MySQL. Chưa chạy dashboard runtime trên MySQL 8 |
+| Health | `SELECT 1` | `SELECT 1` | Dùng `portable.health` (unit test); đã kiểm tra kết nối SQL, chưa chạy HTTP |
+| Khóa hàng (`locks`) | 11/11 (`FOR UPDATE`, `FOR SHARE`, `pg_advisory_xact_lock`) | Chưa hỗ trợ | 10/11 InnoDB row locks (`FOR UPDATE`, `FOR SHARE OF`) đã bổ sung & kiểm chứng unit test; `lockRetailOrder` đã chạy khi hủy qua HTTP. `lockBatchCode` giữ `UNSUPPORTED_DATABASE_OPERATION` vì `GET_LOCK` là session-level, không tự nhả theo transaction |
+| Tìm theo vai trò, tin tức | SQL theo từng nhóm | Chưa hỗ trợ | `artisanSearch`, `newsSearch`, `retailOrderSearch`, `wholesaleSearch` giữ `UNSUPPORTED_DATABASE_OPERATION` (chưa kiểm thử runtime MySQL 8) |
+| Đơn lẻ, đặt sỉ | Đã chạy integration | Thiếu khóa và truy vấn đặc thù cho toàn bộ luồng | Đạt 5/5 luồng bán lẻ runtime trên MySQL 8.0.43 ([P4](p4-results.md)); đặt sỉ/đấu thầu/phân bổ và thanh toán VNPay/chuyển khoản chưa kiểm thử runtime trên MySQL 8 |
+
+### Đối chiếu parity MySQL hiện tại (Phase 8)
+
+| Trạng thái kiểm chứng | Phạm vi chi tiết |
+|---|---|
+| Đã đạt parity runtime trên MySQL 8.0.43 ([P4](p4-results.md)) | 5 luồng bán lẻ qua HTTP: `catalog` (danh mục công khai & tìm không dấu), `cart` (thêm giỏ & chặn vượt tồn), `checkout` (COD), `cancellation restores stock once` (hủy và hoàn kho một lần), `concurrent checkout on two live connections` (tranh mua chiếc cuối trên 2 kết nối đồng thời) |
+| Đã bổ sung & kiểm chứng unit test | 10/11 row locks InnoDB (`lockRetailOrder`, `lockProductBatch`, `lockQuotation`, `lockArtisanAssignment`, `lockAssignment`, `lockActiveUserPassword`, `lockTradingArtisan`, `lockWorkshopForUser`, `lockWorkshopStates`, `lockBidWorkshops`), `portable.analytics`, `portable.productSearch`, `portable.health` |
+| Chưa kiểm thử runtime trên MySQL 8 | Đặt sỉ / đấu thầu / phân bổ (`wholesale`), quản trị xưởng & tin tức, tìm kiếm đơn lẻ theo vai trò (`artisanSearch`, `newsSearch`, `retailOrderSearch`, `wholesaleSearch`), dashboard thống kê runtime trên MySQL 8, tạo lô (`lockBatchCode`), thanh toán VNPay / chuyển khoản trên MySQL 8 |
 
 ### Đối chiếu truy vấn
 

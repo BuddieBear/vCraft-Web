@@ -12,6 +12,14 @@ function targetKey({ targetType, productId, artisanId }) {
   return targetType + ":" + (targetType === "PRODUCT" ? productId : artisanId);
 }
 
+function revealFormError(form, details) {
+  if (details && !details.open) details.open = true;
+  const errorNode = form.querySelector(".field-error");
+  if (typeof errorNode?.scrollIntoView === "function") {
+    errorNode.scrollIntoView({ block: "nearest" });
+  }
+}
+
 export function reviewForm(order, orderKey, items) {
   const targets = new Map();
   for (const { productId, productName, artisanId, workshopName } of items) {
@@ -86,7 +94,10 @@ export function reviewForm(order, orderKey, items) {
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) errors.push({ name: "rating", message: "Chọn mức đánh giá nguyên từ 1 đến 5 sao." });
     if (!rawComment.trim()) errors.push({ name: "comment", message: "Nhập nhận xét trước khi gửi." });
     else if (rawComment.length > maxComment) errors.push({ name: "comment", message: "Nhận xét không được vượt quá 10.000 ký tự." });
-    if (showFormErrors(form, errors)) return;
+    if (showFormErrors(form, errors)) {
+      revealFormError(form, details);
+      return;
+    }
     const restoreFocus = keepFocus(choice, status);
     const files = Array.from(imageField.files);
     try {
@@ -104,8 +115,9 @@ export function reviewForm(order, orderKey, items) {
     } catch (error) {
       status.textContent = "";
       if (error.status === 409 && error.code === "REVIEW_ALREADY_EXISTS") completeTarget(option, error.message);
-      else if (!showFormErrors(form, error.fields?.map(field => field.name === "mediaUrls" || field.name.startsWith("mediaUrls.")
-        ? { ...field, name: "images" } : field))) status.textContent = error.message;
+      else if (showFormErrors(form, error.fields?.map(field => field.name === "mediaUrls" || field.name.startsWith("mediaUrls.")
+        ? { ...field, name: "images" } : field))) revealFormError(form, details);
+      else status.textContent = error.message;
     } finally {
       restoreFocus();
     }

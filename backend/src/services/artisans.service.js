@@ -1,4 +1,4 @@
-import { findPublicArtisan, listPublicArtisans, findOwnWorkshop, updateOwnWorkshop, addOwnCertificate, deleteOwnCertificate, resubmitWorkshop } from "../repositories/artisans.repository.js";
+import { findPublicArtisan, listPublicArtisans, listStorefrontArtisanIds, findStorefrontArtisanMeta, findOwnWorkshop, updateOwnWorkshop, addOwnCertificate, deleteOwnCertificate, resubmitWorkshop } from "../repositories/artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 
 export function listArtisans(options) {
@@ -7,6 +7,14 @@ export function listArtisans(options) {
 
 export function getArtisan(id, storefront) {
     return findPublicArtisan(id, storefront);
+}
+
+export function listStorefrontWorkshopEntries() {
+    return listStorefrontArtisanIds();
+}
+
+export function getStorefrontWorkshopMeta(id) {
+    return findStorefrontArtisanMeta(id);
 }
 
 export async function getMyWorkshop(userId) {
@@ -25,8 +33,8 @@ export async function updateMyWorkshop(userId, data) {
     return result;
 }
 
-export async function resubmitMyWorkshop(userId) {
-    const result = await resubmitWorkshop(userId);
+export async function resubmitMyWorkshop(userId, expectedVersion) {
+    const result = await resubmitWorkshop(userId, expectedVersion);
     if (!result.count) throw new ApiError(409, "CONFLICT", "Chỉ nộp lại hồ sơ sau khi hồ sơ bị từ chối.");
     return getMyWorkshop(userId);
 }

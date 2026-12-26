@@ -1,8 +1,19 @@
 import { ApiError } from "../middlewares/api-error.js";
+import { updateQuoteAttachments, changeQuote } from "../services/wholesale.service.js";
 import { listPage } from "../routes/schemas.js";
 import { buyerJournals, createQuote, updateQuoteWorkshops, sendQuote, requestDispatch, dispatchQuote, closeExpiredDispatch, submitBid, acceptBids, assignBids, advanceAssignment, findBuyerQuote, findBuyerJournal, getArtisanQuote, buyerQuotePage, adminQuotePage, artisanQuotePage, artisanAssignmentPage } from "../services/wholesale.service.js";
 
 const filters = ({ validatedQuery }) => ({ ...validatedQuery, q: validatedQuery.q?.trim() });
+
+const mutation = operation => async (req, res) => {
+    const data = await changeQuote(req.user.id, req.validatedParams.id, operation, req.validatedBody);
+    res.json({ data });
+};
+
+export const editDraft = mutation("EDIT");
+export const cancelQuote = mutation("CANCEL");
+export const closureResponse = mutation("RESPOND");
+export const intervene = mutation("INTERVENE");
 
 export async function buyerQuotes(req, res) {
     res.set("Cache-Control", "private, no-store").json(await buyerQuotePage(req.user.id, filters(req)));
@@ -33,6 +44,11 @@ export async function buyerJournal(req, res) {
     res.set("Cache-Control", "private, no-store").json({ data: journal });
 }
 
+export async function updateDraftAttachments(req, res) {
+    await updateQuoteAttachments({ ...req.validatedBody, userId: req.user.id, quoteId: req.validatedParams.id });
+    res.sendStatus(204);
+}
+
 export async function updateDraftWorkshops(req, res) {
     await updateQuoteWorkshops({ ...req.validatedBody, userId: req.user.id, quoteId: req.validatedParams.id });
     res.sendStatus(204);
@@ -43,7 +59,7 @@ export async function sendDraft(req, res) {
 }
 
 export async function submitDispatch(req, res) {
-    res.json({ data: await requestDispatch({ userId: req.user.id, quoteId: req.validatedParams.id }) });
+    res.json({ data: await requestDispatch({ userId: req.user.id, quoteId: req.validatedParams.id, expectedVersion: req.validatedBody?.expectedVersion }) });
 }
 
 export async function dispatch(req, res) {

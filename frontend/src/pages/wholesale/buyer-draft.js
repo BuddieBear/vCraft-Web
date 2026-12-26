@@ -1,0 +1,77 @@
+import { mountMoneyPreview } from "../../components/money-preview.js";
+import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js";
+import { quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
+import { weaveTypes } from "../../data/weave-types.js";
+
+export const quoteDetailFields = `
+  <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
+  <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+  <div class="quote-pair">
+    <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label>
+    <label>Ngày cần hàng<input name="deadline" type="date" required></label>
+  </div>
+  <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>`;
+
+export const quoteSpecificationsField = `<label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>`;
+
+export function quoteDetails(values, priceNote = "") {
+  function invalid(name, message) {
+    throw Object.assign(new Error(message), { fields: [{ name, message }] });
+  }
+  const title = values.get("title").trim();
+  if (!title) invalid("title", "Nhập tên sản phẩm cần đặt.");
+  const notes = values.get("specifications").trim();
+  if (!notes) invalid("specifications", "Nhập ghi chú hoặc quy cách của sản phẩm cần đặt.");
+  if (priceNote.length + notes.length > 10000) {
+    invalid("specifications", "Ghi chú và thông tin mẫu không được vượt quá 10.000 ký tự.");
+  }
+  const deadline = values.get("deadline");
+  if (!validFutureOrTodayDate(deadline)) invalid("deadline", quoteDeadlineError);
+  const maxBudget = values.get("maxBudget")?.trim() || null;
+  if (maxBudget && !validPositiveAmount(maxBudget, quoteBudgetMax)) invalid("maxBudget", quoteBudgetError);
+  return {
+    title, specifications: priceNote + notes, deadline,
+    targetQuantity: Number(values.get("targetQuantity")),
+    maxBudget, preferredWeaveType: values.get("preferredWeaveType") || null,
+  };
+}
+
+export function mountQuoteDetailFields(form) {
+  const updateMoney = mountMoneyPreview(form.elements.namedItem("maxBudget"), { label: "Ngân sách tối đa" });
+  const deadline = form.elements.namedItem("deadline");
+  deadline.min = vietnamToday();
+  deadline.dataset.minMessage = quoteDeadlineError;
+  mountQuickPicks(form.elements.namedItem("targetQuantity"), "Chọn nhanh số lượng", quantityPicks);
+  return updateMoney;
+}
+
+export function mountDraftDetails(form, quote, { onChange, save }) {
+  const editor = form(quoteDetailFields + quoteSpecificationsField, "Lưu thông tin yêu cầu", async values => {
+    if (!isDirty()) return false;
+    const result = await save(quoteDetails(values));
+    if (result !== false) {
+      reset();
+      onChange(false);
+    }
+    return result;
+  }, { preserveOnConflict: true });
+  const fields = ["title", "preferredWeaveType", "targetQuantity", "deadline", "maxBudget", "specifications"]
+    .map(name => [name, editor.elements.namedItem(name)]);
+  const updateMoney = mountQuoteDetailFields(editor);
+  let savedValues;
+  function isDirty() {
+    return fields.some(([, field], index) => field.validity.badInput || field.value !== savedValues[index]);
+  }
+  function reset() {
+    for (const [name, field] of fields) {
+      field.value = name === "deadline" ? quote.deadline.slice(0, 10) : String(quote[name] ?? "");
+    }
+    savedValues = fields.map(([, field]) => field.value);
+    updateMoney();
+  }
+  reset();
+  const sync = () => onChange(isDirty());
+  editor.addEventListener("input", sync);
+  editor.addEventListener("change", sync);
+  return editor;
+}

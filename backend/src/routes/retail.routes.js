@@ -16,6 +16,11 @@ const salesQuery = pageQuery.extend({
     q: z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional(),
     sort: z.enum(["newest", "oldest", "total_desc", "total_asc"]).default("newest"),
 });
+const buyerOrdersQuery = pageQuery.extend({
+    status: z.enum(["ALL", "PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "CANCELLED"]).default("ALL"),
+    q: z.string().trim().max(120).refine(value => !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional(),
+    sort: z.enum(["newest", "oldest", "total_desc", "total_asc"]).default("newest"),
+});
 router.use(authenticate);
 router.get("/admin/orders", authorize("ADMIN"), validate({ query: salesQuery }), actions.adminOrderList);
 router.get("/sales", authorize("ARTISAN"), validate({ query: salesQuery }), actions.artisanSales);
@@ -28,6 +33,6 @@ router.use(authorize("BUYER"));
 router.get("/cart", actions.cart);
 router.put("/cart/:id", validate({ params: z.object({ id: uuid }), body: z.object({ quantity: z.number().int().min(0).max(2147483647) }).strict() }), actions.putCartItem);
 router.post("/checkout", checkoutLimit, validate({ body: z.object({ recipientName: z.string().trim().min(1).max(120), recipientPhone: z.string().trim().min(1).max(32), shippingAddress: z.string().trim().min(shippingAddressMin).max(2000), shippingNote: z.string().trim().max(2000).nullable().optional(), paymentMethod: z.enum(["COD", "BANK_TRANSFER", "VNPAY", "MOMO"]).optional(), confirmedItems: z.array(confirmedItem).min(1).optional() }).strict() }), actions.placeOrder);
-router.get("/orders", validate({ query: pageQuery }), actions.orders);
+router.get("/orders", validate({ query: buyerOrdersQuery }), actions.orders);
 router.get("/orders/:id", validate({ params: byId }), actions.order);
 export default router;

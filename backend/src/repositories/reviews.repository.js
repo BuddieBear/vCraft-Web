@@ -1,10 +1,20 @@
 import { visibleWorkshopReview } from "./public-ratings.js";
 import { Prisma } from "@prisma/client";
+import { ApiError } from "../middlewares/api-error.js";
 import { prisma } from "../database/prisma.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 
 function findDeliveredRetailOrder(tx, orderId, buyerId) {
-    return tx.retailOrder.findFirst({ where: { id: orderId, buyerId, status: "DELIVERED", paymentStatus: "PAID" }, include: { items: { select: { productId: true, artisanId: true } }, fulfillments: { where: { status: "DELIVERED" }, select: { artisanId: true } } } });
+    return tx.retailOrder.findFirst({
+        where: { id: orderId, buyerId },
+        include: {
+            items: { select: { productId: true, artisanId: true } },
+            fulfillments: {
+                where: { status: "DELIVERED", paymentStatus: "PAID" },
+                select: { artisanId: true },
+            },
+        },
+    });
 }
 
 function findDeliveredQuote(tx, quoteId, buyerId) {
@@ -12,6 +22,7 @@ function findDeliveredQuote(tx, quoteId, buyerId) {
 }
 
 function findActiveBuyer(tx, userId) { return tx.user.findFirst({ where: { id: userId, role: "BUYER", isActive: true }, select: { id: true } }); }
+function findActiveAdmin(tx, userId) { return tx.user.findFirst({ where: { id: userId, role: "ADMIN", isActive: true }, select: { id: true } }); }
 function createVerifiedReview(tx, data) { return tx.review.create({ data }); }
 export function createReview(data) {
     return prisma.$transaction(async (tx) => {
@@ -28,13 +39,66 @@ export function createReview(data) {
         return createVerifiedReview(tx, { buyerId: data.userId, targetType: data.targetType, productId: data.productId, artisanId: data.artisanId, retailOrderId: data.retailOrderId, quotationRequestId: data.quotationRequestId, rating: data.rating, comment: data.comment, mediaUrls: data.mediaUrls, isVerifiedPurchase: true });
     });
 }
+export function updateReview({ id, userId, rating, comment, mediaUrls }) {
+    return prisma.$transaction(async (tx) => {
+        if (!await findActiveBuyer(tx, userId)) throw new ApiError(403, "FORBIDDEN", "Không có quyền thực hiện thao tác.");
+        const existing = await tx.review.findUnique({ where: { id }, select: { id: true, buyerId: true } });
+        if (!existing) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy đánh giá.");
+        if (existing.buyerId !== userId) throw new ApiError(403, "FORBIDDEN", "Chỉ tác giả mới có thể chỉnh sửa đánh giá này.");
+        const data = {
+            ...(rating !== undefined && { rating }),
+            ...(comment !== undefined && { comment }),
+            ...(mediaUrls !== undefined && { mediaUrls }),
+        };
+        return tx.review.update({ where: { id }, data });
+    });
+}
+export function deleteReview({ id, userId, role, reason = null }) {
+    return prisma.$transaction(async (tx) => {
+        if (role === "ADMIN") {
+            if (!await findActiveAdmin(tx, userId)) throw new ApiError(403, "FORBIDDEN", "Không có quyền thực hiện thao tác.");
+        } else if (role === "BUYER") {
+            if (!await findActiveBuyer(tx, userId)) throw new ApiError(403, "FORBIDDEN", "Không có quyền thực hiện thao tác.");
+        } else {
+            throw new ApiError(403, "FORBIDDEN", "Không có quyền thực hiện thao tác.");
+        }
+        const existing = await tx.review.findUnique({
+            where: { id },
+            select: { id: true, buyerId: true, targetType: true, productId: true, artisanId: true, rating: true },
+        });
+        if (!existing) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy đánh giá.");
+        if (role === "BUYER" && existing.buyerId !== userId) {
+            throw new ApiError(403, "FORBIDDEN", "Chỉ tác giả hoặc quản trị viên mới có thể xóa đánh giá này.");
+        }
+        await tx.review.delete({ where: { id } });
+        if (role === "ADMIN") {
+            await tx.auditLog.create({
+                data: {
+                    userId,
+                    action: "REVIEW_DELETED",
+                    targetTable: "reviews",
+                    targetRecordId: id,
+                    metadata: {
+                        reason: reason || null,
+                        authorId: existing.buyerId,
+                        targetType: existing.targetType,
+                        targetId: existing.targetType === "PRODUCT" ? existing.productId : existing.artisanId,
+                        rating: existing.rating,
+                    },
+                },
+                select: { id: true },
+            });
+        }
+    });
+}
 const reviewFields = { id: true, targetType: true, rating: true, comment: true, mediaUrls: true, isVerifiedPurchase: true, createdAt: true, buyer: { select: { fullName: true, avatarUrl: true } } };
-function publicReviews(baseWhere, { page, limit, rating }) {
+const mineReviewFields = { ...reviewFields, product: { select: { id: true, name: true, slug: true } } };
+function queryReviews(baseWhere, { page, limit, rating }, select = reviewFields) {
     return prisma.$transaction(async tx => {
         const [rows, { _count, _avg }, grouped] = await Promise.all([
             tx.review.findMany({
                 where: rating === undefined ? baseWhere : { ...baseWhere, rating },
-                select: reviewFields, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+                select, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
                 skip: (page - 1) * limit, take: limit + 1,
             }),
             tx.review.aggregate({ where: baseWhere, _avg: { rating: true }, _count: true }),
@@ -51,11 +115,14 @@ function publicReviews(baseWhere, { page, limit, rating }) {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 export function publicProductReviews(slug, query) {
-    return publicReviews({ targetType: "PRODUCT", product: { slug, isPublished: true, artisan: tradingWorkshop } }, query);
+    return queryReviews({ targetType: "PRODUCT", product: { slug, isPublished: true, artisan: tradingWorkshop } }, query);
 }
 export function publicArtisanReviews(id, query) {
-    return publicReviews({
+    return queryReviews({
         artisanId: id, artisan: tradingWorkshop,
         ...visibleWorkshopReview,
     }, query);
+}
+export function myArtisanReviews(userId, query) {
+    return queryReviews({ artisan: { userId } }, query, mineReviewFields);
 }

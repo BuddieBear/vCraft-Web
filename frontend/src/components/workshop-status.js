@@ -53,6 +53,12 @@ export function renderWorkshopStatusBanner(workshop) {
     reason.textContent = "Lý do từ chối · " + rejectionReason;
     banner.append(reason);
   }
+  if (tone === "approved" && rejectionReason && !pendingIdentity) {
+    const reason = document.createElement("p");
+    reason.className = "workshop-rejection-reason is-identity-rejected";
+    reason.textContent = "Yêu cầu đổi định danh gần nhất bị từ chối · " + rejectionReason + " — Xưởng vẫn đang hoạt động bình thường.";
+    banner.append(reason);
+  }
   if (verificationStatus === "APPROVED" && pendingIdentity) {
     if (tone === "suspended") {
       const pendingNote = document.createElement("p");

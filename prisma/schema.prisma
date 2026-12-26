@@ -420,9 +420,11 @@ model RetailOrder {
   shippingAddress String            @map("shipping_address") @db.Text
   shippingNote    String?           @map("shipping_note") @db.Text
   totalAmount     Decimal           @map("total_amount") @db.Decimal(12, 2)
-  paymentMethod   PaymentMethod     @default(COD) @map("payment_method")
-  paymentStatus   PaymentStatus     @default(UNPAID) @map("payment_status")
-  status          RetailOrderStatus @default(PENDING)
+  paymentMethod          PaymentMethod     @default(COD) @map("payment_method")
+  paymentStatus          PaymentStatus     @default(UNPAID) @map("payment_status")
+  paymentInstructions    Json?             @map("payment_instructions")
+  transferReconciliation Json?             @map("transfer_reconciliation")
+  status                 RetailOrderStatus @default(PENDING)
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -522,6 +524,10 @@ model RetailOrderItem {
 }
 
 model QuotationRequest {
+  cancelledFromDraft  Boolean       @default(false) @map("cancelled_from_draft")
+  closureProposal     Json?         @map("closure_proposal")
+  closureReason       String?       @map("closure_reason") @db.VarChar(500)
+  followUpReason      String?       @map("follow_up_reason") @db.VarChar(500)
   revision            Int           @default(0)
   id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   buyerId             String        @map("buyer_id") @db.Uuid

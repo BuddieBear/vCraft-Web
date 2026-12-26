@@ -1,11 +1,58 @@
 import { appendLotLinks } from "../../components/public-lots.js";
+import { renderBankTransferBox } from "../../components/bank-transfer-box.js";
 import { saleUnitLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { createEmptyState } from "../../components/ui-states.js";
 import { formatDateTimeVN } from "../../data/formatters.js";
-import { paymentLabel } from "../../data/payment-labels.js";
+import { paymentAttemptStateLabel, paymentLabel, paymentStateLabel } from "../../data/payment-labels.js";
 import { retailStatusLabel } from "../../data/retail-status.js";
+import { paymentResultPath } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
+
+function hasPositiveAmount(value) {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0;
+}
+
+function renderFinanceSummary(order) {
+  const cancelled = hasPositiveAmount(order.cancelledAmount);
+  const refunded = hasPositiveAmount(order.refundedAmount);
+  if (!cancelled && !refunded) return null;
+
+  const box = document.createElement("p");
+  box.className = "order-finance-summary";
+  const parts = [];
+  if (order.originalTotalAmount !== undefined && order.originalTotalAmount !== null) {
+    parts.push(`Tổng ban đầu: ${formatPrice(order.originalTotalAmount)}`);
+  }
+  if (cancelled) {
+    parts.push(`Đã hủy: ${formatPrice(order.cancelledAmount)}`);
+  }
+  parts.push(`Còn hiệu lực: ${formatPrice(order.totalAmount)}`);
+  if (refunded) {
+    parts.push(`Đã hoàn tiền: ${formatPrice(order.refundedAmount)}`);
+  }
+  box.textContent = parts.join(" · ");
+  return box;
+}
+
+function formatPartAmounts(part) {
+  const parts = [];
+  if (part.originalAmount !== undefined && part.originalAmount !== null) {
+    if (part.status === "CANCELLED") {
+      parts.push(`Ban đầu: ${formatPrice(part.originalAmount)}`);
+      parts.push(`Còn hiệu lực: ${formatPrice(part.activeAmount ?? 0)}`);
+    } else {
+      parts.push(formatPrice(part.activeAmount ?? part.originalAmount));
+    }
+  } else if (part.activeAmount !== undefined && part.activeAmount !== null) {
+    parts.push(formatPrice(part.activeAmount));
+  }
+  if (hasPositiveAmount(part.refundedAmount)) {
+    parts.push(`Đã hoàn tiền: ${formatPrice(part.refundedAmount)}`);
+  }
+  return parts;
+}
 
 export function renderOrderCard(order, { page, id }) {
   const item = document.createElement("li");
@@ -27,15 +74,52 @@ export function renderOrderCard(order, { page, id }) {
   payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
   item.append(header, date, payment);
 
+  const financeSummary = renderFinanceSummary(order);
+  if (financeSummary) item.append(financeSummary);
+
+  if (order.paymentMethod === "BANK_TRANSFER" && (order.status !== "CANCELLED" || order.transferReconciliation)) {
+    item.append(renderBankTransferBox(order, { compact: !id }));
+  }
+
+  if (order.paymentMethod === "VNPAY") {
+    const attempt = order.paymentAttempt ?? order.latestPaymentAttempt ?? order.paymentAttempts?.[0] ?? null;
+    const statusBox = document.createElement("div");
+    statusBox.className = "order-payment-status-box";
+    const statusText = document.createElement("p");
+    const statusParts = [
+      attempt?.status ? paymentAttemptStateLabel(attempt.status) : paymentStateLabel(order.paymentStatus),
+    ];
+    const isPending = attempt ? attempt.status === "PENDING" : (order.status === "PENDING" && order.paymentStatus === "UNPAID");
+    if (isPending && attempt?.expiresAt) {
+      const expiry = formatDateTimeVN(attempt.expiresAt);
+      if (expiry) statusParts.push(`Hạn giữ kho: ${expiry}`);
+    }
+    statusText.textContent = statusParts.join(" · ");
+    statusBox.append(statusText);
+    if (isPending) {
+      const retryLink = document.createElement("a");
+      retryLink.className = "button button-outline";
+      retryLink.setAttribute("href", paymentResultPath(order.id));
+      retryLink.textContent = "Xem trạng thái / Thanh toán lại";
+      statusBox.append(retryLink);
+    }
+    item.append(statusBox);
+  }
+
   const fulfillments = order.fulfillments ?? [];
   const orderItems = order.items ?? [];
 
-  if (fulfillments.length > 1 || id) {
+  if (fulfillments.length > 1 || id || (financeSummary && fulfillments.length > 0)) {
     const progress = document.createElement("ul");
     progress.className = "cart-order-progress";
     for (const part of fulfillments) {
       const row = document.createElement("li");
-      row.textContent = `${part.artisan.workshopName} · ${retailStatusLabel(part.status)} · ${paymentLabel({ ...part, paymentMethod: order.paymentMethod })}`;
+      row.textContent = [
+        part.artisan.workshopName,
+        retailStatusLabel(part.status),
+        paymentLabel({ ...part, paymentMethod: order.paymentMethod }),
+        ...formatPartAmounts(part),
+      ].join(" · ");
       progress.append(row);
     }
     item.append(progress);
@@ -50,7 +134,7 @@ export function renderOrderCard(order, { page, id }) {
   for (const line of orderItems) {
     const row = document.createElement("li");
     const part = fulfillments.find(entry => entry.artisanId === line.artisanId);
-    const cancelled = part?.status === "CANCELLED";
+    const cancelled = part?.status === "CANCELLED" || order.status === "CANCELLED";
     const unit = line.saleUnitAtPurchase ? " " + saleUnitLabel(line.saleUnitAtPurchase) : "";
     const name = line.productNameAtPurchase ?? `${line.product.name} (tên hiện tại)`;
     row.textContent = [
@@ -89,13 +173,14 @@ export function renderOrderCard(order, { page, id }) {
     cancel.textContent = "Hủy đơn";
     item.append(cancel);
   }
-  if (order.status === "DELIVERED" && order.paymentStatus === "PAID") {
-    const delivered = new Set(fulfillments.filter(part => part.status === "DELIVERED").map(part => part.artisanId));
+  const eligibleParts = fulfillments.filter(part => part.status === "DELIVERED" && part.paymentStatus === "PAID");
+  if (eligibleParts.length) {
+    const delivered = new Set(eligibleParts.map(part => part.artisanId));
     const review = reviewForm(order, "retailOrderId", orderItems.filter(line => delivered.has(line.artisanId)).map(line => ({
       productId: line.productId,
       productName: line.product.name,
       artisanId: line.artisanId,
-      workshopName: line.artisan.workshopName,
+      workshopName: line.artisan?.workshopName ?? eligibleParts.find(part => part.artisanId === line.artisanId)?.artisan?.workshopName ?? "",
     })));
     if (review) item.append(review);
   }

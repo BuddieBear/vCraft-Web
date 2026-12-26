@@ -9,16 +9,64 @@ try {
   // A blocked storage getter must still allow public pages to load.
 }
 const listeners = new Set();
+const sessionChannelName = "vcraft-session-events";
+let sessionChannel = null;
+let revalidating = false;
 
-export function setToken(value) {
+function ensureSessionChannel() {
+  if (sessionChannel) return sessionChannel;
+  if (typeof globalThis.BroadcastChannel !== "function") return null;
+  try {
+    const channel = new globalThis.BroadcastChannel(sessionChannelName);
+    channel.addEventListener("message", event => {
+      const data = event?.data;
+      if (!data || data.type !== "session-revoked") return;
+      if (data.scope !== "other" && data.scope !== "all") return;
+      if (!token || revalidating) return;
+      revalidating = true;
+      // Confirm with the server; a 401 UNAUTHENTICATED clears token and notifies listeners.
+      request("/auth/me", { auth: true }).catch(() => {}).finally(() => { revalidating = false; });
+    });
+    channel.unref?.();
+    sessionChannel = channel;
+    return channel;
+  } catch {
+    return null;
+  }
+}
+
+ensureSessionChannel();
+
+export function notifySessionRevoked(scope = "other") {
+  const normalized = scope === "all" ? "all" : "other";
+  const channel = ensureSessionChannel();
+  if (!channel) return false;
+  try {
+    // Only send an anonymous signal; never transmit tokens or user IDs.
+    channel.postMessage({ type: "session-revoked", scope: normalized });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function setToken(value, reason) {
   try {
     if (value) globalThis.sessionStorage?.setItem(tokenKey, value);
     else globalThis.sessionStorage?.removeItem(tokenKey);
   } catch {
     if (value) throw new Error("Trình duyệt đang chặn lưu phiên. Hãy cho phép lưu dữ liệu trang rồi đăng nhập lại.");
   }
+  const hadToken = Boolean(token);
   token = value;
-  listeners.forEach(listener => listener());
+  listeners.forEach(listener => listener(reason));
+  if (!value && hadToken && reason && reason !== "logout" && reason !== "password-changed") {
+    try {
+      globalThis.window?.dispatchEvent(new CustomEvent("vcraft:session-expired", { detail: { reason } }));
+    } catch {
+      // Non-browser environments may omit window event dispatch.
+    }
+  }
 }
 
 export function onSessionChange(listener) {
@@ -59,7 +107,7 @@ async function readJson(response) {
 function apiError(status, result, session, fallback) {
   const detail = result?.error;
   if (status === 401 && session && token === session && (!result || detail?.code === "UNAUTHENTICATED")) {
-    setToken(null);
+    setToken(null, "expired");
   }
   return Object.assign(new Error(detail?.message || fallback), { status, code: detail?.code });
 }
@@ -83,7 +131,7 @@ export async function requestBlob(path, { auth = false, accept = "*/*", signal }
   const session = auth ? token : null;
   const headers = { Accept: accept };
   if (session) headers.Authorization = "Bearer " + session;
-  const response = await fetchApi(path, { headers, cache: "no-store", redirect: "error", signal });
+  const response = await fetchApi(path, { headers, mode: "same-origin", cache: "no-store", redirect: "error", signal });
   if (!response.ok) {
     const result = await readJson(response);
     throw apiError(response.status, result, session, "Không tải được tệp từ máy chủ.");
@@ -177,7 +225,7 @@ export async function requestPng(path, { auth = false } = {}) {
     headers, cache: auth ? "no-store" : "default", redirect: "error",
   });
   if (!response.ok || !response.headers.get("Content-Type")?.startsWith("image/png")) {
-    if (response.status === 401 && session && token === session) setToken(null);
+    if (response.status === 401 && session && token === session) setToken(null, "expired");
     throw new Error(response.status === 401 ? "Vui lòng đăng nhập lại để tải mã QR." : "Không tải được mã QR.");
   }
   return response.blob();

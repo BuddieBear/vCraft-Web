@@ -1,10 +1,13 @@
 import {
     findBatchTimeline, findUploadBatch, findPublishedImage, listProductLots,
+    listRecentPublicLots,
     createOwnedBatch,
     listOwnedBatches,
     addOwnedLog,
     completeOwnedBatch,
     editOwnedLog,
+    updateOwnedStandaloneBatch,
+    cancelOwnedStandaloneBatch,
     cancelOwnedAssignmentBatch,
 } from "../repositories/traceability.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
@@ -23,6 +26,7 @@ export async function getPublicProductionProduct(slug, reference) {
 export function getBuyerPurchasedBatch(code, buyerId) { return findBatchTimeline(code, buyerId); }
 export function getPublicBatch(code) { return findBatchTimeline(code); }
 export function getProductLots(productId) { return listProductLots(productId); }
+export function getRecentPublicLots() { return listRecentPublicLots(6); }
 export function canUploadEvidence(userId, id) { return findUploadBatch(userId, id); }
 export function isPublishedEvidence(id, filename, legacy) { return findPublishedImage(id, filename, legacy); }
 
@@ -56,10 +60,17 @@ export async function finishBatch(userId, batchId) {
     if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô đang sản xuất.");
     return result;
 }
-export async function cancelBatch(userId, batchId) {
-    const result = await cancelOwnedAssignmentBatch(userId, batchId);
-    if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô của phần hàng.");
+export async function updateStandaloneBatch(userId, batchId, data) {
+    const result = await updateOwnedStandaloneBatch(userId, batchId, data);
+    if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô tự sản xuất hợp lệ.");
     return result;
+}
+export async function cancelBatch(userId, batchId, options = {}) {
+    const result = await cancelOwnedAssignmentBatch(userId, batchId);
+    if (result) return result;
+    const standalone = await cancelOwnedStandaloneBatch(userId, batchId, options);
+    if (!standalone) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô sản xuất hợp lệ.");
+    return standalone;
 }
 export async function updateBatchLog(userId, batchId, logId, { loggedOn, ...data }) {
     const result = await editOwnedLog(userId, batchId, logId, { ...data, loggedAt: logDate(loggedOn) });
