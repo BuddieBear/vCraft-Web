@@ -51,7 +51,7 @@ export function renderArtisans(container, referenceSlug, routeWorkshopId) {
         for (const workshop of workshops) {
           const entry = card(target, workshop.workshopName, workshop.address);
           entry.prepend(workshopCover(workshop));
-          entry.append(paragraph(visitorStatus(workshop)));
+          entry.append(paragraph(visitorText(workshop)));
           const link = document.createElement("a");
           link.className = "text-link";
           link.href = verifiedWorkshopPath(workshop.id);
