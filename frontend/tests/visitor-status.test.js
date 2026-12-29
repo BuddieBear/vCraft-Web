@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { acceptsVisitors, visitorText, visitSchedule } from "../src/data/visitor-status.js";
+import { villageContactInfo } from "../src/data/village-faq.js";
 
 test("#75: visitor wording never claims a workshop is open now and keeps unknown separate", () => {
   for (const [workshop, text] of [
@@ -17,4 +18,8 @@ test("#75: visitor wording never claims a workshop is open now and keeps unknown
   }
   assert.equal(visitSchedule({ isOpenForVisitors: false }), "");
   assert.equal(acceptsVisitors({ isOpenForVisitors: true, visitorStatusUnknown: true }), false);
+});
+
+test("#75: the shared village contact card (home and about) states no unsourced hours", () => {
+  assert.doesNotMatch(villageContactInfo.visitingHours, /\d/);
 });
