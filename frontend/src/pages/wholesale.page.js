@@ -305,6 +305,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           "ALREADY_ASSIGNED",
           "QUOTE_EXPIRED",
           "QUOTE_CHANGED",
+          "LATE_DELIVERY_CONFIRMATION_REQUIRED",
         ].includes(error.code);
       }
     } finally {

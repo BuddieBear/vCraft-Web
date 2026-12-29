@@ -3,11 +3,11 @@ import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { confirmAction, formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
-import { bidPriceError, bidPriceMax, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
+import { bidCapacityError, bidPriceError, bidPriceMax, bidStartDateError, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { createAttachmentUploader } from "../../api/media.js";
 import { batchPath } from "../../components/public-lots.js";
 import { biddingPagePath, sitePaths } from "../../site-paths.js";
-import { card, get, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, statusPill, write } from "./view.js";
+import { biddingClosed, bidTerms, card, get, listSection, markQuoteCard, paragraph, progressStatus, quoteFilterStatuses, quoteLabel, quoteMeta, statusPill, write } from "./view.js";
 import { formatDateVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
@@ -76,12 +76,20 @@ function renderQuoteSummary(root, quote) {
   const panel = card(root, quote.title, `${formatNumberVN(quote.targetQuantity)} sản phẩm`);
   markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
   panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+  appendCutoff(panel, quote);
   if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + wholesaleStatusLabel(quote.bids[0].status)));
   const link = document.createElement("a");
   link.className = "text-link";
   link.href = biddingPagePath(quote.id);
   link.textContent = quote.bids.length ? "Xem báo giá của bạn" : "Xem yêu cầu và chào giá";
   panel.append(link);
+}
+
+function appendCutoff(panel, quote) {
+  if (quote.bidDeadline) panel.append(paragraph("Hạn nhận báo giá · " + formatUtcDateVN(quote.bidDeadline)));
+  if (["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status) && biddingClosed(quote)) {
+    panel.append(paragraph("Đã hết hạn nhận báo giá."));
+  }
 }
 
 export async function artisanBidView(root, tools) {
@@ -96,6 +104,7 @@ export async function artisanBidView(root, tools) {
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
   panel.append(quoteMeta(quote), notes, paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+  appendCutoff(panel, quote);
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   const attachments = imageGallery(quote.attachmentUrls, "Ảnh yêu cầu", quoteImageAudience(quote.status), signal);
   if (attachments.childElementCount) panel.append(attachments);
@@ -103,7 +112,7 @@ export async function artisanBidView(root, tools) {
   if (bid) {
     const offer = document.createElement("div");
     offer.className = "quote-bid-option";
-    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), statusPill(bid.status));
+    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), paragraph(bidTerms(bid)), statusPill(bid.status));
     if (bid.note) offer.append(paragraph(bid.note));
     const audience = bid.status === "WITHDRAWN" ? "Chỉ xưởng xem được ảnh tải lên của báo giá đã rút." : bidImageAudience;
     if (bid.sampleImages?.length) offer.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", audience, signal));
@@ -116,13 +125,15 @@ export async function artisanBidView(root, tools) {
       panel.append(link);
     }
   }
-  if (isSuspended || quoteExpired(quote) || !["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status)) return;
+  if (isSuspended || biddingClosed(quote) || !["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status)) return;
   const editing = bid?.status === "SUBMITTED";
   const path = `/wholesale/quotes/${quote.id}/bids`;
   const bidForm = form(`
     <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="${bidPriceMax}" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
+    <label>Số lượng làm được tối đa<input name="maxQuantity" type="number" min="1" max="${quote.targetQuantity}" step="1" required></label>
+    <label>Ngày có thể bắt đầu<input name="earliestStartDate" type="date" required></label>
     <p>${bidImageAudience}</p>
     <div data-image-selection></div>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -134,7 +145,8 @@ export async function artisanBidView(root, tools) {
     const sampleImages = await samples.collect(values);
     if (signal.aborted) return false;
     await write(path, {
-      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
+      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")),
+      maxQuantity: Number(values.get("maxQuantity")), earliestStartDate: values.get("earliestStartDate"), note: values.get("note")?.trim() || null,
       sampleImages,
       ...(editing && { expectedRevision: bid.revision }),
     }, editing ? "PATCH" : "POST");
@@ -143,7 +155,14 @@ export async function artisanBidView(root, tools) {
   const samples = mountImageSelection(bidForm.querySelector("[data-image-selection]"), bidForm.elements.namedItem("sampleImages"), {
     urls: bid?.sampleImages, signal,
   });
+  const capacity = bidForm.elements.namedItem("maxQuantity");
+  capacity.dataset.minMessage = capacity.dataset.maxMessage = bidCapacityError;
+  const startDate = bidForm.elements.namedItem("earliestStartDate");
+  startDate.min = vietnamToday();
+  startDate.dataset.minMessage = bidStartDateError;
   if (bid) {
+    capacity.value = bid.maxQuantity ?? "";
+    startDate.value = bid.earliestStartDate?.slice(0, 10) ?? "";
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
     bidForm.elements.namedItem("note").value = bid.note || "";
@@ -164,6 +183,7 @@ function renderAssignment(root, assignment, tools, pageSignal) {
   const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm");
   markQuoteCard(panel, assignment.status);
   panel.append(quoteMeta(assignment), paragraph("Giá phần hàng · " + formatPrice(assignment.agreedPrice)));
+  if (assignment.expectedDeliveryDate) panel.append(paragraph("Giao dự kiến · " + formatUtcDateVN(assignment.expectedDeliveryDate)));
   const remaining = assignment.allocatedQuantity - assignment.batchedQuantity;
   const completed = assignment.completedQuantity;
   const canShip = completed === assignment.allocatedQuantity && completed === assignment.batchedQuantity;

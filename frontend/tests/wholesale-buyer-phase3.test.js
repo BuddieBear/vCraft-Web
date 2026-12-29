@@ -131,7 +131,7 @@ test("saving draft details sends the required fields and uses the revision retur
   const editor = quote.forms.get("Lưu thông tin yêu cầu");
   assert.ok(editor, "the draft has a details editor");
   assert.deepEqual([...editor.fields.values()].map(field => field.value).sort(),
-    ["2099-06-12", "40000.25", "8", "Khăn lụa", "LUA_SATIN", "Màu xanh"].sort());
+    ["2099-06-12", "", "40000.25", "8", "Khăn lụa", "LUA_SATIN", "Màu xanh"].sort());
   editor.edit("specifications", "  Viền đỏ  ");
   editor.edit("maxBudget", "");
   editor.edit("preferredWeaveType", "");
@@ -152,7 +152,7 @@ test("saving draft details sends the required fields and uses the revision retur
   await dispatch.action();
   assert.deepEqual(quote.calls, [
     { path: "/api/wholesale/quotes/buyer-quote", method: "PATCH", body: {
-      title: "Khăn lụa", specifications: "Viền đỏ", deadline: "2099-06-12",
+      title: "Khăn lụa", specifications: "Viền đỏ", deadline: "2099-06-12", bidDeadline: null,
       targetQuantity: 8, maxBudget: null, preferredWeaveType: null, expectedVersion: 7,
     } },
     { path: "/api/wholesale/quotes/buyer-quote/request-dispatch", method: "POST", body: { expectedVersion: 12 } },

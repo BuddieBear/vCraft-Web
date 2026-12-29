@@ -1,6 +1,6 @@
 import { mountMoneyPreview } from "../../components/money-preview.js";
 import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js";
-import { quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
+import { bidDeadlineError, quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { weaveTypes } from "../../data/weave-types.js";
 
 export const quoteDetailFields = `
@@ -10,6 +10,7 @@ export const quoteDetailFields = `
     <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
   </div>
+  <label>Hạn nhận báo giá (tùy chọn, bỏ trống thì nhận đến ngày cần hàng)<input name="bidDeadline" type="date"></label>
   <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>`;
 
 export const quoteSpecificationsField = `<label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>`;
@@ -27,10 +28,12 @@ export function quoteDetails(values, priceNote = "") {
   }
   const deadline = values.get("deadline");
   if (!validFutureOrTodayDate(deadline)) invalid("deadline", quoteDeadlineError);
+  const bidDeadline = values.get("bidDeadline") || null;
+  if (bidDeadline && (!validFutureOrTodayDate(bidDeadline) || bidDeadline > deadline)) invalid("bidDeadline", bidDeadlineError);
   const maxBudget = values.get("maxBudget")?.trim() || null;
   if (maxBudget && !validPositiveAmount(maxBudget, quoteBudgetMax)) invalid("maxBudget", quoteBudgetError);
   return {
-    title, specifications: priceNote + notes, deadline,
+    title, specifications: priceNote + notes, deadline, bidDeadline,
     targetQuantity: Number(values.get("targetQuantity")),
     maxBudget, preferredWeaveType: values.get("preferredWeaveType") || null,
   };
@@ -41,6 +44,10 @@ export function mountQuoteDetailFields(form) {
   const deadline = form.elements.namedItem("deadline");
   deadline.min = vietnamToday();
   deadline.dataset.minMessage = quoteDeadlineError;
+  const bidDeadline = form.elements.namedItem("bidDeadline");
+  bidDeadline.min = vietnamToday();
+  bidDeadline.dataset.minMessage = bidDeadline.dataset.maxMessage = bidDeadlineError;
+  deadline.addEventListener("input", () => { bidDeadline.max = deadline.value; });
   mountQuickPicks(form.elements.namedItem("targetQuantity"), "Chọn nhanh số lượng", quantityPicks);
   return updateMoney;
 }
@@ -55,7 +62,7 @@ export function mountDraftDetails(form, quote, { onChange, save }) {
     }
     return result;
   }, { preserveOnConflict: true });
-  const fields = ["title", "preferredWeaveType", "targetQuantity", "deadline", "maxBudget", "specifications"]
+  const fields = ["title", "preferredWeaveType", "targetQuantity", "deadline", "bidDeadline", "maxBudget", "specifications"]
     .map(name => [name, editor.elements.namedItem(name)]);
   const updateMoney = mountQuoteDetailFields(editor);
   let savedValues;
@@ -64,9 +71,10 @@ export function mountDraftDetails(form, quote, { onChange, save }) {
   }
   function reset() {
     for (const [name, field] of fields) {
-      field.value = name === "deadline" ? quote.deadline.slice(0, 10) : String(quote[name] ?? "");
+      field.value = name === "deadline" || name === "bidDeadline" ? quote[name]?.slice(0, 10) ?? "" : String(quote[name] ?? "");
     }
     savedValues = fields.map(([, field]) => field.value);
+    editor.elements.namedItem("bidDeadline").max = quote.deadline.slice(0, 10);
     updateMoney();
   }
   reset();

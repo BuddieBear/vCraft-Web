@@ -3,7 +3,7 @@ import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { renderTimeline } from "../traceability.page.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { formatPrice } from "../../components/ui.js";
-import { card, get, markQuoteCard, paragraph, quoteProgress, workshopName } from "./view.js";
+import { card, deliveryText, get, markQuoteCard, paragraph, quoteProgress, workshopName } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 
 export async function buyerJournalView(root, { expand, quoteId, signal, setBreadcrumbLabel }) {
@@ -25,7 +25,7 @@ export async function buyerJournalView(root, { expand, quoteId, signal, setBread
     section.className = "trade-batch";
     const title = document.createElement("h3");
     title.textContent = workshopName(assignment);
-    section.append(title, paragraph(`${wholesaleStatusLabel(assignment.status)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}`));
+    section.append(title, paragraph(`${wholesaleStatusLabel(assignment.status)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}${deliveryText(assignment)}`));
     if (!assignment.batches.length) section.append(paragraph("Xưởng chưa đăng lô sản xuất cho đơn này."));
     for (const [index, batch] of assignment.batches.entries()) {
       expand(section, {
