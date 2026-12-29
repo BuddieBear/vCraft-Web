@@ -59,7 +59,7 @@ router.get(["/batches/:code/qr", "/private/:code/qr"], validate({ params: codePa
 router.get(["/batches/:code/timeline", "/private/:code/timeline"], validate({ params: codeParams }), async (req, res) => {
     const batch = await getPublicBatch(req.validatedParams.code);
     if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô.");
-    res.set("Cache-Control", "private, no-store").json({ data: batch });
+    res.set("Cache-Control", "private, no-store").json({ data: { ...batch, landingUrl: batchLandingUrl(batch.batchCode) } });
 });
 router.get("/product-guide/:slug/lots", validate({ params: productParams }), async (req, res) => {
     const product = await getPublicProductionProduct(req.validatedParams.slug, false);

@@ -2,6 +2,8 @@ import { catalogImageUrl as imageUrl, normalizeGallery } from "../../../frontend
 import { metadata } from "./seo.js";
 import { productPagePath, productTraceSegment, sitePaths } from "../../../frontend/src/site-paths.js";
 import { icon } from "../../../frontend/src/components/ui.js";
+import { qrTargetWarning } from "../../../frontend/src/data/qr-target.js";
+import { batchLandingUrl } from "../config/trace-url.js";
 import { escapeHtml as html, renderProductionGuide } from "../../../frontend/src/components/production-guide.js";
 import { batchPath, renderProductLots, renderPublicTimeline } from "../../../frontend/src/components/public-lots.js";
 
@@ -60,12 +62,15 @@ export function renderProductProductionPage(product, reference, origin, { hasPro
 
 export function renderBatchPage(batch, origin) {
     const { product, batchCode } = batch;
+    const target = batchLandingUrl(batchCode);
+    const warning = qrTargetWarning(target);
     return renderPage(product, {
         origin, path: batchPath(batchCode), title: "Nhật ký lô " + batchCode + " · " + product.name,
         eyebrow: "Truy xuất nguồn gốc", attribution: product.artisan.workshopName,
         cover: normalizeGallery(product.mediaUrls, imageUrl)[0],
         back: "/trace/product/" + productTraceSegment(product.slug), backLabel: "Các lô cùng sản phẩm",
         body: renderPublicTimeline(batch) + `<details class="production-qr" open><summary>QR lô ${html(batchCode)}</summary>
-            <img width="180" height="180" alt="QR truy xuất lô" src="/api/traceability/batches/${encodeURIComponent(batchCode)}/qr"></details>`,
+            <img width="180" height="180" alt="QR truy xuất lô" src="/api/traceability/batches/${encodeURIComponent(batchCode)}/qr">
+            <p class="batch-target">Địa chỉ khi quét: ${html(target)}</p>${warning ? `<p class="batch-warnings">${html(warning)}</p>` : ""}</details>`,
     });
 }

@@ -1,9 +1,13 @@
-import { requestPng } from "../api/http.js";
+import { request, requestPng } from "../api/http.js";
+import { qrTargetWarning } from "../data/qr-target.js";
 
 export function batchQr(code, { label } = {}) {
   const details = document.createElement("details");
   details.className = "batch-qr";
   details.innerHTML = `<summary>Xem mã QR</summary>
+    <p class="field-hint">Mã QR riêng của lô này: người quét mở nhật ký lô, không phải trang giới thiệu sản phẩm.</p>
+    <p class="batch-target" hidden></p>
+    <ul class="batch-warnings" hidden></ul>
     <img width="180" height="180" decoding="async" alt="" hidden>
     <div class="batch-actions">
       <button class="button button-outline" type="button" disabled>Tải PNG</button>
@@ -12,8 +16,11 @@ export function batchQr(code, { label } = {}) {
   const image = details.querySelector("img");
   const button = details.querySelector("button");
   const status = details.querySelector("[role=status]");
+  const target = details.querySelector(".batch-target");
+  const warnings = details.querySelector(".batch-warnings");
   details.querySelector("summary").textContent = label || "Xem mã QR";
-  const path = `/traceability/batches/${encodeURIComponent(code)}/qr`;
+  const batchApi = `/traceability/batches/${encodeURIComponent(code)}`;
+  const path = batchApi + "/qr";
   image.alt = `Mã QR truy xuất lô ${code}`;
   let previewUrl;
   let loading = false;
@@ -24,14 +31,25 @@ export function batchQr(code, { label } = {}) {
       previewUrl = undefined;
       image.removeAttribute("src");
       image.hidden = true;
+      target.hidden = true;
+      warnings.hidden = true;
       button.disabled = true;
       return;
     }
     if (loading || image.hasAttribute("src")) return;
     status.textContent = "Đang tải mã QR…";
     loading = true;
-    requestPng(path).then(blob => {
+    // The address and warnings come first, so nobody downloads a code without seeing them.
+    Promise.all([requestPng(path), request(batchApi + "/timeline")]).then(([blob, { data }]) => {
       if (details.open) {
+        target.textContent = "Địa chỉ khi quét: " + data.landingUrl;
+        target.hidden = false;
+        const problems = [
+          !data.logs.length && "Nhật ký lô chưa có công đoạn nào. Bạn vẫn in được, nhưng người quét lúc này chỉ thấy nhật ký trống.",
+          qrTargetWarning(data.landingUrl),
+        ].filter(Boolean);
+        warnings.replaceChildren(...problems.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+        warnings.hidden = !problems.length;
         previewUrl = URL.createObjectURL(blob);
         image.src = previewUrl;
       }
