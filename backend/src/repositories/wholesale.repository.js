@@ -746,7 +746,7 @@ async function createAssignments(tx, quote, bids, allocations, { deliveryEstimat
     const today = vietnamToday();
     // The buyer agrees to the dates they saw; those were counted from an earlier day.
     if (deliveryEstimateDate !== today) {
-        throw new ApiError(409, "QUOTE_CHANGED", "Ngày giao dự kiến đã thay đổi. Hãy tải lại và kiểm tra ngày giao mới trước khi xác nhận.");
+        throw new ApiError(409, "QUOTE_CHANGED", "Ngày giao dự kiến đã thay đổi. Hãy kiểm tra ngày giao mới rồi xác nhận lại.");
     }
     const terms = allocationTerms(quote, bids, allocations)
         .map(term => ({ ...term, delivery: expectedDeliveryDate(today, term.bid) }));
