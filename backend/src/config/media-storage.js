@@ -47,8 +47,15 @@ export async function checkWholesaleImages(userId, urls = [], retained = []) {
 export const privateBatchDirectory = batchId => join(uploadDirectory, "private-batches", batchId);
 
 export async function privateImageExists(batchId, filename) {
+    return fileExists(join(privateBatchDirectory(batchId), filename));
+}
+
+/** Ảnh nhật ký cũ (`/uploads/…`) nằm ngay trong thư mục tải lên. */
+export const legacyImageExists = filename => fileExists(join(uploadDirectory, filename));
+
+async function fileExists(path) {
     try {
-        await access(join(privateBatchDirectory(batchId), filename));
+        await access(path);
         return true;
     } catch (error) {
         if (error.code === "ENOENT") return false;

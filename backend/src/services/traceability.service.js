@@ -9,6 +9,7 @@ import {
     updateOwnedStandaloneBatch,
     cancelOwnedStandaloneBatch,
     cancelOwnedAssignmentBatch,
+    updateOwnedStartDate,
 } from "../repositories/traceability.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
 import { batchLandingUrl } from "../config/trace-url.js";
@@ -35,19 +36,36 @@ export async function getMyBatches(userId, options) {
         ...batch, qrCodeUrl: batchLandingUrl(batch.batchCode),
     }));
 }
-export async function createBatch(userId, data) {
-    const result = await createOwnedBatch(userId, { ...data, qrCodeUrl: batchLandingUrl(data.batchCode) });
+// A declared production day: a real calendar day in Vietnam time, today at the latest.
+function pastDay(value, field, code, message) {
+    const day = new Date(`${value}T00:00:00+07:00`);
+    if (!Number.isFinite(day.valueOf()) || value < "0001-01-01" || vietnamToday(day) !== value || value > vietnamToday()) {
+        throw new ApiError(400, code, message, [{ name: field, message }]);
+    }
+    return day;
+}
+
+// The DATE column keeps the UTC date part of the value.
+function startDate(value) {
+    pastDay(value, "startedAt", "INVALID_START_DATE", "Chọn ngày bắt đầu sản xuất hợp lệ, tối đa đến hôm nay.");
+    return new Date(`${value}T00:00:00.000Z`);
+}
+
+export async function createBatch(userId, { startedAt, ...data }) {
+    const result = await createOwnedBatch(userId, { ...data, ...(startedAt && { startedAt: startDate(startedAt) }), qrCodeUrl: batchLandingUrl(data.batchCode) });
     if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy sản phẩm hoặc phân công hợp lệ.");
     return result;
 }
 
+export async function updateBatchStartDate(userId, batchId, { startedAt }) {
+    const result = await updateOwnedStartDate(userId, batchId, startDate(startedAt));
+    if (!result) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy lô đang sản xuất.");
+    return result;
+}
+
 function logDate(loggedOn) {
-    if (loggedOn === undefined) return undefined;
-    const loggedAt = new Date(`${loggedOn}T00:00:00+07:00`);
-    if (!Number.isFinite(loggedAt.valueOf()) || loggedOn < "0001-01-01" || vietnamToday(loggedAt) !== loggedOn || loggedOn > vietnamToday()) {
-        throw new ApiError(400, "INVALID_LOG_DATE", "Chọn ngày công đoạn hợp lệ, tối đa đến hôm nay.");
-    }
-    return loggedAt;
+    return loggedOn === undefined ? undefined
+        : pastDay(loggedOn, "loggedOn", "INVALID_LOG_DATE", "Chọn ngày công đoạn hợp lệ, tối đa đến hôm nay.");
 }
 
 export async function createBatchLog(userId, batchId, { loggedOn, ...data }) {

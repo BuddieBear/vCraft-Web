@@ -218,11 +218,12 @@ function renderAssignment(root, assignment, tools, pageSignal) {
   }
 }
 
-export function createBatchForm(form, { productId, assignmentId, maximum = 2147483647 }) {
+export function createBatchForm(form, { productId, assignmentId, maximum = 2147483647, quantity }) {
   const node = form(`
     ${productId ? "" : "<div data-product-options></div>"}
     <label>Mã lô<input name="batchCode" pattern="[a-zA-Z0-9_\\-]+" title="Dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." maxlength="50" required></label>
-     <label>Số lượng lô<input name="totalQuantity" type="number" min="1" max="2147483647" step="1" required></label>`, "Tạo lô", async values => {
+     <label>Số lượng lô<input name="totalQuantity" type="number" min="1" max="2147483647" step="1" required></label>
+      <label>Ngày bắt đầu sản xuất thực tế · hàng làm từ trước thì chọn đúng ngày đã làm<input name="startedAt" type="date" required></label>`, "Tạo lô", async values => {
     if (values.get("batchCode").toLowerCase() === "mine") {
       const message = "Hãy dùng mã lô khác.";
       throw Object.assign(new Error(message), { fields: [{ name: "batchCode", message }] });
@@ -233,11 +234,13 @@ export function createBatchForm(form, { productId, assignmentId, maximum = 21474
       throw Object.assign(new Error(message), { fields: [{ name: "productId", message }] });
     }
     await write("/traceability/batches", {
-      productId: selectedProduct, batchCode: values.get("batchCode"), totalQuantity: Number(values.get("totalQuantity")), orderAssignmentId: assignmentId,
+      productId: selectedProduct, batchCode: values.get("batchCode"), totalQuantity: Number(values.get("totalQuantity")), orderAssignmentId: assignmentId, startedAt: values.get("startedAt"),
     });
     return { refresh: [assignmentId ? "assignments" : "my-products"] };
   });
   node.elements.namedItem("totalQuantity").max = maximum;
+  if (quantity) node.elements.namedItem("totalQuantity").value = quantity;
+  pastDateInput(node.elements.namedItem("startedAt"), vietnamToday());
   return node;
 }
 
@@ -270,6 +273,11 @@ function mountBatchForm(details, assignmentId, remaining, { form, list }, pageSi
   details.append(create);
 }
 
+function pastDateInput(input, value) {
+  input.max = vietnamToday();
+  input.value = value;
+}
+
 export function renderBatch(target, batch, { button, form }, canCancel = false) {
   const options = typeof canCancel === "object" && canCancel !== null
     ? { canCancel: Boolean(canCancel.canCancel), canEditQuantity: Boolean(canCancel.canEditQuantity) }
@@ -284,6 +292,8 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (isStandalone && allocated > 0) {
     block.append(paragraph(`Đã phân bổ bán lẻ: ${allocated}/${batch.totalQuantity}`));
   }
+  const startedOn = batch.startedAt?.slice(0, 10);
+  if (startedOn) block.append(paragraph(`Bắt đầu sản xuất · ${formatUtcDateVN(batch.startedAt)} · Lập lô · ${formatDateVN(batch.createdAt)}`));
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
@@ -300,6 +310,19 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   }
   const batchId = batch.id;
   const editable = batch.status === "IN_PROGRESS";
+  if (editable && startedOn) {
+    if (batch.logs.some(entry => vietnamToday(new Date(entry.loggedAt)) < startedOn)) {
+      block.append(paragraph("Có công đoạn ghi trước ngày bắt đầu sản xuất. Sửa ngày bắt đầu của lô trước khi lưu công đoạn đó hoặc hoàn thành lô."));
+    }
+    const dateDetails = document.createElement("details");
+    const dateSummary = document.createElement("summary");
+    dateSummary.textContent = "Sửa ngày bắt đầu sản xuất";
+    const dateForm = form(`<label>Ngày bắt đầu sản xuất thực tế<input name="startedAt" type="date" required></label>`,
+      "Lưu ngày bắt đầu", values => saveBatch("/start-date", { startedAt: values.get("startedAt") }, "PATCH"));
+    pastDateInput(dateForm.elements.namedItem("startedAt"), startedOn);
+    dateDetails.append(dateSummary, dateForm);
+    block.append(dateDetails);
+  }
   const timeline = document.createElement("ol");
   timeline.className = "production-log-list";
   for (const entry of batch.logs) {
@@ -326,7 +349,12 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (step) block.append(timeline);
   if (editable && step < stages.length) {
     block.append(logForm(form, batchId, stages[step], body => saveBatch("/logs", { ...body, stepOrder: step + 1 })));
-  } else if (editable) block.append(button("Hoàn thành lô", () => saveBatch("/complete")));
+  } else if (editable) {
+    if (!batch.logs.some(entry => entry.evidenceImageUrls?.length)) {
+      block.append(paragraph("Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. Mở một công đoạn ở trên để tải ảnh."));
+    }
+    block.append(button("Hoàn thành lô", () => saveBatch("/complete")));
+  }
   const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
   if (isStandalone && options.canEditQuantity && isActiveBatch) {
     const isCompleted = batch.status === "COMPLETED";

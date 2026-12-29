@@ -8,6 +8,9 @@ import { closeAllNotificationStreams } from "../../src/services/notification-str
 import { batchImageParts } from "../../../frontend/src/data/batch-media.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { evidenceImage } from "../lot-fixtures.js";
+import { rename } from "node:fs/promises";
+import { privateBatchDirectory } from "../../src/config/media-storage.js";
 
 async function openSseStream(base, token) {
     const controller = new AbortController();
@@ -587,7 +590,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
                     stageTitle: `Replacement stage ${index + 1}`,
                     description: `E2E-W1-20R stage ${index + 1}`,
                     loggedOn: vietnamToday(),
-                    evidenceImageUrls: [],
+                    evidenceImageUrls: index === 0 ? [await evidenceImage(replacement.id)] : [],
                 },
             });
         }
@@ -632,11 +635,16 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
                     stageTitle: `Workshop 2 stage ${index + 1}`,
                     description: `E2E-W2-40 stage ${index + 1}`,
                     loggedOn: vietnamToday(),
-                    evidenceImageUrls: [],
+                    evidenceImageUrls: index === 0 ? [await evidenceImage(batch2.id)] : [],
                 },
             });
         }
 
+        // A wholesale lot also needs its evidence image on disk (#70).
+        await rename(privateBatchDirectory(batch2.id), privateBatchDirectory(batch2.id) + ".away");
+        const noImage = await assertStatus(`/traceability/batches/${batch2.id}/complete`, 409, { method: "POST", token: artisan2Token });
+        assert.equal(noImage.body.error.code, "EVIDENCE_IMAGE_REQUIRED");
+        await rename(privateBatchDirectory(batch2.id) + ".away", privateBatchDirectory(batch2.id));
         await assertStatus(`/traceability/batches/${batch2.id}/complete`, 200, {
             method: "POST",
             token: artisan2Token,

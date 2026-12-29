@@ -6,6 +6,7 @@ import { prisma } from "../../src/database/prisma.js";
 import { defaultStageCodes, productionStepTitles, usesDefaultProductionSteps } from "../../../frontend/src/data/production-steps.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { evidenceImage } from "../lot-fixtures.js";
 
 test("standalone lot edit, cancel, allocation guards, audit logs, and public recent lots", async () => {
     assertIsolatedTestDatabase();
@@ -54,6 +55,7 @@ test("standalone lot edit, cancel, allocation guards, audit logs, and public rec
                 loggedOn: today,
                 stepOrder: index + 1,
                 ...(isDefault && { stage: defaultStageCodes[index] }),
+                ...(index === 0 && { evidenceImageUrls: [await evidenceImage(batch.id)] }),
             };
             const createdLog = await api(`/traceability/batches/${batch.id}/logs`, {
                 method: "POST",
