@@ -9,5 +9,6 @@ export function checkVillageArea({ latitude, longitude }) {
     const haversine = Math.sin((radians(latitude) - radians(villageLatitude)) / 2) ** 2
         + Math.cos(radians(villageLatitude)) * Math.cos(radians(latitude)) * Math.sin((radians(longitude) - radians(villageLongitude)) / 2) ** 2;
     const distanceKm = 2 * 6371 * Math.asin(Math.sqrt(haversine));
-    return { outsideArea: distanceKm > NHA_XA_AREA_RADIUS_KM, distanceKm: Math.round(distanceKm * 100) / 100 };
+    // Shown rounded up, so a flagged profile never reads as being on the threshold; the flag uses the exact value.
+    return { outsideArea: distanceKm > NHA_XA_AREA_RADIUS_KM, distanceKm: Math.ceil(distanceKm * 100) / 100 };
 }

@@ -5,7 +5,7 @@ import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
-test("workshop approval records a board-only basis and requires an exception outside Nha Xa (#74)", async () => {
+test("workshop approval records a board-only basis and requires an exception outside Nha Xa (#74)", async t => {
     assertIsolatedTestDatabase();
     const server = app.listen(0, "127.0.0.1");
     await new Promise(resolve => server.once("listening", resolve));
@@ -130,6 +130,22 @@ test("workshop approval records a board-only basis and requires an exception out
         assert.equal(data.verificationStatus, "APPROVED");
         assert.equal(data.latestApproval, null);
         assert.equal((await call(`/artisans/${legacy.id}`)).status, 200);
+
+        await t.test("the 5 km boundary through the approval API (#74)", async () => {
+            // 4.999991 km and 5.000102 km due north of the village point.
+            const near = await issue("edge-in", 20.708055, 106.015528);
+            const beyond = await issue("edge-out", 20.708056, 106.015528);
+            const nearCheck = (await review(near.id)).areaCheck;
+            assert.deepEqual([nearCheck.outsideArea, nearCheck.distanceKm, nearCheck.warning], [false, 5, null]);
+            data = await review(beyond.id);
+            assert.deepEqual([data.areaCheck.outsideArea, data.areaCheck.distanceKm, data.areaCheck.radiusKm], [true, 5.01, 5]);
+            const basis = "Đối chiếu ranh giới";
+            assert.equal((await decide(near.id, { status: "APPROVED", expectedVersion: (await review(near.id)).reviewVersion, basis })).status, 204);
+            const attempt = { status: "APPROVED", expectedVersion: data.reviewVersion, basis };
+            assert.equal((await decide(beyond.id, attempt)).json.error.code, "OUTSIDE_AREA_EXCEPTION_REQUIRED");
+            assert.equal((await decide(beyond.id, { ...attempt, exceptionReason: "Sát ranh giới làng" })).status, 204);
+            assert.equal((await review(beyond.id)).latestApproval.distanceKm, 5.01);
+        });
     } finally {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));
