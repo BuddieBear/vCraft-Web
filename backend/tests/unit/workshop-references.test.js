@@ -16,6 +16,21 @@ test("reference workshops have unique names, reliable links and no invented coor
   }
 });
 
+test("every reference coordinate has a source, check date and precision (#76)", () => {
+  const pinned = workshopReferences.filter(({ location }) => location.latitude !== undefined);
+  assert.deepEqual(pinned.map(workshop => workshop.slug), ["vu-viet-silk", "son-thuy-silk", "htx-hong-tien"]);
+  for (const { slug, location } of pinned) {
+    assert.equal(new URL(location.coordinateSource).protocol, "https:", slug);
+    assert.ok(location.coordinateSourceName, slug);
+    assert.match(location.coordinateCheckedAt, /^\d{4}-\d{2}-\d{2}$/, slug);
+    assert.ok(["address", "area"].includes(location.coordinatePrecision), slug);
+  }
+  assert.deepEqual(
+    [findReferenceWorkshop("vu-viet-silk").location.latitude, findReferenceWorkshop("vu-viet-silk").location.longitude],
+    [20.6658388, 106.0174378],
+  );
+});
+
 test("phase 6 fixes scarf units, Thuc Lien URLs, and unverified visitor statuses", () => {
   const vuViet = findReferenceWorkshop("vu-viet-silk");
   assert.ok(vuViet);

@@ -247,7 +247,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
             assert.ok(workshop.location.source);
         }
         assert.equal((await fetch(base + referenceWorkshopPath("khong-ton-tai"))).status, 404);
-        assert.equal(references.find(workshop => workshop.slug === "son-thuy-silk").location.areaPoint, true);
+        assert.equal(references.find(workshop => workshop.slug === "son-thuy-silk").location.coordinatePrecision, "area");
         const admin = await login("admin@nhaxa.example");
         const product = await prisma.product.findUniqueOrThrow({ where: { slug: "hong-dat" }, include: { artisan: { include: { user: true } } } });
         const storefrontSample = await request("/products/by-slug/hong-dat?storefront=true");

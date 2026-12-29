@@ -6,6 +6,8 @@ import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-
 import { addBasemap, loadLeaflet } from "./map/basemap.js";
 import { workshopCover } from "../components/workshop-cover.js";
 import { acceptsVisitors, visitorBadgeState, visitSchedule } from "../data/visitor-status.js";
+import { locationNote } from "../data/location-note.js";
+import { appendLocationNote } from "../components/location-note.js";
 
 const village = [20.66024, 106.02325]; // OpenStreetMap node 9959123317.
 const villageBounds = [[20.6594, 106.0145], [20.6694, 106.030]];
@@ -138,16 +140,16 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     paragraph.textContent = text;
     card.append(paragraph);
   }
-  if (showCoordinates || workshop.areaPoint) {
+  if (showCoordinates && point) {
     const coordinates = document.createElement("p");
     coordinates.className = "map-coordinates";
-    const note = "Ghim khu vực · liên hệ để xác nhận điểm đến";
-    if (showCoordinates) {
-      coordinates.textContent = point ? "Tọa độ · " + formatCoordinates(point) : "Chưa có tọa độ công khai.";
-      if (point && workshop.areaPoint) coordinates.append(" · " + note);
-    } else coordinates.textContent = note;
+    coordinates.textContent = "Tọa độ · " + formatCoordinates(point);
     card.append(coordinates);
   }
+  const location = document.createElement("p");
+  location.className = "map-coordinates map-location-note";
+  appendLocationNote(location, locationNote(workshop, Boolean(point)));
+  card.append(location);
   const actions = document.createElement("div");
   actions.className = "map-workshop-actions";
   for (const [label, href] of [[workshop.action, workshop.href], [workshop.productsAction, workshop.productsHref]]) {
@@ -407,7 +409,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
             line.style.transform = `rotate(${Math.atan2(-dy, -dx)}rad)`;
             pin.append(line);
           }
-          const area = group.every(({ workshop }) => workshop.areaPoint);
+          const area = group.every(({ workshop }) => workshop.coordinatePrecision === "area");
           const referenceOnly = group.every(({ workshop }) => !workshop.registered);
           const open = group.some(({ workshop }) => acceptsVisitors(workshop));
           const markerIcon = L.divIcon({
