@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { after, before, test } from "node:test";
 import jwt from "jsonwebtoken";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 
 assertIsolatedTestDatabase();
 
@@ -17,7 +18,7 @@ const cancelPath = id => `${quotePath(id)}/cancel`;
 const interventionPath = id => `${wholesale}/admin/quotes/${id}/intervention`;
 const closurePath = id => `${quotePath(id)}/closure-response`;
 const futureDate = days => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-const bidBody = { proposedPrice: "250000", proposedCompletionDays: 12, note: "Handwoven sample available" };
+const bidBody = { proposedPrice: "250000", proposedCompletionDays: 12, maxQuantity: 20, earliestStartDate: vietnamToday(), note: "Handwoven sample available" };
 
 let server;
 before(async () => {
@@ -500,4 +501,286 @@ test("admin sees batch progress and can log follow-up for a suspended assigned w
     const history = await quoteHistory(admin, id);
     assert.equal(history.length, 1);
     assert.equal(history[0].metadata?.reason, reason);
+});
+
+// Issues #68, #72 and #73: proposed splits, bid cutoff and delivery dates, declared capacity.
+const vnDate = days => vietnamToday(new Date(Date.now() + days * 86_400_000));
+const bidsPath = id => `${quotePath(id)}/bids`;
+const acceptPath = id => `${quotePath(id)}/accept`;
+const proposePath = id => `${quotePath(id)}/assignments`;
+const answerPath = id => `${quotePath(id)}/allocation-response`;
+const assignmentCount = id => prisma.orderAssignment.count({ where: { quotationRequestId: id } });
+
+async function failure(actor, method, path, body, status, code) {
+    const result = await send(actor, method, path, body);
+    assert.equal(result.status, status, `${method} ${path}: ${JSON.stringify(result.payload)}`);
+    assert.equal(result.payload.error.code, code, JSON.stringify(result.payload));
+    return result.payload.error;
+}
+
+/** Two workshops bid on a 20-item order; the buyer asks BQL to propose the split. */
+async function askForSplit(t, { quote: overrides = {}, bids = [{}, { proposedPrice: "400000" }] } = {}) {
+    const context = await fixture(t);
+    const { buyer, account, workshop, createQuote } = context;
+    const admin = await account("ADMIN");
+    const workshops = [await workshop("First split"), await workshop("Second split")];
+    const { id } = await createQuote("Proposed split", {
+        submitMode: "SEND", artisanIds: workshops.map(row => row.profile.id), maxBudget: "300000", ...overrides,
+    });
+    const placed = [];
+    for (const [index, artisan] of workshops.entries()) {
+        placed.push(await request(artisan, "POST", bidsPath(id), { ...bidBody, ...bids[index] }, 201));
+    }
+    const body = { bidIds: placed.map(bid => bid.id), bidVersions: Object.fromEntries(placed.map(bid => [bid.id, bid.revision])) };
+    const split = (first, second) => ({ allocations: [{ bidId: placed[0].id, quantity: first }, { bidId: placed[1].id, quantity: second }] });
+    const answer = async (extra) => {
+        const { revision } = await quoteDetail(buyer, id);
+        return { expectedVersion: revision, approve: true, ...extra };
+    };
+    return { ...context, admin, workshops, id, bids: placed, acceptRequest: body, split, answer };
+}
+
+test("buyer declines a proposed split with a reason and confirms the next one exactly once", async t => {
+    const { buyer, account, admin, workshops, id, acceptRequest, split, answer } = await askForSplit(t);
+    const otherBuyer = await account("BUYER", "Other buyer");
+
+    await prisma.quotationRequest.update({ where: { id }, data: { maxBudget: "250000" } });
+    await failure(buyer, "POST", acceptPath(id), acceptRequest, 409, "QUOTE_BUDGET_EXCEEDED");
+    assert.equal((await quoteDetail(buyer, id)).status, "ARTISANS_BIDDING");
+    await prisma.quotationRequest.update({ where: { id }, data: { maxBudget: "300000" } });
+    const asked = await request(buyer, "POST", acceptPath(id), acceptRequest);
+    assert.equal(asked.status, "BUYER_ACCEPTED");
+    assert.equal(await assignmentCount(id), 0);
+
+    await failure(admin, "POST", proposePath(id), split(10, 9), 409, "CONFLICT");
+    await failure(admin, "POST", proposePath(id), split(10, 10), 409, "QUOTE_BUDGET_EXCEEDED");
+    await request(buyer, "POST", proposePath(id), split(15, 5), 403);
+    assert.equal((await quoteDetail(buyer, id)).allocationProposal, null);
+
+    const proposal = await request(admin, "POST", proposePath(id), split(15, 5), 201);
+    assert.equal(proposal.total, "287500.00");
+    const pending = await quoteDetail(buyer, id);
+    assert.equal(pending.status, "BUYER_ACCEPTED");
+    assert.deepEqual(pending.assignments, []);
+    assert.deepEqual(pending.allocationProposal.items.map(({ workshopName, quantity, price, expectedDeliveryDate }) => ({ workshopName, quantity, price, expectedDeliveryDate })), [
+        { workshopName: workshops[0].profile.workshopName, quantity: 15, price: "187500.00", expectedDeliveryDate: vnDate(12) },
+        { workshopName: workshops[1].profile.workshopName, quantity: 5, price: "100000.00", expectedDeliveryDate: vnDate(12) },
+    ]);
+    await failure(admin, "POST", proposePath(id), split(15, 5), 409, "QUOTE_CHANGED");
+
+    // A workshop sees its own bid only: no proposal, no other price.
+    const own = await request(workshops[0], "GET", `${wholesale}/open-quotes/${id}`);
+    assert.equal(own.allocationProposal, undefined);
+    assert.equal(own.bids.length, 1);
+    assert.equal(JSON.stringify(own).includes("400000"), false);
+
+    const declined = await answer({ approve: false, reason: "Prefer an even split" });
+    await request(buyer, "POST", answerPath(id), { ...declined, reason: "  " }, 400);
+    await request(otherBuyer, "POST", answerPath(id), declined, 404);
+    await request(admin, "POST", answerPath(id), declined, 403);
+    await request(workshops[0], "POST", answerPath(id), declined, 403);
+    await failure(buyer, "POST", answerPath(id), { ...declined, expectedVersion: declined.expectedVersion - 1 }, 409, "QUOTE_CHANGED");
+    const notices = await notificationCount(admin);
+    await request(buyer, "POST", answerPath(id), declined);
+    assert.equal((await quoteDetail(buyer, id)).allocationProposal, null);
+    assert.equal(await notificationCount(admin), notices + 1);
+    assert.deepEqual((await quoteHistory(buyer, id)).map(row => row.action).filter(action => action.startsWith("ALLOCATION")), ["ALLOCATION_DECLINED"]);
+    await failure(buyer, "POST", answerPath(id), await answer(), 409, "QUOTE_CHANGED");
+
+    await request(admin, "POST", proposePath(id), split(16, 4), 201);
+    const confirm = await answer();
+    const before = await notificationCount(workshops[0]);
+    const results = await Promise.all([send(buyer, "POST", answerPath(id), confirm), send(buyer, "POST", answerPath(id), confirm)]);
+    assertRace(results, [200, 409]);
+    const confirmed = await quoteDetail(buyer, id);
+    assert.equal(confirmed.allocationProposal, null);
+    assert.deepEqual(confirmed.assignments.map(row => [row.allocatedQuantity, Number(row.agreedPrice), row.expectedDeliveryDate.slice(0, 10)]).sort((a, b) => b[0] - a[0]),
+        [[16, 200000, vnDate(12)], [4, 80000, vnDate(12)]]);
+    assert.equal(await notificationCount(workshops[0]), before + 1);
+    await failure(admin, "POST", proposePath(id), split(16, 4), 409, "ALREADY_ASSIGNED");
+});
+
+test("confirming re-checks bid revision, price, total and workshop eligibility", async t => {
+    const { buyer, admin, workshops, id, bids, acceptRequest, split, answer } = await askForSplit(t);
+    await request(buyer, "POST", acceptPath(id), acceptRequest);
+    await request(admin, "POST", proposePath(id), split(15, 5), 201);
+    const change = data => prisma.bid.update({ where: { id: bids[0].id }, data });
+    const rejected = async code => {
+        await failure(buyer, "POST", answerPath(id), await answer(), 409, code);
+        assert.equal(await assignmentCount(id), 0);
+        assert.ok((await quoteDetail(buyer, id)).allocationProposal);
+    };
+
+    await change({ revision: bids[0].revision + 1 });
+    await rejected("BID_STATE_CHANGED");
+    await change({ revision: bids[0].revision, proposedPrice: "251000" });
+    await rejected("BID_STATE_CHANGED");
+    await change({ proposedPrice: "250000" });
+
+    const { allocationProposal } = await quoteDetail(buyer, id);
+    await prisma.quotationRequest.update({ where: { id }, data: { allocationProposal: { ...allocationProposal, total: "1.00" } } });
+    await rejected("BID_STATE_CHANGED");
+    await prisma.quotationRequest.update({ where: { id }, data: { allocationProposal } });
+
+    await suspend(admin, workshops[1]);
+    await rejected("ARTISAN_UNAVAILABLE");
+
+    // BQL's closure proposal replaces the pending split.
+    const current = await quoteDetail(buyer, id);
+    await request(admin, "POST", interventionPath(id), { action: "PROPOSE", reason: "Workshop suspended", expectedVersion: current.revision });
+    const closing = await quoteDetail(buyer, id);
+    assert.equal(closing.allocationProposal, null);
+    await failure(buyer, "POST", answerPath(id), await answer(), 409, "QUOTE_CHANGED");
+    await failure(admin, "POST", proposePath(id), split(15, 5), 409, "QUOTE_CHANGED");
+    await request(buyer, "POST", closurePath(id), { expectedVersion: closing.revision, approve: true });
+    assert.equal((await quoteDetail(buyer, id)).status, "CANCELLED");
+});
+
+test("delivery after the needed-by date requires an explicit acknowledgement", async t => {
+    const { buyer, workshop, createQuote } = await fixture(t);
+    const artisan = await workshop("Delivery dates");
+    async function bidFor(days, data) {
+        const { id } = await createQuote(`Needed in 30 days, ${days} ${data ? "adjusted" : "plain"}`, {
+            submitMode: "SEND", artisanIds: [artisan.profile.id], deadline: vnDate(30),
+        });
+        const bid = await request(artisan, "POST", bidsPath(id), { ...bidBody, proposedCompletionDays: days }, 201);
+        if (data) await prisma.bid.update({ where: { id: bid.id }, data });
+        return { id, body: acceptBody(bid, 20) };
+    }
+    const agreed = async id => (await quoteDetail(buyer, id)).assignments[0].expectedDeliveryDate.slice(0, 10);
+
+    for (const days of [29, 30]) {
+        const { id, body } = await bidFor(days);
+        await request(buyer, "POST", acceptPath(id), body);
+        assert.equal(await agreed(id), vnDate(days));
+    }
+    const late = await bidFor(31);
+    const error = await failure(buyer, "POST", acceptPath(late.id), late.body, 409, "LATE_DELIVERY_CONFIRMATION_REQUIRED");
+    assert.equal(error.details.neededBy, vnDate(30));
+    assert.deepEqual(error.details.parts.map(({ workshopName, expectedDeliveryDate, daysLate }) => ({ workshopName, expectedDeliveryDate, daysLate })),
+        [{ workshopName: artisan.profile.workshopName, expectedDeliveryDate: vnDate(31), daysLate: 1 }]);
+    assert.equal((await quoteDetail(buyer, late.id)).status, "ARTISANS_BIDDING");
+    await request(buyer, "POST", acceptPath(late.id), { ...late.body, acknowledgeLateDelivery: true });
+    assert.equal(await agreed(late.id), vnDate(31));
+    const mine = await request(artisan, "GET", `${wholesale}/assignments?limit=50`);
+    assert.equal(mine.find(row => row.quotationRequestId === late.id).expectedDeliveryDate.slice(0, 10), vnDate(31));
+
+    // Counted from the acceptance date, not from the day the bid was placed; a later start date wins.
+    for (const [start, expected] of [[-5, 10], [7, 17]]) {
+        const { id, body } = await bidFor(10, { earliestStartDate: new Date(vnDate(start)), createdAt: new Date(Date.now() - 5 * 86_400_000) });
+        await request(buyer, "POST", acceptPath(id), body);
+        assert.equal(await agreed(id), vnDate(expected));
+    }
+});
+
+test("a late proposed split is acknowledged when it is confirmed, not when it is requested", async t => {
+    const late = { proposedCompletionDays: 31 };
+    const { buyer, admin, id, acceptRequest, split, answer } = await askForSplit(t, {
+        quote: { deadline: vnDate(30) }, bids: [late, {}],
+    });
+    await request(buyer, "POST", acceptPath(id), acceptRequest);
+    await request(admin, "POST", proposePath(id), split(15, 5), 201);
+    const error = await failure(buyer, "POST", answerPath(id), await answer(), 409, "LATE_DELIVERY_CONFIRMATION_REQUIRED");
+    assert.deepEqual(error.details.parts.map(row => row.daysLate), [1]);
+    assert.equal(await assignmentCount(id), 0);
+    await request(buyer, "POST", answerPath(id), await answer({ acknowledgeLateDelivery: true }));
+    assert.equal(await assignmentCount(id), 2);
+});
+
+test("bids close on the cutoff, which falls back to the needed-by date", async t => {
+    const { buyer, account, workshop, createQuote } = await fixture(t);
+    const admin = await account("ADMIN");
+    const artisan = await workshop("Cutoff");
+    const late = await workshop("Too late");
+    const routed = { submitMode: "SEND", artisanIds: [artisan.profile.id, late.profile.id] };
+    const yesterday = new Date(vnDate(-1));
+    const listed = async id => (await request(late, "GET", `${wholesale}/open-quotes?q=${id}`)).map(row => row.id);
+
+    for (const bidDeadline of [vnDate(-1), vnDate(16)]) {
+        const error = await failure(buyer, "POST", quotes, {
+            title: "Bad cutoff", specifications: "Silk", targetQuantity: 20, deadline: vnDate(15), bidDeadline,
+        }, 400, "VALIDATION_ERROR");
+        assert.equal(error.fields[0].name, "bidDeadline");
+    }
+
+    const { id } = await createQuote("Cutoff today", { ...routed, bidDeadline: vnDate(0) });
+    const bid = await request(artisan, "POST", bidsPath(id), bidBody, 201);
+    await prisma.quotationRequest.update({ where: { id }, data: { bidDeadline: yesterday } });
+    await failure(late, "POST", bidsPath(id), bidBody, 409, "QUOTE_EXPIRED");
+    await failure(artisan, "PATCH", bidsPath(id), { ...bidBody, expectedRevision: bid.revision }, 409, "QUOTE_EXPIRED");
+    assert.deepEqual(await listed(id), []);
+    // The buyer can still accept until the needed-by date passes.
+    await request(buyer, "POST", acceptPath(id), acceptBody(bid, 20));
+
+    const old = await createQuote("No cutoff", routed);
+    assert.equal((await quoteDetail(buyer, old.id)).bidDeadline, null);
+    assert.deepEqual(await listed(old.id), [old.id]);
+    await request(late, "POST", bidsPath(old.id), bidBody, 201);
+    await prisma.quotationRequest.update({ where: { id: old.id }, data: { deadline: yesterday } });
+    await failure(artisan, "POST", bidsPath(old.id), bidBody, 409, "QUOTE_EXPIRED");
+
+    const draft = await createQuote("Draft cutoff", { bidDeadline: vnDate(3) });
+    const edit = {
+        title: draft.title, specifications: draft.specifications, targetQuantity: 20, deadline: vnDate(15),
+        maxBudget: null, preferredWeaveType: null,
+    };
+    const kept = await request(buyer, "PATCH", quotePath(draft.id), { ...edit, expectedVersion: 0 });
+    assert.equal(kept.bidDeadline.slice(0, 10), vnDate(3));
+    await request(buyer, "PATCH", quotePath(draft.id), { ...edit, deadline: vnDate(2), expectedVersion: 1 }, 400);
+    const removed = await request(buyer, "PATCH", quotePath(draft.id), { ...edit, bidDeadline: null, expectedVersion: 1 });
+    assert.equal(removed.bidDeadline, null);
+
+    const pending = await createQuote("Dispatch after cutoff", { submitMode: "DISPATCH", bidDeadline: vnDate(0) });
+    await prisma.quotationRequest.update({ where: { id: pending.id }, data: { bidDeadline: yesterday } });
+    await failure(admin, "POST", `${quotePath(pending.id)}/dispatch`, { artisanIds: [artisan.profile.id] }, 409, "QUOTE_EXPIRED");
+    assert.equal((await request(admin, "POST", `${quotePath(pending.id)}/close-dispatch`)).status, "CANCELLED");
+});
+
+test("declared capacity limits each split while undeclared capacity is not blocked", async t => {
+    const { buyer, admin, workshops, id, bids, acceptRequest, split } = await askForSplit(t, {
+        bids: [{ maxQuantity: 12 }, { maxQuantity: 7 }], quote: { maxBudget: undefined },
+    });
+    assert.deepEqual((await quoteDetail(buyer, id)).bids.map(row => [row.maxQuantity, row.earliestStartDate.slice(0, 10)]).sort((a, b) => b[0] - a[0]),
+        [[12, vnDate(0)], [7, vnDate(0)]]);
+    const edit = (data) => ({ ...bidBody, maxQuantity: 8, ...data, expectedRevision: bids[1].revision });
+    for (const [field, value] of [["maxQuantity", undefined], ["maxQuantity", 0], ["maxQuantity", 1.5], ["maxQuantity", 21],
+        ["earliestStartDate", undefined], ["earliestStartDate", vnDate(-1)], ["earliestStartDate", "2026-02-31"]]) {
+        const error = await failure(workshops[1], "PATCH", bidsPath(id), edit({ [field]: value }), 400, "VALIDATION_ERROR");
+        assert.equal(error.fields[0].name, field, JSON.stringify(value));
+    }
+
+    // 12 + 7 cannot cover 20.
+    await failure(buyer, "POST", acceptPath(id), acceptRequest, 409, "CAPACITY_EXCEEDED");
+    const edited = await request(workshops[1], "PATCH", bidsPath(id), edit());
+    const bidVersions = { ...acceptRequest.bidVersions, [edited.id]: edited.revision };
+    await failure(buyer, "POST", acceptPath(id), { ...acceptRequest, bidVersions, ...split(13, 7) }, 409, "CAPACITY_EXCEEDED");
+    await request(buyer, "POST", acceptPath(id), { ...acceptRequest, bidVersions });
+    await failure(admin, "POST", proposePath(id), split(11, 9), 409, "CAPACITY_EXCEEDED");
+
+    // A bid saved before capacity was collected says "not declared" and does not block the split.
+    await prisma.bid.update({ where: { id: bids[0].id }, data: { maxQuantity: null, earliestStartDate: null } });
+    assert.equal((await quoteDetail(buyer, id)).bids.find(row => row.id === bids[0].id).maxQuantity, null);
+    await request(admin, "POST", proposePath(id), split(19, 1), 201);
+});
+
+test("match reasons are explained and uninvited workshops stay out", async t => {
+    const { buyer, workshop, createQuote } = await fixture(t);
+    const matching = await workshop("Gam weaver");
+    const other = await workshop("Satin weaver");
+    const uninvited = await workshop("Uninvited");
+    await prisma.product.create({ data: {
+        artisanId: matching.profile.id, name: "Gam", slug: `match-${randomUUID()}`, price: "1000", pricingMode: "FIXED", weaveType: "LUA_GAM",
+    } });
+    const { id } = await createQuote("Hand-picked outside the weave type", {
+        submitMode: "SEND", preferredWeaveType: "LUA_GAM", artisanIds: [matching.profile.id, other.profile.id],
+    });
+    const reasons = (await quoteDetail(buyer, id)).recipients.map(row => [row.artisanId, row.matchReason]);
+    assert.deepEqual(Object.fromEntries(reasons), {
+        [matching.profile.id]: "Có sản phẩm Lụa gấm đang đăng bán.",
+        [other.profile.id]: "Chưa có sản phẩm Lụa gấm đang đăng bán.",
+    });
+    await request(uninvited, "GET", `${wholesale}/open-quotes/${id}`, undefined, 404);
+    await failure(uninvited, "POST", bidsPath(id), bidBody, 409, "CONFLICT");
+    const bid = await request(other, "POST", bidsPath(id), bidBody, 201);
+    await request(other, "POST", `${bidsPath(id)}/withdraw`, { expectedRevision: bid.revision });
 });

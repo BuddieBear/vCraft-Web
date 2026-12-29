@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { app } from "../../src/app.js";
@@ -94,8 +95,8 @@ test("typed quotes snapshot matching workshops and preserve explicit routing", a
         assert.ok(!closedToUnmatched.json.data.some(({ id }) => id === sentId));
         assert.equal((await request(`/wholesale/open-quotes/${sentId}`, { token: matchingToken })).status, 200);
         assert.equal((await request(`/wholesale/open-quotes/${sentId}`, { token: unmatchedToken })).status, 404);
-        assert.equal((await request(`/wholesale/quotes/${sentId}/bids`, { method: "POST", token: matchingToken, body: { proposedPrice: 100, proposedCompletionDays: 2 } })).status, 201);
-        assert.equal((await request(`/wholesale/quotes/${sentId}/bids`, { method: "POST", token: unmatchedToken, body: { proposedPrice: 100, proposedCompletionDays: 2 } })).status, 409);
+        assert.equal((await request(`/wholesale/quotes/${sentId}/bids`, { method: "POST", token: matchingToken, body: { proposedPrice: 100, proposedCompletionDays: 2, maxQuantity: 2, earliestStartDate: vietnamToday() } })).status, 201);
+        assert.equal((await request(`/wholesale/quotes/${sentId}/bids`, { method: "POST", token: unmatchedToken, body: { proposedPrice: 100, proposedCompletionDays: 2, maxQuantity: 2, earliestStartDate: vietnamToday() } })).status, 409);
         await prisma.product.update({ where: { id: matchingProduct.id }, data: { isPublished: true } });
 
         const draft = await request("/wholesale/quotes", { method: "POST", token: buyer, body: { ...quoteBody, submitMode: "DRAFT" } });

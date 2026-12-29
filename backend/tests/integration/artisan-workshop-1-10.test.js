@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -73,7 +74,7 @@ test("workshop review, editing, certificates and product publishing respect arti
             pricingMode: "FIXED", price: "1500.25", saleUnit: "METER", stockQuantity: 1,
             weaveType: "LUA_VAN", productionSteps: steps, mediaUrls: [], isUniquePiece: true, ...extras,
         });
-        const offer = { proposedPrice: "2200", proposedCompletionDays: 7, note: "Báo giá kiểm thử" };
+        const offer = { proposedPrice: "2200", proposedCompletionDays: 7, maxQuantity: 100, earliestStartDate: vietnamToday(), note: "Báo giá kiểm thử" };
         const adminId = result(await call("/auth/me", { token: admin }), 200).id;
         const buyerId = result(await call("/auth/me", { token: buyer }), 200).id;
         const quote = await prisma.quotationRequest.create({ data: {

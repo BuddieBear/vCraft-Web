@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -288,7 +289,7 @@ test("Phase 2 wholesale media over HTTP", async t => {
         await request(sample, 404, { token: buyer });
 
         const path = quotes + "/" + quote.id + "/bids";
-        const details = { proposedPrice: "2000000.00", proposedCompletionDays: 7 };
+        const details = { proposedPrice: "2000000.00", proposedCompletionDays: 7, maxQuantity: 10, earliestStartDate: vietnamToday() };
         const submit = (method, expected, sampleImages, version = {}) => request(path, expected, {
             method, token: artisan, body: { ...details, ...version, sampleImages },
         });

@@ -352,7 +352,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             token: artisan1Token,
             body: {
                 proposedPrice: "30000000.00",
-                proposedCompletionDays: 5,
+                proposedCompletionDays: 5, maxQuantity: 100, earliestStartDate: vietnamToday(),
                 sampleImages: [sample1],
             },
         });
@@ -374,7 +374,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             token: artisan1Token,
             body: {
                 proposedPrice: "20000000.00",
-                proposedCompletionDays: 5,
+                proposedCompletionDays: 5, maxQuantity: 100, earliestStartDate: vietnamToday(),
                 sampleImages: [sample1],
                 expectedRevision: bid1.revision,
             },
@@ -388,7 +388,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             token: artisan2Token,
             body: {
                 proposedPrice: "24000000.00",
-                proposedCompletionDays: 6,
+                proposedCompletionDays: 6, maxQuantity: 100, earliestStartDate: vietnamToday(),
             },
         });
 
@@ -411,7 +411,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             token: artisan2Token,
             body: {
                 proposedPrice: "22000000.00",
-                proposedCompletionDays: 6,
+                proposedCompletionDays: 6, maxQuantity: 100, earliestStartDate: vietnamToday(),
                 sampleImages: [sample2],
             },
         });

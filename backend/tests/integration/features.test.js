@@ -491,19 +491,19 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request(invitedDetail, { token: artisan })).status, 404);
         assert.deepEqual((await request(invitedDetail, { token: other })).json.data.bids, []);
         assert.ok((await request("/notifications", { token: other })).json.data.some(item => item.type === "QUOTE_REQUEST" && item.linkUrl === biddingPagePath(quoteId)));
-        assert.equal((await request(`/wholesale/quotes/${routedQuote.json.data.id}/bids`, { method: "POST", token: artisan, body: { proposedPrice: 100, proposedCompletionDays: 2 } })).status, 409);
-        assert.equal((await request(`/wholesale/quotes/${routedQuote.json.data.id}/bids`, { method: "POST", token: other, body: { proposedPrice: 100, proposedCompletionDays: 2 } })).status, 201);
+        assert.equal((await request(`/wholesale/quotes/${routedQuote.json.data.id}/bids`, { method: "POST", token: artisan, body: { proposedPrice: 100, proposedCompletionDays: 2, maxQuantity: 5, earliestStartDate: vietnamToday() } })).status, 409);
+        assert.equal((await request(`/wholesale/quotes/${routedQuote.json.data.id}/bids`, { method: "POST", token: other, body: { proposedPrice: 100, proposedCompletionDays: 2, maxQuantity: 5, earliestStartDate: vietnamToday() } })).status, 201);
         const notifications = await request("/notifications", { token: buyer });
         assert.ok(notifications.json.data.some(item => item.type === "BID_RECEIVED" && item.linkUrl === quotePagePath(quoteId)));
         const revise = async (path, token, body) => request(path + "/bids", { method: "PATCH", token, body });
         const originalOffer = (await request(invitedDetail, { token: other })).json.data.bids[0];
-        const renewed = await revise(privateQuote, other, { proposedPrice: "123.25", proposedCompletionDays: 3, expectedRevision: originalOffer.revision });
+        const renewed = await revise(privateQuote, other, { proposedPrice: "123.25", proposedCompletionDays: 3, maxQuantity: 1, earliestStartDate: vietnamToday(), expectedRevision: originalOffer.revision });
         assert.equal(renewed.status, 200);
         assert.equal((await request(privateQuote + "/accept", { method: "POST", token: buyer, body: { bidIds: [originalOffer.id], bidVersions: { [originalOffer.id]: originalOffer.revision } } })).json.error.code, "BID_STATE_CHANGED");
         const withdrawn = await request(privateQuote + "/bids/withdraw", { method: "POST", token: other, body: { expectedRevision: renewed.json.data.revision } });
         assert.equal(withdrawn.json.data.status, "WITHDRAWN");
         assert.equal((await request(privateQuote, { token: buyer })).json.data.status, "SENT_TO_ARTISANS");
-        assert.equal((await request(privateQuote + "/bids", { method: "POST", token: other, body: { proposedPrice: 150, proposedCompletionDays: 3 } })).status, 201);
+        assert.equal((await request(privateQuote + "/bids", { method: "POST", token: other, body: { proposedPrice: 150, proposedCompletionDays: 3, maxQuantity: 1, earliestStartDate: vietnamToday() } })).status, 201);
         await prisma.quotationRequest.update({ where: { id: quoteId }, data: { deadline: new Date("2020-01-01") } });
         assert.equal((await request(privateQuote + "/accept", { method: "POST", token: buyer, body: { bidIds: [originalOffer.id] } })).json.error.code, "QUOTE_EXPIRED");
         const lateHandoff = await request("/wholesale/quotes", { method: "POST", token: buyer, body: { title: "Hết hạn khi chờ điều phối", specifications: "Test", targetQuantity: 1, deadline: "2099-01-01", artisanIds: [] } });
@@ -520,7 +520,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         const detailsPath = `/wholesale/open-quotes/${publicId}`;
         assert.equal((await request(detailsPath, { token: artisan })).status, 404);
         assert.equal((await request(bidPath + "/send", { method: "POST", body: { expectedVersion: 0 }, token: buyer })).status, 200);
-        const offer = { method: "POST", token: artisan, body: { proposedPrice: 500, proposedCompletionDays: 4 } };
+        const offer = { method: "POST", token: artisan, body: { proposedPrice: 500, proposedCompletionDays: 4, maxQuantity: 10, earliestStartDate: vietnamToday() } };
         const firstBid = await request(bidPath + "/bids", offer);
         assert.equal(firstBid.status, 201);
         assert.equal((await request(bidPath + "/bids", offer)).status, 409);
@@ -661,6 +661,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         // Later wholesale checks exercise the original five-step API.
         assert.equal((await editProduct({ productionSteps: ["Ươm tơ", "Mắc cửi", "Dệt lụa", "Nhuộm màu", "Cán láng"] })).status, 200);
         const outsider = await login("nep-van@nhaxa.example");
+        const selectedOffer = { ...offer, body: { ...offer.body, maxQuantity: 4 } };
         const selectedQuote = await request("/wholesale/quotes", {
             method: "POST", token: buyer,
             body: { title: "Lụa theo mẫu", specifications: "Màu xanh\nThêu logo", targetQuantity: 4, deadline: "2099-01-01", artisanIds: [product.artisanId, workshopId] },
@@ -674,10 +675,10 @@ test("artisan, production, administration, media and retail APIs", async () => {
         const invitePath = "/wholesale/open-quotes/" + selectedId;
         for (const token of [artisan, other]) assert.equal((await request(invitePath, { token })).status, 200);
         assert.equal((await request(invitePath, { token: outsider })).status, 404);
-        assert.equal((await request(selectedPath + "/bids", { ...offer, token: outsider })).status, 409);
+        assert.equal((await request(selectedPath + "/bids", { ...selectedOffer, token: outsider })).status, 409);
         const selectedBids = [];
         for (const token of [artisan, other]) {
-            const bid = await request(selectedPath + "/bids", { ...offer, token });
+            const bid = await request(selectedPath + "/bids", { ...selectedOffer, token });
             assert.equal(bid.status, 201);
             selectedBids.push(bid.json.data.id);
         }
@@ -773,7 +774,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.ok((await request("/admin/artisans?status=SUSPENDED", { token: admin })).json.data.some(item => item.id === workshopId));
         assert.deepEqual((await request("/wholesale/open-quotes", { token: other })).json.data, []);
         assert.equal((await request("/wholesale/open-quotes/" + extraOpen.json.data.id, { token: other })).status, 404);
-        assert.equal((await request(extraPath + "/bids", { ...offer, token: other })).status, 409);
+        assert.equal((await request(extraPath + "/bids", { ...offer, body: { ...offer.body, maxQuantity: 3 }, token: other })).status, 409);
         assert.ok((await request("/wholesale/open-quotes?view=mine", { token: other })).json.data.some(item => item.id === publicId));
         assert.equal((await request(detailsPath, { token: other })).json.data.bids[0].status, "REJECTED");
         assert.equal((await request("/products", { method: "POST", token: other, body: { ...newProduct, slug: "suspended-workshop-product" } })).status, 403);
@@ -788,7 +789,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request("/retail/checkout", { method: "POST", token: buyer, body: { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street" } })).status, 409);
         assert.equal((await suspension(false)).status, 204);
         assert.equal((await request("/products/by-slug/feature-test-silk?storefront=true")).status, 200);
-        assert.equal((await request(extraPath + "/bids", { ...offer, token: other })).status, 201);
+        assert.equal((await request(extraPath + "/bids", { ...offer, body: { ...offer.body, maxQuantity: 3 }, token: other })).status, 201);
         assert.equal((await request("/retail/cart", { token: buyer })).json.data[0].product.isAvailable, true);
         assert.equal((await putCart(0)).status, 200);
         const article = await request("/news", { method: "POST", token: admin, body: { title: "Test news", slug: "feature-test-news", category: "POLICY_SUPPORT", content: "Test" } });

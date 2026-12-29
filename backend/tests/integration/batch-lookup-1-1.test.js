@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { randomBytes } from "node:crypto";
 import QRCode from "qrcode";
 import { app } from "../../src/app.js";
@@ -140,7 +141,7 @@ test("Task 1.1: public batch lookup supports case-insensitive codes and rejects 
         const bid = await api(`/wholesale/quotes/${quoteId}/bids`, {
             method: "POST",
             token: artisan,
-            body: { proposedPrice: 250000, proposedCompletionDays: 5 },
+            body: { proposedPrice: 250000, proposedCompletionDays: 5, maxQuantity: 4, earliestStartDate: vietnamToday() },
         });
         assert.equal(bid.status, 201);
         assert.equal((await api(`/wholesale/quotes/${quoteId}/accept`, { method: "POST", token: buyer, body: { bidIds: [bid.json.data.id] } })).status, 200);
@@ -150,7 +151,9 @@ test("Task 1.1: public batch lookup supports case-insensitive codes and rejects 
             body: { allocations: [{ bidId: bid.json.data.id, quantity: 4 }] },
         });
         assert.equal(assignment.status, 201);
-        const assignmentId = assignment.json.data[0].id;
+        const proposed = await api(`/wholesale/quotes/${quoteId}`, { token: buyer });
+        assert.equal((await api(`/wholesale/quotes/${quoteId}/allocation-response`, { method: "POST", token: buyer, body: { expectedVersion: proposed.json.data.revision, approve: true } })).status, 200);
+        const assignmentId = (await api(`/wholesale/quotes/${quoteId}`, { token: buyer })).json.data.assignments[0].id;
         assert.equal((await api(`/wholesale/assignments/${assignmentId}`, { method: "PATCH", token: artisan, body: { status: "IN_PRODUCTION" } })).status, 200);
 
         const privateCode = `NX-Priv-${runId}`;

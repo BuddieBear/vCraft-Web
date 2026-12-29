@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import test from "node:test";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
@@ -183,7 +184,7 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             token: artisanToken,
             body: {
                 proposedPrice: "1000000.00",
-                proposedCompletionDays: 3,
+                proposedCompletionDays: 3, maxQuantity: 10, earliestStartDate: vietnamToday(),
                 note: "Regression bid",
             },
         });
@@ -206,6 +207,14 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             body: allocation,
         });
         assert.equal(firstAssignment.status, 201);
+
+        const proposed = await request(`/wholesale/quotes/${quoteId}`, { token: buyerToken });
+        const confirmed = await request(`/wholesale/quotes/${quoteId}/allocation-response`, {
+            method: "POST",
+            token: buyerToken,
+            body: { expectedVersion: proposed.body.data.revision, approve: true },
+        });
+        assert.equal(confirmed.status, 200);
 
         const secondAssignment = await request(`/wholesale/quotes/${quoteId}/assignments`, {
             method: "POST",

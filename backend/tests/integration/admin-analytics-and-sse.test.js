@@ -370,7 +370,7 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         const bidRes = await request(`/wholesale/quotes/${directQuoteId}/bids`, {
             method: "POST",
             token: artisanToken,
-            body: { proposedPrice: "4500000.00", proposedCompletionDays: 3, note: "Đảm bảo tiến độ" },
+            body: { proposedPrice: "4500000.00", proposedCompletionDays: 3, maxQuantity: 100, earliestStartDate: vietnamToday(), note: "Đảm bảo tiến độ" },
         });
         assert.equal(bidRes.status, 201);
 
