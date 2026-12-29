@@ -1,3 +1,5 @@
+import { formatNumberVN } from "./formatters.js";
+
 export const GUEST_CART_STORAGE_KEY = "vcraft-guest-cart-v1";
 
 export function isTransientGuestCartMergeError(error) {
@@ -14,6 +16,12 @@ export function limitMessage(product) {
   return limit < Number(product.stockQuantity)
     ? `Sản phẩm chỉ còn ${limit} có nhật ký sản xuất để bán.`
     : `Sản phẩm chỉ còn ${limit} trong kho.`;
+}
+
+/** Câu báo khi số lượng gõ vào bị hạ xuống mức mua được (`limit`), đúng lý do: nhật ký hay tồn kho. */
+export function loweredMessage(limit, onHand, unit) {
+  const reason = limit < onHand ? `chỉ ${formatNumberVN(limit)} ${unit} có nhật ký sản xuất` : `kho chỉ còn ${formatNumberVN(limit)} ${unit}`;
+  return `Đã giảm còn ${formatNumberVN(limit)} vì ${reason}.`;
 }
 
 let temporaryCart;

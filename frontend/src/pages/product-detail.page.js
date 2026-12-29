@@ -13,7 +13,7 @@ import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
 import { saleUnitLabel } from "../data/display-labels.js";
 import { formatNumberVN } from "../data/formatters.js";
-import { buyableLimit, NO_JOURNAL_LABEL } from "../data/guest-cart.js";
+import { buyableLimit, loweredMessage, NO_JOURNAL_LABEL } from "../data/guest-cart.js";
 import { bindPageLifecycle } from "../components/async-control.js";
 
 const activeCleanups = new WeakMap();
@@ -354,23 +354,30 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         if (!canPickQuantity) return;
         qtyInput.value = String(Math.max(1, readQuantity() - 1));
         syncQtyControls();
-        status.textContent = "";
+        status.textContent = limitNote.textContent = "";
       });
       plusBtn.addEventListener("click", () => {
         if (!canPickQuantity) return;
         qtyInput.value = String(Math.min(maxQuantity, readQuantity() + 1));
         syncQtyControls();
-        status.textContent = "";
+        status.textContent = limitNote.textContent = "";
       });
       qtyInput.addEventListener("input", () => {
         if (!canPickQuantity) return;
         const current = readQuantity();
         minusBtn.disabled = current <= 1;
         plusBtn.disabled = current >= maxQuantity;
-        status.textContent = "";
+        status.textContent = limitNote.textContent = "";
       });
+      // Say why a typed quantity was lowered, at the moment it happens. The note sits below the
+      // buttons: text inserted above them on blur would move "Thêm vào giỏ" from under the pointer.
+      const limitNote = document.createElement("div");
+      limitNote.className = "detail-quantity-hint";
+      limitNote.setAttribute("role", "status");
+      actions.after(limitNote);
       const commitInput = () => {
         if (!canPickQuantity) return;
+        if (Math.floor(Number(qtyInput.value)) > maxQuantity) limitNote.textContent = loweredMessage(maxQuantity, onHand, unitLabel);
         qtyInput.value = String(readQuantity());
         syncQtyControls();
       };
@@ -393,10 +400,9 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       const adding = createSubmitGuard();
       add.addEventListener("click", async () => {
         if (adding.pending || add.disabled) return;
+        commitInput();
         const selectedQuantity = readQuantity();
         if (selectedQuantity < 1) return;
-        qtyInput.value = String(selectedQuantity);
-        syncQtyControls();
         try {
           if (await adding.run(add, () => addToCart(product, selectedQuantity), { pendingLabel: "Đang thêm…" })) {
             status.textContent = selectedQuantity > 1
