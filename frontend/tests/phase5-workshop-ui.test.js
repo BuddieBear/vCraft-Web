@@ -122,6 +122,12 @@ function setupDom(t) {
       this._text = "";
       this.append(...nodes);
     }
+    get lastElementChild() { return this.children.filter(c => c instanceof Element).at(-1) ?? null; }
+    before(...nodes) {
+      if (!this.parentNode) return;
+      for (const node of nodes) node.parentNode = this.parentNode;
+      this.parentNode.children.splice(this.parentNode.children.indexOf(this), 0, ...nodes);
+    }
     replaceWith(node) {
       if (!this.parentNode) return;
       const siblings = this.parentNode.children;
@@ -354,6 +360,45 @@ test("A-L09: workshopView sends expectedVersion when resubmitting a rejected wor
   await resubmitBtn.activate();
   assert.deepEqual(sentBody, { expectedVersion: 7 });
   assert.match(root.children[0].className, /is-pending/);
+});
+
+test("the product panel separates covered, being recorded and unlotted stock (#69)", async t => {
+  const { document } = setupDom(t);
+  // The reviews panel builds itself from innerHTML, which this mock does not parse.
+  const create = document.createElement;
+  document.createElement = tag => {
+    const node = create(tag);
+    const find = node.querySelector.bind(node);
+    node.querySelector = selector => find(selector) ?? create("div");
+    return node;
+  };
+  const root = document.createElement("main");
+  t.mock.method(globalThis, "fetch", async url => Response.json({
+    data: String(url).includes("/artisans/me")
+      ? { id: "ws", workshopName: "Xưởng", address: "Nha Xá", verificationStatus: "APPROVED", certificates: [], galleryImages: [] }
+      : [],
+  }));
+  let products;
+  const tools = {
+    signal: new AbortController().signal,
+    button: textContent => Object.assign(document.createElement("button"), { textContent }),
+    form: () => Object.assign(document.createElement("form"), { elements: { namedItem: () => document.createElement("input") } }),
+    expand(panel) { panel.append(document.createElement("details")); },
+    list(_target, options) { if (options.key === "my-products") products = options; },
+  };
+  await workshopView(root, tools);
+  const render = (stockQuantity, coveredQuantity, recordingQuantity) => {
+    const target = document.createElement("div");
+    products.render([{ id: "p", name: "Lụa", slug: "lua", price: "1000", pricingMode: "FIXED", saleUnit: "METER", isPublished: false,
+      stockQuantity, coveredQuantity, recordingQuantity, mediaUrls: [], productionSteps: [] }], target, tools.signal);
+    return target.textContent;
+  };
+  const partly = render(10, 4, 5);
+  assert.match(partly, /Đã có nhật ký, đang mở bán 4 · Đang ghi nhật ký 5 · Chưa có lô 1/);
+  assert.match(partly, /Tạo lô cho 1 sản phẩm chưa có lô/);
+  const recording = render(10, 4, 6);
+  assert.match(recording, /Đang ghi nhật ký 6 · Chưa có lô 0/);
+  assert.doesNotMatch(recording, /Tạo lô cho/);
 });
 
 test("A-M04 / B-M07: profileForm returns contextual message and shows inline feedback", async t => {

@@ -140,6 +140,17 @@ test("each admin card opens details with fulfillment history and no bid images",
   assert.equal(containsImage(details), false);
 });
 
+test("the board does not see a start date later than the lot's own stages (#71)", t => {
+  const batch = (batchCode, loggedAt) => ({ id: batchCode, batchCode, status: "IN_PROGRESS", totalQuantity: 3,
+    startedAt: "2035-12-05T00:00:00.000Z", completedAt: null, _count: { logs: 1 }, logs: [{ loggedAt }] });
+  const { controls } = mountAdmin(t, [quote("q", "IN_PRODUCTION", { assignments: [{ id: "a", artisan: { workshopName: "Xưởng" },
+    allocatedQuantity: 3, agreedPrice: "1000", status: "IN_PRODUCTION", batches: [batch("OLD", "2035-12-01T03:00:00.000Z")] }] })]);
+  const { details, mount } = controls.get("admin-detail-q");
+  mount(details);
+  assert.match(details.textContent, /OLD/);
+  assert.doesNotMatch(details.textContent, /Bắt đầu /);
+});
+
 test("allocation stays blocked while a closure proposal awaits the buyer", t => {
   const { forms } = mountAdmin(t, [quote("pending-buyer", "BUYER_ACCEPTED", {
     bids: [acceptedBid], closureProposal: { reason: "Xưởng từng bị đình chỉ" },
