@@ -144,20 +144,31 @@ test("standalone lot edit, cancel, allocation guards, audit logs, and public rec
         const editNoReason = await api(`/traceability/batches/${cpBatch.id}`, {
             method: "PATCH",
             token: artisan,
-            body: { totalQuantity: 25 },
+            body: { totalQuantity: 18 },
         });
         assert.equal(editNoReason.status, 400);
         assert.equal(editNoReason.json.error?.code, "VALIDATION_ERROR");
         assert.equal(editNoReason.json.error?.fields?.[0]?.name, "reason");
 
         const editReason = "Cập nhật kiểm kê thực tế sau hoàn thành";
-        const editedCp = await api(`/traceability/batches/${cpBatch.id}`, {
+        // A finished lot cannot grow: the extra units would have no journal behind them (#69).
+        const raised = await api(`/traceability/batches/${cpBatch.id}`, {
             method: "PATCH",
             token: artisan,
             body: { totalQuantity: 25, reason: editReason },
         });
+        assert.equal(raised.status, 409);
+        assert.equal(raised.json.error?.code, "BATCH_COMPLETED_NO_INCREASE");
+        assert.equal(raised.json.error?.fields?.[0]?.name, "totalQuantity");
+        assert.equal((await prisma.productBatch.findUniqueOrThrow({ where: { id: cpBatch.id } })).totalQuantity, 20);
+
+        const editedCp = await api(`/traceability/batches/${cpBatch.id}`, {
+            method: "PATCH",
+            token: artisan,
+            body: { totalQuantity: 18, reason: editReason },
+        });
         assert.equal(editedCp.status, 200, editedCp.json?.error?.message);
-        assert.equal(editedCp.json.data.totalQuantity, 25);
+        assert.equal(editedCp.json.data.totalQuantity, 18);
         assert.equal(editedCp.json.data.allocatedQuantity, 0);
 
         const editAudit = await prisma.auditLog.findFirst({
@@ -168,7 +179,7 @@ test("standalone lot edit, cancel, allocation guards, audit logs, and public rec
         assert.equal(editAudit.userId, artisanUser.id);
         assert.equal(editAudit.metadata.batchCode, completedCode);
         assert.equal(editAudit.metadata.previousQuantity, 20);
-        assert.equal(editAudit.metadata.newQuantity, 25);
+        assert.equal(editAudit.metadata.newQuantity, 18);
         assert.equal(editAudit.metadata.allocatedQuantity, 0);
         assert.equal(editAudit.metadata.reason, editReason);
 

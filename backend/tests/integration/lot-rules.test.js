@@ -15,9 +15,13 @@ import { coveredLot, evidenceImage } from "../lot-fixtures.js";
 
 assertIsolatedTestDatabase();
 process.env.JWT_SECRET ??= randomBytes(48).toString("base64url");
+process.env.PAYMENT_PROVIDER = "mock";
+process.env.MOCK_PAYMENT_SECRET = randomBytes(48).toString("hex");
 const { app } = await import("../../src/app.js");
 const { prisma } = await import("../../src/database/prisma.js");
 const { createBatch, createBatchLog } = await import("../../src/services/traceability.service.js");
+const { signMockEvent } = await import("../../src/services/mock-payment.js");
+const { expireMockPayments } = await import("../../src/services/payment.service.js");
 
 const suffix = randomUUID().slice(0, 8);
 let server, base, artisan, workshopId;
@@ -50,10 +54,10 @@ async function account(role) {
     return { id: user.id, token };
 }
 
-async function call(path, { token = artisan.token, body, method = body === undefined ? "GET" : "POST" } = {}) {
+async function call(path, { token = artisan.token, body, headers, method = body === undefined ? "GET" : "POST" } = {}) {
     const response = await fetch(base + "/api" + path, {
         method, body: body === undefined ? undefined : JSON.stringify(body),
-        headers: { ...(token && { Authorization: "Bearer " + token }), ...(body !== undefined && { "Content-Type": "application/json" }) },
+        headers: { ...headers, ...(token && { Authorization: "Bearer " + token }), ...(body !== undefined && { "Content-Type": "application/json" }) },
     });
     const text = await response.text();
     return { status: response.status, type: response.headers.get("content-type"), json: response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : null };
@@ -145,11 +149,23 @@ test("#71 start date ≤ stages in order, correctable while the lot is in progre
     const setStart = startedAt => call(`/traceability/batches/${lot.id}/start-date`, { method: "PATCH", body: { startedAt } });
     assert.equal(expect(await setStart(daysAgo(9)), 409, "LOG_DATE_ORDER").fields[0].name, "startedAt");
     expect(await setStart(daysAgo(-1)), 400, "INVALID_START_DATE");
+    const stranger = await account("ARTISAN");
+    await prisma.artisanProfile.create({ data: {
+        userId: stranger.id, workshopName: "Xưởng khác " + suffix, verificationStatus: "APPROVED",
+        address: "Nha Xá, Ninh Bình", latitude: "20.6", longitude: "105.9", galleryImages: [],
+    } });
+    expect(await call(`/traceability/batches/${lot.id}/start-date`, { method: "PATCH", token: stranger.token, body: { startedAt: daysAgo(12) } }), 404);
+    assert.equal((await prisma.productBatch.findUniqueOrThrow({ where: { id: lot.id } })).startedAt.toISOString().slice(0, 10), daysAgo(10));
     expect(await setStart(daysAgo(12)), 200);
 
     // A lot from before this rule: its journal is older than the recorded start.
     await prisma.productBatch.update({ where: { id: lot.id }, data: { startedAt: new Date(daysAgo(0)) } });
     assert.match(expect(await complete(lot), 409, "LOG_BEFORE_START").message, /sửa ngày bắt đầu/);
+    // The contradictory date is left out of the public page but stays stored.
+    const stale = await (await fetch(base + batchTracePath(lot.batchCode))).text();
+    assert.doesNotMatch(stale, /Bắt đầu sản xuất:/);
+    assert.match(stale, /Lập lô trên hệ thống: /);
+    assert.equal(expect(await call(`/traceability/batches/${lot.batchCode}/timeline`, { token: null }), 200).startedAt.slice(0, 10), daysAgo(0));
     expect(await setStart(daysAgo(10)), 200);
     expect(await complete(lot), 200);
     expect(await setStart(daysAgo(10)), 404);
@@ -195,8 +211,8 @@ test("#77 an empty lot's QR works and exposes no order data; cancelled and unkno
 const listed = async () => (await call(`/products?artisanId=${workshopId}&inStock=true&limit=50`, { token: null })).json.data.map(row => row.id);
 const buyable = async product => (await call("/products/" + product.slug, { token: null })).json.data.buyableQuantity;
 const put = (buyer, product, quantity) => call("/retail/cart/" + product.id, { token: buyer.token, method: "PUT", body: { quantity } });
-const checkout = (buyer, lines) => call("/retail/checkout", { token: buyer.token, body: {
-    recipientName: "Khách kiểm thử", recipientPhone: "0912345678", paymentMethod: "COD",
+const checkout = (buyer, lines, paymentMethod = "COD") => call("/retail/checkout", { token: buyer.token, body: {
+    recipientName: "Khách kiểm thử", recipientPhone: "0912345678", paymentMethod,
     shippingAddress: "Làng lụa Nha Xá, phường Duy Tân, Ninh Bình",
     confirmedItems: lines.map(([product, quantity]) => ({ productId: product.id, saleUnit: "PIECE", quantity, unitPrice: "100" })),
 } });
@@ -247,12 +263,8 @@ test("#69 a checkout that cannot cover every line writes nothing", async () => {
     assert.equal(await prisma.retailItemLot.count({ where: { batch: { productId: kept.id } } }), 0);
 });
 
-test("#69 two buyers racing for the last covered unit: exactly one gets it", async () => {
-    const product = await newProduct("Lụa cuối", 5);
-    const lot = await coveredLot(prisma, product.id, 1);
-    const buyers = [await account("BUYER"), await account("BUYER")];
-    for (const buyer of buyers) expect(await put(buyer, product, 1), 200);
-    // Hold both real checkout transactions at entry so they overlap.
+// Holds both real serializable transactions at entry, so their snapshots overlap.
+async function overlapping(requests) {
     const transaction = prisma.$transaction;
     const gate = Promise.withResolvers();
     let entered = 0;
@@ -260,20 +272,186 @@ test("#69 two buyers racing for the last covered unit: exactly one gets it", asy
         ? transaction.call(prisma, work, options)
         : transaction.call(prisma, async tx => {
             await tx.$queryRaw`SELECT 1`;
-            if (++entered === 2) gate.resolve();
-            const timer = setTimeout(() => gate.reject(new Error("Concurrent checkout timed out")), 3000);
+            if (++entered === requests.length) gate.resolve();
+            const timer = setTimeout(() => gate.reject(new Error("Concurrent requests timed out")), 3000);
             try { await gate.promise; } finally { clearTimeout(timer); }
             return work(tx);
         }, options);
-    let results;
     try {
-        results = await Promise.all(buyers.map(buyer => checkout(buyer, [[product, 1]])));
+        return await Promise.all(requests.map(send => send()));
     } finally {
         prisma.$transaction = transaction;
     }
+}
+
+test("#69 two buyers racing for the last covered unit: exactly one gets it", async () => {
+    const product = await newProduct("Lụa cuối", 5);
+    const lot = await coveredLot(prisma, product.id, 1);
+    const buyers = [await account("BUYER"), await account("BUYER")];
+    for (const buyer of buyers) expect(await put(buyer, product, 1), 200);
+    const results = await overlapping(buyers.map(buyer => () => checkout(buyer, [[product, 1]])));
     assert.deepEqual(results.map(result => result.status).sort(), [201, 409]);
     assert.equal(await stockOf(product), 4);
     assert.equal(await prisma.retailItemLot.count({ where: { batchId: lot.id } }), 1);
     const loser = buyers[results.findIndex(result => result.status === 409)];
     assert.match(expect(await checkout(loser, [[product, 1]]), 409).message, /chưa có nhật ký|chưa mở bán|thay đổi/i);
 });
+
+const reason = "Đính chính sau khi kiểm kê lại tại xưởng";
+const ownRow = async product => expect(await call("/products/mine?limit=100"), 200).find(row => row.id === product.id);
+
+async function wholesaleAssignment() {
+    const buyer = await account("BUYER");
+    const quote = await prisma.quotationRequest.create({ data: {
+        buyerId: buyer.id, title: "Đơn sỉ " + randomUUID().slice(0, 8), specifications: "Lụa", targetQuantity: 3,
+        deadline: new Date("2035-01-01"), status: "IN_PRODUCTION",
+    } });
+    const bid = await prisma.bid.create({ data: {
+        quotationRequestId: quote.id, artisanId: workshopId, proposedPrice: "100", proposedCompletionDays: 10, status: "ACCEPTED",
+    } });
+    const assignment = await prisma.orderAssignment.create({ data: {
+        quotationRequestId: quote.id, artisanId: workshopId, bidId: bid.id, allocatedQuantity: 3, agreedPrice: "100", status: "IN_PRODUCTION",
+    } });
+    return { quoteId: quote.id, orderAssignmentId: assignment.id };
+}
+
+test("#69 wholesale, unfinished and cancelled lots cover nothing, and open lots are reported apart", async () => {
+    const product = await newProduct("Lụa ngoài phủ");
+    const { quoteId, orderAssignmentId } = await wholesaleAssignment();
+    const assigned = await coveredLot(prisma, product.id, 3, { orderAssignmentId, startedAt: new Date("2030-01-01") });
+    await coveredLot(prisma, product.id, 2, { orderAssignmentId, status: "IN_PROGRESS", completedAt: null });
+    await newLot(product);
+    const gone = await coveredLot(prisma, product.id, 4);
+    expect(await call(`/traceability/batches/${gone.id}/cancel`, { body: { reason } }), 200);
+    assert.equal(await buyable(product), 0);
+    let row = await ownRow(product);
+    assert.deepEqual([row.stockQuantity, row.coveredQuantity, row.recordingQuantity], [10, 0, 6]);
+    await coveredLot(prisma, product.id, 7);
+    assert.equal(await buyable(product), 7);
+    row = await ownRow(product);
+    // Only 3 units are not covered yet, however many the open lot holds.
+    assert.deepEqual([row.coveredQuantity, row.recordingQuantity], [7, 3]);
+
+    // #71: the board needs the earliest stage date to decide whether to show the start date.
+    const admin = await account("ADMIN");
+    const quotes = expect(await call("/wholesale/admin/quotes?status=ALL&limit=50", { token: admin.token }), 200);
+    const shown = quotes.find(quote => quote.id === quoteId).assignments[0].batches.find(batch => batch.id === assigned.id);
+    assert.equal(shown.logs.length, 1);
+    assert.ok(Date.parse(shown.logs[0].loggedAt) < Date.parse(shown.startedAt));
+});
+
+test("#69 a unique piece needs a journal and returns to sale exactly once", async () => {
+    const product = await newProduct("Lụa độc bản", 1);
+    await prisma.product.update({ where: { id: product.id }, data: { isUniquePiece: true } });
+    const buyer = await account("BUYER");
+    assert.equal(await buyable(product), 0);
+    expect(await put(buyer, product, 1), 409, "INSUFFICIENT_STOCK");
+    await coveredLot(prisma, product.id, 1);
+    expect(await put(buyer, product, 1), 200);
+    const order = expect(await checkout(buyer, [[product, 1]]), 201);
+    assert.deepEqual([await stockOf(product), await buyable(product)], [0, 0]);
+    expect(await cancel(buyer, order), 200);
+    expect(await cancel(buyer, order), 409);
+    assert.deepEqual([await stockOf(product), await buyable(product)], [1, 1]);
+});
+
+test("#69 workshop cancel, board cancel, payment expiry and refund each return stock and coverage once", async () => {
+    const product = await newProduct("Lụa hoàn");
+    const lot = await coveredLot(prisma, product.id, 6);
+    const [buyer, admin] = [await account("BUYER"), await account("ADMIN")];
+    const state = async () => [await stockOf(product), await buyable(product), await prisma.retailItemLot.count({ where: { batchId: lot.id } })];
+    const held = [4, 0, 1], returned = [10, 6, 0];
+    const place = async method => {
+        expect(await put(buyer, product, 6), 200);
+        const order = expect(await checkout(buyer, [[product, 6]], method), 201);
+        assert.deepEqual(await state(), held);
+        return order;
+    };
+    const setStatus = (path, who) => call(path + "/status", { token: who.token, method: "PATCH", body: { status: "CANCELLED" } });
+    const ipn = body => call("/payments/mock/ipn", { token: null, body, headers: { "x-mock-signature": signMockEvent(body, process.env.MOCK_PAYMENT_SECRET) } });
+
+    let order = await place();
+    const part = `/retail/orders/${order.id}/workshops/${workshopId}`;
+    expect(await setStatus(part, artisan), 200);
+    expect(await setStatus(part, artisan), 409);
+    expect(await setStatus(`/retail/orders/${order.id}`, admin), 409);
+    assert.deepEqual(await state(), returned);
+
+    order = await place();
+    expect(await setStatus(`/retail/orders/${order.id}`, admin), 200);
+    expect(await setStatus(`/retail/orders/${order.id}`, admin), 409);
+    expect(await setStatus(`/retail/orders/${order.id}/workshops/${workshopId}`, artisan), 409);
+    assert.deepEqual(await state(), returned);
+
+    const event = placed => ({ reference: placed.paymentAttempt.reference, orderId: placed.id, amount: "600", currency: "VND", status: "PAID", transactionId: randomUUID() });
+    order = await place("VNPAY");
+    await prisma.retailPaymentAttempt.update({ where: { reference: order.paymentAttempt.reference }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+    await expireMockPayments();
+    await expireMockPayments();
+    expect(await ipn(event(order)), 409);
+    expect(await setStatus(`/retail/orders/${order.id}`, admin), 409);
+    assert.deepEqual(await state(), returned);
+
+    order = await place("VNPAY");
+    const paid = event(order);
+    expect(await ipn(paid), 200);
+    const refund = { ...paid, status: "REFUNDED", transactionId: randomUUID(), refundReference: randomUUID(), artisanId: workshopId };
+    expect(await ipn(refund), 200);
+    expect(await ipn(refund), 200);
+    expect(await setStatus(`/retail/orders/${order.id}`, admin), 409);
+    assert.deepEqual(await state(), returned);
+});
+
+// The lot change takes its snapshot first, but reads only after the checkout committed: the
+// stale snapshot shows nothing allocated, so only serializability stops an oversell.
+async function saleFirst(change, sale) {
+    const transaction = prisma.$transaction;
+    const snapshot = Promise.withResolvers(), sold = Promise.withResolvers();
+    let entered = 0;
+    prisma.$transaction = (work, options) => options?.isolationLevel !== "Serializable"
+        ? transaction.call(prisma, work, options)
+        : transaction.call(prisma, async tx => {
+            if (++entered === 1) {
+                await tx.$queryRaw`SELECT 1`;
+                snapshot.resolve();
+                await sold.promise;
+            }
+            return work(tx);
+        }, options);
+    try {
+        const changing = change();
+        await snapshot.promise;
+        const order = await sale();
+        sold.resolve();
+        return [order, await changing];
+    } finally {
+        prisma.$transaction = transaction;
+    }
+}
+
+for (const change of ["reduce", "cancel"]) {
+    test(`#69 a checkout racing a lot ${change}: no oversell and no partial order`, async () => {
+        for (const saleWins of [false, true]) {
+            const [kept, contested] = [await newProduct("Lụa đua giữ"), await newProduct("Lụa đua")];
+            const buyer = await account("BUYER");
+            const other = await coveredLot(prisma, kept.id, 1);
+            const lot = await coveredLot(prisma, contested.id, 2);
+            expect(await put(buyer, kept, 1), 200);
+            expect(await put(buyer, contested, 2), 200);
+            const sale = () => checkout(buyer, [[kept, 1], [contested, 2]]);
+            const edit = () => change === "reduce"
+                ? call(`/traceability/batches/${lot.id}`, { method: "PATCH", body: { totalQuantity: 1, reason } })
+                : call(`/traceability/batches/${lot.id}/cancel`, { body: { reason } });
+            const [order, changed] = saleWins ? await saleFirst(edit, sale) : await overlapping([sale, edit]);
+            assert.deepEqual([order.status, changed.status], saleWins ? [201, 409] : [409, 200], JSON.stringify([order.json?.error, changed.json?.error]));
+
+            const after = await prisma.productBatch.findUniqueOrThrow({ where: { id: lot.id } });
+            assert.deepEqual([after.totalQuantity, after.status], saleWins ? [2, "COMPLETED"]
+                : change === "cancel" ? [2, "CANCELLED"] : [1, "COMPLETED"]);
+            const allocated = async batchId => (await prisma.retailItemLot.aggregate({ where: { batchId }, _sum: { quantity: true } }))._sum.quantity ?? 0;
+            assert.deepEqual([await allocated(other.id), await allocated(lot.id)], saleWins ? [1, 2] : [0, 0]);
+            assert.deepEqual([await stockOf(kept), await stockOf(contested)], saleWins ? [9, 8] : [10, 10]);
+            assert.equal(await prisma.retailOrder.count({ where: { buyerId: buyer.id } }), saleWins ? 1 : 0);
+        }
+    });
+}
