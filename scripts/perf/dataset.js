@@ -55,20 +55,28 @@ function dataset(run, count) {
             createdAt: new Date(Date.UTC(2026, 0, 1) - i * 1000),
         };
     });
-    return { users, artisans, categories, products };
+    // Only stock covered by a completed lot can be filtered as in stock or added to the cart.
+    const batches = products.map((product, i) => ({
+        id: id("batch", i), productId: product.id, batchCode: product.slug, qrCodeUrl: "/trace/batch/" + product.slug,
+        totalQuantity: product.stockQuantity, status: "COMPLETED", completedAt: new Date(Date.UTC(2026, 0, 1)),
+        startedAt: new Date(Date.UTC(2026, 0, 1)),
+    }));
+    return { users, artisans, categories, products, batches };
 }
 
-async function seed(tx, { users, artisans, categories, products }) {
+async function seed(tx, { users, artisans, categories, products, batches }) {
     if (await tx.user.count() || await tx.artisanProfile.count() || await tx.category.count() || await tx.product.count()) {
         throw new Error("Expected an empty migrated database. Clean this run before seeding again.");
     }
     await tx.user.createMany({ data: users });
     await tx.artisanProfile.createMany({ data: artisans });
     await tx.category.createMany({ data: categories });
-    return tx.product.createMany({ data: products });
+    const result = await tx.product.createMany({ data: products });
+    await tx.productBatch.createMany({ data: batches });
+    return result;
 }
 
-async function clean(tx, { users, artisans, categories, products }) {
+async function clean(tx, { users, artisans, categories, products, batches }) {
     // Refuse to cascade into unrelated records, including carts, reviews and audit logs.
     async function remove(model, rows, guard) {
         const where = { id: { in: rows.map(row => row.id) } };
@@ -82,6 +90,7 @@ async function clean(tx, { users, artisans, categories, products }) {
     await tx.productSlugAlias.deleteMany({
         where: { productId: { in: products.map(row => row.id) }, slug: { in: products.map(row => row.slug) } },
     });
+    await remove(tx.productBatch, batches, { retailLots: empty, logs: empty });
     const result = await remove(tx.product, products, { cartItems: empty, reviews: empty, slugAliases: empty });
     await remove(tx.category, categories, { products: empty });
     await remove(tx.artisanProfile, artisans, { certificates: empty, reviews: empty, bids: empty });
