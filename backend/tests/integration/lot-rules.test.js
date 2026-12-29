@@ -388,6 +388,8 @@ test("#69 workshop cancel, board cancel, payment expiry and refund each return s
     await prisma.retailPaymentAttempt.update({ where: { reference: order.paymentAttempt.reference }, data: { expiresAt: new Date(Date.now() - 60_000) } });
     await expireMockPayments();
     await expireMockPayments();
+    // Before any callback: the sweeper alone returned the stock, since a late IPN also expires the attempt.
+    assert.deepEqual(await state(), returned);
     expect(await ipn(event(order)), 409);
     expect(await setStatus(`/retail/orders/${order.id}`, admin), 409);
     assert.deepEqual(await state(), returned);
