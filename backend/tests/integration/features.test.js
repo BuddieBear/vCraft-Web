@@ -404,12 +404,13 @@ test("artisan, production, administration, media and retail APIs", async () => {
         const adminWorkshopPath = `/admin/artisans/${newArtisan.json.data.artisanProfile.id}`;
         const decideWorkshop = body => request(adminWorkshopPath + "/verification", { method: "PATCH", token: admin, body });
         const currentProof = async () => (await request(adminWorkshopPath, { token: admin })).json.data;
+        const approvalNotes = { basis: "Checked the test workshop", exceptionReason: "Test coordinates are outside the village" };
         assert.equal((await request("/artisans/me", { method: "PATCH", token: other, body: { expectedVersion: (await request("/artisans/me", { token: other })).json.data?.reviewVersion ?? 0, artisanTitle: "Nghệ nhân" } })).status, 200);
-        assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: proof.json.data.reviewVersion })).json.error.code, "STALE_WORKSHOP_REVIEW");
+        assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: proof.json.data.reviewVersion, ...approvalNotes })).json.error.code, "STALE_WORKSHOP_REVIEW");
         assert.equal((await decideWorkshop({ status: "REJECTED", expectedVersion: (await currentProof()).reviewVersion, reason: "Bổ sung chứng từ" })).status, 204);
         assert.ok((await request("/admin/artisans?status=REJECTED", { token: admin })).json.data.some(row => row.id === newArtisan.json.data.artisanProfile.id && row.rejectionReason === "Bổ sung chứng từ"));
         assert.equal((await request("/artisans/me/resubmit", { method: "POST", token: other })).json.data.verificationStatus, "PENDING");
-        assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: (await currentProof()).reviewVersion })).status, 204);
+        assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: (await currentProof()).reviewVersion, ...approvalNotes })).status, 204);
         const publicWorkshopPath = `/artisans/${newArtisan.json.data.artisanProfile.id}`;
         const original = (await request(publicWorkshopPath)).json.data;
         assert.equal((await request("/artisans/me", { method: "PATCH", token: other, body: { expectedVersion: (await request("/artisans/me", { token: other })).json.data?.reviewVersion ?? 0, address: "New verified address" } })).status, 200);
@@ -417,7 +418,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.ok((await request("/admin/artisans?status=IDENTITY_REVIEW", { token: admin })).json.data.some(row => row.id === original.id));
         const newProof = await currentProof();
         assert.equal(newProof.pendingIdentity.address, "New verified address");
-        assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: newProof.reviewVersion })).status, 204);
+        assert.equal((await decideWorkshop({ status: "APPROVED", expectedVersion: newProof.reviewVersion, ...approvalNotes })).status, 204);
         assert.equal((await request(publicWorkshopPath)).json.data.address, "New verified address");
         const openWorkshopList = await request("/artisans?storefront=true");
         assert.equal(openWorkshopList.status, 200);

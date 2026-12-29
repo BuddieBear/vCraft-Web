@@ -93,7 +93,7 @@ test("Task 1.2: guests can access public pages and APIs while retail mutations r
         const approved = await api(`/admin/artisans/${workshopId}/verification`, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: issued.json.data.artisanProfile.reviewVersion },
+            body: { status: "APPROVED", expectedVersion: issued.json.data.artisanProfile.reviewVersion, basis: "Checked the test workshop", exceptionReason: "Test coordinates are outside the village" },
         });
         assert.equal(approved.status, 204);
 

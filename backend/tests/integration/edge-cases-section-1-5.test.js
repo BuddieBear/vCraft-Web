@@ -185,13 +185,13 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/admin/artisans/${pendingItem.id}/verification`, 204, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: initialVersion },
+            body: { status: "APPROVED", expectedVersion: initialVersion, basis: "Checked the test workshop" },
         });
         // Tab 2 tries stale expectedVersion -> 409
         const staleVerify = await assertStatus(`/admin/artisans/${pendingItem.id}/verification`, 409, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: initialVersion },
+            body: { status: "APPROVED", expectedVersion: initialVersion, basis: "Checked the test workshop" },
         });
         assert.match(staleVerify.body.error.message, /thay đổi|xử lý/i);
 

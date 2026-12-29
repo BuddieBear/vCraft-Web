@@ -85,8 +85,8 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | GET | `/admin/analytics/export` | ADMIN; tải báo cáo tổng hợp (`format`: `csv` hoặc `json`, `days`: `7`/`30`/`90`/`365`), trả `Content-Disposition: attachment`. |
 | GET, POST | `/admin/artisans` | ADMIN; lọc `status` theo `PENDING`, `APPROVED`, `SUSPENDED`, `REJECTED` hoặc `IDENTITY_REVIEW`, hoặc cấp tài khoản nghệ nhân (có thể kèm `username` tùy chọn 3–32 ký tự) với hồ sơ `PENDING`. |
 | GET | `/admin/artisans/pending` | ADMIN; danh sách hồ sơ chờ duyệt. |
-| GET | `/admin/artisans/:id` | ADMIN; thông tin hồ sơ, ảnh xưởng và chứng nhận, gồm cả hồ sơ chờ duyệt. |
-| PATCH | `/admin/artisans/:id/verification` | ADMIN gửi `expectedVersion` lấy từ `reviewVersion` của bản hồ sơ đã xem. `status: "REJECTED"` cần kèm `reason`. |
+| GET | `/admin/artisans/:id` | ADMIN; thông tin hồ sơ, ảnh xưởng và chứng nhận, gồm cả hồ sơ chờ duyệt. `areaCheck` (`outsideArea`, `distanceKm`, `radiusKm`, `warning`) tính trên tọa độ sẽ công khai nếu duyệt. `latestDecision`, `latestApproval` (người, thời điểm, `basis`, `exceptionReason`, `reason`) chỉ trả ở đây; `basis: null` nghĩa là chưa ghi căn cứ. |
+| PATCH | `/admin/artisans/:id/verification` | ADMIN gửi `expectedVersion` lấy từ `reviewVersion` của bản hồ sơ đã xem. `status: "REJECTED"` cần kèm `reason`. `status: "APPROVED"` cần kèm `basis` (5–500 ký tự). Tọa độ cách điểm làng Nha Xá (20.663089, 106.015528) quá 5 km còn cần `exceptionReason` (5–500 ký tự), thiếu thì trả `400 OUTSIDE_AREA_EXCEPTION_REQUIRED`. |
 | PATCH | `/admin/artisans/:id/suspension` | ADMIN; `isSuspended: true` để đình chỉ, `false` để mở lại xưởng đã duyệt. |
 
 Không gửi `userId` trong body: API lấy danh tính và vai trò từ token đã kiểm tra. Các URL ảnh trong các body nêu trên phải là HTTP hoặc HTTPS. Xung đột trạng thái, bản ghi trùng hoặc tồn kho trả `409`; xác thực và phân quyền trả `401` và `403`. Giao dịch serializable có thể thất bại khi cạnh tranh: người dùng nên tải lại giỏ trước khi thử checkout lần nữa.

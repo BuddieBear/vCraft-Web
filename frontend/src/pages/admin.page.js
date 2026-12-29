@@ -11,6 +11,7 @@ import { sitePaths } from "../site-paths.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
+import { formatDateTimeVN, formatNumberVN } from "../data/formatters.js";
 import { captureDetails, preserveScroll, readListPages, restoreDetails } from "../components/partial-updates.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
@@ -97,6 +98,47 @@ function renderIdentityDiffTable(workshop) {
   return section;
 }
 
+const reviewDecisionLabels = {
+  ARTISAN_APPROVED: "Duyệt hồ sơ",
+  ARTISAN_IDENTITY_APPROVED: "Duyệt thay đổi định danh",
+  ARTISAN_REJECTED: "Từ chối hồ sơ",
+  ARTISAN_IDENTITY_REJECTED: "Từ chối thay đổi định danh",
+};
+
+function decisionRows(decision) {
+  const approved = decision.action.endsWith("APPROVED");
+  return [
+    ["Quyết định", reviewDecisionLabels[decision.action] ?? decision.action],
+    ["Người quyết định", decision.decidedBy ?? "Không còn thông tin tài khoản"],
+    ["Thời điểm", formatDateTimeVN(decision.decidedAt)],
+    approved ? ["Căn cứ duyệt", decision.basis ?? "Chưa ghi căn cứ"] : ["Lý do từ chối", decision.reason],
+    ...(decision.exceptionReason ? [["Lý do ngoại lệ", decision.exceptionReason]] : []),
+    ...(decision.outsideArea ? [["Khoảng cách khi duyệt", `${formatNumberVN(decision.distanceKm)} km từ làng Nha Xá`]] : []),
+  ];
+}
+
+// Board-only record of the latest decision; an approved profile without a recorded basis says so.
+function renderDecisionHistory(workshop) {
+  const { latestDecision, latestApproval } = workshop;
+  const approved = workshop.verificationStatus === "APPROVED";
+  if (!latestDecision && !approved) return [];
+  const rows = latestDecision ? decisionRows(latestDecision) : [];
+  if (approved && !latestDecision?.action.endsWith("APPROVED")) {
+    rows.push(...(latestApproval ? decisionRows(latestApproval) : [["Căn cứ duyệt", "Chưa ghi căn cứ"]]));
+  }
+  const heading = document.createElement("h4");
+  heading.textContent = "Quyết định gần nhất của Ban quản lý";
+  const list = document.createElement("dl");
+  for (const [label, value] of rows) {
+    const term = document.createElement("dt");
+    const detail = document.createElement("dd");
+    term.textContent = label;
+    detail.textContent = value || "Chưa cung cấp";
+    list.append(term, detail);
+  }
+  return [heading, list];
+}
+
 export function renderEvidence(target, workshop) {
   target.replaceChildren();
   const info = document.createElement("dl");
@@ -151,9 +193,17 @@ export function renderEvidence(target, workshop) {
     item.textContent = "Xưởng chưa cung cấp chứng nhận.";
     list.append(item);
   }
-  const blocks = [info];
+  const blocks = [];
+  const { areaCheck } = workshop;
+  if (areaCheck?.outsideArea) {
+    const warning = document.createElement("p");
+    warning.className = "admin-area-warning";
+    warning.textContent = `${areaCheck.warning}. ${workshop.pendingIdentity ? "Tọa độ đề nghị" : "Tọa độ hồ sơ"} cách làng Nha Xá khoảng ${formatNumberVN(areaCheck.distanceKm)} km (ngưỡng ${areaCheck.radiusKm} km). Đây chưa phải kết luận về tính xác thực của hồ sơ.`;
+    blocks.push(warning);
+  }
+  blocks.push(info);
   if (workshop.pendingIdentity) blocks.push(renderIdentityDiffTable(workshop));
-  blocks.push(heading, gallery.childElementCount ? gallery : missing, certificates, list);
+  blocks.push(...renderDecisionHistory(workshop), heading, gallery.childElementCount ? gallery : missing, certificates, list);
   target.append(...blocks);
 }
 
@@ -189,7 +239,13 @@ function reviewPanel(item, decide, listStatus, mutations) {
         }
         const form = document.createElement("form");
         form.className = "account-form";
-        form.innerHTML = `<label>Lý do từ chối<textarea name="reason" required maxlength="2000"></textarea></label>
+        const flagged = Boolean(data.areaCheck?.outsideArea);
+        form.innerHTML = `<div class="account-field">
+            <label>Căn cứ duyệt<textarea name="basis" maxlength="500" aria-describedby="basis-hint-${encodeURIComponent(item.id)}"></textarea></label>
+            <span class="field-hint" id="basis-hint-${encodeURIComponent(item.id)}">Bắt buộc khi duyệt (5–500 ký tự): Ban quản lý đã kiểm tra những gì. Chỉ Ban quản lý xem được.</span>
+          </div>
+          ${flagged ? '<label>Lý do ngoại lệ (ngoài khu vực Nha Xá)<textarea name="exceptionReason" maxlength="500"></textarea></label>' : ""}
+          <label>Lý do từ chối<textarea name="reason" required maxlength="2000"></textarea></label>
           <div class="trade-toolbar">
             <button class="button button-primary" type="submit" value="APPROVED" formnovalidate>${data.pendingIdentity ? "Duyệt thay đổi" : "Duyệt hồ sơ"}</button>
             <button class="button button-danger-outline" type="submit" value="REJECTED">${data.pendingIdentity ? "Từ chối thay đổi" : "Từ chối"}</button>
@@ -205,13 +261,22 @@ function reviewPanel(item, decide, listStatus, mutations) {
             showFormErrors(form, [{ name: "reason", message: "Nhập lý do từ chối để xưởng có thể bổ sung hồ sơ." }]);
             return;
           }
+          const basis = form.elements.namedItem("basis").value.trim();
+          const exceptionReason = flagged ? form.elements.namedItem("exceptionReason").value.trim() : "";
+          if (decision === "APPROVED") {
+            const errors = [];
+            if (basis.length < 5) errors.push({ name: "basis", message: "Ghi căn cứ duyệt từ 5 đến 500 ký tự: Ban quản lý đã kiểm tra những gì." });
+            if (flagged && exceptionReason.length < 5) errors.push({ name: "exceptionReason", message: "Ghi lý do ngoại lệ từ 5 đến 500 ký tự." });
+            if (showFormErrors(form, errors)) return;
+          }
           const restoreFocus = keepFocus(status, listStatus);
           let shouldRestoreFocus = true;
           const buttons = [...form.querySelectorAll('button[type="submit"]')];
           const trigger = event.submitter ?? buttons.find(button => button.value === decision);
           try {
             await mutations.run(trigger, () => decide({
-              status: decision, expectedVersion: data.reviewVersion, ...(decision === "REJECTED" && { reason }),
+              status: decision, expectedVersion: data.reviewVersion,
+              ...(decision === "REJECTED" ? { reason } : { basis, ...(flagged && { exceptionReason }) }),
             }), {
               lockControls: buttons, inert: form,
               pendingLabel: decision === "APPROVED" ? "Đang duyệt…" : "Đang từ chối…",

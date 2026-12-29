@@ -114,6 +114,25 @@ export function findArtisanForReview(id) {
     });
 }
 
+/** Quyết định duyệt/từ chối trong audit log; chỉ trả cho Ban quản lý (#74). */
+export async function findReviewDecisions(id) {
+    const latest = actions => prisma.auditLog.findFirst({
+        where: { targetTable: "artisan_profiles", targetRecordId: id, action: { in: actions } },
+        select: { action: true, createdAt: true, metadata: true, user: { select: { fullName: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const approvals = ["ARTISAN_APPROVED", "ARTISAN_IDENTITY_APPROVED"];
+    const [decision, approval] = await Promise.all([
+        latest([...approvals, "ARTISAN_REJECTED", "ARTISAN_IDENTITY_REJECTED"]), latest(approvals),
+    ]);
+    const shape = row => row && {
+        action: row.action, decidedAt: row.createdAt, decidedBy: row.user?.fullName ?? null,
+        basis: row.metadata?.basis ?? null, exceptionReason: row.metadata?.exceptionReason ?? null, reason: row.metadata?.reason ?? null,
+        outsideArea: row.metadata?.outsideArea ?? null, distanceKm: row.metadata?.distanceKm ?? null,
+    };
+    return { latestDecision: shape(decision), latestApproval: shape(approval) };
+}
+
 export function findOwnWorkshop(userId) {
     return prisma.$transaction(async tx => {
         const workshop = await tx.artisanProfile.findFirst({

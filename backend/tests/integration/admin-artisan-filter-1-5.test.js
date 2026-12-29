@@ -121,7 +121,7 @@ test("admin artisan search, status tabs, counters, pagination, and mutations", a
             const result = await request(`/admin/artisans/${workshop.id}/verification`, {
                 method: "PATCH",
                 token: adminToken,
-                body: { status: "APPROVED", expectedVersion: detail.json.data.reviewVersion },
+                body: { status: "APPROVED", expectedVersion: detail.json.data.reviewVersion, basis: "Checked the test workshop" },
             });
             assert.equal(result.status, 204);
         }
@@ -201,7 +201,7 @@ test("admin artisan search, status tabs, counters, pagination, and mutations", a
         const pendingDetail = await request(`/admin/artisans/${pending.id}`, { token: adminToken });
         assert.equal((await request(`/admin/artisans/${pending.id}/verification`, {
             method: "PATCH", token: adminToken,
-            body: { status: "APPROVED", expectedVersion: pendingDetail.json.data.reviewVersion },
+            body: { status: "APPROVED", expectedVersion: pendingDetail.json.data.reviewVersion, basis: "Checked the test workshop" },
         })).status, 204);
         const pendingAfter = await list(`status=PENDING&q=${qMutation}`);
         assert.equal(pendingBefore.data.length, 1);

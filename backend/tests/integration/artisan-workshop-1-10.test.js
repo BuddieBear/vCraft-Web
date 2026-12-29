@@ -112,7 +112,8 @@ test("workshop review, editing, certificates and product publishing respect arti
         async function review(decision, reason) {
             const { reviewVersion } = await own();
             result(await call(reviewPath + "/verification", {
-                method: "PATCH", token: admin, body: { status: decision, expectedVersion: reviewVersion, reason },
+                method: "PATCH", token: admin, body: { status: decision, expectedVersion: reviewVersion, reason,
+                    ...(decision === "APPROVED" && { basis: "Checked the test workshop", exceptionReason: "Test coordinates are outside the village" }) },
             }), 204);
         }
         async function suspend(isSuspended) {

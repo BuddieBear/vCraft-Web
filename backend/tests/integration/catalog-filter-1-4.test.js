@@ -56,7 +56,7 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
         const approved = await request(`/admin/artisans/${workshopId}/verification`, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: issued.body.data.artisanProfile.reviewVersion },
+            body: { status: "APPROVED", expectedVersion: issued.body.data.artisanProfile.reviewVersion, basis: "Checked the test workshop", exceptionReason: "Test coordinates are outside the village" },
         });
         assert.equal(approved.status, 204);
         const approvalAuditLogs = await prisma.auditLog.findMany({

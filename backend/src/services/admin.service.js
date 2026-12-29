@@ -3,7 +3,8 @@ import { csvRow } from "./csv.js";
 import { createArtisanAccount, listAdminArtisans, listAdminArtisansWithCounts, decideArtisan, setArtisanSuspension } from "../repositories/users.repository.js";
 import { getAdminAnalyticsSnapshot } from "../repositories/admin-analytics.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { findArtisanForReview } from "../repositories/artisans.repository.js";
+import { findArtisanForReview, findReviewDecisions } from "../repositories/artisans.repository.js";
+import { checkVillageArea, NHA_XA_AREA_RADIUS_KM, OUTSIDE_AREA_WARNING } from "../data/village-area.js";
 import { normalizeUsername, validatePassword } from "./auth.service.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { retailStatusLabel } from "../../../frontend/src/data/retail-status.js";
@@ -33,7 +34,12 @@ export async function managedArtisansWithCounts({ page, limit, status = "PENDING
 export async function artisanReviewDetails(id) {
     const workshop = await findArtisanForReview(id);
     if (!workshop) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy hồ sơ xưởng.");
-    return workshop;
+    const area = checkVillageArea(workshop.verificationStatus === "APPROVED" ? { ...workshop, ...workshop.pendingIdentity } : workshop);
+    return {
+        ...workshop,
+        areaCheck: { ...area, radiusKm: NHA_XA_AREA_RADIUS_KM, warning: area.outsideArea ? OUTSIDE_AREA_WARNING : null },
+        ...await findReviewDecisions(id),
+    };
 }
 
 export async function reviewArtisan(adminId, id, decision) {

@@ -257,7 +257,7 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         const approveRes = await request(`/admin/artisans/${formulaArtisanId}/verification`, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: reviewInfo.body.data.reviewVersion },
+            body: { status: "APPROVED", expectedVersion: reviewInfo.body.data.reviewVersion, basis: "Checked the test workshop" },
         });
         assert.equal(approveRes.status, 204);
 

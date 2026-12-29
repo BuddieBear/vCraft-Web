@@ -222,6 +222,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("lot-rules", fileURLToPath(new URL("./lot-rules.test.js", import.meta.url)));
         runTestSuite("phase5-reviews", fileURLToPath(new URL("./phase5-reviews.test.js", import.meta.url)));
         runTestSuite("phase5-workshop-review", fileURLToPath(new URL("./phase5-workshop-review.test.js", import.meta.url)));
+        runTestSuite("workshop-approval-basis", fileURLToPath(new URL("./workshop-approval-basis.test.js", import.meta.url)));
         runTestSuite("phase5-news-draft", fileURLToPath(new URL("./phase5-news-draft.test.js", import.meta.url)));
         runTestSuite("phase5-admin-ops", fileURLToPath(new URL("./phase5-admin-ops.test.js", import.meta.url)));
         runTestSuite("bank-transfer-p7", fileURLToPath(new URL("./bank-transfer-p7.test.js", import.meta.url)));

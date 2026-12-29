@@ -38,6 +38,8 @@ function validationFields(issues) {
         if (name === "maxQuantity") message = bidCapacityError;
         if (name === "earliestStartDate") message = bidStartDateError;
         if (name === "reason" && issue.code === "custom") message = declineReasonError;
+        if (name === "basis") message = "Ghi căn cứ duyệt từ 5 đến 500 ký tự: Ban quản lý đã kiểm tra những gì.";
+        if (name === "exceptionReason") message = "Ghi lý do ngoại lệ từ 5 đến 500 ký tự.";
         if (name === "latitude") message = vietnamLatitudeError;
         if (name === "longitude") message = vietnamLongitudeError;
         if (name === "proposedPrice") message = bidPriceError;

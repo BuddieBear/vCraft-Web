@@ -57,8 +57,9 @@ const newArtisan = z.object({
 }).strict();
 router.post("/artisans", validate({ body: newArtisan }), async (req, res) => res.status(201).json({ data: await issueArtisan(req.user.id, req.validatedBody) }));
 const reviewVersion = z.number().int().nonnegative().max(2147483647);
+const approvalNote = z.string().trim().min(5).max(500);
 const decision = z.discriminatedUnion("status", [
-    z.object({ status: z.literal("APPROVED"), expectedVersion: reviewVersion }).strict(),
+    z.object({ status: z.literal("APPROVED"), expectedVersion: reviewVersion, basis: approvalNote, exceptionReason: approvalNote.optional() }).strict(),
     z.object({ status: z.literal("REJECTED"), expectedVersion: reviewVersion, reason: z.string().trim().min(1).max(2000) }).strict(),
 ]);
 router.patch("/artisans/:id/verification", validate({ params: byId, body: decision }), async (req, res) => { await reviewArtisan(req.user.id, req.validatedParams.id, req.validatedBody); res.status(204).end(); });
