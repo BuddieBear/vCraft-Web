@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setToken } from "../src/api/http.js";
 import { buyerQuoteView } from "../src/pages/wholesale/buyer.js";
+import { reloadedMessage } from "../src/pages/wholesale.page.js";
 import { findReferenceProduct, workshopReferences } from "../../backend/src/data/workshop-references.js";
 
 class Element extends EventTarget {
@@ -183,6 +184,13 @@ test("a QUOTE_CHANGED refusal is not followed by a request to reload the reloade
     error: { code: "QUOTE_CHANGED", message },
   }, { status: 409 }));
   await assert.rejects(quote.action("Gửi Ban quản lý điều phối").action(), error => error.message === message);
+});
+
+test("after an automatic reload the buyer is told to check, not to reload again (#72)", () => {
+  const stale = { code: "QUOTE_CHANGED", message: "Yêu cầu đã thay đổi. Hãy tải lại để kiểm tra trước khi tiếp tục." };
+  assert.equal(reloadedMessage(stale), "Yêu cầu đã thay đổi. Hãy kiểm tra thông tin mới cập nhật trước khi tiếp tục.");
+  const dated = "Ngày giao dự kiến đã thay đổi. Hãy kiểm tra ngày giao mới rồi xác nhận lại.";
+  assert.equal(reloadedMessage({ code: "QUOTE_CHANGED", message: dated }), dated);
 });
 
 test("a saved details edit leaves unsaved attachments blocking both send actions", async t => {
