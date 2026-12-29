@@ -361,16 +361,23 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (isStandalone && options.canEditQuantity && isActiveBatch) {
     const isCompleted = batch.status === "COMPLETED";
     const minQuantity = Math.max(1, allocated);
+    // A finished lot can only shrink: more goods need their own lot and journal.
+    const maxQuantity = isCompleted ? batch.totalQuantity : 2147483647;
     const editDetails = document.createElement("details");
     editDetails.className = "trade-batch";
     const editSummary = document.createElement("summary");
     editSummary.textContent = "Điều chỉnh số lượng lô";
     editDetails.append(editSummary);
     const editForm = form(`
-      <label>Số lượng lô mới<input name="totalQuantity" type="number" min="${minQuantity}" max="2147483647" step="1" required></label>
-      ${isCompleted ? `<label>Lý do đính chính (ghi nhật ký kiểm toán)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>` : ""}`,
+      <label>Số lượng lô mới<input name="totalQuantity" type="number" min="${minQuantity}" max="${maxQuantity}" step="1" required></label>
+      ${isCompleted ? `<p class="field-hint">Lô đã hoàn thành chỉ giảm được số lượng, tối đa ${maxQuantity}. Làm thêm hàng thì tạo lô mới.</p>
+      <label>Lý do đính chính (ghi nhật ký kiểm toán)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>` : ""}`,
     "Lưu số lượng", async values => {
       const totalQuantity = Number(values.get("totalQuantity"));
+      if (isCompleted && totalQuantity > maxQuantity) {
+        const message = "Lô đã hoàn thành không tăng được số lượng. Hãy tạo lô mới.";
+        throw Object.assign(new Error(message), { fields: [{ name: "totalQuantity", message }] });
+      }
       if (!Number.isInteger(totalQuantity) || totalQuantity < minQuantity || totalQuantity > 2147483647) {
         const message = allocated > 0
           ? `Nhập số nguyên từ ${minQuantity} (không thấp hơn số đã phân bổ) đến 2.147.483.647.`
