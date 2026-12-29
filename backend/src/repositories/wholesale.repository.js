@@ -412,12 +412,21 @@ async function quoteTransition(tx, quote, operation, input) {
             action: "QUOTE_DRAFT_EDITED", audience: [] };
     }
     if (operation === "CANCEL") {
-        if (!["DRAFT", "PENDING_DISPATCH", ...biddingStates].includes(quote.status)) throw changedQuote();
-        const audience = await cancellationAudience(tx, quote);
-        await tx.bid.updateMany({ where: { quotationRequestId: quote.id, status: "SUBMITTED" },
+        const where = { quotationRequestId: quote.id };
+        // Until workshops are assigned, the buyer may still walk away from the ones they chose.
+        const unassigned = quote.status === "BUYER_ACCEPTED" && !await tx.orderAssignment.count({ where });
+        if (!unassigned && !["DRAFT", "PENDING_DISPATCH", ...biddingStates].includes(quote.status)) throw changedQuote();
+        // Once workshops are chosen, tell the same people as an approved closure: BQL and those workshops.
+        const audience = unassigned ? [
+            ...(await findActiveAdminUserIds(tx)).map(row => row.id),
+            ...await workshopUsers(tx, (await tx.bid.findMany({ where: { ...where, status: "ACCEPTED" },
+                select: { artisanId: true } })).map(row => row.artisanId)),
+        ] : await cancellationAudience(tx, quote);
+        await tx.bid.updateMany({ where: { ...where, status: { in: ["SUBMITTED", "ACCEPTED"] } },
             data: { status: "REJECTED", revision: { increment: 1 } } });
-        return { data: { status: "CANCELLED", cancelledFromDraft: quote.status === "DRAFT" },
-            audience, action: "QUOTE_CANCELLED", title: "Người mua đã hủy yêu cầu đặt sỉ" };
+        return { data: { status: "CANCELLED", cancelledFromDraft: quote.status === "DRAFT",
+            allocationProposal: databaseNull, closureProposal: databaseNull },
+        audience, action: "QUOTE_CANCELLED", title: "Người mua đã hủy yêu cầu đặt sỉ" };
     }
     if (operation === "ALLOCATE") return allocationResponse(tx, quote, input);
     const current = await interventionState(tx, quote);

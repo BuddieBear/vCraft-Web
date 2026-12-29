@@ -522,17 +522,6 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     panel.append(actions, pendingSelection);
     syncDraftActions();
   }
-  if (cancellableStatuses.includes(quote.status)) {
-    panel.append(button("Hủy yêu cầu", async () => {
-      await changeQuote("/cancel");
-      return { message: "Đã hủy yêu cầu." };
-    }, "button", { preserveOnConflict: quote.status === "DRAFT", confirm: {
-      title: "Hủy yêu cầu đặt sỉ?",
-      message: quote.status === "DRAFT" ? "Bản nháp sẽ bị hủy và các thay đổi chưa lưu sẽ bị bỏ."
-        : "Yêu cầu sẽ ngừng nhận báo giá. Bạn vẫn có thể xem lại lịch sử.",
-      confirmLabel: "Xác nhận hủy", cancelLabel: "Quay lại", tone: "danger",
-    } }));
-  }
   if (quote.status === "BUYER_ACCEPTED" && !quote.assignments.length && quote.closureProposal) {
     const proposal = paragraph("Đề xuất đóng yêu cầu · " + quote.closureProposal.reason);
     proposal.className = "quote-notes";
@@ -548,6 +537,20 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   if (quote.status === "BUYER_ACCEPTED" && !quote.assignments.length && !quote.closureProposal) {
     if (quote.allocationProposal) panel.append(allocationProposalView(quote, { form, changeQuote, signal }));
     else panel.append(paragraph("Đã chốt xưởng. Đang chờ Ban quản lý đề xuất chia số lượng."));
+  }
+  // With a closure proposal open, "Xác nhận đóng yêu cầu" above already cancels.
+  const awaitingSplit = quote.status === "BUYER_ACCEPTED" && !quote.assignments.length && !quote.closureProposal;
+  if (cancellableStatuses.includes(quote.status) || awaitingSplit) {
+    panel.append(button("Hủy yêu cầu", async () => {
+      await changeQuote("/cancel");
+      return { message: "Đã hủy yêu cầu." };
+    }, "button", { preserveOnConflict: quote.status === "DRAFT", confirm: {
+      title: "Hủy yêu cầu đặt sỉ?",
+      message: quote.status === "DRAFT" ? "Bản nháp sẽ bị hủy và các thay đổi chưa lưu sẽ bị bỏ."
+        : awaitingSplit ? "Các xưởng đã chốt và đề xuất chia số lượng (nếu có) sẽ bị hủy. Muốn đặt lại, bạn cần tạo yêu cầu mới."
+          : "Yêu cầu sẽ ngừng nhận báo giá. Bạn vẫn có thể xem lại lịch sử.",
+      confirmLabel: "Xác nhận hủy", cancelLabel: "Quay lại", tone: "danger",
+    } }));
   }
   if (quote.followUpReason) panel.append(paragraph("Ban quản lý theo dõi · " + quote.followUpReason));
   if (quote.status === "CANCELLED" && quote.closureReason) {

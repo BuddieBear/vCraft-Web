@@ -398,7 +398,7 @@ test("suspension permits a closure proposal that the buyer can approve or reject
         assert.equal(approved.revision, bidding.revision + 1);
         assert.equal(approved.closureProposal, null);
         assert.deepEqual(approved.assignments, []);
-        await request(buyer, "POST", cancelPath(id), { expectedVersion: approved.revision }, 409);
+        await request(buyer, "POST", cancelPath(id), { expectedVersion: bidding.revision }, 409);
         await request(admin, "POST", interventionPath(id), {
             action: "PROPOSE", expectedVersion: approved.revision, reason: "Availability changed",
         }, 409);
