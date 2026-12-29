@@ -22,6 +22,8 @@ const bidWorkshop = { select: {
     user: { select: { isActive: true, role: true } },
 } };
 const acceptedBidWorkshop = { artisan: { select: { userId: true, workshopName: true } } };
+// Split lines, late-delivery lists and assignments follow this order.
+const bidOrder = [{ createdAt: "asc" }, { id: "asc" }];
 const invalidField = (name, message) => new ApiError(400, "VALIDATION_ERROR", "Dữ liệu gửi lên không hợp lệ.", [{ name, message }]);
 export const invalidCutoff = () => invalidField("bidDeadline", bidDeadlineError);
 const staleBid = () => new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
@@ -451,7 +453,7 @@ async function allocationResponse(tx, quote, { approve, acknowledgeLateDelivery 
     const data = { allocationProposal: databaseNull };
     if (!approve) return { data, audience, action: "ALLOCATION_DECLINED", title: "Người mua từ chối đề xuất chia số lượng" };
     const { items, total } = quote.allocationProposal;
-    const bids = await tx.bid.findMany({ where: { ...where, status: "ACCEPTED" }, include: acceptedBidWorkshop });
+    const bids = await tx.bid.findMany({ where: { ...where, status: "ACCEPTED" }, orderBy: bidOrder, include: acceptedBidWorkshop });
     await lockEligibleWorkshops(tx, bids.map(bid => bid.artisanId));
     const terms = new Map(items.map(item => [item.bidId, item]));
     if (bids.length !== items.length || bids.some(bid => bid.revision !== terms.get(bid.id)?.bidRevision)) throw staleBid();
@@ -670,7 +672,7 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
         if (!quote || quote.buyerId !== userId || quote.status !== "ARTISANS_BIDDING") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (bidIds.length > quote.targetQuantity) throw new Error("Too many bids for the requested quantity");
-        const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, include: acceptedBidWorkshop });
+        const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, orderBy: bidOrder, include: acceptedBidWorkshop });
         if (bids.length !== bidIds.length) throw new Error("Invalid or unavailable bids");
         await lockEligibleWorkshops(tx, bids.map(row => row.artisanId));
         if (bids.some(bid => bid.revision !== (bidVersions ? bidVersions[bid.id] : 0))) {
@@ -758,7 +760,7 @@ export async function assignBids(userId, quoteId, allocations) {
         const existingCount = await tx.orderAssignment.count({ where: { quotationRequestId: quoteId } });
         if (existingCount > 0) throw new ApiError(409, "ALREADY_ASSIGNED", "Yêu cầu này đã được phân công cho các xưởng.");
         if (quote.allocationProposal) throw changedQuote();
-        const bids = await tx.bid.findMany({ where: { quotationRequestId: quoteId, status: "ACCEPTED" }, include: acceptedBidWorkshop });
+        const bids = await tx.bid.findMany({ where: { quotationRequestId: quoteId, status: "ACCEPTED" }, orderBy: bidOrder, include: acceptedBidWorkshop });
         if (!bids.length) throw new Error("Quote not found or invalid state");
         await lockEligibleWorkshops(tx, bids.map(row => row.artisanId));
         const terms = allocationTerms(quote, bids, allocations);
