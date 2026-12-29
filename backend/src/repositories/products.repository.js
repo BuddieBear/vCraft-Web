@@ -149,10 +149,19 @@ export async function createOwnedProduct(userId, data) {
         return tx.product.create({ data: { ...data, artisanId: workshop.id } });
     });
 }
-// The workshop sees how much of its stock has a completed journal (coveredQuantity).
+// The workshop sees how much of its stock has a completed journal (coveredQuantity)
+// and how much of the rest already sits in an open lot (recordingQuantity).
 export async function listOwnedProducts(userId, { skip, take }) {
     const products = await prisma.product.findMany({ where: { artisan: { userId, user: { isActive: true, role: "ARTISAN" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
-    return (await withBuyableQuantity(prisma, products)).map(({ buyableQuantity, ...product }) => ({ ...product, coveredQuantity: buyableQuantity }));
+    const open = await prisma.productBatch.groupBy({
+        by: ["productId"], where: { productId: { in: products.map(product => product.id) }, orderAssignmentId: null, status: "IN_PROGRESS" },
+        _sum: { totalQuantity: true },
+    });
+    const recording = new Map(open.map(row => [row.productId, row._sum.totalQuantity]));
+    return (await withBuyableQuantity(prisma, products)).map(({ buyableQuantity, ...product }) => ({
+        ...product, coveredQuantity: buyableQuantity,
+        recordingQuantity: Math.min(product.stockQuantity - buyableQuantity, recording.get(product.id) ?? 0),
+    }));
 }
 export async function replaceOwnedProduct(userId, id, { expectedStockQuantity, expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {

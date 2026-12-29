@@ -24,7 +24,7 @@ Các endpoint riêng yêu cầu `Authorization: Bearer <accessToken>`. Mỗi tok
 | GET | `/products` | Công khai; `page`, `limit`, `category`, `artisanId`, `q` tìm theo tên sản phẩm, xưởng, danh mục hoặc chất liệu (có hoặc không dấu tiếng Việt), `sort=asc` hoặc `desc` theo giá. |
 | GET | `/products/:slug`, `/products/by-slug/:slug` | Công khai; gồm giá, tồn kho, `buyableQuantity` (số lượng mua được) và điểm đánh giá. |
 | GET | `/categories` | Công khai; danh mục sản phẩm. |
-| GET, POST | `/products/mine`, `/products` | ARTISAN; xem sản phẩm của mình (kèm `coveredQuantity`: phần tồn kho đã có lô hoàn thành nhật ký), tạo sản phẩm của xưởng đã duyệt. Khi tạo hoặc sửa có thể gửi `productionSteps`, từ 1 đến 12 tên công đoạn theo thứ tự. |
+| GET, POST | `/products/mine`, `/products` | ARTISAN; xem sản phẩm của mình (kèm `coveredQuantity`: phần tồn kho đã có lô hoàn thành nhật ký; `recordingQuantity`: phần còn lại đang nằm trong lô sản xuất riêng chưa hoàn thành), tạo sản phẩm của xưởng đã duyệt. Khi tạo hoặc sửa có thể gửi `productionSteps`, từ 1 đến 12 tên công đoạn theo thứ tự. |
 | PUT, DELETE | `/products/:id` | ARTISAN sở hữu. Khi dùng PUT, gửi `expectedStockQuantity` và `expectedRevision` lấy từ sản phẩm lúc mở form. Tồn kho hoặc dữ liệu đã đổi trả `409`. Slug cũ vẫn mở được trang QR sản phẩm. |
 | GET | `/artisans` | Công khai; `page`, `limit`, `visitorsOnly=true` hoặc `false`. |
 | GET | `/artisans/reference`, `/artisans/reference/:slug` | Danh sách và chi tiết cơ sở tham khảo. Mỗi workshop trong danh sách có trường boolean `isOpenForVisitors`, cho biết cơ sở có mở cửa đón khách hay không. `location` có địa chỉ, giờ, liên hệ và tọa độ theo thông tin công bố. `areaPoint` đánh dấu vị trí khu vực cần xác nhận trước khi đến. |
