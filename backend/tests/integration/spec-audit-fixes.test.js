@@ -5,6 +5,7 @@ import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot } from "../lot-fixtures.js";
 
 const ONE_BY_ONE_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -229,6 +230,8 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             where: { isPublished: true, stockQuantity: { gt: 1 } },
             select: { id: true, price: true, saleUnit: true },
         });
+
+        await coveredLot(prisma, product.id, 2);
 
         async function createRetailOrder() {
             const cart = await request(`/retail/cart/${product.id}`, {

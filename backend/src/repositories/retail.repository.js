@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { restoreStock } from "./retail-stock.js";
+import { notCovered, openLots, withBuyableQuantity } from "./lot-coverage.js";
 import { openPaymentAttempt, invalidatePaymentAttempt } from "./payment.repository.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
@@ -37,29 +38,18 @@ function reserveStock(tx, product, quantity) {
 
 const lotDetails = { select: { quantity: true, batch: { select: { batchCode: true } } }, orderBy: { batch: { batchCode: "asc" } } };
 
-// Called after reserving product stock in the same serializable transaction.
-// Untracked stock remains sellable, but is never attributed to a made-up lot.
-async function allocateRetailLots(tx, productId, quantity) {
-    const batches = await tx.productBatch.findMany({
-        where: { productId, orderAssignmentId: null, status: "COMPLETED" },
-        orderBy: [{ completedAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, totalQuantity: true },
-    });
-    if (!batches.length) return [];
-    const allocations = await tx.retailItemLot.groupBy({
-        by: ["batchId"], where: { batchId: { in: batches.map(batch => batch.id) } },
-        _sum: { quantity: true },
-    });
-    const used = new Map(allocations.map(row => [row.batchId, row._sum.quantity]));
+// Called after reserving product stock in the same serializable transaction, so two checkouts
+// cannot take the same lot quantity. Every unit must come from a lot, or nothing is sold.
+async function allocateRetailLots(tx, product, quantity) {
     const lots = [];
-    for (const batch of batches) {
-        const take = Math.min(quantity, batch.totalQuantity - (used.get(batch.id) ?? 0));
-        if (take <= 0) continue;
-        lots.push({ batchId: batch.id, quantity: take });
-        quantity -= take;
-        if (!quantity) break;
+    let missing = quantity;
+    for (const { batchId, remaining } of (await openLots(tx, [product.id])).get(product.id) ?? []) {
+        const take = Math.min(missing, remaining);
+        lots.push({ batchId, quantity: take });
+        missing -= take;
+        if (!missing) return lots;
     }
-    return lots;
+    throw notCovered(product.name, quantity - missing, product.saleUnit);
 }
 
 function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: { include: { lots: lotDetails } }, fulfillments: fulfillmentWithWorkshop } }); }
@@ -73,8 +63,10 @@ export function setCartItem(userId, productId, quantity) {
         if (quantity === 0) return tx.cartItem.deleteMany({ where: { userId, productId } });
         const reduced = await tx.cartItem.updateMany({ where: { userId, productId, quantity: { gt: quantity } }, data: { quantity } });
         if (reduced.count) return tx.cartItem.findUniqueOrThrow({ where: { userId_productId: { userId, productId } } });
-        const product = await tx.product.findFirst({ where: { id: productId, isPublished: true, pricingMode: "FIXED", stockQuantity: { gte: quantity }, artisan: tradingWorkshop }, select: { id: true } });
+        const product = await tx.product.findFirst({ where: { id: productId, isPublished: true, pricingMode: "FIXED", stockQuantity: { gte: quantity }, artisan: tradingWorkshop }, select: { id: true, name: true, saleUnit: true, stockQuantity: true } });
         if (!product) throw new Error("Product is unavailable or has insufficient stock");
+        const [{ buyableQuantity }] = await withBuyableQuantity(tx, [product]);
+        if (buyableQuantity < quantity) throw notCovered(product.name, buyableQuantity, product.saleUnit);
         return tx.cartItem.upsert({ where: { userId_productId: { userId, productId } }, create: { userId, productId, quantity }, update: { quantity } });
     });
 }
@@ -110,8 +102,8 @@ export async function checkoutOrder(userId, details, confirmedItems, { buildTran
             const subtotal = product.price.mul(item.quantity);
             total = total.add(subtotal);
             if (total.gt("9999999999.99")) throw new Error("ORDER_TOTAL_TOO_LARGE");
-            const lots = await allocateRetailLots(tx, product.id, item.quantity);
-            lines.push({ ...(lots.length && { lots: { create: lots } }), productNameAtPurchase: product.name, saleUnitAtPurchase: product.saleUnit, productId: product.id, artisanId: product.artisanId, quantity: item.quantity, unitPrice: product.price, subtotal });
+            const lots = await allocateRetailLots(tx, product, item.quantity);
+            lines.push({ lots: { create: lots }, productNameAtPurchase: product.name, saleUnitAtPurchase: product.saleUnit, productId: product.id, artisanId: product.artisanId, quantity: item.quantity, unitPrice: product.price, subtotal });
         }
         const artisanIds = new Set(lines.map(({ artisanId }) => artisanId));
         const orderCode = `ORD-${randomUUID().replaceAll("-", "").slice(0, 24)}`;
@@ -160,6 +152,7 @@ function cartUnavailableReason(product, artisan) {
     if (artisan.isSuspended || artisan.verificationStatus !== "APPROVED" || !artisan.user.isActive || artisan.user.role !== "ARTISAN") return "WORKSHOP_SUSPENDED";
     if (product.pricingMode !== "FIXED" || product.price === null) return "CONTACT_ONLY";
     if (product.stockQuantity <= 0) return "OUT_OF_STOCK";
+    if (product.buyableQuantity <= 0) return "NO_JOURNAL";
     return null;
 }
 
@@ -172,7 +165,9 @@ export async function listBuyerCart(userId) {
         } } },
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     });
-    return items.map(({ product: { artisan, ...product }, ...item }) => {
+    const covered = await withBuyableQuantity(prisma, items.map(item => item.product));
+    return items.map(({ product: _, ...item }, index) => {
+        const { artisan, ...product } = covered[index];
         const unavailableReason = cartUnavailableReason(product, artisan);
         return {
             ...item,

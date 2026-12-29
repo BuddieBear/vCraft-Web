@@ -8,6 +8,7 @@ import { closeAllNotificationStreams } from "../../src/services/notification-str
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot } from "../lot-fixtures.js";
 
 async function openSseClient(base, token, query = "") {
     const controller = new AbortController();
@@ -285,6 +286,7 @@ test("admin analytics dashboard, CSV/JSON export, and real-time SSE notification
         });
         assert.equal(formulaProductRes.status, 201);
         const formulaProduct = formulaProductRes.body.data;
+        await coveredLot(prisma, formulaProduct.id, 10);
 
         // 5. Buyer adds to cart and checks out -> Artisan receives live SSE notification without polling
         const retailAdmin = await openSseClient(base, adminToken, "?retail=1");

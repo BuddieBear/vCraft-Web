@@ -4,6 +4,7 @@ import { db } from "../database/adapter.js";
 import { recordProductHidden } from "./audit-log.repository.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
 import { tradingWorkshop } from "./artisans.repository.js";
+import { coveredProductIds, withBuyableQuantity } from "./lot-coverage.js";
 
 const publicProducts = {
     isPublished: true,
@@ -61,14 +62,15 @@ const summaryFields = {
 
 async function searchPublicProducts({ skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront }) {
     return prisma.$transaction(async tx => {
-        const matches = await db.productSearch.findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront });
+        const productIds = inStock ? await coveredProductIds(tx) : undefined;
+        const matches = await db.productSearch.findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, productIds, storefront });
         if (!matches.length) return [];
         const products = await tx.product.findMany({
             where: { id: { in: matches.map(({ id }) => id) } },
             select: summaryFields,
         });
         const byId = new Map(products.map(product => [product.id, product]));
-        return matches.map(({ id }) => byId.get(id));
+        return withBuyableQuantity(tx, matches.map(({ id }) => byId.get(id)));
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 
@@ -91,28 +93,31 @@ export function listPublicProducts({ skip, take, category, artisanId, q, sort, m
     const orderBy = sort === "newest"
         ? [{ createdAt: "desc" }, { slug: "asc" }]
         : sort ? [{ price: { sort, nulls: "last" } }, { slug: "asc" }] : { slug: "asc" };
-    return readPublicProducts(storefront, (client, filter) => client.product.findMany({
-        where: { ...filter, ...where },
+    return readPublicProducts(storefront, async (client, filter) => withBuyableQuantity(client, await client.product.findMany({
+        where: { ...filter, ...where, ...(inStock && { id: { in: await coveredProductIds(client) } }) },
         select: summaryFields,
         orderBy,
         skip,
         take,
-    }));
+    })));
 }
 
 export function findPublicProductBySlug(slug, { storefront = false, historical = false } = {}) {
-    return readPublicProducts(storefront, (client, filter) => client.product.findFirst({
-        where: { ...filter, ...(historical ? { slugAliases: { some: { slug } } } : { slug }) },
-        select: {
-            ...summaryFields,
-            culturalStory: true,
-            productionSteps: true,
-            weaveType: true,
-            rawMaterial: true,
-            createdAt: true,
-            updatedAt: true,
-        },
-    }));
+    return readPublicProducts(storefront, async (client, filter) => {
+        const product = await client.product.findFirst({
+            where: { ...filter, ...(historical ? { slugAliases: { some: { slug } } } : { slug }) },
+            select: {
+                ...summaryFields,
+                culturalStory: true,
+                productionSteps: true,
+                weaveType: true,
+                rawMaterial: true,
+                createdAt: true,
+                updatedAt: true,
+            },
+        });
+        return product && (await withBuyableQuantity(client, [product]))[0];
+    });
 }
 
 export async function hideProductOwnedByUser(transaction, { productId, userId }) {
@@ -144,8 +149,10 @@ export async function createOwnedProduct(userId, data) {
         return tx.product.create({ data: { ...data, artisanId: workshop.id } });
     });
 }
-export function listOwnedProducts(userId, { skip, take }) {
-    return prisma.product.findMany({ where: { artisan: { userId, user: { isActive: true, role: "ARTISAN" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+// The workshop sees how much of its stock has a completed journal (coveredQuantity).
+export async function listOwnedProducts(userId, { skip, take }) {
+    const products = await prisma.product.findMany({ where: { artisan: { userId, user: { isActive: true, role: "ARTISAN" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+    return (await withBuyableQuantity(prisma, products)).map(({ buyableQuantity, ...product }) => ({ ...product, coveredQuantity: buyableQuantity }));
 }
 export async function replaceOwnedProduct(userId, id, { expectedStockQuantity, expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {

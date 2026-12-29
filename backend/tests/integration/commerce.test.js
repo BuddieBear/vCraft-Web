@@ -8,6 +8,7 @@ import { createReview } from "../../src/services/reviews.service.js";
 import { quotePagePath } from "../../../frontend/src/site-paths.js";
 import { randomBytes } from "node:crypto";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot } from "../lot-fixtures.js";
 
 test("checkout, multi-artisan quote and verified review transactions", async () => {
     assertIsolatedTestDatabase();
@@ -23,6 +24,7 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         const workshop = (owner) => prisma.artisanProfile.create({ data: { userId: owner.id, workshopName: owner.email, address: "test", latitude: 0, longitude: 0, verificationStatus: "APPROVED" } });
         const w1 = await workshop(a1); const w2 = await workshop(a2);
         const product = await prisma.product.create({ data: { artisanId: w1.id, name: "test", slug: `commerce-test-${runId}`, price: 20, stockQuantity: 1 } });
+        await coveredLot(prisma, product.id, 1);
         await assert.rejects(prisma.$executeRaw`UPDATE products SET price = 'NaN'::numeric WHERE id = ${product.id}::uuid`);
         for (const u of [buyer, buyer2]) await prisma.cartItem.create({ data: { userId: u.id, productId: product.id, quantity: 1 } });
         const details = { recipientName: "Test", recipientPhone: "0901234567", shippingAddress: "12 Test Street" };
@@ -40,6 +42,7 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         assert.equal(await prisma.cartItem.count({ where: { userId: loser.id, productId: product.id } }), 1);
         const available = await prisma.product.create({ data: { artisanId: w1.id, name: "available", slug: `commerce-available-${runId}`, price: 10, stockQuantity: 3 } });
         const unavailable = await prisma.product.create({ data: { artisanId: w1.id, name: "empty", slug: `commerce-empty-${runId}`, price: 10, stockQuantity: 0 } });
+        await coveredLot(prisma, available.id, 3);
         await prisma.cartItem.createMany({ data: [available, unavailable].map((p) => ({ userId: buyer3.id, productId: p.id, quantity: 1 })) });
         await assert.rejects(checkout({ userId: buyer3.id, ...details }));
         assert.equal((await prisma.product.findUniqueOrThrow({ where: { id: available.id } })).stockQuantity, 3);

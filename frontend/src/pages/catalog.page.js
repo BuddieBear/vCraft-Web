@@ -8,6 +8,7 @@ import { addProductPreview } from "../components/product-preview.js";
 import { suggestionValue } from "../data/search-highlight.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { saleUnitLabel } from "../data/display-labels.js";
+import { NO_JOURNAL_LABEL } from "../data/guest-cart.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -199,6 +200,11 @@ export function mountCatalog(container) {
       const badge = document.createElement("span");
       badge.className = "product-stock-badge is-oos";
       badge.textContent = "Tạm hết hàng";
+      badges.append(badge);
+    } else if (product.pricingMode === "FIXED" && product.buyableQuantity === 0) {
+      const badge = document.createElement("span");
+      badge.className = "product-stock-badge is-oos";
+      badge.textContent = NO_JOURNAL_LABEL;
       badges.append(badge);
     }
     return card;

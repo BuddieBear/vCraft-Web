@@ -10,7 +10,7 @@ function foldVietnamese(value) {
     return Prisma.sql`regexp_replace(lower(translate(normalize(${value}, NFD), ${accented}, 'Dd')), ${spaces}, ' ', 'g')`;
 }
 
-export function findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, storefront }) {
+export function findMatchingProductIds(tx, { skip, take, category, artisanId, q, sort, minPrice, maxPrice, inStock, productIds, storefront }) {
     const orderClause = sort === "asc" ? Prisma.sql`p.price ASC NULLS LAST,`
         : sort === "desc" ? Prisma.sql`p.price DESC NULLS LAST,`
             : sort === "newest" ? Prisma.sql`p.created_at DESC,` : Prisma.empty;
@@ -30,6 +30,7 @@ export function findMatchingProductIds(tx, { skip, take, category, artisanId, q,
             ${minPrice !== undefined ? Prisma.sql`AND p.price IS NOT NULL AND p.price >= ${minPrice}::numeric` : Prisma.empty}
             ${maxPrice !== undefined ? Prisma.sql`AND p.price IS NOT NULL AND p.price <= ${maxPrice}::numeric` : Prisma.empty}
             ${inStock ? Prisma.sql`AND p.pricing_mode = 'FIXED' AND p.price IS NOT NULL AND p.stock_quantity > 0` : Prisma.empty}
+            ${productIds ? Prisma.sql`AND p.id = ANY(${productIds}::uuid[])` : Prisma.empty}
             AND term.needle <> ''
             AND (
                 p.category_id IN (

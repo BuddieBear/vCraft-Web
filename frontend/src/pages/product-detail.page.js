@@ -13,6 +13,7 @@ import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState, createSkeleton } from "../components/ui-states.js";
 import { saleUnitLabel } from "../data/display-labels.js";
 import { formatNumberVN } from "../data/formatters.js";
+import { buyableLimit, NO_JOURNAL_LABEL } from "../data/guest-cart.js";
 import { bindPageLifecycle } from "../components/async-control.js";
 
 const activeCleanups = new WeakMap();
@@ -282,13 +283,16 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     workshop.textContent = "Xem hồ sơ xưởng";
     actions.append(workshop);
     if (isFixed) {
-      const stock = Number.isFinite(Number(product.stockQuantity))
-        ? Math.max(0, Math.floor(Number(product.stockQuantity)))
-        : 0;
+      const onHand = Math.max(0, Math.floor(Number(product.stockQuantity)) || 0);
+      // What can be ordered: stock that also belongs to a completed production journal.
+      const stock = Math.max(0, Math.floor(buyableLimit(product)) || 0);
+      const soldOutLabel = onHand > 0 ? NO_JOURNAL_LABEL : "Tạm hết hàng";
       const unitLabel = saleUnitLabel(product.saleUnit);
       const stockBadge = document.createElement("p");
       stockBadge.className = `detail-stock ${stock > 0 ? "is-in-stock" : "is-oos"}`;
-      stockBadge.textContent = stock > 0 ? `Còn ${formatNumberVN(stock)} ${unitLabel}` : "Tạm hết hàng";
+      stockBadge.textContent = stock <= 0 ? soldOutLabel
+        : stock < onHand ? `Còn mua được ${formatNumberVN(stock)} ${unitLabel} thuộc lô đã có nhật ký sản xuất`
+        : `Còn ${formatNumberVN(stock)} ${unitLabel}`;
       price.after(stockBadge);
 
       const isLockedUnique = Boolean(product.isUniquePiece && stock === 1);
@@ -382,7 +386,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
         add.append("Thêm vào giỏ");
         add.insertAdjacentHTML("afterbegin", icon("bag"));
       } else {
-        add.append("Tạm hết hàng");
+        add.append(soldOutLabel);
         add.setAttribute("aria-disabled", "true");
       }
       add.disabled = stock <= 0;

@@ -8,6 +8,7 @@ import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
 import { validateImageFiles } from "../../../frontend/src/data/upload-validation.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot, evidenceImage } from "../lot-fixtures.js";
 
 async function openSseStream(base, token) {
     const controller = new AbortController();
@@ -285,6 +286,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
             body: productBase,
         });
         const productId = createdProduct.body.data.id;
+        await coveredLot(prisma, productId, productBase.stockQuantity);
 
         // Buyer orders 2 units -> stock decrements from 10 to 8
         await assertStatus(`/retail/cart/${productId}`, 200, {
@@ -484,7 +486,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/traceability/batches/${batch1Id}/logs`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 30 cái" },
+            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 30 cái", evidenceImageUrls: [await evidenceImage(batch1Id)] },
         });
         await assertStatus(`/traceability/batches/${batch1Id}/logs`, 201, {
             method: "POST",
@@ -519,7 +521,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/traceability/batches/${batch2Id}/logs`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 20 cái" },
+            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 20 cái", evidenceImageUrls: [await evidenceImage(batch2Id)] },
         });
         await assertStatus(`/traceability/batches/${batch2Id}/logs`, 201, {
             method: "POST",

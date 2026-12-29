@@ -4,6 +4,8 @@ import { randomBytes } from "node:crypto";
 import { app } from "../../src/app.js";
 import { workshopReferences } from "../../src/data/workshop-references.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { prisma } from "../../src/database/prisma.js";
+import { coveredLot } from "../lot-fixtures.js";
 
 test("Task 1.2: guests can access public pages and APIs while retail mutations remain protected", async () => {
     assertIsolatedTestDatabase();
@@ -116,6 +118,7 @@ test("Task 1.2: guests can access public pages and APIs while retail mutations r
         });
         assert.equal(createFixed.status, 201, createFixed.json?.error?.message);
         const fixedProduct = createFixed.json.data;
+        await coveredLot(prisma, fixedProduct.id, 10);
 
         const createContact = await api("/products", {
             method: "POST",

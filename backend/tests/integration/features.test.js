@@ -9,6 +9,7 @@ import { prisma } from "../../src/database/prisma.js";
 import { quoteBudgetError, slugError, vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, newsArticlePath, quoteJournalPath, quotePagePath, referenceWorkshopPath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot, evidenceImage } from "../lot-fixtures.js";
 
 function assertSecurityHeaders(headers) {
     assert.equal(headers.get("x-frame-options"), "DENY");
@@ -563,7 +564,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request(`/traceability/batches/${batch.json.data.id}/complete`, { method: "POST", token: other })).status, 409);
         const stages = ["UOM_TO", "MAC_CUI", "DET_LUA", "NHUOM_MAU", "CAN_LANG"];
         for (const stage of stages) {
-            const log = await request(`/traceability/batches/${batch.json.data.id}/logs`, { method: "POST", token: other, body: { stage, stageTitle: stage, description: "Example" } });
+            const log = await request(`/traceability/batches/${batch.json.data.id}/logs`, { method: "POST", token: other, body: { stage, stageTitle: stage, description: "Example", ...(stage === "CAN_LANG" && { evidenceImageUrls: [await evidenceImage(batch.json.data.id)] }) } });
             assert.equal(log.status, 201);
             if (stage === "UOM_TO") {
                 const change = { expectedRevision: 0, stageTitle: stage, description: "A < B & C", evidenceImageUrls: [] };
@@ -627,14 +628,14 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await editProduct({ productionSteps: ["May viền", "  MAY   VIỀN  "] })).status, 400);
         assert.equal((await editProduct({ productionSteps: stagesForProduct })).status, 200);
         const newBatch = await request("/traceability/batches", { method: "POST", token: other, body: {
-            productId: created.json.data.id, batchCode: "FEATURE-CUSTOM", totalQuantity: 2,
+            productId: created.json.data.id, batchCode: "FEATURE-CUSTOM", totalQuantity: 2, startedAt: "2025-11-01",
         } });
         assert.equal(newBatch.status, 201);
         assert.deepEqual(newBatch.json.data.productionSteps, stagesForProduct);
         assert.equal((await editProduct({ productionSteps: ["Chuẩn bị", "May", "Đóng gói"] })).status, 200);
         const customPath = "/traceability/batches/" + newBatch.json.data.id;
-        const recordStep = (stepOrder, stageTitle, loggedOn = "2025-11-21") => request(customPath + "/logs", { method: "POST", token: other, body: {
-            stepOrder, stageTitle, description: "Ghi chú", loggedOn,
+        const recordStep = (stepOrder, stageTitle, loggedOn = "2025-11-21", evidenceImageUrls) => request(customPath + "/logs", { method: "POST", token: other, body: {
+            stepOrder, stageTitle, description: "Ghi chú", loggedOn, evidenceImageUrls,
         } });
         assert.equal((await recordStep(2, "May viền")).status, 409);
         const initial = await Promise.all([recordStep(1, "Cắt vải"), recordStep(1, "Cắt vải")]);
@@ -649,7 +650,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await editLog(other, "2025-11-20")).json.error.code, "LOG_CHANGED");
         assert.equal((await request(customPath + "/complete", { method: "POST", token: other })).status, 409);
         assert.equal((await recordStep(2, "May viền", "2025-11-19")).json.error.code, "LOG_DATE_ORDER");
-        assert.equal((await recordStep(2, "May viền")).status, 201);
+        assert.equal((await recordStep(2, "May viền", "2025-11-21", [await evidenceImage(newBatch.json.data.id)])).status, 201);
         assert.equal((await editLog(other, "2025-11-22", 1)).json.error.code, "LOG_DATE_ORDER");
         assert.equal((await request(customPath + "/complete", { method: "POST", token: other })).status, 200);
         assert.equal((await editLog(other, "2025-11-20")).status, 404);
@@ -820,6 +821,9 @@ test("artisan, production, administration, media and retail APIs", async () => {
         assert.equal((await request(`/news/${article.json.data.id}`, { method: "DELETE", token: buyer })).status, 403);
         assert.equal((await request(`/news/${article.json.data.id}`, { method: "DELETE", token: admin, body: { expectedVersion: 0 } })).status, 204);
         assert.equal((await fetch(base + newsArticlePath("feature-test-news"))).status, 404);
+        // Retail buying needs stock that a completed lot covers.
+        await coveredLot(prisma, product.id, 12);
+        await coveredLot(prisma, created.json.data.id, 5);
         assert.equal((await request(`/retail/cart/${product.id}`, { method: "PUT", token: buyer, body: { quantity: 1 } })).status, 200);
         const online = await request("/retail/checkout", { method: "POST", token: buyer, body: { recipientName: "Buyer", recipientPhone: "0901234567", shippingAddress: "12 Test Street", paymentMethod: "VNPAY" } });
         assert.equal(online.status, 422);

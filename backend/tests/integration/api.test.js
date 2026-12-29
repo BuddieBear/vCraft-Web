@@ -5,6 +5,7 @@ import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import jwt from "jsonwebtoken";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot, evidenceImage } from "../lot-fixtures.js";
 
 test("HTTP authentication, access control, validation and commerce", async () => {
     assertIsolatedTestDatabase();
@@ -83,6 +84,8 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}/send`, { method: "POST", body: { expectedVersion: 0 }, token: otherToken })).status, 409);
         assert.equal((await request(`/wholesale/quotes/${quote.json.data.id}/send`, { method: "POST", body: { expectedVersion: 0 }, token })).status, 200);
         const product = await prisma.product.findUniqueOrThrow({ where: { slug: "hong-dat" } });
+        // Retail buying needs stock that a completed lot covers.
+        await coveredLot(prisma, product.id, 100);
         assert.equal((await request(`/products?artisanId=${product.artisanId}`)).json.data.every((p) => p.artisan.id === product.artisanId), true);
         const artisanProfile = await prisma.artisanProfile.findUniqueOrThrow({ where: { id: product.artisanId }, include: { user: true } });
         const artisanLogin = await request("/auth/login", { method: "POST", body: { email: artisanProfile.user.email, password: process.env.SEED_DEMO_PASSWORD } });
@@ -126,14 +129,14 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal(batch.status, 201);
         assert.equal((await advance("READY_FOR_DELIVERY")).json.error.code, "BATCHES_INCOMPLETE");
         for (const stage of ["UOM_TO", "MAC_CUI", "DET_LUA", "NHUOM_MAU", "CAN_LANG"]) {
-            assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs`, { method: "POST", token: artisanToken, body: { stage, stageTitle: stage, description: "Completed stage" } })).status, 201);
+            assert.equal((await request(`/traceability/batches/${batch.json.data.id}/logs`, { method: "POST", token: artisanToken, body: { stage, stageTitle: stage, description: "Completed stage", evidenceImageUrls: [await evidenceImage(batch.json.data.id)] } })).status, 201);
         }
         assert.equal((await request(`/traceability/batches/${batch.json.data.id}/complete`, { method: "POST", token: artisanToken })).status, 200);
         assert.equal((await advance("READY_FOR_DELIVERY")).json.error.code, "BATCH_QUANTITY_MISMATCH");
         const extraBatch = await request("/traceability/batches", { method: "POST", token: artisanToken, body: { ...assignedBatch, batchCode: "API-ALLOC-002", totalQuantity: 1 } });
         assert.equal(extraBatch.status, 201);
         for (const stage of ["UOM_TO", "MAC_CUI", "DET_LUA", "NHUOM_MAU", "CAN_LANG"]) {
-            assert.equal((await request(`/traceability/batches/${extraBatch.json.data.id}/logs`, { method: "POST", token: artisanToken, body: { stage, stageTitle: stage, description: "Completed stage" } })).status, 201);
+            assert.equal((await request(`/traceability/batches/${extraBatch.json.data.id}/logs`, { method: "POST", token: artisanToken, body: { stage, stageTitle: stage, description: "Completed stage", evidenceImageUrls: [await evidenceImage(extraBatch.json.data.id)] } })).status, 201);
         }
         assert.equal((await request(`/traceability/batches/${extraBatch.json.data.id}/complete`, { method: "POST", token: artisanToken })).status, 200);
         const assignmentPage = await request("/wholesale/assignments?limit=1", { token: artisanToken });

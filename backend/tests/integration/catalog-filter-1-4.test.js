@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot } from "../lot-fixtures.js";
 
 test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQL search", async () => {
     assertIsolatedTestDatabase();
@@ -97,6 +98,7 @@ test("Task 1.4: catalog filters combine consistently across Prisma and PostgreSQ
             });
             assert.equal(created.status, 201, created.body?.error?.message);
             slugs[item.key] = slug;
+            if (item.price && item.stockQuantity) await coveredLot(prisma, created.body.data.id, item.stockQuantity);
         }
         const dates = { low: "2024-01-01T00:00:00.000Z", middle: "2024-02-01T00:00:00.000Z", contact: "2024-03-01T00:00:00.000Z", high: "2024-04-01T00:00:00.000Z" };
         for (const [key, createdAt] of Object.entries(dates)) {
