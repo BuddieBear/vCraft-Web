@@ -65,7 +65,8 @@
   background: #58324e;
   pointer-events: none;
 }
-.leaflet-tooltip.map-workshop-label { max-width: 190px; white-space: normal; overflow-wrap: anywhere; font-weight: 650; }
+/* Leaflet's tooltip pane has no width, so without max-content the label wraps one letter per line. */
+.leaflet-tooltip.map-workshop-label { width: max-content; max-width: 190px; white-space: normal; overflow-wrap: anywhere; font-weight: 650; }
 .map-panel .artisan-map {
   border-radius: 10px;
   box-shadow: 0 0 0 4px var(--mist);
@@ -505,7 +506,7 @@
     aspect-ratio: 16 / 9;
   }
   .artisan-map.leaflet-container .leaflet-popup-content {
-    max-width: min(240px, calc(100cqi - 96px));
+    max-width: min(240px, calc(100cqi - 124px));
     margin: 8px 40px 8px 10px;
   }
   .map-popup .workshop-photo { max-height: 88px; }

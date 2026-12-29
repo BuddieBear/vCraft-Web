@@ -62,6 +62,15 @@ test("popup options adapt cleanly to 360px mobile and 1440px desktop viewports",
   assert.ok(desktop.autoPanPaddingBottomRight[1] >= 40);
 });
 
+test("#78: the popup box fits beside its auto-pan padding and tooltips take their text width", () => {
+  for (const width of [335, 360, 420, 480]) {
+    const { maxWidth, autoPanPaddingTopLeft, autoPanPaddingBottomRight } = buildPopupOptions(width, { isWorkshop: true });
+    assert.ok(maxWidth + 52 + autoPanPaddingTopLeft[0] + autoPanPaddingBottomRight[0] <= width, `${width}px`);
+  }
+  const css = readFileSync(new URL("../src/styles/phase5-discovery.css", import.meta.url), "utf8");
+  assert.match(css, /\.map-workshop-label\s*\{\s*width:\s*max-content/);
+});
+
 test("admin dashboard workshop KPI highlights and subtitle clearly separate account and reference scopes", () => {
   const workshops = {
     approved: 5,

@@ -58,7 +58,8 @@ export function buildPopupOptions(containerWidth = 800, { isWorkshop = false } =
       autoPan: true,
       autoPanPaddingTopLeft: [54, 16],
       autoPanPaddingBottomRight: [16, 48],
-      maxWidth: Math.max(180, Math.min(250, Math.floor(containerWidth - 96))),
+      // The popup box is 52px wider than its content; with the auto-pan padding that must still fit the map.
+      maxWidth: Math.max(160, Math.min(250, Math.floor(containerWidth - 124))),
       minWidth: 160,
       offset: [0, -6],
       maxHeight: isWorkshop ? 210 : 180,
