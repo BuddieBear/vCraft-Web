@@ -98,7 +98,7 @@ async function checkLinks() {
     ]) {
         const row = dashboard.locator(".dashboard-table tbody tr").filter({ hasText: name });
         await row.waitFor();
-        assert.equal(await row.locator('a[href="/ho-so-xuong?xuong=' + id + '"]').count(), Number(publicLink));
+        assert.equal(await row.locator('a[href="/ho-so-xuong/' + id + '"]').count(), Number(publicLink));
     }
     for (const [username, isPublic] of [[internal.artisan.user.username, false], ["phase0qa", true]]) {
         const page = await open(username, "/xuong-cua-toi");
