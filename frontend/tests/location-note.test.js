@@ -15,7 +15,7 @@ test("#76: each pin states how far it can be trusted and missing coordinates get
     assert.match(note(slug).text, /Vị trí chung của làng Nha Xá, không phải vị trí xưởng/);
     assert.equal(note(slug).links[0].label, "Nguồn tọa độ: idtc.moit.gov.vn");
   }
-  assert.deepEqual(locationNote({ registered: true }, true), { text: "Vị trí do xưởng khai.", links: [] });
+  assert.deepEqual(locationNote({ registered: true }, true), { text: "Vị trí theo hồ sơ xưởng, chưa có nguồn đối chiếu.", links: [] });
   assert.deepEqual(note("mon-silk").links, [{ href: "tel:0983348620", label: "Gọi 0983348620" }]);
   const sourceOnly = note("hong-duc-silk");
   assert.match(sourceOnly.text, /^Chưa có tọa độ công khai\./);

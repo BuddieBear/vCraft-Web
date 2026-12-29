@@ -12,8 +12,8 @@ export function locationNote(workshop, hasPoint) {
     if (!links.length && workshop.source) links.push({ href: workshop.source, label: "Xem trang nguồn của cơ sở" });
     return { text: "Chưa có tọa độ công khai." + (links.length ? " Liên hệ cơ sở để hỏi đường:" : ""), links };
   }
-  // Registered workshops enter their own pin; vCraft has not checked it.
-  if (!workshop.coordinateSource) return { text: "Vị trí do xưởng khai.", links: [] };
+  // A registered pin was typed by the workshop or by the board for accounts it issues; no source backs either.
+  if (!workshop.coordinateSource) return { text: "Vị trí theo hồ sơ xưởng, chưa có nguồn đối chiếu.", links: [] };
   const precision = workshop.coordinatePrecision === "area" ? AREA_NOTE
     : ["Độ chính xác: địa chỉ.", workshop.coordinateNote].filter(Boolean).join(" ");
   return {
