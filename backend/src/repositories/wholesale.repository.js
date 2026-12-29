@@ -721,7 +721,12 @@ function checkSplittable(quote, bids) {
         return { bidId: bid.id, quantity: 1 + extra };
     });
     if (rest > 0) throw capacityExceeded("Số lượng các xưởng đã khai không đủ cho yêu cầu này. Hãy chọn thêm báo giá.");
-    allocationTerms(quote, bids, cheapest);
+    const terms = allocationTerms({ ...quote, maxBudget: null }, bids, cheapest);
+    // Parts are rounded one by one, so another split can total less than this cheapest one. Reject only
+    // when none can fit: a rounded total is more than the exact total minus half a cent per bid.
+    // ponytail: within that margin this accepts without proof of a fitting split; propose/confirm stay strict.
+    const exactTimesQuantity = terms.reduce((sum, term) => sum + moneyCents(term.bid.proposedPrice) * BigInt(term.quantity), 0n);
+    if (quote.maxBudget !== null && 2n * exactTimesQuantity >= (2n * moneyCents(quote.maxBudget) + BigInt(bids.length)) * BigInt(quote.targetQuantity)) throw overBudget();
 }
 
 async function createAssignments(tx, quote, bids, allocations, acknowledgeLateDelivery) {
@@ -744,8 +749,10 @@ async function createAssignments(tx, quote, bids, allocations, acknowledgeLateDe
     return assignments;
 }
 
+const overBudget = () => new ApiError(409, "QUOTE_BUDGET_EXCEEDED", "Tổng tiền phân công vượt ngân sách tối đa của yêu cầu.");
+
 function checkBudget(quote, total) {
-    if (quote.maxBudget !== null && total > moneyCents(quote.maxBudget)) throw new ApiError(409, "QUOTE_BUDGET_EXCEEDED", "Tổng tiền phân công vượt ngân sách tối đa của yêu cầu.");
+    if (quote.maxBudget !== null && total > moneyCents(quote.maxBudget)) throw overBudget();
 }
 
 /** The admin's split is only a proposal; the buyer's confirmation creates the assignments. */
