@@ -439,6 +439,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
             body: {
                 bidIds: [bid3Id],
                 allocations: [{ bidId: bid3Id, quantity: 50 }],
+                deliveryEstimateDate: vietnamToday(),
                 bidVersions: { [bid3Id]: 0 },
             },
         });
@@ -578,7 +579,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/wholesale/quotes/${q4Id}/allocation-response`, 200, {
             method: "POST",
             token: buyerToken,
-            body: { expectedVersion: proposed.body.data.revision, approve: true },
+            body: { expectedVersion: proposed.body.data.revision, approve: true, deliveryEstimateDate: vietnamToday() },
         });
         const dupAssign = await assertStatus(`/wholesale/quotes/${q4Id}/assignments`, 409, {
             method: "POST",

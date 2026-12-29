@@ -4,7 +4,7 @@ import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
-import { declineReasonError, vietnamToday } from "../../data/input-values.js";
+import { declineReasonError } from "../../data/input-values.js";
 import { daysLate, expectedDeliveryDate } from "../../data/quote-pricing.js";
 import { weaveMatchReason, weaveTypeLabel } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
@@ -329,7 +329,8 @@ function allocationProposalView(quote, { form, changeQuote, signal }) {
       message: [...lines, "Ngày cần hàng · " + formatUtcDateVN(quote.deadline), totalText].join("\n"),
       confirmLabel: late ? "Chấp nhận giao trễ và xác nhận" : "Xác nhận", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
     });
-    return confirmed && !signal.aborted ? { approve: true, ...(late && { acknowledgeLateDelivery: true }) } : false;
+    return confirmed && !signal.aborted
+      ? { approve: true, deliveryEstimateDate: quote.deliveryEstimateDate, ...(late && { acknowledgeLateDelivery: true }) } : false;
   } });
   const decline = form('<label>Lý do từ chối đề xuất<textarea name="reason" maxlength="500" required></textarea></label>', "Từ chối đề xuất", respond, {
     async prepare(values) {
@@ -593,10 +594,9 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       if (!allocationPreview(preview, quote, options, allocations)) {
         throw new Error(preview.textContent);
       }
-      const today = vietnamToday();
       let late = false;
       const parts = allocations.map(({ bidId, quantity }, index) => {
-        const delivery = expectedDeliveryDate(today, chosen[index]);
+        const delivery = expectedDeliveryDate(quote.deliveryEstimateDate, chosen[index]);
         const days = daysLate(delivery, quote.deadline);
         late ||= days > 0;
         return `${workshopName(chosen[index])} × ${quantity} · giao dự kiến ${formatUtcDateVN(delivery)}` + (days ? ` (trễ ${days} ngày)` : "");
@@ -606,7 +606,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         message: [...parts, "Ngày cần hàng · " + formatUtcDateVN(quote.deadline), preview.textContent].join("\n"),
         confirmLabel: late ? "Chấp nhận giao trễ và chốt" : "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
       }) || signal.aborted || !bids.isConnected) return false;
-      return { bidIds, allocations, bidVersions, ...(late && { acknowledgeLateDelivery: true }) };
+      return { bidIds, allocations, bidVersions, deliveryEstimateDate: quote.deliveryEstimateDate, ...(late && { acknowledgeLateDelivery: true }) };
     }
     const bids = form("", "Chốt báo giá", async payload => {
       await write(path + "/accept", payload);
@@ -631,7 +631,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       choice.type = "checkbox";
       choice.name = "bid";
       choice.value = bid.id;
-      const delivery = expectedDeliveryDate(vietnamToday(), bid);
+      const delivery = expectedDeliveryDate(quote.deliveryEstimateDate, bid);
       const lateDays = daysLate(delivery, quote.deadline);
       const details = document.createElement("span");
       const name = document.createElement("strong");

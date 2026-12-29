@@ -685,7 +685,7 @@ test("artisan, production, administration, media and retail APIs", async () => {
         }
         const accept = (quantity) => request(selectedPath + "/accept", {
             method: "POST", token: buyer,
-            body: { bidIds: selectedBids, allocations: selectedBids.map(bidId => ({ bidId, quantity })) },
+            body: { bidIds: selectedBids, allocations: selectedBids.map(bidId => ({ bidId, quantity })), deliveryEstimateDate: vietnamToday() },
         });
         assert.equal((await accept(1)).status, 409);
         assert.equal((await request(selectedPath, { token: buyer })).json.data.status, "ARTISANS_BIDDING");

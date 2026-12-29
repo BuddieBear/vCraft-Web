@@ -185,12 +185,12 @@ export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDa
  * @param {object} params
  * @returns {Promise<object>} Yêu cầu báo giá và các phân công đã tạo.
  */
-export function acceptBids({ userId, quoteId, bidIds, allocations, bidVersions, acknowledgeLateDelivery }) {
+export function acceptBids({ userId, quoteId, bidIds, allocations, bidVersions, acknowledgeLateDelivery, deliveryEstimateDate }) {
     id(userId); id(quoteId);
     if (!Array.isArray(bidIds) || !bidIds.length || new Set(bidIds).size !== bidIds.length) throw new Error("Invalid bids");
     bidIds.forEach(id);
     if (allocations !== undefined) validateAllocations(allocations);
-    return acceptBidsRecord(userId, quoteId, bidIds, deadlinePassed, biddingPagePath(quoteId), allocations, bidVersions, acknowledgeLateDelivery);
+    return acceptBidsRecord(userId, quoteId, bidIds, deadlinePassed, biddingPagePath(quoteId), allocations, bidVersions, { acknowledgeLateDelivery, deliveryEstimateDate });
 }
 
 function validateAllocations(allocations) {

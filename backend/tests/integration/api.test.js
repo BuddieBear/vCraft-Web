@@ -114,7 +114,7 @@ test("HTTP authentication, access control, validation and commerce", async () =>
         assert.equal(allocation.status, 201);
         const quotePath = `/wholesale/quotes/${quote.json.data.id}`;
         const proposed = await request(quotePath, { token });
-        assert.equal((await request(`${quotePath}/allocation-response`, { method: "POST", token, body: { expectedVersion: proposed.json.data.revision, approve: true } })).status, 200);
+        assert.equal((await request(`${quotePath}/allocation-response`, { method: "POST", token, body: { expectedVersion: proposed.json.data.revision, approve: true, deliveryEstimateDate: vietnamToday() } })).status, 200);
         const assignmentId = (await request(quotePath, { token })).json.data.assignments[0].id;
         const suspend = (isSuspended) => request(`/admin/artisans/${artisanProfile.id}/suspension`, { method: "PATCH", token: adminLogin.json.data.accessToken, body: { isSuspended } });
         assert.equal((await suspend(true)).status, 204);

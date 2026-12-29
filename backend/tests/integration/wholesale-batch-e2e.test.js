@@ -428,6 +428,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             token: buyerToken,
             body: {
                 bidIds: [bid1.id, bid2.id],
+                deliveryEstimateDate: vietnamToday(),
                 allocations: [
                     { bidId: bid1.id, quantity: 60 },
                     { bidId: bid2.id, quantity: 40 },
@@ -446,6 +447,7 @@ test("wholesale draft, dispatch, bidding, traceability, QR authorization, and ve
             token: buyerToken,
             body: {
                 bidIds: [bid1.id, bid2.id],
+                deliveryEstimateDate: vietnamToday(),
                 allocations: [
                     { bidId: bid1.id, quantity: 60 },
                     { bidId: bid2.id, quantity: 40 },

@@ -40,10 +40,9 @@ async function matchReasons(client, weaveType, artisanIds) {
 }
 
 /** A pending proposal is dated as if the buyer confirmed it today. */
-function withCurrentDeliveryDates(quote) {
+function withCurrentDeliveryDates(quote, today) {
     const proposal = quote.allocationProposal;
     if (!proposal) return quote;
-    const today = vietnamToday();
     const bids = new Map(quote.bids.map(bid => [bid.id, bid]));
     quote.allocationProposal = { ...proposal, items: proposal.items.map(item => bids.has(item.bidId)
         ? { ...item, expectedDeliveryDate: expectedDeliveryDate(today, bids.get(item.bidId)) } : item) };
@@ -79,7 +78,9 @@ export async function findBuyerQuote(quoteId, buyerId) {
     if (quote.targetArtisan) rows.push(Object.assign(quote.targetArtisan, { artisanId: quote.targetArtisan.id }));
     const reason = await matchReasons(prisma, quote.preferredWeaveType, [...new Set(rows.map(row => row.artisanId))]);
     for (const row of rows) row.matchReason = reason(row.artisanId);
-    return withCurrentDeliveryDates(quote);
+    // The buyer's screen counts delivery estimates from this date and sends it back when agreeing to them.
+    quote.deliveryEstimateDate = vietnamToday();
+    return withCurrentDeliveryDates(quote, quote.deliveryEstimateDate);
 }
 
 const journalScope = buyerId => ({
@@ -274,7 +275,9 @@ async function adminPageRows(tx, id) {
             });
         }
     }
-    return rows.map(withBidAvailability).map(withCurrentDeliveryDates).map(quote => ({ ...quote, intervention: interventionFor(quote) }));
+    const today = vietnamToday();
+    return rows.map(withBidAvailability).map(quote => withCurrentDeliveryDates(quote, today))
+        .map(quote => ({ ...quote, intervention: interventionFor(quote) }));
 }
 
 export function listAdminQuotesWithCounts(options) {
@@ -455,7 +458,8 @@ async function quoteTransition(tx, quote, operation, input) {
 }
 
 /** The buyer's answer to a proposed split; runs under the quote lock after the version check. */
-async function allocationResponse(tx, quote, { approve, acknowledgeLateDelivery }) {
+async function allocationResponse(tx, quote, input) {
+    const { approve } = input;
     const where = { quotationRequestId: quote.id };
     if (!quote.allocationProposal || quote.status !== "BUYER_ACCEPTED" || await tx.orderAssignment.count({ where })) throw changedQuote();
     const audience = (await findActiveAdminUserIds(tx)).map(row => row.id);
@@ -466,7 +470,7 @@ async function allocationResponse(tx, quote, { approve, acknowledgeLateDelivery 
     await lockEligibleWorkshops(tx, bids.map(bid => bid.artisanId));
     const terms = new Map(items.map(item => [item.bidId, item]));
     if (bids.length !== items.length || bids.some(bid => bid.revision !== terms.get(bid.id)?.bidRevision)) throw staleBid();
-    const assignments = await createAssignments(tx, quote, bids, items, acknowledgeLateDelivery);
+    const assignments = await createAssignments(tx, quote, bids, items, input);
     if (assignments.some(row => moneyCents(row.agreedPrice) !== moneyCents(terms.get(row.bidId).price))
         || assignments.reduce((sum, row) => sum + moneyCents(row.agreedPrice), 0n) !== moneyCents(total)) throw staleBid();
     audience.push(...bids.map(bid => bid.artisan.userId));
@@ -672,7 +676,7 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
     return result;
 }
 
-export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions, acknowledgeLateDelivery) {
+export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions, agreed) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
@@ -687,7 +691,7 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
         if (bids.some(bid => bid.revision !== (bidVersions ? bidVersions[bid.id] : 0))) {
             throw new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
         }
-        if (allocations) await createAssignments(tx, quote, bids, allocations, acknowledgeLateDelivery);
+        if (allocations) await createAssignments(tx, quote, bids, allocations, agreed);
         else checkSplittable(quote, bids);
         await tx.bid.updateMany({ where: { quotationRequestId: quoteId, status: "SUBMITTED", id: { notIn: bidIds } }, data: { status: "REJECTED" } });
         await tx.bid.updateMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, data: { status: "ACCEPTED" } });
@@ -738,8 +742,12 @@ function checkSplittable(quote, bids) {
     if (quote.maxBudget !== null && 2n * exactTimesQuantity >= (2n * moneyCents(quote.maxBudget) + BigInt(bids.length)) * BigInt(quote.targetQuantity)) throw overBudget();
 }
 
-async function createAssignments(tx, quote, bids, allocations, acknowledgeLateDelivery) {
+async function createAssignments(tx, quote, bids, allocations, { deliveryEstimateDate, acknowledgeLateDelivery }) {
     const today = vietnamToday();
+    // The buyer agrees to the dates they saw; those were counted from an earlier day.
+    if (deliveryEstimateDate !== today) {
+        throw new ApiError(409, "QUOTE_CHANGED", "Ngày giao dự kiến đã thay đổi. Hãy tải lại và kiểm tra ngày giao mới trước khi xác nhận.");
+    }
     const terms = allocationTerms(quote, bids, allocations)
         .map(term => ({ ...term, delivery: expectedDeliveryDate(today, term.bid) }));
     const late = terms.filter(term => daysLate(term.delivery, quote.deadline));

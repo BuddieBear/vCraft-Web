@@ -89,7 +89,7 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         const bid2 = await submitBid({ userId: a2.id, quoteId: quote.id, proposedPrice: 30, proposedCompletionDays: 7, maxQuantity: 10, earliestStartDate: vietnamToday() });
         const pricing = [{ bidId: bid1.id, quantity: 4 }, { bidId: bid2.id, quantity: 6 }];
         await prisma.quotationRequest.update({ where: { id: quote.id }, data: { maxBudget: "25.99" } });
-        await assert.rejects(acceptBids({ userId: buyer.id, quoteId: quote.id, bidIds: [bid1.id, bid2.id], allocations: pricing }), { code: "QUOTE_BUDGET_EXCEEDED" });
+        await assert.rejects(acceptBids({ userId: buyer.id, quoteId: quote.id, bidIds: [bid1.id, bid2.id], allocations: pricing, deliveryEstimateDate: vietnamToday() }), { code: "QUOTE_BUDGET_EXCEEDED" });
         await prisma.quotationRequest.update({ where: { id: quote.id }, data: { maxBudget: "20" } });
         await assert.rejects(acceptBids({ userId: buyer.id, quoteId: quote.id, bidIds: [bid1.id, bid2.id] }), { code: "QUOTE_BUDGET_EXCEEDED" });
         assert.equal(await prisma.orderAssignment.count({ where: { quotationRequestId: quote.id } }), 0);
@@ -108,7 +108,7 @@ test("checkout, multi-artisan quote and verified review transactions", async () 
         assert.equal(proposal.total, "26.00");
         assert.equal(await prisma.orderAssignment.count({ where: { quotationRequestId: quote.id } }), 0);
         const { revision } = await prisma.quotationRequest.findUniqueOrThrow({ where: { id: quote.id } });
-        await changeQuote(buyer.id, quote.id, "ALLOCATE", { expectedVersion: revision, approve: true });
+        await changeQuote(buyer.id, quote.id, "ALLOCATE", { expectedVersion: revision, approve: true, deliveryEstimateDate: vietnamToday() });
         const assignments = await prisma.orderAssignment.findMany({ where: { quotationRequestId: quote.id }, orderBy: { allocatedQuantity: "asc" } });
         assert.equal(assignments.find(item => item.bidId === bid1.id).agreedPrice.toString(), "8");
         assert.equal(assignments.find(item => item.bidId === bid2.id).agreedPrice.toString(), "18");

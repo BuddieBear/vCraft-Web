@@ -213,7 +213,7 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
         const confirmed = await request(`/wholesale/quotes/${quoteId}/allocation-response`, {
             method: "POST",
             token: buyerToken,
-            body: { expectedVersion: proposed.body.data.revision, approve: true },
+            body: { expectedVersion: proposed.body.data.revision, approve: true, deliveryEstimateDate: vietnamToday() },
         });
         assert.equal(confirmed.status, 200);
 

@@ -67,7 +67,7 @@ test("assigned lot QR links resolve one public timeline without order data", asy
         const allocation = await request(`${quotePath}/assignments`, { method: "POST", token: admin, body: { allocations: [{ bidId: bid.json.data.id, quantity: 2 }] } });
         assert.equal(allocation.status, 201);
         const proposed = await request(quotePath, { token: buyer });
-        assert.equal((await request(`${quotePath}/allocation-response`, { method: "POST", token: buyer, body: { expectedVersion: proposed.json.data.revision, approve: true } })).status, 200);
+        assert.equal((await request(`${quotePath}/allocation-response`, { method: "POST", token: buyer, body: { expectedVersion: proposed.json.data.revision, approve: true, deliveryEstimateDate: vietnamToday() } })).status, 200);
         const assignmentId = (await request(quotePath, { token: buyer })).json.data.assignments[0].id;
         assert.equal((await request(`/wholesale/assignments/${assignmentId}`, { method: "PATCH", token: artisan, body: { status: "IN_PRODUCTION" } })).status, 200);
 

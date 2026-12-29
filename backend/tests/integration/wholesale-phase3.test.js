@@ -129,7 +129,7 @@ function startBidding(id, artisan) {
 function acceptBody(bid, quantity) {
     return {
         bidIds: [bid.id], bidVersions: { [bid.id]: bid.revision },
-        ...(quantity !== undefined && { allocations: [{ bidId: bid.id, quantity }] }),
+        ...(quantity !== undefined && { allocations: [{ bidId: bid.id, quantity }], deliveryEstimateDate: vietnamToday() }),
     };
 }
 
@@ -535,7 +535,7 @@ async function askForSplit(t, { quote: overrides = {}, bids = [{}, { proposedPri
     const split = (first, second) => ({ allocations: [{ bidId: placed[0].id, quantity: first }, { bidId: placed[1].id, quantity: second }] });
     const answer = async (extra) => {
         const { revision } = await quoteDetail(buyer, id);
-        return { expectedVersion: revision, approve: true, ...extra };
+        return { expectedVersion: revision, approve: true, deliveryEstimateDate: vietnamToday(), ...extra };
     };
     return { ...context, admin, workshops, id, bids: placed, acceptRequest: body, split, answer };
 }
@@ -753,7 +753,7 @@ test("declared capacity limits each split while undeclared capacity is not block
     await failure(buyer, "POST", acceptPath(id), acceptRequest, 409, "CAPACITY_EXCEEDED");
     const edited = await request(workshops[1], "PATCH", bidsPath(id), edit());
     const bidVersions = { ...acceptRequest.bidVersions, [edited.id]: edited.revision };
-    await failure(buyer, "POST", acceptPath(id), { ...acceptRequest, bidVersions, ...split(13, 7) }, 409, "CAPACITY_EXCEEDED");
+    await failure(buyer, "POST", acceptPath(id), { ...acceptRequest, bidVersions, ...split(13, 7), deliveryEstimateDate: vietnamToday() }, 409, "CAPACITY_EXCEEDED");
     await request(buyer, "POST", acceptPath(id), { ...acceptRequest, bidVersions });
     await failure(admin, "POST", proposePath(id), split(11, 9), 409, "CAPACITY_EXCEEDED");
 
@@ -783,4 +783,130 @@ test("match reasons are explained and uninvited workshops stay out", async t => 
     await failure(uninvited, "POST", bidsPath(id), bidBody, 409, "CONFLICT");
     const bid = await request(other, "POST", bidsPath(id), bidBody, 201);
     await request(other, "POST", `${bidsPath(id)}/withdraw`, { expectedRevision: bid.revision });
+});
+
+// Cancelling after workshops are chosen, agreed delivery dates and the feasibility margin.
+const statusOf = async id => (await prisma.quotationRequest.findUniqueOrThrow({ where: { id } })).status;
+const actions = async (actor, id) => (await quoteHistory(actor, id)).map(row => row.action);
+
+test("a buyer can cancel after declining a split, or while one is pending, until workshops are assigned", async t => {
+    for (const pending of [false, true]) {
+        const { buyer, admin, workshops, id, acceptRequest, split, answer } = await askForSplit(t);
+        await request(buyer, "POST", acceptPath(id), acceptRequest);
+        await request(admin, "POST", proposePath(id), split(15, 5), 201);
+        if (!pending) await request(buyer, "POST", answerPath(id), await answer({ approve: false, reason: "Too slow" }));
+        const current = await quoteDetail(buyer, id);
+        assert.equal(Boolean(current.allocationProposal), pending);
+        const counts = () => Promise.all([admin, ...workshops].map(notificationCount));
+        const before = await counts();
+
+        await request(buyer, "POST", cancelPath(id), { expectedVersion: current.revision - 1 }, 409);
+        await request(buyer, "POST", cancelPath(id), { expectedVersion: current.revision });
+
+        const cancelled = await quoteDetail(buyer, id);
+        assert.equal(cancelled.status, "CANCELLED");
+        assert.equal(cancelled.allocationProposal, null);
+        assert.equal(cancelled.closureProposal, null);
+        assert.deepEqual(cancelled.bids.map(bid => bid.status), ["REJECTED", "REJECTED"]);
+        assert.deepEqual(cancelled.assignments, []);
+        assert.deepEqual(await counts(), before.map(count => count + 1));
+        assert.equal((await actions(buyer, id)).filter(action => action === "QUOTE_CANCELLED").length, 1);
+        await failure(admin, "POST", proposePath(id), split(15, 5), 409, "CONFLICT");
+        assert.equal(await statusOf(id), "CANCELLED");
+    }
+});
+
+test("cancelling and confirming a split have exactly one winner", async t => {
+    const { buyer, admin, id, acceptRequest, split, answer } = await askForSplit(t);
+    await request(buyer, "POST", acceptPath(id), acceptRequest);
+    await request(admin, "POST", proposePath(id), split(15, 5), 201);
+    const confirm = await answer();
+    const results = await Promise.all([
+        send(buyer, "POST", answerPath(id), confirm),
+        send(buyer, "POST", cancelPath(id), { expectedVersion: confirm.expectedVersion }),
+    ]);
+    assertRace(results, [200, 409]);
+    const confirmed = results[0].status === 200;
+    assert.equal(await statusOf(id), confirmed ? "BUYER_ACCEPTED" : "CANCELLED");
+    assert.equal(await assignmentCount(id), confirmed ? 2 : 0);
+
+    // Once workshops are assigned the buyer can no longer cancel.
+    const next = await askForSplit(t);
+    await request(next.buyer, "POST", acceptPath(next.id), next.acceptRequest);
+    await request(next.admin, "POST", proposePath(next.id), next.split(15, 5), 201);
+    await request(next.buyer, "POST", answerPath(next.id), await next.answer());
+    const assigned = await quoteDetail(next.buyer, next.id);
+    await failure(next.buyer, "POST", cancelPath(next.id), { expectedVersion: assigned.revision }, 409, "QUOTE_CHANGED");
+    assert.equal(await statusOf(next.id), "BUYER_ACCEPTED");
+    assert.equal(await assignmentCount(next.id), 2);
+});
+
+test("confirming a split and BQL proposing closure have exactly one winner", async t => {
+    const { buyer, admin, workshops, id, acceptRequest, split, answer } = await askForSplit(t);
+    await request(buyer, "POST", acceptPath(id), acceptRequest);
+    await request(admin, "POST", proposePath(id), split(15, 5), 201);
+    await suspend(admin, workshops[1]);
+    const confirm = await answer();
+    const results = await Promise.all([
+        send(buyer, "POST", answerPath(id), confirm),
+        send(admin, "POST", interventionPath(id), { action: "PROPOSE", reason: "Workshop suspended", expectedVersion: confirm.expectedVersion }),
+    ]);
+    // A suspended workshop cannot be assigned, so only the closure proposal can win.
+    assert.deepEqual(results.map(row => row.status), [409, 200], JSON.stringify(results));
+    const current = await quoteDetail(buyer, id);
+    assert.equal(current.allocationProposal, null);
+    assert.equal(current.closureProposal.reason, "Workshop suspended");
+    assert.equal(await assignmentCount(id), 0);
+
+    await request(buyer, "POST", cancelPath(id), { expectedVersion: current.revision });
+    const cancelled = await quoteDetail(buyer, id);
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.equal(cancelled.closureProposal, null);
+});
+
+test("delivery dates seen on an earlier day are refused and nothing is assigned", async t => {
+    const late = { proposedCompletionDays: 31 };
+    const { buyer, admin, id, bids, acceptRequest, split, answer } = await askForSplit(t, {
+        quote: { deadline: vnDate(30) }, bids: [late, {}],
+    });
+    const selfSplit = { ...acceptRequest, ...split(15, 5), acknowledgeLateDelivery: true };
+    await failure(buyer, "POST", acceptPath(id), selfSplit, 400, "VALIDATION_ERROR");
+    await failure(buyer, "POST", acceptPath(id), { ...selfSplit, deliveryEstimateDate: "2026-02-31" }, 400, "VALIDATION_ERROR");
+    await failure(buyer, "POST", acceptPath(id), { ...selfSplit, deliveryEstimateDate: vnDate(-1) }, 409, "QUOTE_CHANGED");
+    assert.equal(await statusOf(id), "ARTISANS_BIDDING");
+    assert.equal(await assignmentCount(id), 0);
+
+    assert.equal((await quoteDetail(buyer, id)).deliveryEstimateDate, vietnamToday());
+    await request(buyer, "POST", acceptPath(id), acceptRequest);
+    await request(admin, "POST", proposePath(id), split(15, 5), 201);
+    const confirm = await answer({ acknowledgeLateDelivery: true });
+    await failure(buyer, "POST", answerPath(id), { ...confirm, deliveryEstimateDate: undefined }, 400, "VALIDATION_ERROR");
+    await failure(buyer, "POST", answerPath(id), { ...confirm, deliveryEstimateDate: vnDate(-1) }, 409, "QUOTE_CHANGED");
+    assert.equal(await assignmentCount(id), 0);
+    assert.ok((await quoteDetail(buyer, id)).allocationProposal);
+    await request(buyer, "POST", answerPath(id), confirm);
+    assert.equal(await assignmentCount(id), bids.length);
+});
+
+test("rounding of the cheapest split does not refuse bids another split can cover", async t => {
+    const { buyer, account, workshop, createQuote } = await fixture(t);
+    const admin = await account("ADMIN");
+    const workshops = [await workshop("Round one"), await workshop("Round two"), await workshop("Round three")];
+    const { id } = await createQuote("Rounded thirds", {
+        submitMode: "SEND", artisanIds: workshops.map(row => row.profile.id), targetQuantity: 6, maxBudget: "10000000",
+    });
+    const placed = [];
+    for (const artisan of workshops) {
+        placed.push(await request(artisan, "POST", bidsPath(id), { ...bidBody, proposedPrice: "10000000", maxQuantity: 6 }, 201));
+    }
+    const body = { bidIds: placed.map(bid => bid.id), bidVersions: Object.fromEntries(placed.map(bid => [bid.id, bid.revision])) };
+    const split = (...quantities) => ({ allocations: placed.map((bid, index) => ({ bidId: bid.id, quantity: quantities[index] })) });
+
+    await prisma.quotationRequest.update({ where: { id }, data: { maxBudget: "9999999.98" } });
+    await failure(buyer, "POST", acceptPath(id), body, 409, "QUOTE_BUDGET_EXCEEDED");
+    await prisma.quotationRequest.update({ where: { id }, data: { maxBudget: "10000000" } });
+    await request(buyer, "POST", acceptPath(id), body);
+    // The exact budget check still applies to the split itself.
+    await failure(admin, "POST", proposePath(id), split(4, 1, 1), 409, "QUOTE_BUDGET_EXCEEDED");
+    assert.equal((await request(admin, "POST", proposePath(id), split(2, 2, 2), 201)).total, "9999999.99");
 });

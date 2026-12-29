@@ -152,7 +152,7 @@ test("Task 1.1: public batch lookup supports case-insensitive codes and rejects 
         });
         assert.equal(assignment.status, 201);
         const proposed = await api(`/wholesale/quotes/${quoteId}`, { token: buyer });
-        assert.equal((await api(`/wholesale/quotes/${quoteId}/allocation-response`, { method: "POST", token: buyer, body: { expectedVersion: proposed.json.data.revision, approve: true } })).status, 200);
+        assert.equal((await api(`/wholesale/quotes/${quoteId}/allocation-response`, { method: "POST", token: buyer, body: { expectedVersion: proposed.json.data.revision, approve: true, deliveryEstimateDate: vietnamToday() } })).status, 200);
         const assignmentId = (await api(`/wholesale/quotes/${quoteId}`, { token: buyer })).json.data.assignments[0].id;
         assert.equal((await api(`/wholesale/assignments/${assignmentId}`, { method: "PATCH", token: artisan, body: { status: "IN_PRODUCTION" } })).status, 200);
 

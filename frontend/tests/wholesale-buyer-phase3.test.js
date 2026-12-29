@@ -29,6 +29,7 @@ class Element extends EventTarget {
   removeAttribute(name) { delete this[name]; }
   closest() { return this; }
   after() {}
+  before(...nodes) { (this.previous ??= []).push(...nodes); }
   querySelectorAll(selector) {
     return selector === 'input[type="checkbox"]'
       ? this.children.flatMap(child => child.children.filter(node => node.type === "checkbox"))
@@ -89,6 +90,7 @@ async function mountQuote(t, quote, mutate = () => Response.json({ data: quote }
         ["[data-workshop-selection]", new Element("p")],
         [".quote-selected-workshops", new Element("ul")],
         ["[data-workshop-options]", new Element("div")],
+        ['button[type="submit"]', new Element("button")],
       ]);
       const querySelector = node.querySelector.bind(node);
       node.querySelector = selector => slots.get(selector) || querySelector(selector);
@@ -250,6 +252,35 @@ test("buyers can respond to an accepted quote's closure proposal before assignme
   assert.deepEqual(quote.calls, [false, true].map(approve => ({
     path: "/api/wholesale/quotes/buyer-quote/closure-response", method: "POST", body: { expectedVersion: 7, approve },
   })));
+});
+
+test("buyers can cancel chosen workshops until they are assigned", async t => {
+  const proposal = { total: "40000.00", items: [{ bidId: "bid-1", workshopName: "Xưởng Nha Xá",
+    quantity: 8, price: "40000.00", expectedDeliveryDate: "2099-01-06" }] };
+  for (const [name, allocationProposal] of [["waiting or declined", null], ["pending proposal", proposal]]) {
+    await t.test(name, async t => {
+      const quote = await mountQuote(t, { ...draft, status: "BUYER_ACCEPTED", allocationProposal });
+      const cancel = quote.action("Hủy yêu cầu");
+      assert.match(cancel.options.confirm.message, /tạo yêu cầu mới/);
+      await cancel.action();
+      assert.deepEqual(quote.calls, [{
+        path: "/api/wholesale/quotes/buyer-quote/cancel", method: "POST", body: { expectedVersion: 7 },
+      }]);
+    });
+  }
+  await t.test("assigned", async t => {
+    const quote = await mountQuote(t, { ...draft, status: "BUYER_ACCEPTED",
+      assignments: [{ artisan: { workshopName: "Xưởng Nha Xá" }, allocatedQuantity: 8, agreedPrice: "50000" }] });
+    assert.equal(quote.action("Hủy yêu cầu"), undefined);
+  });
+});
+
+test("delivery estimates are counted from the server date, not the browser clock", async t => {
+  const quote = await mountQuote(t, { ...draft, status: "ARTISANS_BIDDING", deliveryEstimateDate: "2099-01-01",
+    bids: [{ id: "bid-1", status: "SUBMITTED", revision: 0, proposedPrice: "40000", proposedCompletionDays: 5,
+      artisan: { workshopName: "Xưởng Nha Xá" } }] });
+  const [, preview] = quote.forms.get("Chốt báo giá").node.querySelector('button[type="submit"]').previous;
+  assert.match(preview.previous[0].textContent, /Giao dự kiến nếu chốt hôm nay · 6 thg 1, 2099/);
 });
 
 test("an accepted quote with an assignment does not offer a closure response", async t => {

@@ -17,6 +17,9 @@ const revision = z.number().int().nonnegative().max(2147483647);
 const bid = z.object({ proposedPrice: money.refine(value => validPositiveAmount(value, bidPriceMax), bidPriceError), proposedCompletionDays: z.number().int().positive().max(2147483647),
     maxQuantity: z.number().int().positive(bidCapacityError).max(2147483647, bidCapacityError), earliestStartDate: z.string().refine(validFutureOrTodayDate, bidStartDateError), note: z.string().max(10000).nullable().optional(), sampleImages: urls.optional() }).strict();
 const allocations = z.array(z.object({ bidId: uuid, quantity: z.number().int().positive().max(2147483647) }).strict()).min(1).max(100);
+// The date the buyer's delivery estimates were counted from; required whenever delivery dates are agreed.
+const deliveryEstimateDate = z.iso.date().optional();
+const missingEstimateDate = { path: ["deliveryEstimateDate"], message: "Thiếu ngày tính ngày giao dự kiến. Hãy tải lại yêu cầu." };
 const searchQ = z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional();
 const weaveType = z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]);
 const searchPage = pageQuery.extend({ q: searchQ, weaveType: weaveType.optional() });
@@ -42,8 +45,9 @@ router.post("/quotes/:id/cancel", authorize("BUYER"), wholesaleLimit, validate({
 router.post("/quotes/:id/closure-response", authorize("BUYER"), wholesaleLimit, validate({ params: byId,
     body: z.object({ expectedVersion: revision, approve: z.boolean() }).strict() }), actions.closureResponse);
 router.post("/quotes/:id/allocation-response", authorize("BUYER"), wholesaleLimit, validate({ params: byId,
-    body: z.object({ expectedVersion: revision, approve: z.boolean(), reason: z.string().trim().max(500).optional(), acknowledgeLateDelivery: z.boolean().optional() }).strict()
-        .refine(body => body.approve || body.reason, { path: ["reason"], message: declineReasonError }) }), actions.allocationResponse);
+    body: z.object({ expectedVersion: revision, approve: z.boolean(), reason: z.string().trim().max(500).optional(), acknowledgeLateDelivery: z.boolean().optional(), deliveryEstimateDate }).strict()
+        .refine(body => body.approve || body.reason, { path: ["reason"], message: declineReasonError })
+        .refine(body => !body.approve || body.deliveryEstimateDate, missingEstimateDate) }), actions.allocationResponse);
 router.post("/admin/quotes/:id/intervention", authorize("ADMIN"), wholesaleLimit, validate({ params: byId,
     body: z.object({ expectedVersion: revision, action: z.enum(["CLOSE", "PROPOSE", "FOLLOW_UP"]),
         reason: z.string().trim().min(1).max(500) }).strict() }), actions.intervene);
@@ -60,7 +64,8 @@ router.post("/quotes/:id/close-dispatch", authorize("ADMIN"), wholesaleLimit, va
 router.post("/quotes/:id/bids", authorize("ARTISAN"), wholesaleLimit, validate({ params: byId, body: bid }), actions.bid);
 router.patch("/quotes/:id/bids", authorize("ARTISAN"), wholesaleLimit, validate({ params: byId, body: bid.extend({ expectedRevision: revision }) }), actions.editBid);
 router.post("/quotes/:id/bids/withdraw", authorize("ARTISAN"), wholesaleLimit, validate({ params: byId, body: z.object({ expectedRevision: revision }).strict() }), actions.withdrawBid);
-router.post("/quotes/:id/accept", authorize("BUYER"), wholesaleLimit, validate({ params: byId, body: z.object({ bidIds: z.array(uuid).min(1).max(100), allocations: allocations.optional(), bidVersions: z.record(uuid, revision).optional(), acknowledgeLateDelivery: z.boolean().optional() }).strict() }), actions.accept);
+router.post("/quotes/:id/accept", authorize("BUYER"), wholesaleLimit, validate({ params: byId, body: z.object({ bidIds: z.array(uuid).min(1).max(100), allocations: allocations.optional(), bidVersions: z.record(uuid, revision).optional(), acknowledgeLateDelivery: z.boolean().optional(), deliveryEstimateDate }).strict()
+    .refine(body => !body.allocations || body.deliveryEstimateDate, missingEstimateDate) }), actions.accept);
 router.post("/quotes/:id/assignments", authorize("ADMIN"), wholesaleLimit, validate({ params: byId, body: z.object({ allocations }).strict() }), actions.allocate);
 router.patch("/assignments/:id", authorize("ARTISAN"), wholesaleLimit, validate({ params: byId, body: z.object({ status: z.enum(["IN_PRODUCTION", "READY_FOR_DELIVERY", "COMPLETED"]) }).strict() }), actions.setAssignmentStatus);
 router.get("/open-quotes", authorize("ARTISAN"), validate({ query: artisanQuoteQuery }), actions.openQuotes);
