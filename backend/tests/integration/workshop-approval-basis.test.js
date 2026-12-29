@@ -146,6 +146,51 @@ test("workshop approval records a board-only basis and requires an exception out
             assert.equal((await decide(beyond.id, { ...attempt, exceptionReason: "Sát ranh giới làng" })).status, 204);
             assert.equal((await review(beyond.id)).latestApproval.distanceKm, 5.01);
         });
+
+        await t.test("latest decision and approval follow reject, resubmit, suspend and reopen (#74)", async () => {
+            const shop = await issue("history", 20.663089, 106.016528);
+            const ownResponses = [];
+            const version = async () => (await review(shop.id)).reviewVersion;
+            const summary = async () => {
+                const { latestDecision: decision, latestApproval: approval } = await review(shop.id);
+                return [decision?.action, decision?.basis ?? decision?.reason, approval?.action ?? null, approval?.basis ?? null];
+            };
+            const own = async (path, options) => {
+                const res = await call(path, { token: shopOwner, ...options });
+                assert.ok(res.status < 300, `${path} ${res.status} ${JSON.stringify(res.json)}`);
+                ownResponses.push(res.json);
+                return res;
+            };
+
+            assert.equal((await decide(shop.id, { status: "REJECTED", expectedVersion: await version(), reason: "Thiếu ảnh xưởng" })).status, 204);
+            assert.deepEqual(await summary(), ["ARTISAN_REJECTED", "Thiếu ảnh xưởng", null, null]);
+
+            const shopOwner = await login(shop.email, password);
+            await own("/artisans/me/resubmit", { body: { expectedVersion: await version() } });
+            assert.equal((await review(shop.id)).verificationStatus, "PENDING");
+            assert.equal((await decide(shop.id, { status: "APPROVED", expectedVersion: await version(), basis: "Căn cứ sau khi nộp lại" })).status, 204);
+            const approved = ["ARTISAN_APPROVED", "Căn cứ sau khi nộp lại", "ARTISAN_APPROVED", "Căn cứ sau khi nộp lại"];
+            assert.deepEqual(await summary(), approved);
+
+            for (const isSuspended of [true, false]) {
+                const res = await call(`/admin/artisans/${shop.id}/suspension`, { method: "PATCH", token: admin, body: { isSuspended, expectedVersion: await version() } });
+                assert.equal(res.status, 204);
+                assert.deepEqual(await summary(), approved, `suspended=${isSuspended}`);
+                await own("/artisans/me");
+                await own("/auth/me");
+            }
+
+            // A refused identity change is the newest decision, while the approval in force stays the earlier one.
+            await own("/artisans/me", { method: "PATCH", body: { expectedVersion: await version(), workshopName: `Basis renamed ${suffix}` } });
+            assert.equal((await decide(shop.id, { status: "REJECTED", expectedVersion: await version(), reason: "Tên chưa khớp" })).status, 204);
+            assert.deepEqual(await summary(), ["ARTISAN_IDENTITY_REJECTED", "Tên chưa khớp", approved[2], approved[3]]);
+            await own("/artisans/me");
+
+            const exposed = JSON.stringify(ownResponses);
+            for (const secret of ["latestDecision", "latestApproval", "Căn cứ sau khi nộp lại", "areaCheck", "exceptionReason", "outsideArea"]) {
+                assert.equal(exposed.includes(secret), false, secret);
+            }
+        });
     } finally {
         server.closeAllConnections();
         await new Promise(resolve => server.close(resolve));
