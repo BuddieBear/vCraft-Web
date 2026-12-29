@@ -4,6 +4,7 @@ import { allocationPreview, bidTerms, bidText, capacityMessage, card, deliveryTe
 import { confirmAction, formatPrice } from "../../components/ui.js";
 import { formatDateTimeVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
+import { shownStartDate } from "../../components/public-lots.js";
 import { imageGallery, quoteImageAudience } from "./images.js";
 
 const quoteListUpdate = { refresh: ["admin-quotes"] };
@@ -62,8 +63,9 @@ function renderAssignmentDetail(target, assignment) {
     const quantity = formatNumberVN(batch.totalQuantity);
     const logs = formatNumberVN(batch._count.logs);
     item.append(paragraph(`${batch.batchCode} · ${batchStatusLabel(batch.status)} · ${quantity} sản phẩm · ${logs} mục nhật ký`));
+    const startedAt = shownStartDate(batch);
     const dates = [
-      batch.startedAt && "Bắt đầu " + formatDateTimeVN(batch.startedAt),
+      startedAt && "Bắt đầu " + formatDateTimeVN(startedAt),
       batch.completedAt && "Hoàn thành " + formatDateTimeVN(batch.completedAt),
     ].filter(Boolean);
     if (dates.length) item.append(paragraph(dates.join(" · ")));

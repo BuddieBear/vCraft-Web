@@ -237,7 +237,9 @@ const adminQuoteRelations = {
     recipients: { select: { artisanId: true, artisan: workshopName } },
     assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, expectedDeliveryDate: true, status: true, artisan: workshopName,
         batches: { select: { id: true, batchCode: true, status: true, totalQuantity: true,
-            startedAt: true, completedAt: true, _count: { select: { logs: true } } } },
+            startedAt: true, completedAt: true, _count: { select: { logs: true } },
+            // The earliest stage date decides whether the start date may be shown.
+            logs: { orderBy: { loggedAt: "asc" }, take: 1, select: { loggedAt: true } } } },
     } },
 };
 

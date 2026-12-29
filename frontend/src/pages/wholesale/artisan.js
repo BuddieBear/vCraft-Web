@@ -5,7 +5,7 @@ import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
 import { bidCapacityError, bidPriceError, bidPriceMax, bidStartDateError, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { createAttachmentUploader } from "../../api/media.js";
-import { batchPath } from "../../components/public-lots.js";
+import { batchPath, shownStartDate } from "../../components/public-lots.js";
 import { biddingPagePath, sitePaths } from "../../site-paths.js";
 import { biddingClosed, bidTerms, card, get, listSection, markQuoteCard, paragraph, progressStatus, quoteFilterStatuses, quoteLabel, quoteMeta, statusPill, write } from "./view.js";
 import { formatDateVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
@@ -293,7 +293,8 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     block.append(paragraph(`Đã phân bổ bán lẻ: ${allocated}/${batch.totalQuantity}`));
   }
   const startedOn = batch.startedAt?.slice(0, 10);
-  if (startedOn) block.append(paragraph(`Bắt đầu sản xuất · ${formatUtcDateVN(batch.startedAt)} · Lập lô · ${formatDateVN(batch.createdAt)}`));
+  const startShown = shownStartDate(batch);
+  if (startedOn) block.append(paragraph(`${startShown ? `Bắt đầu sản xuất · ${formatUtcDateVN(startShown)} · ` : ""}Lập lô · ${formatDateVN(batch.createdAt)}`));
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
@@ -311,7 +312,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   const batchId = batch.id;
   const editable = batch.status === "IN_PROGRESS";
   if (editable && startedOn) {
-    if (batch.logs.some(entry => vietnamToday(new Date(entry.loggedAt)) < startedOn)) {
+    if (!startShown) {
       block.append(paragraph("Có công đoạn ghi trước ngày bắt đầu sản xuất. Sửa ngày bắt đầu của lô trước khi lưu công đoạn đó hoặc hoàn thành lô."));
     }
     const dateDetails = document.createElement("details");
