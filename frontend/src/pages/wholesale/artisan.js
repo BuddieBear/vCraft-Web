@@ -353,7 +353,8 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     if (!batch.logs.some(entry => entry.evidenceImageUrls?.length)) {
       block.append(paragraph("Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. Mở một công đoạn ở trên để tải ảnh."));
     }
-    block.append(button("Hoàn thành lô", () => saveBatch("/complete")));
+    // A form keeps the refusal (e.g. missing evidence image) next to the button, not at the page top.
+    block.append(form("", "Hoàn thành lô", () => saveBatch("/complete")));
   }
   const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
   if (isStandalone && options.canEditQuantity && isActiveBatch) {
