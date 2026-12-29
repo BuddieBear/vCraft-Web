@@ -177,6 +177,14 @@ test("an edit conflict preserves the input and keeps both send actions blocked",
   assert.equal(quote.calls.length, 1);
 });
 
+test("a QUOTE_CHANGED refusal is not followed by a request to reload the reloaded page", async t => {
+  const message = "Ngày giao dự kiến đã thay đổi. Hãy kiểm tra ngày giao mới rồi xác nhận lại.";
+  const quote = await mountQuote(t, draft, () => Response.json({
+    error: { code: "QUOTE_CHANGED", message },
+  }, { status: 409 }));
+  await assert.rejects(quote.action("Gửi Ban quản lý điều phối").action(), error => error.message === message);
+});
+
 test("a saved details edit leaves unsaved attachments blocking both send actions", async t => {
   const quote = await mountQuote(t, draft, ({ path, body }) => path.endsWith("/attachments")
     ? new Response(null, { status: 204 })

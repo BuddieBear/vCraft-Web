@@ -36,7 +36,8 @@ async function withQuoteConflict(action) {
   try {
     return await action();
   } catch (error) {
-    if (error.status === 409 && !/tải lại/i.test(error.message)) {
+    // QUOTE_CHANGED reloads the page by itself, so asking for another reload would mislead.
+    if (error.status === 409 && error.code !== "QUOTE_CHANGED" && !/tải lại/i.test(error.message)) {
       error.message += " Hãy tải lại yêu cầu để kiểm tra thông tin mới nhất.";
     }
     throw error;
