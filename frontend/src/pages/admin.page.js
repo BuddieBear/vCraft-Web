@@ -12,6 +12,7 @@ import { createEmptyState, createErrorState, createSkeleton } from "../component
 import { workshopStatusLabel, workshopStatusLabels } from "../data/display-labels.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { formatDateTimeVN, formatNumberVN } from "../data/formatters.js";
+import { visitorText } from "../data/visitor-status.js";
 import { captureDetails, preserveScroll, readListPages, restoreDetails } from "../components/partial-updates.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 
@@ -151,7 +152,7 @@ export function renderEvidence(target, workshop) {
     ["Điện thoại", user.phone],
     ["Địa chỉ", workshop.address],
     ["Tọa độ", workshop.latitude + ", " + workshop.longitude],
-    ["Giờ đón khách", workshop.isOpenForVisitors ? workshop.openingHours : "Chưa mở cửa tham quan"],
+    ["Đón khách", visitorText(workshop)],
     ["Danh xưng", workshop.artisanTitle],
     ["Số năm kinh nghiệm", workshop.experienceYears],
     ["Lịch sử xưởng và tiểu sử", workshop.familyHistory],

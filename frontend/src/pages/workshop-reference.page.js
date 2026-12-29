@@ -8,6 +8,7 @@ import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { foldVietnamese } from "../data/formatters.js";
+import { visitorText } from "../data/visitor-status.js";
 
 const workshopLogoExtensions = new Map([
   ["mon-silk", "svg"],
@@ -121,7 +122,8 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     <article class="trade-card reference-showroom" hidden>
       <dl>
         <div><dt>Địa chỉ tại làng nghề</dt><dd data-address></dd></div>
-        <div><dt>Giờ làm việc</dt><dd data-hours></dd></div>
+        <div><dt>Đón khách</dt><dd data-visitors></dd></div>
+        <div><dt>Giờ liên hệ</dt><dd data-hours></dd></div>
         <div><dt>Điểm đến</dt><dd data-position></dd></div>
         <div><dt>Nguồn thông tin</dt><dd data-source></dd></div>
       </dl>
@@ -175,8 +177,9 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
       }
     }
     info.querySelector("[data-address]").textContent = locationInfo.address;
+    info.querySelector("[data-visitors]").textContent = visitorText(workshop);
     info.querySelector("[data-hours]").textContent = [
-      locationInfo.workingHours || "Chưa xác minh được giờ làm việc. Vui lòng xác nhận trước khi đến.",
+      locationInfo.workingHours || "Chưa công bố giờ liên hệ. Vui lòng xác nhận trước khi đến.",
       locationInfo.workingHoursNote,
     ].filter(Boolean).join(". ");
     info.querySelector("[data-position]").textContent = locationInfo.areaPoint

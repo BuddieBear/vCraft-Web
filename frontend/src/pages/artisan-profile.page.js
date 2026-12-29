@@ -7,6 +7,7 @@ import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createErrorState } from "../components/ui-states.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { workshopCover } from "../components/workshop-cover.js";
+import { visitorText } from "../data/visitor-status.js";
 
 export function renderArtisans(container, referenceSlug, routeWorkshopId) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
@@ -97,7 +98,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     const article = container.querySelector("article");
     article.querySelector("[data-workshop-cover]").replaceChildren(workshopCover(workshop));
     article.querySelector(".workshop-address").textContent = workshop.address;
-    article.querySelector(".workshop-hours").textContent = visitorStatus(workshop);
+    article.querySelector(".workshop-hours").textContent = visitorText(workshop);
     article.querySelector(".workshop-title").textContent = workshop.artisanTitle || "";
     if (workshop.experienceYears != null) {
       const experience = article.querySelector(".workshop-experience");
@@ -146,9 +147,4 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
       actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
     }));
   }
-}
-
-function visitorStatus(workshop) {
-  if (!workshop.isOpenForVisitors) return "Chưa mở cửa tham quan";
-  return workshop.openingHours ? "Đón khách · " + workshop.openingHours : "Đón khách tham quan";
 }

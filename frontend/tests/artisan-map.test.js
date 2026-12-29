@@ -27,9 +27,9 @@ test("directory summary counts only matching workshops with coordinates", () => 
     { workshopName: "Trúc", isOpenForVisitors: true },
   ];
   const summary = (query, visits) => workshopSummary(filterMapWorkshops(all, query, visits), all.length);
-  assert.match(summary(""), /^1\/2 .*3\/3 cơ sở\.$/);
-  assert.match(summary("", true), /^1\/1 .*2\/3 cơ sở\.$/);
-  assert.match(summary("mai"), /^0\/1 .*1\/3 cơ sở\.$/);
+  assert.match(summary(""), /^Có nhận khách: 1\/2 .*3\/3 cơ sở\.$/);
+  assert.match(summary("", true), /^Có nhận khách: 1\/1 .*2\/3 cơ sở\.$/);
+  assert.match(summary("mai"), /^Có nhận khách: 0\/1 .*1\/3 cơ sở\.$/);
   assert.match(summary("truc"), /^Không có ghim/);
   assert.equal(summary("mai", true), "Đang hiển thị 0/3 cơ sở.");
 });

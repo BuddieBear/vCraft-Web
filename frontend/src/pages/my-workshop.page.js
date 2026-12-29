@@ -224,7 +224,7 @@ export function profileForm(form, workshop, initialFeedback = null) {
       <label>Kinh độ<input name="longitude" type="number" step="any" min="${VIETNAM_LNG_MIN}" max="${VIETNAM_LNG_MAX}" data-min-message="${vietnamLongitudeError}" data-max-message="${vietnamLongitudeError}" required></label>
     </div>
     <label>Giờ tham quan<input name="openingHours" maxlength="100" placeholder="Ví dụ 08:00–17:00"></label>
-    <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Đón khách tham quan</label>
+    <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Có nhận khách tham quan</label>
     <label>Ảnh bìa mới<input name="cover" type="file" accept="${imageTypes}"><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>
     <label>Thêm ảnh xưởng mới, tối đa 4 ảnh cả bộ<input name="gallery" type="file" accept="${imageTypes}" multiple><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>`, "Lưu hồ sơ xưởng", async values => {
     const workshopName = values.get("workshopName").trim();

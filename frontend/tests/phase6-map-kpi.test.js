@@ -5,8 +5,8 @@ import {
   buildPopupOptions,
   filterMapWorkshops,
   mergeMapWorkshops,
-  visitorBadgeState,
 } from "../src/pages/artisan-map.page.js";
+import { visitorBadgeState } from "../src/data/visitor-status.js";
 import {
   buildWorkshopBreakdownSubtitle,
   buildWorkshopKpiHighlights,
@@ -23,11 +23,11 @@ test("unknown visitor status uses dedicated neutral badge class and Vietnamese l
   });
   assert.deepEqual(visitorBadgeState({ visitorStatusUnknown: false, isOpenForVisitors: true }), {
     className: "is-open",
-    label: "Đang đón khách trải nghiệm",
+    label: "Có nhận khách",
   });
   assert.deepEqual(visitorBadgeState({ visitorStatusUnknown: false, isOpenForVisitors: false }), {
     className: "is-closed",
-    label: "Chưa mở cửa đón khách",
+    label: "Hiện không nhận khách",
   });
   assert.deepEqual(filterMapWorkshops([
     { workshopName: "A", isOpenForVisitors: true },
@@ -75,12 +75,12 @@ test("admin dashboard workshop KPI highlights and subtitle clearly separate acco
   const highlights = buildWorkshopKpiHighlights(workshops);
   assert.ok(highlights.some(text => text.includes("Hiển thị công khai trên gian hàng: 3")));
   assert.ok(highlights.some(text => text.includes("Cơ sở tham khảo làng nghề: 13")));
-  assert.ok(highlights.some(text => text.includes("Đón khách (tài khoản xác minh): 2")));
+  assert.ok(highlights.some(text => text.includes("Có nhận khách (tài khoản xác minh): 2")));
 
   const subtitle = buildWorkshopBreakdownSubtitle(workshops);
   assert.match(subtitle, /Tổng 7 hồ sơ tài khoản xưởng/);
   assert.match(subtitle, /3 hiển thị công khai trên gian hàng/);
-  assert.match(subtitle, /2 xưởng xác minh mở cửa đón khách/);
+  assert.match(subtitle, /2 xưởng xác minh có nhận khách/);
   assert.match(subtitle, /Không gộp 13 cơ sở tham khảo làng nghề/);
 });
 
