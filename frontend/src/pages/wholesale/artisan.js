@@ -297,7 +297,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (startedOn) block.append(paragraph(`${startShown ? `Bắt đầu sản xuất · ${formatUtcDateVN(startShown)} · ` : ""}Lập lô · ${formatDateVN(batch.createdAt)}`));
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
-    block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
+    block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}`, forWorkshop: true }));
     const link = document.createElement("a");
     link.className = "text-link";
     link.href = batchPath(batch.batchCode);

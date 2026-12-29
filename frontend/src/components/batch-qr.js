@@ -1,7 +1,8 @@
 import { request, requestPng } from "../api/http.js";
 import { qrTargetWarning } from "../data/qr-target.js";
 
-export function batchQr(code, { label } = {}) {
+// forWorkshop: only the lot's workshop prints labels, so only it is told the address is unusable.
+export function batchQr(code, { label, forWorkshop = false } = {}) {
   const details = document.createElement("details");
   details.className = "batch-qr";
   details.innerHTML = `<summary>Xem mã QR</summary>
@@ -46,7 +47,7 @@ export function batchQr(code, { label } = {}) {
         target.hidden = false;
         const problems = [
           !data.logs.length && "Nhật ký lô chưa có công đoạn nào. Bạn vẫn in được, nhưng người quét lúc này chỉ thấy nhật ký trống.",
-          qrTargetWarning(data.landingUrl),
+          forWorkshop && qrTargetWarning(data.landingUrl),
         ].filter(Boolean);
         warnings.replaceChildren(...problems.map(text => Object.assign(document.createElement("li"), { textContent: text })));
         warnings.hidden = !problems.length;
