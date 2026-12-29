@@ -355,7 +355,17 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
       block.append(paragraph("Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. Mở một công đoạn ở trên để tải ảnh."));
     }
     // A form keeps the refusal (e.g. missing evidence image) next to the button, not at the page top.
-    block.append(form("", "Hoàn thành lô", () => saveBatch("/complete")));
+    // No lot can grow once finished (order lots never could), so the maker confirms the quantity first.
+    block.append(form("", "Hoàn thành lô", () => saveBatch("/complete"), {
+      prepare: (_values, trigger) => confirmAction({
+        title: "Hoàn thành lô?",
+        message: `Số lượng ${batch.totalQuantity} sẽ không tăng được sau khi hoàn thành.`,
+        confirmLabel: "Xác nhận hoàn thành",
+        cancelLabel: "Quay lại",
+        tone: "warning",
+        trigger,
+      }),
+    }));
   }
   const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
   if (isStandalone && options.canEditQuantity && isActiveBatch) {
