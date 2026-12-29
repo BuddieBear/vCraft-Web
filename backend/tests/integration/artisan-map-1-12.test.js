@@ -109,7 +109,7 @@ test("village map assets and artisan directory share the public visibility rules
             const path = "/api/admin/artisans/" + workshop.id;
             const { data } = await result(await call(path, { token: admin }), 200);
             await result(await call(path + "/verification", {
-                method: "PATCH", token: admin, body: { status, expectedVersion: data.reviewVersion, reason },
+                method: "PATCH", token: admin, body: { status, expectedVersion: data.reviewVersion, reason, ...(status === "APPROVED" && { basis: "Checked the map test workshop" }) },
             }), 204);
         }
 

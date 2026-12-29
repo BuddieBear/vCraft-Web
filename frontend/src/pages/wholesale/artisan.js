@@ -3,11 +3,11 @@ import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { confirmAction, formatPrice } from "../../components/ui.js";
 import { batchQr } from "../../components/batch-qr.js";
 import { mediaUrl, setEvidenceImage } from "../../api/http.js";
-import { bidPriceError, bidPriceMax, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
+import { bidCapacityError, bidPriceError, bidPriceMax, bidStartDateError, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { createAttachmentUploader } from "../../api/media.js";
-import { batchPath } from "../../components/public-lots.js";
+import { batchPath, shownStartDate } from "../../components/public-lots.js";
 import { biddingPagePath, sitePaths } from "../../site-paths.js";
-import { card, get, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, statusPill, write } from "./view.js";
+import { biddingClosed, bidTerms, card, get, listSection, markQuoteCard, paragraph, progressStatus, quoteFilterStatuses, quoteLabel, quoteMeta, statusPill, write } from "./view.js";
 import { formatDateVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { productionStepTitles } from "../../data/production-steps.js";
 import { renderWorkshopStatusBanner } from "../../components/workshop-status.js";
@@ -76,12 +76,20 @@ function renderQuoteSummary(root, quote) {
   const panel = card(root, quote.title, `${formatNumberVN(quote.targetQuantity)} sản phẩm`);
   markQuoteCard(panel, progressStatus(quote), quoteLabel(quote));
   panel.append(quoteMeta(quote), paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+  appendCutoff(panel, quote);
   if (quote.bids.length) panel.append(paragraph("Báo giá của bạn · " + wholesaleStatusLabel(quote.bids[0].status)));
   const link = document.createElement("a");
   link.className = "text-link";
   link.href = biddingPagePath(quote.id);
   link.textContent = quote.bids.length ? "Xem báo giá của bạn" : "Xem yêu cầu và chào giá";
   panel.append(link);
+}
+
+function appendCutoff(panel, quote) {
+  if (quote.bidDeadline) panel.append(paragraph("Hạn nhận báo giá · " + formatUtcDateVN(quote.bidDeadline)));
+  if (["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status) && biddingClosed(quote)) {
+    panel.append(paragraph("Đã hết hạn nhận báo giá."));
+  }
 }
 
 export async function artisanBidView(root, tools) {
@@ -96,6 +104,7 @@ export async function artisanBidView(root, tools) {
   const notes = paragraph(quote.specifications);
   notes.className = "quote-notes";
   panel.append(quoteMeta(quote), notes, paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+  appendCutoff(panel, quote);
   if (quote.maxBudget != null) panel.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   const attachments = imageGallery(quote.attachmentUrls, "Ảnh yêu cầu", quoteImageAudience(quote.status), signal);
   if (attachments.childElementCount) panel.append(attachments);
@@ -103,7 +112,7 @@ export async function artisanBidView(root, tools) {
   if (bid) {
     const offer = document.createElement("div");
     offer.className = "quote-bid-option";
-    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), statusPill(bid.status));
+    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), paragraph(bidTerms(bid)), statusPill(bid.status));
     if (bid.note) offer.append(paragraph(bid.note));
     const audience = bid.status === "WITHDRAWN" ? "Chỉ xưởng xem được ảnh tải lên của báo giá đã rút." : bidImageAudience;
     if (bid.sampleImages?.length) offer.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", audience, signal));
@@ -116,13 +125,15 @@ export async function artisanBidView(root, tools) {
       panel.append(link);
     }
   }
-  if (isSuspended || quoteExpired(quote) || !["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status)) return;
+  if (isSuspended || biddingClosed(quote) || !["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status)) return;
   const editing = bid?.status === "SUBMITTED";
   const path = `/wholesale/quotes/${quote.id}/bids`;
   const bidForm = form(`
     <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="${bidPriceMax}" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
+    <label>Số lượng làm được tối đa<input name="maxQuantity" type="number" min="1" max="${quote.targetQuantity}" step="1" required></label>
+    <label>Ngày có thể bắt đầu<input name="earliestStartDate" type="date" required></label>
     <p>${bidImageAudience}</p>
     <div data-image-selection></div>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -134,7 +145,8 @@ export async function artisanBidView(root, tools) {
     const sampleImages = await samples.collect(values);
     if (signal.aborted) return false;
     await write(path, {
-      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
+      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")),
+      maxQuantity: Number(values.get("maxQuantity")), earliestStartDate: values.get("earliestStartDate"), note: values.get("note")?.trim() || null,
       sampleImages,
       ...(editing && { expectedRevision: bid.revision }),
     }, editing ? "PATCH" : "POST");
@@ -143,7 +155,14 @@ export async function artisanBidView(root, tools) {
   const samples = mountImageSelection(bidForm.querySelector("[data-image-selection]"), bidForm.elements.namedItem("sampleImages"), {
     urls: bid?.sampleImages, signal,
   });
+  const capacity = bidForm.elements.namedItem("maxQuantity");
+  capacity.dataset.minMessage = capacity.dataset.maxMessage = bidCapacityError;
+  const startDate = bidForm.elements.namedItem("earliestStartDate");
+  startDate.min = vietnamToday();
+  startDate.dataset.minMessage = bidStartDateError;
   if (bid) {
+    capacity.value = bid.maxQuantity ?? "";
+    startDate.value = bid.earliestStartDate?.slice(0, 10) ?? "";
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
     bidForm.elements.namedItem("note").value = bid.note || "";
@@ -164,6 +183,7 @@ function renderAssignment(root, assignment, tools, pageSignal) {
   const panel = card(root, assignment.quotationRequest.title, assignment.allocatedQuantity + " sản phẩm");
   markQuoteCard(panel, assignment.status);
   panel.append(quoteMeta(assignment), paragraph("Giá phần hàng · " + formatPrice(assignment.agreedPrice)));
+  if (assignment.expectedDeliveryDate) panel.append(paragraph("Giao dự kiến · " + formatUtcDateVN(assignment.expectedDeliveryDate)));
   const remaining = assignment.allocatedQuantity - assignment.batchedQuantity;
   const completed = assignment.completedQuantity;
   const canShip = completed === assignment.allocatedQuantity && completed === assignment.batchedQuantity;
@@ -198,11 +218,12 @@ function renderAssignment(root, assignment, tools, pageSignal) {
   }
 }
 
-export function createBatchForm(form, { productId, assignmentId, maximum = 2147483647 }) {
+export function createBatchForm(form, { productId, assignmentId, maximum = 2147483647, quantity }) {
   const node = form(`
     ${productId ? "" : "<div data-product-options></div>"}
     <label>Mã lô<input name="batchCode" pattern="[a-zA-Z0-9_\\-]+" title="Dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới." maxlength="50" required></label>
-     <label>Số lượng lô<input name="totalQuantity" type="number" min="1" max="2147483647" step="1" required></label>`, "Tạo lô", async values => {
+     <label>Số lượng lô<input name="totalQuantity" type="number" min="1" max="2147483647" step="1" required></label>
+      <label>Ngày bắt đầu sản xuất thực tế · hàng làm từ trước thì chọn đúng ngày đã làm<input name="startedAt" type="date" required></label>`, "Tạo lô", async values => {
     if (values.get("batchCode").toLowerCase() === "mine") {
       const message = "Hãy dùng mã lô khác.";
       throw Object.assign(new Error(message), { fields: [{ name: "batchCode", message }] });
@@ -213,11 +234,13 @@ export function createBatchForm(form, { productId, assignmentId, maximum = 21474
       throw Object.assign(new Error(message), { fields: [{ name: "productId", message }] });
     }
     await write("/traceability/batches", {
-      productId: selectedProduct, batchCode: values.get("batchCode"), totalQuantity: Number(values.get("totalQuantity")), orderAssignmentId: assignmentId,
+      productId: selectedProduct, batchCode: values.get("batchCode"), totalQuantity: Number(values.get("totalQuantity")), orderAssignmentId: assignmentId, startedAt: values.get("startedAt"),
     });
     return { refresh: [assignmentId ? "assignments" : "my-products"] };
   });
   node.elements.namedItem("totalQuantity").max = maximum;
+  if (quantity) node.elements.namedItem("totalQuantity").value = quantity;
+  pastDateInput(node.elements.namedItem("startedAt"), vietnamToday());
   return node;
 }
 
@@ -250,6 +273,11 @@ function mountBatchForm(details, assignmentId, remaining, { form, list }, pageSi
   details.append(create);
 }
 
+function pastDateInput(input, value) {
+  input.max = vietnamToday();
+  input.value = value;
+}
+
 export function renderBatch(target, batch, { button, form }, canCancel = false) {
   const options = typeof canCancel === "object" && canCancel !== null
     ? { canCancel: Boolean(canCancel.canCancel), canEditQuantity: Boolean(canCancel.canEditQuantity) }
@@ -264,9 +292,12 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (isStandalone && allocated > 0) {
     block.append(paragraph(`Đã phân bổ bán lẻ: ${allocated}/${batch.totalQuantity}`));
   }
+  const startedOn = batch.startedAt?.slice(0, 10);
+  const startShown = shownStartDate(batch);
+  if (startedOn) block.append(paragraph(`${startShown ? `Bắt đầu sản xuất · ${formatUtcDateVN(startShown)} · ` : ""}Lập lô · ${formatDateVN(batch.createdAt)}`));
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
-    block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}` }));
+    block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}`, forWorkshop: true }));
     const link = document.createElement("a");
     link.className = "text-link";
     link.href = batchPath(batch.batchCode);
@@ -280,6 +311,19 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   }
   const batchId = batch.id;
   const editable = batch.status === "IN_PROGRESS";
+  if (editable && startedOn) {
+    if (!startShown) {
+      block.append(paragraph("Có công đoạn ghi trước ngày bắt đầu sản xuất. Sửa ngày bắt đầu của lô trước khi lưu công đoạn đó hoặc hoàn thành lô."));
+    }
+    const dateDetails = document.createElement("details");
+    const dateSummary = document.createElement("summary");
+    dateSummary.textContent = "Sửa ngày bắt đầu sản xuất";
+    const dateForm = form(`<label>Ngày bắt đầu sản xuất thực tế<input name="startedAt" type="date" required></label>`,
+      "Lưu ngày bắt đầu", values => saveBatch("/start-date", { startedAt: values.get("startedAt") }, "PATCH"));
+    pastDateInput(dateForm.elements.namedItem("startedAt"), startedOn);
+    dateDetails.append(dateSummary, dateForm);
+    block.append(dateDetails);
+  }
   const timeline = document.createElement("ol");
   timeline.className = "production-log-list";
   for (const entry of batch.logs) {
@@ -306,21 +350,44 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   if (step) block.append(timeline);
   if (editable && step < stages.length) {
     block.append(logForm(form, batchId, stages[step], body => saveBatch("/logs", { ...body, stepOrder: step + 1 })));
-  } else if (editable) block.append(button("Hoàn thành lô", () => saveBatch("/complete")));
+  } else if (editable) {
+    if (!batch.logs.some(entry => entry.evidenceImageUrls?.length)) {
+      block.append(paragraph("Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. Mở một công đoạn ở trên để tải ảnh."));
+    }
+    // A form keeps the refusal (e.g. missing evidence image) next to the button, not at the page top.
+    // No lot can grow once finished (order lots never could), so the maker confirms the quantity first.
+    block.append(form("", "Hoàn thành lô", () => saveBatch("/complete"), {
+      prepare: (_values, trigger) => confirmAction({
+        title: "Hoàn thành lô?",
+        message: `Số lượng ${batch.totalQuantity} sẽ không tăng được sau khi hoàn thành.`,
+        confirmLabel: "Xác nhận hoàn thành",
+        cancelLabel: "Quay lại",
+        tone: "warning",
+        trigger,
+      }),
+    }));
+  }
   const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
   if (isStandalone && options.canEditQuantity && isActiveBatch) {
     const isCompleted = batch.status === "COMPLETED";
     const minQuantity = Math.max(1, allocated);
+    // A finished lot can only shrink: more goods need their own lot and journal.
+    const maxQuantity = isCompleted ? batch.totalQuantity : 2147483647;
     const editDetails = document.createElement("details");
     editDetails.className = "trade-batch";
     const editSummary = document.createElement("summary");
     editSummary.textContent = "Điều chỉnh số lượng lô";
     editDetails.append(editSummary);
     const editForm = form(`
-      <label>Số lượng lô mới<input name="totalQuantity" type="number" min="${minQuantity}" max="2147483647" step="1" required></label>
-      ${isCompleted ? `<label>Lý do đính chính (ghi nhật ký kiểm toán)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>` : ""}`,
+      <label>Số lượng lô mới<input name="totalQuantity" type="number" min="${minQuantity}" max="${maxQuantity}" step="1" required></label>
+      ${isCompleted ? `<p class="field-hint">Lô đã hoàn thành chỉ giảm được số lượng, tối đa ${maxQuantity}. Làm thêm hàng thì tạo lô mới.</p>
+      <label>Lý do đính chính (ghi nhật ký kiểm toán)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>` : ""}`,
     "Lưu số lượng", async values => {
       const totalQuantity = Number(values.get("totalQuantity"));
+      if (isCompleted && totalQuantity > maxQuantity) {
+        const message = "Lô đã hoàn thành không tăng được số lượng. Hãy tạo lô mới.";
+        throw Object.assign(new Error(message), { fields: [{ name: "totalQuantity", message }] });
+      }
       if (!Number.isInteger(totalQuantity) || totalQuantity < minQuantity || totalQuantity > 2147483647) {
         const message = allocated > 0
           ? `Nhập số nguyên từ ${minQuantity} (không thấp hơn số đã phân bổ) đến 2.147.483.647.`

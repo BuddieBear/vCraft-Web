@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
+import { vietnamToday } from "../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath } from "../../frontend/src/site-paths.js";
 
 const db = new URL(process.env.DATABASE_URL);
@@ -116,6 +117,8 @@ try {
     await images(artisan, 1);
     await artisan.locator('[name="proposedPrice"]').fill("150000");
     await artisan.locator('[name="proposedCompletionDays"]').fill("5");
+    await artisan.locator('[name="maxQuantity"]').fill("10");
+    await artisan.locator('[name="earliestStartDate"]').fill(vietnamToday());
     await artisan.locator('[name="sampleImages"]').setInputFiles(files);
     const bid = await submit(artisan, "Gửi báo giá", "POST", api + "/bids", 201);
     await images(artisan, 3);

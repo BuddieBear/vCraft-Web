@@ -133,7 +133,7 @@ test("phase 5 workshop review: versioned resubmit, conflict handling, and identi
         assert.equal((await call(`/admin/artisans/${workshopId}/verification`, {
             method: "PATCH",
             token: admin,
-            body: { status: "APPROVED", expectedVersion: own.reviewVersion },
+            body: { status: "APPROVED", expectedVersion: own.reviewVersion, basis: "Checked the Phase 5 workshop" },
         })).status, 204);
         own = (await call("/artisans/me", { token: artisan })).json.data;
         const proposed = await call("/artisans/me", {

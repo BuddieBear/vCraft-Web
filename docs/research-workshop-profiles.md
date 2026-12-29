@@ -52,6 +52,7 @@ Rà soát ngày 23-12-2026 theo danh sách trong backend/src/data/workshop-refer
 ### Vũ Việt Silk (vu-viet-silk)
 
 - Trụ sở số 09 đường Mương, tổ dân phố Nha Xá, phường Duy Tân, Ninh Bình. Showroom số 90 Nhân Hòa, Thanh Xuân, Hà Nội theo cách ghi của doanh nghiệp. Trang liên hệ công bố **Thứ Hai–Thứ Bảy, 08:00–18:00** dưới mục giờ làm việc chung. Trang chưa gắn lịch với từng địa điểm hoặc lịch đón khách vào khu dệt. Chủ Nhật không được nêu. [Liên hệ Vũ Việt Silk](https://luatotamnhaxa.vn/lien-he)
+- Có nhận khách: trang hướng dẫn mua hàng ghi khách có thể đến trực tiếp showroom hoặc xưởng sản xuất, không nêu lịch tham quan. [Hướng dẫn mua hàng](https://luatotamnhaxa.vn/huong-dan-mua-hang-2-2488.htm)
 - Có các mẫu khăn đa sắc xanh đen, khăn trơn, khăn đũi xanh navy, vải chấm bi BI03, bồ công anh BCA06 và hoa sen SHD02. Chưa xác minh ảnh có chú thích gắn riêng với khu sản xuất. [Khăn đa sắc](https://luatotamnhaxa.vn/san-pham/khan-lua-da-sac-mau-xanh-den) · [Khăn đũi](https://luatotamnhaxa.vn/san-pham/khan-dui-choang-co-mau-xanh-navy) · [BI03](https://luatotamnhaxa.vn/san-pham/lua-hoa-tiet-cham-bi-bi03) · [BCA06](https://luatotamnhaxa.vn/san-pham/lua-hoa-tiet-bo-cong-anh-bca06) · [SHD02](https://luatotamnhaxa.vn/san-pham/lua-to-tam-hoa-sen-shd02)
 
 ### Thực Liên Silk (thuc-lien-silk)
@@ -63,7 +64,8 @@ Rà soát ngày 23-12-2026 theo danh sách trong backend/src/data/workshop-refer
 ### HTX Du lịch sinh thái dệt lụa Hồng Tiến Nha Xá (htx-hong-tien)
 
 - IDTC ghi địa chỉ của HTX tại thôn Nha Xá, nay thuộc phường Duy Tân, MST 0700854127 và điện thoại 0912 469 920. Hồ sơ năm 2023 ghi 15 thành viên sản xuất và kinh doanh. Địa chỉ từng xưởng thành viên và giờ đón khách chưa xác minh. [IDTC](https://idtc.moit.gov.vn/doanh_nghiep/doanh-nghiep/hop-tac-xa-du-lich-det-lua-hong-tien-nha-xa/)
-- Chuyên trang du lịch nông thôn ghi các thành viên sản xuất khăn, áo dài, đèn lồng, tràng hạt, nón lụa, khẩu trang, túi điện thoại, chăn và gối. Chưa xác định ảnh sản xuất có chú thích gắn với một xưởng riêng của HTX. [Chuyên trang du lịch nông thôn](https://nongthon.vietnamtourism.gov.vn/ha-nam-nang-tam-san-pham-lua-to-tam-nha-xa/)
+- Có nhận khách: bài trên Vietnam.vn có ảnh chú thích “Khách hàng tham quan tại HTX Du lịch sinh thái dệt lụa Hồng Tiến Nha Xá”. Bài không nêu lịch hay cách đặt hẹn. [Vietnam.vn](https://www.vietnam.vn/lua-nha-xa-det-uoc-mo-bay-xa)
+- Chuyên trang du lịch nông thôn ghi các thành viên sản xuất khăn, áo dài, đèn lồng, tràng hạt, nón lụa, khẩu trang, túi điện thoại, chăn và gối. Chưa xác định ảnh sản xuất có chú thích gắn với một xưởng riêng của HTX. Trang gốc trả lỗi 404 khi kiểm tra ngày 29-12-2026 nên hồ sơ dẫn bản lưu. [Bản lưu chuyên trang du lịch nông thôn](https://web.archive.org/web/20260611013210/https://nongthon.vietnamtourism.gov.vn/ha-nam-nang-tam-san-pham-lua-to-tam-nha-xa/)
 
 ### Sơn Thúy Silk (son-thuy-silk)
 
@@ -74,3 +76,17 @@ Rà soát ngày 23-12-2026 theo danh sách trong backend/src/data/workshop-refer
 Các liên kết ảnh dẫn tới tệp công khai của nguồn. Quyền tái sử dụng ảnh chưa được xác minh.
 
 Đối chiếu bổ sung khi cập nhật hồ sơ tìm được hai ảnh mà Vũ Việt Silk chú thích là xưởng của chính cơ sở. Báo Ninh Bình cũng chú thích một ảnh máy móc bên trong xưởng của bà Nguyễn Thị Nguyệt. Các ảnh được dẫn từ máy chủ nguồn trên trang hồ sơ. [Vũ Việt Silk](https://luatotamnhaxa.vn/ben-trong-xuong-det-lua-to-tam-nha-xa-4005.htm) · [Báo Ninh Bình](https://baoninhbinh.org.vn/cac-lang-nghe-tang-toc-san-xuat-dip-cuoi-nam-251215151456745.html)
+
+## Tọa độ trên bản đồ
+
+Kiểm tra ngày 29-12-2026. Độ chính xác “địa chỉ” là điểm của chính cơ sở theo nguồn đã nêu. “Khu vực” là điểm chung của làng, không phải vị trí xưởng. Mười hồ sơ còn lại chưa có nguồn tọa độ nên không đặt ghim.
+
+| Hồ sơ | Tọa độ | Độ chính xác | Nguồn |
+| --- | --- | --- | --- |
+| Vũ Việt Silk | 20.6658388, 106.0174378 | địa chỉ | [Google Maps, 09 đường Mương](https://maps.app.goo.gl/EpQwQpiZJ8EZ3CK46) |
+| Sơn Thúy Silk | 20.663089, 106.015528 | khu vực | [IDTC](https://idtc.moit.gov.vn/doanh_nghiep/doanh-nghiep/ho-kinh-doanh-le-thanh-son/) |
+| HTX Hồng Tiến | 20.663089, 106.015528 | khu vực | [IDTC](https://idtc.moit.gov.vn/doanh_nghiep/doanh-nghiep/hop-tac-xa-du-lich-det-lua-hong-tien-nha-xa/) |
+
+- Vũ Việt: tọa độ cũ 20.6644888, 106.019715 trùng ghim cũ nhúng trên [trang liên hệ của cơ sở](https://luatotamnhaxa.vn/lien-he). Cùng mục trên Google Maps nay cách điểm đó khoảng 280 m và chưa rõ lý do đổi, nên bản đồ ghi rõ là khác website và nhắc khách xác nhận trước.
+- Điểm 20.663089, 106.015528 trùng nhãn địa danh “Nha Xá” của Google Maps (lệch dưới 1 m), không phải xưởng và không phải đình làng (đình cách khoảng 103 m).
+- Sơn Thúy còn hai ghim cùng tên trên Google Maps (cách điểm chung khoảng 70 m và 448 m) nhưng chưa nguồn nào xác nhận ghim nào là xưởng, nên chưa dùng.

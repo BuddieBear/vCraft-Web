@@ -162,7 +162,8 @@ function confirmDialog(page) {
 }
 
 function bidSubmit(page) {
-    return page.locator('form:has(input[name="bid"]) button[type="submit"]');
+    // The second submit button asks BQL to propose the split.
+    return page.locator('form:has(input[name="bid"]) button[type="submit"]:not([data-submit-mode])');
 }
 
 async function prepareBid(page, path, bidId) {

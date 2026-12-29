@@ -224,7 +224,7 @@ export function profileForm(form, workshop, initialFeedback = null) {
       <label>Kinh độ<input name="longitude" type="number" step="any" min="${VIETNAM_LNG_MIN}" max="${VIETNAM_LNG_MAX}" data-min-message="${vietnamLongitudeError}" data-max-message="${vietnamLongitudeError}" required></label>
     </div>
     <label>Giờ tham quan<input name="openingHours" maxlength="100" placeholder="Ví dụ 08:00–17:00"></label>
-    <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Đón khách tham quan</label>
+    <label class="trade-choice"><input type="checkbox" name="isOpenForVisitors"> Có nhận khách tham quan</label>
     <label>Ảnh bìa mới<input name="cover" type="file" accept="${imageTypes}"><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>
     <label>Thêm ảnh xưởng mới, tối đa 4 ảnh cả bộ<input name="gallery" type="file" accept="${imageTypes}" multiple><span class="field-hint">Chọn ảnh từ máy (JPG, PNG, WebP)</span></label>`, "Lưu hồ sơ xưởng", async values => {
     const workshopName = values.get("workshopName").trim();
@@ -561,6 +561,12 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
     badges.append(badge);
   }
   panel.append(badges, paragraph(`Tồn kho ${product.stockQuantity} · ${productionStepTitles(product.productionSteps).length} công đoạn`));
+  // Buyers can only order the part of the stock that has a completed journal.
+  const recording = product.recordingQuantity ?? 0;
+  const unlotted = isContact ? 0 : Math.max(0, product.stockQuantity - product.coveredQuantity - recording);
+  if (!isContact && product.stockQuantity > 0) {
+    panel.append(paragraph(`Đã có nhật ký, đang mở bán ${product.coveredQuantity} · Đang ghi nhật ký ${recording} · Chưa có lô ${unlotted}`));
+  }
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
     const actions = document.createElement("div");
@@ -593,7 +599,7 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
     key, label: "Quản lý nhật ký lô",
     mount(details) {
       if (!isSuspended) {
-        details.append(paragraph("Nhật ký lô công khai ngay khi tạo: khách xem được trên trang sản phẩm; ai có mã lô vẫn xem được kể cả khi sản phẩm đang ẩn. Để người mua sỉ theo dõi đơn của họ, hãy tạo lô từ đơn được phân công."), createBatchForm(tools.form, { productId: product.id }));
+        details.append(paragraph("Nhật ký lô công khai ngay khi tạo: khách xem được trên trang sản phẩm; ai có mã lô vẫn xem được kể cả khi sản phẩm đang ẩn. Để người mua sỉ theo dõi đơn của họ, hãy tạo lô từ đơn được phân công."), createBatchForm(tools.form, { productId: product.id, quantity: unlotted || undefined }));
       }
       tools.list(details, {
         key, path: "/traceability/mine?" + new URLSearchParams({ productId: product.id }),
@@ -604,4 +610,20 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
       }, pageSignal);
     },
   }, pageSignal);
+  if (unlotted > 0 && !isSuspended) {
+    const lots = panel.lastElementChild;
+    const shortcut = document.createElement("button");
+    shortcut.type = "button";
+    shortcut.className = "button button-outline";
+    shortcut.textContent = `Tạo lô cho ${unlotted} sản phẩm chưa có lô`;
+    const focusForm = () => lots.querySelector('[name="batchCode"]')?.focus();
+    shortcut.addEventListener("click", () => {
+      if (lots.open) return focusForm();
+      lots.addEventListener("toggle", focusForm, { once: true });
+      lots.open = true;
+    });
+    const hint = paragraph("Lô chỉ mở bán sau khi ghi đủ công đoạn, có ảnh minh chứng và bấm Hoàn thành lô.");
+    hint.className = "field-hint";
+    lots.before(shortcut, hint);
+  }
 }

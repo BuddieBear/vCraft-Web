@@ -4,10 +4,12 @@ import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
 import { mediaUrl } from "../../api/http.js";
-import { vietnamToday } from "../../data/input-values.js";
+import { declineReasonError } from "../../data/input-values.js";
+import { daysLate, expectedDeliveryDate } from "../../data/quote-pricing.js";
+import { weaveMatchReason, weaveTypeLabel } from "../../data/weave-types.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
+import { allocationPreview, bidTerms, bidText, capacityMessage, card, deliveryText, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { bidImageAudience, draftImageAudience, imageGallery, mountImageSelection, quoteImageAudience, saveDraftAttachments } from "./images.js";
 import { mountDraftDetails, mountQuoteDetailFields, quoteDetailFields, quoteDetails, quoteSpecificationsField } from "./buyer-draft.js";
@@ -34,7 +36,8 @@ async function withQuoteConflict(action) {
   try {
     return await action();
   } catch (error) {
-    if (error.status === 409 && !/tải lại/i.test(error.message)) {
+    // QUOTE_CHANGED reloads the page by itself, so asking for another reload would mislead.
+    if (error.status === 409 && error.code !== "QUOTE_CHANGED" && !/tải lại/i.test(error.message)) {
       error.message += " Hãy tải lại yêu cầu để kiểm tra thông tin mới nhất.";
     }
     throw error;
@@ -59,12 +62,23 @@ function mountQuoteImageSelection(form, options) {
   });
 }
 
-function mountWorkshopPicker(form, list, key, selected, onChange) {
+function mountWorkshopPicker(form, list, key, selected, onChange, weaveType) {
+  const known = new Map();
+  const matches = id => known.get(id).weaveTypes.includes(weaveType());
+  const reasonFor = id => known.has(id) && weaveType() ? weaveMatchReason(matches(id), weaveType()) : undefined;
+  function showReason(id) {
+    const { note } = known.get(id);
+    note.textContent = reasonFor(id) ?? "";
+    note.hidden = !weaveType();
+  }
   const count = form.querySelector("[data-workshop-selection]");
   const options = form.querySelector("[data-workshop-options]");
   const summary = form.querySelector(".quote-selected-workshops");
   function updateSelection() {
-    count.textContent = `Đã chọn ${selected.size} xưởng`;
+    // Warn, never block: the buyer may hand-pick any workshop.
+    const others = weaveType() ? [...selected].filter(([id]) => known.has(id) && !matches(id)).map(([, name]) => name) : [];
+    count.textContent = `Đã chọn ${selected.size} xưởng` + (others.length
+      ? `. Lưu ý: ${others.join(", ")} chưa có sản phẩm ${weaveTypeLabel(weaveType())} đang đăng bán. Bạn vẫn có thể gửi.` : "");
     summary.hidden = !selected.size;
     for (const choice of options.querySelectorAll('input[type="checkbox"]')) choice.checked = selected.has(choice.value);
     summary.replaceChildren(...Array.from(selected, ([id, name]) => {
@@ -104,11 +118,21 @@ function mountWorkshopPicker(form, list, key, selected, onChange) {
           else selected.delete(workshop.id);
           updateSelection();
         });
-        label.append(choice, workshop.workshopName);
+        const text = document.createElement("span");
+        text.className = "quote-choice-text";
+        const name = document.createElement("span");
+        name.textContent = workshop.workshopName;
+        const note = document.createElement("small");
+        known.set(workshop.id, { weaveTypes: workshop.weaveTypes ?? [], note });
+        showReason(workshop.id);
+        text.append(name, note);
+        label.append(choice, text);
         target.append(label);
       }
+      updateSelection();
     },
   });
+  return { reasonFor, refresh() { for (const id of known.keys()) showReason(id); updateSelection(); } };
 }
 
 function selectedWorkshopIds(selected) {
@@ -204,7 +228,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     </fieldset>
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
-    const { maxBudget, preferredWeaveType, ...details } = quoteDetails(values, priceNote);
+    const { maxBudget, preferredWeaveType, bidDeadline, ...details } = quoteDetails(values, priceNote);
     const isDraft = actionMode === "DRAFT";
     const delivery = quoteRouting(routing, isDraft, selectedWorkshops, preferredWeaveType);
     if (!isDraft && !await confirmAction({ ...deliveryConfirmation(routing, selectedWorkshops), signal })) return false;
@@ -214,6 +238,7 @@ export async function buyerView(root, { form, query, list, signal }) {
     const { data } = await write("/wholesale/quotes", {
       ...details,
       ...(maxBudget && { maxBudget }),
+      ...(bidDeadline && { bidDeadline }),
       ...(attachmentUrls.length && { attachmentUrls }),
       ...(preferredWeaveType && { preferredWeaveType }),
       ...delivery,
@@ -235,9 +260,10 @@ export async function buyerView(root, { form, query, list, signal }) {
   };
   for (const radio of fields.querySelectorAll('input[name="routing"]')) radio.addEventListener("change", syncRouting);
   syncRouting();
-  mountWorkshopPicker(fields, list, "buyer-workshops", selectedWorkshops, () => {
+  const picker = mountWorkshopPicker(fields, list, "buyer-workshops", selectedWorkshops, () => {
     if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
-  });
+  }, () => weaveType.value);
+  weaveType.addEventListener("change", picker.refresh);
   if (source?.error) create.append(paragraph("Chưa tải được mẫu lụa. Bạn có thể nhập thông tin để đặt sỉ."));
   const link = document.createElement("a");
   link.className = "text-link";
@@ -268,8 +294,54 @@ export async function buyerView(root, { form, query, list, signal }) {
       specifications.maxLength -= priceNote.length;
     }
     specifications.value = specs.join("\n");
+    picker.refresh();
   }
   create.append(fields);
+}
+
+/** BQL's split waits here until the buyer confirms it or declines with a reason. */
+function allocationProposalView(quote, { form, changeQuote, signal }) {
+  const { items, total } = quote.allocationProposal;
+  const section = document.createElement("section");
+  section.className = "quote-proposal";
+  const heading = document.createElement("h3");
+  heading.textContent = "Đề xuất chia số lượng của Ban quản lý";
+  let late = false;
+  const lines = items.map(item => {
+    const days = daysLate(item.expectedDeliveryDate, quote.deadline);
+    late ||= days > 0;
+    return `${item.workshopName} · ${item.quantity} sản phẩm · ${formatPrice(item.price)} · giao dự kiến ${formatUtcDateVN(item.expectedDeliveryDate)}`
+      + (days ? ` (trễ ${days} ngày)` : "");
+  });
+  const list = document.createElement("ul");
+  list.append(...lines.map(line => {
+    const item = document.createElement("li");
+    item.textContent = line;
+    return item;
+  }));
+  const totalText = "Tổng tiền · " + formatPrice(total);
+  const respond = async payload => {
+    await changeQuote("/allocation-response", payload);
+    return { message: payload.approve ? "Đã xác nhận phân công." : "Đã từ chối đề xuất. Ban quản lý sẽ nhận được lý do." };
+  };
+  const confirm = form("", "Xác nhận phân công", respond, { primary: true, async prepare(_values, trigger) {
+    const confirmed = await confirmAction({
+      title: late ? "Xác nhận dù có phần giao trễ?" : "Xác nhận phân công?",
+      message: [...lines, "Ngày cần hàng · " + formatUtcDateVN(quote.deadline), totalText].join("\n"),
+      confirmLabel: late ? "Chấp nhận giao trễ và xác nhận" : "Xác nhận", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
+    });
+    return confirmed && !signal.aborted
+      ? { approve: true, deliveryEstimateDate: quote.deliveryEstimateDate, ...(late && { acknowledgeLateDelivery: true }) } : false;
+  } });
+  const decline = form('<label>Lý do từ chối đề xuất<textarea name="reason" maxlength="500" required></textarea></label>', "Từ chối đề xuất", respond, {
+    async prepare(values) {
+      const reason = values.get("reason")?.trim();
+      if (!reason) throw Object.assign(new Error(declineReasonError), { fields: [{ name: "reason", message: declineReasonError }] });
+      return { approve: false, reason };
+    },
+  });
+  section.append(heading, list, paragraph(totalText), confirm, decline);
+  return section;
 }
 
 function journalLink(id) {
@@ -299,6 +371,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     notes.className = "quote-notes";
     facts.replaceChildren(quoteMeta(quote), quoteProgress(progressStatus(quote)), notes,
       paragraph("Ngày cần hàng · " + formatUtcDateVN(quote.deadline)));
+    if (quote.bidDeadline) facts.append(paragraph("Hạn nhận báo giá · " + formatUtcDateVN(quote.bidDeadline)));
     if (quote.maxBudget != null) facts.append(paragraph("Ngân sách tối đa · " + formatPrice(quote.maxBudget)));
   }
   showDetails();
@@ -320,12 +393,26 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   if (quote.targetArtisan) selected.set(quote.targetArtisan.id, quote.targetArtisan.workshopName);
   let savedWorkshops = new Map(selected);
   const workshopSummary = paragraph("");
+  const serverReasons = new Map(quote.recipients.map(({ artisanId, matchReason }) => [artisanId, matchReason]));
+  if (quote.targetArtisan) serverReasons.set(quote.targetArtisan.id, quote.targetArtisan.matchReason);
+  const matchList = document.createElement("ul");
+  matchList.className = "quote-match-reasons";
+  let draftPicker;
   function showWorkshops() {
     workshopSummary.hidden = !savedWorkshops.size;
     workshopSummary.textContent = savedWorkshops.size ? "Xưởng nhận yêu cầu · " + [...savedWorkshops.values()].join(", ") : "";
+    const rows = quote.preferredWeaveType ? [...savedWorkshops].flatMap(([id, name]) => {
+      const reason = draftPicker?.reasonFor(id) ?? serverReasons.get(id);
+      if (!reason) return [];
+      const item = document.createElement("li");
+      item.textContent = name + " · " + reason;
+      return [item];
+    }) : [];
+    matchList.hidden = !rows.length;
+    matchList.replaceChildren(...rows);
   }
   showWorkshops();
-  panel.append(workshopSummary);
+  panel.append(workshopSummary, matchList);
   if (hasQuoteJournal(quote.status)) panel.append(journalLink(quote.id));
   const changeQuote = (suffix, payload, method) => withQuoteConflict(
     () => write(path + suffix, { ...payload, expectedVersion: quote.revision }, method),
@@ -376,8 +463,11 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
           async save(payload) {
             const { data } = await changeQuote("", payload, "PATCH");
             if (signal.aborted) return false;
+            if (payload.preferredWeaveType !== quote.preferredWeaveType) serverReasons.clear();
             Object.assign(quote, payload, data);
             showDetails();
+            draftPicker?.refresh();
+            showWorkshops();
             detailsDirty = false;
             syncDraftActions();
             return draftSaved();
@@ -424,26 +514,15 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
           syncDraftActions();
           return draftSaved();
         }, { preserveOnConflict: true });
-        mountWorkshopPicker(picker, list, "draft-workshops-" + quoteId, selected, () => {
+        draftPicker = mountWorkshopPicker(picker, list, "draft-workshops-" + quoteId, selected, () => {
           workshopsDirty = selected.size !== savedWorkshops.size || [...savedWorkshops.keys()].some(id => !selected.has(id));
           syncDraftActions();
-        });
+        }, () => quote.preferredWeaveType);
         details.append(picker);
       },
     });
     panel.append(actions, pendingSelection);
     syncDraftActions();
-  }
-  if (cancellableStatuses.includes(quote.status)) {
-    panel.append(button("Hủy yêu cầu", async () => {
-      await changeQuote("/cancel");
-      return { message: "Đã hủy yêu cầu." };
-    }, "button", { preserveOnConflict: quote.status === "DRAFT", confirm: {
-      title: "Hủy yêu cầu đặt sỉ?",
-      message: quote.status === "DRAFT" ? "Bản nháp sẽ bị hủy và các thay đổi chưa lưu sẽ bị bỏ."
-        : "Yêu cầu sẽ ngừng nhận báo giá. Bạn vẫn có thể xem lại lịch sử.",
-      confirmLabel: "Xác nhận hủy", cancelLabel: "Quay lại", tone: "danger",
-    } }));
   }
   if (quote.status === "BUYER_ACCEPTED" && !quote.assignments.length && quote.closureProposal) {
     const proposal = paragraph("Đề xuất đóng yêu cầu · " + quote.closureProposal.reason);
@@ -456,6 +535,24 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     };
     actions.append(button("Xác nhận đóng yêu cầu", respond(true)), button("Từ chối đóng yêu cầu", respond(false)));
     panel.append(proposal, actions);
+  }
+  if (quote.status === "BUYER_ACCEPTED" && !quote.assignments.length && !quote.closureProposal) {
+    if (quote.allocationProposal) panel.append(allocationProposalView(quote, { form, changeQuote, signal }));
+    else panel.append(paragraph("Đã chốt xưởng. Đang chờ Ban quản lý đề xuất chia số lượng."));
+  }
+  // With a closure proposal open, "Xác nhận đóng yêu cầu" above already cancels.
+  const awaitingSplit = quote.status === "BUYER_ACCEPTED" && !quote.assignments.length && !quote.closureProposal;
+  if (cancellableStatuses.includes(quote.status) || awaitingSplit) {
+    panel.append(button("Hủy yêu cầu", async () => {
+      await changeQuote("/cancel");
+      return { message: "Đã hủy yêu cầu." };
+    }, "button", { preserveOnConflict: quote.status === "DRAFT", confirm: {
+      title: "Hủy yêu cầu đặt sỉ?",
+      message: quote.status === "DRAFT" ? "Bản nháp sẽ bị hủy và các thay đổi chưa lưu sẽ bị bỏ."
+        : awaitingSplit ? "Các xưởng đã chốt và đề xuất chia số lượng (nếu có) sẽ bị hủy. Muốn đặt lại, bạn cần tạo yêu cầu mới."
+          : "Yêu cầu sẽ ngừng nhận báo giá. Bạn vẫn có thể xem lại lịch sử.",
+      confirmLabel: "Xác nhận hủy", cancelLabel: "Quay lại", tone: "danger",
+    } }));
   }
   if (quote.followUpReason) panel.append(paragraph("Ban quản lý theo dõi · " + quote.followUpReason));
   if (quote.status === "CANCELLED" && quote.closureReason) {
@@ -471,14 +568,22 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   const unavailable = quote.bids.filter(bid => bid.status === "SUBMITTED" && bid.available === false);
   for (const bid of unavailable) panel.append(paragraph(bidText(bid) + " · Xưởng không còn nhận đơn mới."));
   if (options.length && quote.status === "ARTISANS_BIDDING" && !quoteExpired(quote)) {
-    const due = new Date(quote.deadline).getTime();
-    const today = new Date(vietnamToday() + "T00:00:00Z").getTime();
     let sumErrorField;
     async function prepareAcceptance(values, trigger) {
       const bidIds = values.getAll("bid");
       if (!bidIds.length) throw Object.assign(new Error("Chọn ít nhất một báo giá."), { fields: [{ name: "bid", message: "Chọn ít nhất một báo giá." }] });
       const limit = Math.min(quote.targetQuantity, 100);
       if (bidIds.length > limit) throw new Error(`Chỉ được chọn tối đa ${limit} báo giá.`);
+      const chosen = bidIds.map(bidId => options.find(bid => bid.id === bidId));
+      const bidVersions = Object.fromEntries(chosen.map(bid => [bid.id, bid.revision]));
+      if (trigger?.dataset.submitMode === "PROPOSE") {
+        const confirmed = await confirmAction({
+          title: "Nhờ Ban quản lý chia số lượng?",
+          message: "Bạn chốt " + chosen.map(workshopName).join(", ") + " và từ chối các báo giá khác. Ban quản lý đề xuất số lượng, giá từng phần; bạn xác nhận rồi mới phân công.",
+          confirmLabel: "Chốt xưởng và gửi", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
+        });
+        return confirmed && !signal.aborted && bids.isConnected ? { bidIds, bidVersions } : false;
+      }
       const allocations = bidIds.map(bidId => ({
         bidId, quantity: bidIds.length === 1 ? quote.targetQuantity : Number(values.get("quantity-" + bidId)),
       }));
@@ -487,27 +592,37 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         const message = `Tổng số lượng chia cho các xưởng phải bằng ${quote.targetQuantity}.`;
         throw Object.assign(new Error(message), { fields: [{ name: "quantity-" + bidIds[0], message }] });
       }
-      const bidVersions = Object.fromEntries(options.filter(bid => bidIds.includes(bid.id)).map(bid => [bid.id, bid.revision]));
       if (!allocationPreview(preview, quote, options, allocations)) {
         throw new Error(preview.textContent);
       }
-      const summary = allocations.map(({ bidId, quantity }) =>
-        workshopName(options.find(bid => bid.id === bidId)) + " × " + quantity);
+      let late = false;
+      const parts = allocations.map(({ bidId, quantity }, index) => {
+        const delivery = expectedDeliveryDate(quote.deliveryEstimateDate, chosen[index]);
+        const days = daysLate(delivery, quote.deadline);
+        late ||= days > 0;
+        return `${workshopName(chosen[index])} × ${quantity} · giao dự kiến ${formatUtcDateVN(delivery)}` + (days ? ` (trễ ${days} ngày)` : "");
+      });
       if (!await confirmAction({
-        title: "Chốt báo giá đã chọn?", message: summary.join(", ") + ". " + preview.textContent,
-        confirmLabel: "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
+        title: late ? "Chốt dù có phần giao trễ?" : "Chốt báo giá đã chọn?",
+        message: [...parts, "Ngày cần hàng · " + formatUtcDateVN(quote.deadline), preview.textContent].join("\n"),
+        confirmLabel: late ? "Chấp nhận giao trễ và chốt" : "Chốt báo giá", cancelLabel: "Xem lại", tone: "warning", signal, trigger,
       }) || signal.aborted || !bids.isConnected) return false;
-      return { bidIds, allocations, bidVersions };
+      return { bidIds, allocations, bidVersions, deliveryEstimateDate: quote.deliveryEstimateDate, ...(late && { acknowledgeLateDelivery: true }) };
     }
     const bids = form("", "Chốt báo giá", async payload => {
       await write(path + "/accept", payload);
-      return quoteJournalPath(quote.id);
-    }, { primary: true, prepare: prepareAcceptance });
+      return payload.allocations ? quoteJournalPath(quote.id) : { message: "Đã chốt xưởng. Chờ Ban quản lý đề xuất chia số lượng." };
+    }, { primary: true, prepare: prepareAcceptance, secondary: { label: "Nhờ Ban quản lý chia số lượng", mode: "PROPOSE" } });
+    // Asking for a proposal needs no quantities.
+    const propose = bids.querySelector('[data-submit-mode="PROPOSE"]');
+    if (propose) propose.formNoValidate = true;
     const choices = [];
     const preview = paragraph("");
     preview.className = "quote-allocation-preview";
     preview.setAttribute("aria-live", "polite");
-    bids.querySelector('button[type="submit"]').before(paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫."), preview);
+    const submit = bids.querySelector('button[type="submit"]');
+    (submit.closest(".trade-toolbar") ?? submit).before(
+      paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫. Bạn có thể tự chia, hoặc chọn xưởng rồi nhờ Ban quản lý đề xuất và xác nhận sau."), preview);
     for (const bid of options) {
       const option = document.createElement("div");
       option.className = "quote-bid-option";
@@ -517,7 +632,8 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       choice.type = "checkbox";
       choice.name = "bid";
       choice.value = bid.id;
-      const late = today + bid.proposedCompletionDays * 86400000 > due;
+      const delivery = expectedDeliveryDate(quote.deliveryEstimateDate, bid);
+      const lateDays = daysLate(delivery, quote.deadline);
       const details = document.createElement("span");
       const name = document.createElement("strong");
       name.textContent = workshopName(bid);
@@ -526,10 +642,16 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       const duration = document.createElement("span");
       duration.textContent = `Thời gian hoàn thành · ${bid.proposedCompletionDays} ngày`;
       details.append(name, price, duration);
-      if (late) {
+      for (const text of [bidTerms(bid), bid.matchReason, "Giao dự kiến nếu chốt hôm nay · " + formatUtcDateVN(delivery)]) {
+        if (!text) continue;
+        const line = document.createElement("span");
+        line.textContent = text;
+        details.append(line);
+      }
+      if (lateDays) {
         const warning = document.createElement("span");
         warning.className = "quote-bid-warning";
-        warning.textContent = "Thời gian sản xuất vượt ngày cần hàng";
+        warning.textContent = `Dự kiến giao trễ ${lateDays} ngày so với ngày cần hàng`;
         details.append(warning);
       }
       if (bid.note) {
@@ -546,7 +668,8 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       quantity.type = "number";
       quantity.name = "quantity-" + bid.id;
       quantity.min = "1";
-      quantity.max = String(quote.targetQuantity);
+      quantity.max = String(Math.min(quote.targetQuantity, bid.maxQuantity ?? quote.targetQuantity));
+      if (bid.maxQuantity != null) quantity.dataset.maxMessage = capacityMessage(bid);
       quantity.required = true;
       allocation.append("Số lượng giao cho " + workshopName(bid), quantity);
       option.append(allocation);
@@ -575,13 +698,14 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       if (unavailable.includes(bid)) continue;
       const block = document.createElement("div");
       block.className = "quote-bid-option";
-      block.append(paragraph(bidText(bid)), statusPill(bid.status));
+      block.append(paragraph(bidText(bid)), paragraph(bidTerms(bid)), statusPill(bid.status));
+      if (bid.matchReason) block.append(paragraph(bid.matchReason));
       if (bid.status !== "WITHDRAWN" && bid.sampleImages?.length) block.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", bidImageAudience, signal));
       panel.append(block);
     }
   }
   for (const assignment of quote.assignments) {
-    panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}`));
+    panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}${deliveryText(assignment)}`));
   }
   if (quote.status === "DELIVERED") {
     const items = quote.assignments.filter(assignment => assignment.status === "COMPLETED").flatMap(assignment => {

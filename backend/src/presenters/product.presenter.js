@@ -7,6 +7,7 @@ function toProductSummary(product) {
         pricingMode: product.pricingMode,
         saleUnit: product.saleUnit,
         stockQuantity: product.stockQuantity,
+        buyableQuantity: product.buyableQuantity,
         isUniquePiece: product.isUniquePiece,
         averageRating: product.averageRating.toString(),
         totalReviews: product.totalReviews,

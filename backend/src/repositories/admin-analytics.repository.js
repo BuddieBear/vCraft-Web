@@ -110,14 +110,18 @@ async function readSnapshot(prisma, days) {
         prisma.productBatch.count({ where: { status: "COMPLETED" } }),
         prisma.communityNews.count({ where: { publishedAt: { lte: now } } }),
         prisma.quotationRequest.count({ where: { status: "PENDING_DISPATCH" } }),
-        prisma.quotationRequest.count({ where: { status: "BUYER_ACCEPTED", assignments: { none: {} } } }),
+        prisma.quotationRequest.count({ where: { status: "BUYER_ACCEPTED", allocationProposal: { equals: Prisma.DbNull }, assignments: { none: {} } } }),
         prisma.quotationRequest.count({ where: { status: "DRAFT" } }),
         prisma.quotationRequest.count({ where: {
             createdAt: { gte: startUtc },
             OR: [
                 { status: { in: ["BUYER_ACCEPTED", "IN_PRODUCTION"] } },
-                { status: { in: ["PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"] },
-                    deadline: { gte: new Date(dates.at(-1) + "T00:00:00Z") } },
+                // With bids in, the needed-by date still matters; before that, the bid cutoff does.
+                { status: "ARTISANS_BIDDING", deadline: { gte: new Date(dates.at(-1) + "T00:00:00Z") } },
+                { status: { in: ["PENDING_DISPATCH", "SENT_TO_ARTISANS"] }, OR: [
+                    { bidDeadline: null, deadline: { gte: new Date(dates.at(-1) + "T00:00:00Z") } },
+                    { bidDeadline: { gte: new Date(dates.at(-1) + "T00:00:00Z") } },
+                ] },
             ],
         } }),
     ]);

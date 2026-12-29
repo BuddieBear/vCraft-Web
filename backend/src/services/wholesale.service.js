@@ -5,7 +5,7 @@ import {
     findBuyerQuote as findBuyerQuoteRow, findBuyerJournal as findBuyerJournalRow, listBuyerJournals, createQuote as createQuoteRecord,
     replaceDraftWorkshops, sendQuote as sendQuoteRecord, submitForDispatch, dispatchQuote as dispatchQuoteRecord,
     closeExpiredDispatch as closeExpiredDispatchRecord, submitBid as submitBidRecord, acceptBids as acceptBidsRecord,
-    assignBids as assignBidsRecord, advanceAssignment as advanceAssignmentRecord,
+    assignBids as assignBidsRecord, advanceAssignment as advanceAssignmentRecord, invalidCutoff,
 } from "../repositories/wholesale.repository.js";
 import { bidPriceMax, quoteBudgetMax, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { biddingPagePath, quotePagePath } from "../../../frontend/src/site-paths.js";
@@ -46,6 +46,13 @@ function deadlineDate(value) {
 
 function deadlinePassed(date) {
     return date.toISOString().slice(0, 10) < vietnamToday();
+}
+
+/** undefined keeps the saved cutoff; null removes it. */
+function cutoffDate(value) {
+    if (value == null) return value;
+    if (!validFutureOrTodayDate(value)) throw invalidCutoff();
+    return new Date(`${value}T00:00:00.000Z`);
 }
 
 export async function getArtisanQuote(userId, quoteId) {
@@ -113,10 +120,12 @@ function validateWorkshops(artisanIds, minimum = 1) {
  * @param {object} params
  * @returns {Promise<object>} Yêu cầu báo giá vừa tạo.
  */
-export function createQuote({ userId, title, specifications, targetQuantity, deadline, targetArtisanId = null, artisanIds = [], maxBudget = null, preferredWeaveType = null, attachmentUrls = [], submitMode = "DRAFT" }) {
+export function createQuote({ userId, title, specifications, targetQuantity, deadline, targetArtisanId = null, artisanIds = [], maxBudget = null, preferredWeaveType = null, attachmentUrls = [], submitMode = "DRAFT", bidDeadline = null }) {
     id(userId);
     if (!["DRAFT", "SEND", "DISPATCH"].includes(submitMode)) throw new Error("Invalid transition");
     const data = { userId, title: text(title, 255), specifications: text(specifications, 10000), targetQuantity: positive(targetQuantity), deadline: deadlineDate(deadline), targetArtisanId, maxBudget: maxBudget === null ? null : money(maxBudget, quoteBudgetMax), preferredWeaveType, attachmentUrls };
+    data.bidDeadline = cutoffDate(bidDeadline);
+    if (data.bidDeadline > data.deadline) throw invalidCutoff();
     if (targetArtisanId !== null) id(targetArtisanId);
     validateWorkshops(artisanIds, 0);
     if (targetArtisanId && artisanIds.length) throw new Error("Invalid allocations");
@@ -129,6 +138,7 @@ export function changeQuote(userId, quoteId, operation, body) {
     const { expectedVersion, ...input } = body;
     if (operation === "EDIT") {
         input.deadline = deadlineDate(input.deadline);
+        input.bidDeadline = cutoffDate(input.bidDeadline);
         input.targetQuantity = positive(input.targetQuantity);
         if (input.maxBudget !== null) input.maxBudget = money(input.maxBudget, quoteBudgetMax);
     }
@@ -160,13 +170,14 @@ export function closeExpiredDispatch({ userId, quoteId }) {
     return closeExpiredDispatchRecord(id(userId), id(quoteId), deadlinePassed, quotePagePath(quoteId));
 }
 
-export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDays, note = null, sampleImages, expectedRevision }, action = "create") {
+export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDays, maxQuantity, earliestStartDate, note = null, sampleImages, expectedRevision }, action = "create") {
     if (action === "withdraw") return submitBidRecord({ userId: id(userId), quoteId: id(quoteId), expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
-    id(userId); id(quoteId); positive(proposedCompletionDays);
+    id(userId); id(quoteId); positive(proposedCompletionDays); positive(maxQuantity);
+    if (!validFutureOrTodayDate(earliestStartDate)) throw new Error("Invalid start date");
     const price = money(proposedPrice, bidPriceMax);
     if (sampleImages !== undefined && (!Array.isArray(sampleImages) || sampleImages.some((sample) => typeof sample !== "string" || sample.length > 500))) throw new Error("Invalid images");
     if (note != null && (typeof note !== "string" || note.length > 10000)) throw new Error("Invalid note");
-    return submitBidRecord({ userId, quoteId, price, proposedCompletionDays, note, sampleImages, expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
+    return submitBidRecord({ userId, quoteId, price, proposedCompletionDays, maxQuantity, earliestStartDate: new Date(`${earliestStartDate}T00:00:00.000Z`), note, sampleImages, expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
 }
 
 /**
@@ -174,12 +185,12 @@ export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDa
  * @param {object} params
  * @returns {Promise<object>} Yêu cầu báo giá và các phân công đã tạo.
  */
-export function acceptBids({ userId, quoteId, bidIds, allocations, bidVersions }) {
+export function acceptBids({ userId, quoteId, bidIds, allocations, bidVersions, acknowledgeLateDelivery, deliveryEstimateDate }) {
     id(userId); id(quoteId);
     if (!Array.isArray(bidIds) || !bidIds.length || new Set(bidIds).size !== bidIds.length) throw new Error("Invalid bids");
     bidIds.forEach(id);
     if (allocations !== undefined) validateAllocations(allocations);
-    return acceptBidsRecord(userId, quoteId, bidIds, deadlinePassed, biddingPagePath(quoteId), allocations, bidVersions);
+    return acceptBidsRecord(userId, quoteId, bidIds, deadlinePassed, biddingPagePath(quoteId), allocations, bidVersions, { acknowledgeLateDelivery, deliveryEstimateDate });
 }
 
 function validateAllocations(allocations) {

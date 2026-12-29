@@ -53,6 +53,10 @@ export const VIETNAM_LNG_MAX = 117.5;
 export const vietnamLatitudeError = "Vĩ độ phải nằm trong phạm vi Việt Nam (6,5–23,5).";
 export const vietnamLongitudeError = "Kinh độ phải nằm trong phạm vi Việt Nam (102–117,5).";
 export const quoteDeadlineError = "Chọn ngày cần hàng hợp lệ, từ hôm nay trở đi.";
+export const bidDeadlineError = "Hạn nhận báo giá phải từ hôm nay trở đi và không sau ngày cần hàng.";
+export const bidCapacityError = "Nhập số lượng làm được từ 1 đến đúng số lượng cần đặt.";
+export const bidStartDateError = "Chọn ngày có thể bắt đầu, từ hôm nay trở đi.";
+export const declineReasonError = "Nhập lý do từ chối đề xuất.";
 
 export function validVietnamLatitude(value) {
   const number = Number(value);

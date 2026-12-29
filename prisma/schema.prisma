@@ -538,6 +538,8 @@ model QuotationRequest {
   maxBudget           Decimal?      @map("max_budget") @db.Decimal(14, 2)
   preferredWeaveType  SilkWeaveType? @map("preferred_weave_type")
   deadline            DateTime      @db.Date
+  bidDeadline         DateTime?     @map("bid_deadline") @db.Date
+  allocationProposal  Json?         @map("allocation_proposal")
   attachmentUrls      String[]      @default([]) @map("attachment_urls")
   status              QuoteStatus   @default(DRAFT)
   createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz()
@@ -563,6 +565,8 @@ model Bid {
   artisanId              String    @map("artisan_id") @db.Uuid
   proposedPrice          Decimal   @map("proposed_price") @db.Decimal(12, 2)
   proposedCompletionDays Int       @map("proposed_completion_days")
+  maxQuantity            Int?      @map("max_quantity")
+  earliestStartDate      DateTime? @map("earliest_start_date") @db.Date
   note                   String?   @db.Text
   sampleImages           String[]  @default([]) @map("sample_images")
   status                 BidStatus @default(SUBMITTED)
@@ -598,6 +602,7 @@ model OrderAssignment {
   bidId              String           @unique @map("bid_id") @db.Uuid
   allocatedQuantity  Int              @map("allocated_quantity")
   agreedPrice        Decimal          @map("agreed_price") @db.Decimal(12, 2)
+  expectedDeliveryDate DateTime?      @map("expected_delivery_date") @db.Date
   status             AssignmentStatus @default(ASSIGNED)
   startedAt          DateTime?        @map("started_at") @db.Timestamptz()
   completedAt        DateTime?        @map("completed_at") @db.Timestamptz()

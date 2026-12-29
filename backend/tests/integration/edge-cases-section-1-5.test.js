@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import test from "node:test";
 import sharp from "sharp";
 
@@ -7,6 +8,7 @@ import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
 import { validateImageFiles } from "../../../frontend/src/data/upload-validation.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot, evidenceImage } from "../lot-fixtures.js";
 
 async function openSseStream(base, token) {
     const controller = new AbortController();
@@ -183,13 +185,13 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/admin/artisans/${pendingItem.id}/verification`, 204, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: initialVersion },
+            body: { status: "APPROVED", expectedVersion: initialVersion, basis: "Checked the test workshop" },
         });
         // Tab 2 tries stale expectedVersion -> 409
         const staleVerify = await assertStatus(`/admin/artisans/${pendingItem.id}/verification`, 409, {
             method: "PATCH",
             token: adminToken,
-            body: { status: "APPROVED", expectedVersion: initialVersion },
+            body: { status: "APPROVED", expectedVersion: initialVersion, basis: "Checked the test workshop" },
         });
         assert.match(staleVerify.body.error.message, /thay đổi|xử lý/i);
 
@@ -239,7 +241,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         const bid1b = await assertStatus(`/wholesale/quotes/${q1bId}/bids`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { proposedPrice: "6000000", proposedCompletionDays: 10, note: "Giá ban đầu" },
+            body: { proposedPrice: "6000000", proposedCompletionDays: 10, maxQuantity: 30, earliestStartDate: vietnamToday(), note: "Giá ban đầu" },
         });
         const bid1bId = bid1b.body.data.id;
         assert.equal(bid1b.body.data.revision, 0);
@@ -248,7 +250,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         const bid1bEdited = await assertStatus(`/wholesale/quotes/${q1bId}/bids`, 200, {
             method: "PATCH",
             token: artisan1Token,
-            body: { proposedPrice: "6500000", proposedCompletionDays: 10, note: "Giá cập nhật", expectedRevision: 0 },
+            body: { proposedPrice: "6500000", proposedCompletionDays: 10, maxQuantity: 30, earliestStartDate: vietnamToday(), note: "Giá cập nhật", expectedRevision: 0 },
         });
         assert.equal(bid1bEdited.body.data.revision, 1);
 
@@ -284,6 +286,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
             body: productBase,
         });
         const productId = createdProduct.body.data.id;
+        await coveredLot(prisma, productId, productBase.stockQuantity);
 
         // Buyer orders 2 units -> stock decrements from 10 to 8
         await assertStatus(`/retail/cart/${productId}`, 200, {
@@ -355,21 +358,21 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         const bid2a = await assertStatus(`/wholesale/quotes/${q2aId}/bids`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { proposedPrice: "8000000", proposedCompletionDays: 12 },
+            body: { proposedPrice: "8000000", proposedCompletionDays: 12, maxQuantity: 40, earliestStartDate: vietnamToday() },
         });
         await prisma.quotationRequest.update({ where: { id: q2aId }, data: { deadline: pastDeadline } });
 
         const expNewBid = await assertStatus(`/wholesale/quotes/${q2aId}/bids`, 409, {
             method: "POST",
             token: artisan2Token,
-            body: { proposedPrice: "7900000", proposedCompletionDays: 11 },
+            body: { proposedPrice: "7900000", proposedCompletionDays: 11, maxQuantity: 40, earliestStartDate: vietnamToday() },
         });
         assert.equal(expNewBid.body.error.code, "QUOTE_EXPIRED");
 
         const expEditBid = await assertStatus(`/wholesale/quotes/${q2aId}/bids`, 409, {
             method: "PATCH",
             token: artisan1Token,
-            body: { proposedPrice: "8100000", proposedCompletionDays: 12, expectedRevision: 0 },
+            body: { proposedPrice: "8100000", proposedCompletionDays: 12, maxQuantity: 40, earliestStartDate: vietnamToday(), expectedRevision: 0 },
         });
         assert.equal(expEditBid.body.error.code, "QUOTE_EXPIRED");
 
@@ -427,7 +430,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         const bid3 = await assertStatus(`/wholesale/quotes/${q3Id}/bids`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { proposedPrice: "10000000", proposedCompletionDays: 10 },
+            body: { proposedPrice: "10000000", proposedCompletionDays: 10, maxQuantity: 50, earliestStartDate: vietnamToday() },
         });
         const bid3Id = bid3.body.data.id;
         await assertStatus(`/wholesale/quotes/${q3Id}/accept`, 200, {
@@ -436,6 +439,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
             body: {
                 bidIds: [bid3Id],
                 allocations: [{ bidId: bid3Id, quantity: 50 }],
+                deliveryEstimateDate: vietnamToday(),
                 bidVersions: { [bid3Id]: 0 },
             },
         });
@@ -483,7 +487,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/traceability/batches/${batch1Id}/logs`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 30 cái" },
+            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 30 cái", evidenceImageUrls: [await evidenceImage(batch1Id)] },
         });
         await assertStatus(`/traceability/batches/${batch1Id}/logs`, 201, {
             method: "POST",
@@ -518,7 +522,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         await assertStatus(`/traceability/batches/${batch2Id}/logs`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 20 cái" },
+            body: { stepOrder: 1, stageTitle: "Dệt lụa", description: "Hoàn thành dệt 20 cái", evidenceImageUrls: [await evidenceImage(batch2Id)] },
         });
         await assertStatus(`/traceability/batches/${batch2Id}/logs`, 201, {
             method: "POST",
@@ -556,7 +560,7 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
         const bid4 = await assertStatus(`/wholesale/quotes/${q4Id}/bids`, 201, {
             method: "POST",
             token: artisan1Token,
-            body: { proposedPrice: "4000000", proposedCompletionDays: 8 },
+            body: { proposedPrice: "4000000", proposedCompletionDays: 8, maxQuantity: 20, earliestStartDate: vietnamToday() },
         });
         const bid4Id = bid4.body.data.id;
         await assertStatus(`/wholesale/quotes/${q4Id}/accept`, 200, {
@@ -569,6 +573,13 @@ test("section 1.5 edge cases: optimistic locking, expired deadlines, batch misma
             method: "POST",
             token: adminToken,
             body: { allocations: [{ bidId: bid4Id, quantity: 20 }] },
+        });
+        const proposed = await assertStatus(`/wholesale/quotes/${q4Id}`, 200, { token: buyerToken });
+        assert.deepEqual(proposed.body.data.assignments, []);
+        await assertStatus(`/wholesale/quotes/${q4Id}/allocation-response`, 200, {
+            method: "POST",
+            token: buyerToken,
+            body: { expectedVersion: proposed.body.data.revision, approve: true, deliveryEstimateDate: vietnamToday() },
         });
         const dupAssign = await assertStatus(`/wholesale/quotes/${q4Id}/assignments`, 409, {
             method: "POST",

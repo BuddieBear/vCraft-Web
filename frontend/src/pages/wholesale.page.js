@@ -24,6 +24,11 @@ export function mountWholesaleSaveFeedback(container) {
   return createToastStack(stack);
 }
 
+// The page has just reloaded itself, so the shared "reload" advice would ask for a step already done.
+export function reloadedMessage({ code, message }) {
+  return code === "QUOTE_CHANGED" ? message.replace(/Hãy tải lại[^.]*\./, "Hãy kiểm tra thông tin mới cập nhật trước khi tiếp tục.") : message;
+}
+
 export function mountWholesale(container, account, { quoteId, query, bidding = false, bidQuoteId, workshop = false, journal = false, openRetailHistory, navigate = url => location.assign(url) }) {
   const journalIndex = journal && !quoteId;
   const title = journalIndex ? "Nhật ký lô" : workshop ? "Xưởng của tôi" : bidQuoteId ? "Chi tiết yêu cầu chào giá"
@@ -305,6 +310,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
           "ALREADY_ASSIGNED",
           "QUOTE_EXPIRED",
           "QUOTE_CHANGED",
+          "LATE_DELIVERY_CONFIRMATION_REQUIRED",
         ].includes(error.code);
       }
     } finally {
@@ -318,9 +324,9 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         if (conflictReload) {
           const refreshed = listKey && refreshLists(visibleView?.reloadLists, [listKey]);
           if (refreshed) {
-            setStatus(failure.message);
+            setStatus(reloadedMessage(failure));
             await refreshed;
-          } else await load(failure.message, savedScrollY);
+          } else await load(reloadedMessage(failure), savedScrollY);
         } else {
           feedback.textContent = fields && showFormErrors(fields, failure.fields) ? "" : failure.message;
         }

@@ -1,4 +1,5 @@
 import { wholesaleStatusLabel } from "../data/display-labels.js";
+import { VISITORS_ACCEPTED } from "../data/visitor-status.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { request, requestBlob, signedIn } from "../api/http.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
@@ -36,7 +37,7 @@ export function buildWorkshopKpiHighlights(workshops = {}) {
     highlights.push(`Cơ sở tham khảo làng nghề: ${workshops.referenceCount}`);
   }
   highlights.push(
-    `Đón khách (tài khoản xác minh): ${workshops.openForVisitors ?? 0}`,
+    `${VISITORS_ACCEPTED} (tài khoản xác minh): ${workshops.openForVisitors ?? 0}`,
     `Chờ duyệt mới: ${workshops.pending ?? 0}`,
     `Đổi định danh: ${workshops.identityReview ?? 0}`,
   );
@@ -48,7 +49,7 @@ export function buildWorkshopBreakdownSubtitle(workshops = {}, liveLabel = "Hi�
   if (Number.isFinite(workshops.storefrontVisible)) {
     parts.push(`${workshops.storefrontVisible} hiển thị công khai trên gian hàng`);
   }
-  parts.push(`${workshops.openForVisitors ?? 0} xưởng xác minh mở cửa đón khách`);
+  parts.push(`${workshops.openForVisitors ?? 0} xưởng xác minh có nhận khách`);
   if (workshops.identityReview) parts.push(`${workshops.identityReview} chờ đổi định danh`);
   if (Number.isFinite(workshops.referenceCount)) {
     parts.push(`Không gộp ${workshops.referenceCount} cơ sở tham khảo làng nghề`);

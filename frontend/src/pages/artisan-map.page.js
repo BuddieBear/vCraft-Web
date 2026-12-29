@@ -5,6 +5,9 @@ import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { addBasemap, loadLeaflet } from "./map/basemap.js";
 import { workshopCover } from "../components/workshop-cover.js";
+import { acceptsVisitors, visitorBadgeState, visitSchedule } from "../data/visitor-status.js";
+import { locationNote } from "../data/location-note.js";
+import { appendLocationNote } from "../components/location-note.js";
 
 const village = [20.66024, 106.02325]; // OpenStreetMap node 9959123317.
 const villageBounds = [[20.6594, 106.0145], [20.6694, 106.030]];
@@ -33,7 +36,7 @@ const coordinateFormat = new Intl.NumberFormat("en-US", { useGrouping: false, mi
 export function filterMapWorkshops(workshops, query, visitsOnly = false) {
   const term = foldVietnamese(query);
   return workshops.filter(workshop =>
-    (!visitsOnly || (!workshop.visitorStatusUnknown && workshop.isOpenForVisitors === true)) &&
+    (!visitsOnly || acceptsVisitors(workshop)) &&
     (!term || [workshop.workshopName, workshop.artisanTitle].some(value => foldVietnamese(value).includes(term)))
   );
 }
@@ -48,16 +51,6 @@ export function mergeMapWorkshops(registered = [], references = []) {
   return [...registered, ...separateReferences];
 }
 
-export function visitorBadgeState(workshop) {
-  if (workshop?.visitorStatusUnknown === true) {
-    return { className: "is-unknown", label: "Chưa xác minh lịch đón khách" };
-  }
-  if (workshop?.isOpenForVisitors === true) {
-    return { className: "is-open", label: "Đang đón khách trải nghiệm" };
-  }
-  return { className: "is-closed", label: "Chưa mở cửa đón khách" };
-}
-
 export function buildPopupOptions(containerWidth = 800, { isWorkshop = false } = {}) {
   const narrow = Number.isFinite(containerWidth) && containerWidth <= 480;
   if (narrow) {
@@ -65,7 +58,8 @@ export function buildPopupOptions(containerWidth = 800, { isWorkshop = false } =
       autoPan: true,
       autoPanPaddingTopLeft: [54, 16],
       autoPanPaddingBottomRight: [16, 48],
-      maxWidth: Math.max(180, Math.min(250, Math.floor(containerWidth - 96))),
+      // The popup box is 52px wider than its content; with the auto-pan padding that must still fit the map.
+      maxWidth: Math.max(160, Math.min(250, Math.floor(containerWidth - 124))),
       minWidth: 160,
       offset: [0, -6],
       maxHeight: isWorkshop ? 210 : 180,
@@ -88,8 +82,8 @@ export function workshopSummary(workshops, total) {
   if (!workshops.length) return shown;
   const pinned = workshops.filter(workshopPoint);
   if (!pinned.length) return `Không có ghim tọa độ trong kết quả. ${shown}`;
-  const open = pinned.filter(workshop => !workshop.visitorStatusUnknown && workshop.isOpenForVisitors === true).length;
-  return `${open}/${pinned.length} cơ sở có ghim đang đón khách. ${shown}`;
+  const accepting = pinned.filter(acceptsVisitors).length;
+  return `Có nhận khách: ${accepting}/${pinned.length} cơ sở có ghim. ${shown}`;
 }
 
 export function revealWorkshopMatches(map, points) {
@@ -142,21 +136,21 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     artisan.textContent = craft.join(" · ");
     card.append(artisan);
   }
-  for (const text of [workshop.address?.trim() || "Địa chỉ chưa công bố", workshop.hours]) {
+  for (const text of [workshop.address?.trim() || "Địa chỉ chưa công bố", visitSchedule(workshop), workshop.contactHours].filter(Boolean)) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
     card.append(paragraph);
   }
-  if (showCoordinates || workshop.areaPoint) {
+  if (showCoordinates && point) {
     const coordinates = document.createElement("p");
     coordinates.className = "map-coordinates";
-    const note = "Ghim khu vực · liên hệ để xác nhận điểm đến";
-    if (showCoordinates) {
-      coordinates.textContent = point ? "Tọa độ · " + formatCoordinates(point) : "Chưa có tọa độ công khai.";
-      if (point && workshop.areaPoint) coordinates.append(" · " + note);
-    } else coordinates.textContent = note;
+    coordinates.textContent = "Tọa độ · " + formatCoordinates(point);
     card.append(coordinates);
   }
+  const location = document.createElement("p");
+  location.className = "map-coordinates map-location-note";
+  appendLocationNote(location, locationNote(workshop, Boolean(point)));
+  card.append(location);
   const actions = document.createElement("div");
   actions.className = "map-workshop-actions";
   for (const [label, href] of [[workshop.action, workshop.href], [workshop.productsAction, workshop.productsHref]]) {
@@ -268,7 +262,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         <ul class="map-legend" aria-label="Ký hiệu bản đồ" hidden>
           <li><span class="map-legend-workshop"></span>Xưởng có tài khoản vCraft</li>
           <li><span class="map-legend-reference"></span>Cơ sở tham khảo làng nghề</li>
-          <li><span class="map-legend-open"></span>Đang đón khách</li>
+          <li><span class="map-legend-open"></span>Có nhận khách</li>
           <li><span class="map-legend-area"></span>Ghim khu vực (tham khảo)</li>
           <li><span class="map-legend-landmark"></span>Địa danh</li>
           <li><span class="map-legend-building"></span>Công trình khi phóng to</li>
@@ -286,7 +280,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
             <input id="${directoryId}-search" type="search" placeholder="Sơn Thúy, dệt gấm…" disabled>
             <button class="text-button" type="button" hidden>Xóa tìm kiếm</button>
           </div>
-          <label class="map-visit-filter"><input type="checkbox" data-visits-only disabled><span class="map-visit-filter-text">Chỉ xưởng đang đón khách trải&nbsp;nghiệm</span></label>
+          <label class="map-visit-filter"><input type="checkbox" data-visits-only disabled><span class="map-visit-filter-text">Chỉ xưởng có nhận&nbsp;khách</span></label>
         </div>
         <p class="map-feedback" role="status" data-workshop-state>Đang tải danh sách cơ sở…</p>
         <p class="map-feedback map-scope-counts" data-workshop-counts hidden></p>
@@ -416,9 +410,9 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
             line.style.transform = `rotate(${Math.atan2(-dy, -dx)}rad)`;
             pin.append(line);
           }
-          const area = group.every(({ workshop }) => workshop.areaPoint);
+          const area = group.every(({ workshop }) => workshop.coordinatePrecision === "area");
           const referenceOnly = group.every(({ workshop }) => !workshop.registered);
-          const open = group.some(({ workshop }) => !workshop.visitorStatusUnknown && workshop.isOpenForVisitors === true);
+          const open = group.some(({ workshop }) => acceptsVisitors(workshop));
           const markerIcon = L.divIcon({
             className: "workshop-pin numbered" + (area ? " is-area" : "") + (referenceOnly ? " is-reference" : "") + (open ? " is-open" : ""),
             html: pin,
@@ -484,9 +478,9 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       const description = document.createElement("p");
       description.textContent = !total && incomplete
         ? "Chưa tải được danh sách cơ sở. Hãy bấm Tải lại danh sách."
-        : search.value.trim() && visitsOnly.checked ? "Không tìm thấy xưởng đón khách có tên phù hợp. Hãy thử tên khác hoặc bỏ lọc đón khách."
+        : search.value.trim() && visitsOnly.checked ? "Không tìm thấy xưởng có nhận khách nào khớp tên. Hãy thử tên khác hoặc bỏ lọc nhận khách."
         : search.value.trim() ? "Không tìm thấy xưởng có tên phù hợp. Hãy thử tên khác hoặc xóa tìm kiếm."
-        : visitsOnly.checked ? "Hiện chưa có xưởng nào xác nhận đón khách trải nghiệm." : "Chưa có cơ sở công khai.";
+        : visitsOnly.checked ? "Hiện chưa có xưởng nào được ghi là có nhận khách." : "Chưa có cơ sở công khai.";
       empty.append(description);
       if ((visitsOnly.checked || search.value.trim()) && !visitsOnly.disabled) {
         const reset = document.createElement("button");
@@ -565,7 +559,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       mapNode.hidden = true;
       places.hidden = mapReset.hidden = legend.hidden = true;
       if (!list.hasAttribute("aria-busy")) refreshDirectory();
-      mapStatus.textContent = "Chưa tải được bản đồ. Bạn vẫn có thể xem địa chỉ, giờ mở cửa và tọa độ trong danh sách cơ sở.";
+      mapStatus.textContent = "Chưa tải được bản đồ. Bạn vẫn có thể xem địa chỉ, thông tin đón khách và tọa độ trong danh sách cơ sở.";
       mapRetry.hidden = false;
     }
   }
@@ -584,7 +578,6 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     if (accounts.status === "fulfilled") registered = accounts.value.map(workshop => ({
       ...workshop,
       registered: true,
-      hours: "Giờ mở cửa · " + (workshop.openingHours?.trim() || "Chưa công bố"),
       action: "Xem hồ sơ xưởng",
       href: verifiedWorkshopPath(workshop.id),
       productsAction: "Xem sản phẩm của xưởng",
@@ -597,7 +590,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       workshopName: workshop.name,
       visitorStatusUnknown: Boolean(workshop.visitorStatusUnknown),
       isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
-      hours: "Giờ làm việc · " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
+      contactHours: "Giờ liên hệ: " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
       action: "Xem gian trưng bày",
       href: referenceWorkshopPath(workshop.slug),
       productsAction: "Xem mẫu lụa của cơ sở",

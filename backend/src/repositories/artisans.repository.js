@@ -83,9 +83,12 @@ export async function findStorefrontArtisanMeta(id) {
 export async function listPublicArtisans({ skip = 0, take = 24, visitorsOnly = false, storefront = false } = {}) {
     const workshops = await prisma.artisanProfile.findMany({
         where: { ...(storefront ? publicStorefront : publicWorkshop), ...(visitorsOnly ? { isOpenForVisitors: true } : {}) },
-        select: fields, orderBy: [{ workshopName: "asc" }, { id: "asc" }], skip, take,
+        select: { ...fields, products: { where: { isPublished: true }, distinct: ["weaveType"], select: { weaveType: true } } },
+        orderBy: [{ workshopName: "asc" }, { id: "asc" }], skip, take,
     });
-    return withPublicRatings(workshops);
+    // Public already through the catalogue; lets the buyer see specialities while picking workshops.
+    return withPublicRatings(workshops.map(({ products = [], ...workshop }) => (
+        { ...workshop, weaveTypes: products.map(({ weaveType }) => weaveType).filter(Boolean) })));
 }
 
 export async function findPublicArtisan(id, storefront = false) {
@@ -109,6 +112,25 @@ export function findArtisanForReview(id) {
             user: { select: { fullName: true, email: true, username: true, phone: true, isActive: true } },
         },
     });
+}
+
+/** Quyết định duyệt/từ chối trong audit log; chỉ trả cho Ban quản lý (#74). */
+export async function findReviewDecisions(id) {
+    const latest = actions => prisma.auditLog.findFirst({
+        where: { targetTable: "artisan_profiles", targetRecordId: id, action: { in: actions } },
+        select: { action: true, createdAt: true, metadata: true, user: { select: { fullName: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const approvals = ["ARTISAN_APPROVED", "ARTISAN_IDENTITY_APPROVED"];
+    const [decision, approval] = await Promise.all([
+        latest([...approvals, "ARTISAN_REJECTED", "ARTISAN_IDENTITY_REJECTED"]), latest(approvals),
+    ]);
+    const shape = row => row && {
+        action: row.action, decidedAt: row.createdAt, decidedBy: row.user?.fullName ?? null,
+        basis: row.metadata?.basis ?? null, exceptionReason: row.metadata?.exceptionReason ?? null, reason: row.metadata?.reason ?? null,
+        outsideArea: row.metadata?.outsideArea ?? null, distanceKm: row.metadata?.distanceKm ?? null,
+    };
+    return { latestDecision: shape(decision), latestApproval: shape(approval) };
 }
 
 export function findOwnWorkshop(userId) {
