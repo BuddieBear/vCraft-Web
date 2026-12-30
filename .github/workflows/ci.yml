@@ -42,3 +42,112 @@ jobs:
       - run: npm run check:syntax
       - run: npm run test:unit
       - run: npm test
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: image-${{ github.ref }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      DC: docker compose --env-file .env.release -f compose.release.yaml
+      STAGING_BASE_URL: http://127.0.0.1:5000
+      SMOKE_LOGIN_IDENTIFIER: ci@example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the linux/amd64 image
+        run: |
+          image_name="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE_NAME=$image_name" >> "$GITHUB_ENV"
+          docker build --platform linux/amd64 --provenance=false \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$image_name:$GITHUB_SHA" -t "$image_name:main" .
+
+      - name: Start the release stack with throwaway secrets
+        run: |
+          cp .env.release.example .env.release
+          sed -i "s|^IMAGE=.*|IMAGE=$IMAGE_NAME:$GITHUB_SHA|" .env.release
+          for key in PG_ADMIN_PASSWORD MIGRATOR_PASSWORD APP_PASSWORD JWT_SECRET; do
+            value="$(openssl rand -hex 36)"
+            echo "::add-mask::$value"
+            sed -i "s|^$key=.*|$key=$value|" .env.release
+          done
+          $DC up -d --wait --wait-timeout 180
+
+      - name: Smoke test, exposure and proxy checks
+        run: |
+          SMOKE_LOGIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$SMOKE_LOGIN_PASSWORD"
+          export SMOKE_LOGIN_PASSWORD
+          echo "SMOKE_LOGIN_PASSWORD=$SMOKE_LOGIN_PASSWORD" >> "$GITHUB_ENV"
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$SMOKE_LOGIN_IDENTIFIER\",\"password\":\"$SMOKE_LOGIN_PASSWORD\",\"fullName\":\"CI\"}" \
+            "$STAGING_BASE_URL/api/auth/register"
+          node scripts/staging-smoke.js
+          $DC exec -T web sh -c 'echo kept > /app/storage/uploads/ci-marker'
+
+          # PostgreSQL publishes nothing; the app is bound to loopback only.
+          db="$($DC ps -q db)"
+          web="$($DC ps -q web)"
+          published="$(docker port "$db")"
+          test -z "$published"
+          published="$(docker port "$web")"
+          test "$published" = "5000/tcp -> 127.0.0.1:5000"
+
+          # The peer is the Docker bridge gateway, as with cloudflared on the host.
+          # The rate-limit partition must follow the rightmost X-Forwarded-For only.
+          partition() { curl -sS -D - -o /dev/null -H "X-Forwarded-For: $1" "$STAGING_BASE_URL/api/ci-probe" | grep -i '^ratelimit-policy:'; }
+          real="$(partition 203.0.113.7)"
+          spoofed="$(partition '198.51.100.9, 203.0.113.7')"
+          other="$(partition 203.0.113.8)"
+          test "$spoofed" = "$real"
+          test "$other" != "$real"
+
+      - name: Run up again and check that data survives
+        run: |
+          $DC up -d --wait --wait-timeout 180 --force-recreate --renew-anon-volumes
+          # Logging in again needs the account created before the recreate.
+          node scripts/staging-smoke.js
+          marker="$($DC exec -T web cat /app/storage/uploads/ci-marker)"
+          test "$marker" = kept
+
+      - name: Push the tested image and write image.txt
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE_NAME:$GITHUB_SHA"
+          docker push "$IMAGE_NAME:main"
+          digests="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_NAME:$GITHUB_SHA")"
+          ref="$(grep -F "$IMAGE_NAME@" <<< "$digests")"
+          pattern='^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+@sha256:[0-9a-f]{64}$'
+          if ! [[ "$ref" =~ $pattern ]]; then
+            echo "::error::Unexpected image digest reference"
+            exit 1
+          fi
+          printf '%s\n' "$ref" > image.txt
+
+      - name: Upload the release artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: image.txt
+          if-no-files-found: error
+
+      - name: Show short logs on failure
+        if: failure()
+        run: |
+          $DC ps -a || true
+          $DC logs --no-color --tail 40 || true
