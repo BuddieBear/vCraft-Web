@@ -511,3 +511,109 @@
   }
   .map-popup .workshop-photo { max-height: 88px; }
 }
+
+/* Native MapLibre GL JS styling (3D vector & Esri satellite) */
+.artisan-map .maplibregl-canvas-container {
+  border-radius: 10px;
+}
+.artisan-map .maplibregl-ctrl-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 2px 10px rgba(37, 19, 22, 0.12);
+  overflow: hidden;
+}
+.artisan-map .maplibregl-ctrl-group button {
+  width: 34px;
+  height: 34px;
+}
+.artisan-map .maplibregl-ctrl-scale {
+  border-color: var(--soft-ink);
+  background: rgba(255, 253, 249, 0.88);
+  color: var(--ink);
+  font: 600 11px/1.3 var(--sans, sans-serif);
+}
+.artisan-map .maplibregl-popup-content {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(37, 19, 22, 0.18);
+  max-height: 290px;
+  overflow-y: auto;
+}
+.artisan-map .maplibregl-popup-close-button {
+  top: 4px;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--soft-ink);
+  font-size: 20px;
+  line-height: 1;
+}
+.artisan-map .maplibregl-popup-close-button:hover {
+  background: var(--mist);
+  color: var(--rust);
+}
+.workshop-pin.maplibregl-marker {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.workshop-pin.maplibregl-marker:focus-visible {
+  outline: 3px solid var(--gold-thread);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+.map-pin-hover-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 190px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--ink);
+  font: 600 12px/1.3 var(--sans, sans-serif);
+  box-shadow: 0 4px 12px rgba(37, 19, 22, 0.14);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.workshop-pin.maplibregl-marker:is(:hover, :focus-visible) .map-pin-hover-label {
+  opacity: 1;
+}
+.map-landmark-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 6px;
+  border: 1px solid #b7cbbd;
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.94);
+  color: #20483a;
+  font: 600 12px/1.2 var(--sans, sans-serif);
+  box-shadow: 0 2px 8px rgba(32, 72, 58, 0.14);
+  cursor: pointer;
+}
+.map-landmark-marker:hover,
+.map-landmark-marker:focus-visible {
+  border-color: #20483a;
+  background: var(--white);
+}
+.map-landmark-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #20483a;
+  flex: 0 0 auto;
+}

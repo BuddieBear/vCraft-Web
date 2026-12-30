@@ -4,6 +4,7 @@ import { request } from "../api/http.js";
 import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { addBasemap, loadLeaflet } from "./map/basemap.js";
+import { createMapLibreAdapter, fetchVectorStyle, hasWebGL2, loadMapLibre } from "./map/maplibre-engine.js";
 import { workshopCover } from "../components/workshop-cover.js";
 
 const village = [20.66024, 106.02325]; // OpenStreetMap node 9959123317.
@@ -311,8 +312,9 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     <div class="artisan-map-layout">
       <div class="map-panel">
         <div class="map-places" data-map-places hidden>
-          <button type="button" data-map-style="street" aria-pressed="true">Bản đồ đường phố</button>
+          <button type="button" data-map-style="vector" aria-pressed="true">Bản đồ Vector</button>
           <button type="button" data-map-style="satellite" aria-pressed="false">Ảnh vệ tinh</button>
+          <button type="button" data-map-3d aria-pressed="true" hidden>Góc nhìn 3D</button>
           <button type="button" data-map-region>${villages.length} làng nghề</button>
           <button type="button" data-map-all>Xem các xưởng trên bản đồ</button>
         </div>
@@ -353,8 +355,9 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const mapRetry = section.querySelector("[data-map-retry]");
   const mapReset = section.querySelector("[data-map-reset]");
   const places = section.querySelector("[data-map-places]");
-  const streetBtn = section.querySelector('[data-map-style="street"]');
+  const vectorBtn = section.querySelector('[data-map-style="vector"]');
   const satelliteBtn = section.querySelector('[data-map-style="satellite"]');
+  const toggle3dBtn = section.querySelector("[data-map-3d]");
   const region = section.querySelector("[data-map-region]");
   const allPins = section.querySelector("[data-map-all]");
   const legend = section.querySelector(".map-legend");
@@ -367,6 +370,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const list = section.querySelector(".map-workshops");
   visitsOnly.checked = !embedded && new URLSearchParams(location.search).get("don-khach") === "1";
   let L, map, markers, localLayer, regionalLayer, basemapControl, updateBuildings;
+  let glAdapter = null;
   let workshopsController;
   let workshopPoints = [];
   let registered = [];
@@ -384,6 +388,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     observer.disconnect();
     lifecycle.abort();
     workshopsController?.abort();
+    glAdapter?.remove();
+    glAdapter = null;
     map?.remove();
     map = markers = undefined;
   }
@@ -401,6 +407,11 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
 
   function setRegional(active) {
     if (region.getAttribute("aria-pressed") === String(active)) return;
+    if (glAdapter) {
+      region.setAttribute("aria-pressed", String(active));
+      glAdapter.setRegionalMode(active);
+      return;
+    }
     map.closePopup();
     region.setAttribute("aria-pressed", String(active));
     if (active) {
@@ -416,6 +427,15 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
 
   function showVillage() {
     setRegional(false);
+    if (glAdapter) {
+      const localPoints = workshopPoints.filter(p => Math.abs(p[0] - village[0]) <= 0.015 && Math.abs(p[1] - village[1]) <= 0.02);
+      const targets = [village, ...localPoints, [20.66320, 106.01890]];
+      glAdapter.closePopup();
+      fittingVillage = true;
+      glAdapter.fitBounds(targets, { padding: 68, maxZoom: 16.6, animate: false });
+      fittingVillage = false;
+      return;
+    }
     const wide = map.getSize().x >= 650;
     const nearby = L.latLngBounds(villageBounds);
     const villageArea = nearby.pad(0.4);
@@ -450,7 +470,58 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     }
     workshopPoints = [...points.values()].map(({ point }) => point);
     allPins.disabled = !workshopPoints.length;
-    if (map) {
+    if (glAdapter) {
+      glAdapter.clearWorkshopMarkers();
+      if (region.getAttribute("aria-pressed") === "true" && (search.value.trim() || visitsOnly.checked)) {
+        viewChanged = false;
+        showVillage();
+      }
+      for (const { point, entries } of points.values()) {
+        const groups = entries.length > 8 ? [entries] : entries.map(entry => [entry]);
+        groups.forEach((group, index) => {
+          const popup = document.createElement("div");
+          popup.className = "map-popup";
+          const label = group.map(({ workshop }) => workshop.workshopName).join(", ");
+          const [dx, dy] = pinOffset(index, groups.length);
+          const spiderLine = groups.length > 1
+            ? { width: Math.hypot(dx, dy), transform: `rotate(${Math.atan2(-dy, -dx)}rad)` }
+            : null;
+          const area = group.every(({ workshop }) => workshop.areaPoint);
+          const referenceOnly = group.every(({ workshop }) => !workshop.registered);
+          const open = group.some(({ workshop }) => !workshop.visitorStatusUnknown && workshop.isOpenForVisitors === true);
+          const handle = glAdapter.addWorkshopMarker({
+            point,
+            label,
+            offset: [dx, dy],
+            area,
+            referenceOnly,
+            open,
+            text: group.length > 1 ? group.length + "×" : String(group[0].number),
+            spiderLine,
+            popupElement: popup,
+          });
+          for (const { workshop, card, number } of group) {
+            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true, point }));
+            const show = document.createElement("button");
+            show.type = "button";
+            show.className = "text-button map-show-pin";
+            show.textContent = group.length > 1 ? "Xem nhóm xưởng" : "Xem ghim " + number;
+            show.setAttribute("aria-label", "Xem ghim " + workshop.workshopName);
+            show.addEventListener("click", () => {
+              if (!isActive()) return;
+              setRegional(false);
+              viewChanged = true;
+              glAdapter.setView(point, Math.max(glAdapter.getZoom(), 17.5), { animate: true });
+              mapNode.scrollIntoView({ block: "nearest" });
+              handle.focus();
+            });
+            card.append(show);
+          }
+        });
+      }
+      if (!viewChanged) showVillage();
+      if (search.value.trim() || visitsOnly.checked) revealWorkshopMatches(glAdapter, workshopPoints);
+    } else if (map) {
       if (region.getAttribute("aria-pressed") === "true" && (search.value.trim() || visitsOnly.checked)) {
         viewChanged = false;
         showVillage();
@@ -578,6 +649,44 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     section.querySelector("[data-building-status]").textContent = "";
     section.querySelector("[data-tile-feedback]").hidden = true;
     mapStatus.textContent = "Đang tải bản đồ…";
+
+    if (hasWebGL2()) {
+      try {
+        const [ml, vectorStyle] = await Promise.all([
+          loadMapLibre(),
+          fetchVectorStyle(signal),
+        ]);
+        if (!isActive()) return;
+        mapNode.hidden = false;
+        const default3d = !touchDevice;
+        glAdapter = createMapLibreAdapter(ml, mapNode, {
+          embedded,
+          initialCenter: village,
+          initialZoom: 16,
+          initialPitch: default3d ? 48 : 0,
+          initialBearing: default3d ? -14 : 0,
+          vectorStyle,
+          signal,
+          onUserMove: () => { if (!fittingVillage) viewChanged = true; },
+        });
+        glAdapter.setBuildingsStatusHandler(text => {
+          if (isActive()) section.querySelector("[data-building-status]").textContent = text;
+        });
+        region.setAttribute("aria-pressed", "false");
+        toggle3dBtn.hidden = false;
+        toggle3dBtn.setAttribute("aria-pressed", String(default3d));
+        glAdapter.setLandmarkMarkers(landmarks, villages);
+        if (!list.hasAttribute("aria-busy")) refreshDirectory();
+        mapStatus.textContent = "";
+        places.hidden = mapReset.hidden = legend.hidden = false;
+        return;
+      } catch {
+        glAdapter?.remove();
+        glAdapter = null;
+        if (!isActive()) return;
+      }
+    }
+
     try {
       L = await loadLeaflet();
       if (!isActive()) return;
@@ -678,15 +787,26 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   }
 
   function setMapStyle(mode) {
-    if (!map || !basemapControl) return;
-    map._vcraftBasemapMode = mode;
-    streetBtn.setAttribute("aria-pressed", String(mode === "street"));
+    vectorBtn.setAttribute("aria-pressed", String(mode === "vector"));
     satelliteBtn.setAttribute("aria-pressed", String(mode === "satellite"));
-    basemapControl.setMode(mode);
+    if (glAdapter) {
+      glAdapter.setStyleMode(mode);
+      return;
+    }
+    if (!map || !basemapControl) return;
+    const leafletMode = mode === "vector" ? "street" : mode;
+    map._vcraftBasemapMode = leafletMode;
+    basemapControl.setMode(leafletMode);
     updateBuildings?.();
   }
-  streetBtn.addEventListener("click", () => setMapStyle("street"), { signal });
+  vectorBtn.addEventListener("click", () => setMapStyle("vector"), { signal });
   satelliteBtn.addEventListener("click", () => setMapStyle("satellite"), { signal });
+  toggle3dBtn.addEventListener("click", () => {
+    if (!glAdapter) return;
+    const next = !glAdapter.is3D();
+    glAdapter.set3D(next);
+    toggle3dBtn.setAttribute("aria-pressed", String(next));
+  }, { signal });
   mapRetry.addEventListener("click", loadMap, { signal });
   region.addEventListener("click", () => {
     if (region.getAttribute("aria-pressed") === "true") {
@@ -696,14 +816,16 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     }
     viewChanged = true;
     setRegional(true);
-    map.fitBounds(villages.map(place => place.point), { padding: [68, 68], animate: false });
+    const activeMap = glAdapter || map;
+    activeMap?.fitBounds(villages.map(place => place.point), { padding: glAdapter ? 68 : [68, 68], animate: Boolean(glAdapter) });
   }, { signal });
   allPins.addEventListener("click", () => {
     if (!workshopPoints.length) return;
     setRegional(false);
     viewChanged = true;
-    map.closePopup();
-    map.fitBounds(workshopPoints, { padding: [80, 80], maxZoom: 18, animate: false });
+    const activeMap = glAdapter || map;
+    activeMap?.closePopup();
+    activeMap?.fitBounds(workshopPoints, { padding: glAdapter ? 80 : [80, 80], maxZoom: 18, animate: Boolean(glAdapter) });
   }, { signal });
   mapReset.addEventListener("click", () => {
     viewChanged = false;
