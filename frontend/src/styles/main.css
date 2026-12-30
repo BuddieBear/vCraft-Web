@@ -1337,6 +1337,9 @@ h2 { margin-top: 7px; font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1.18;
 .production-step-body figcaption { margin-top: 5px; font-size: .79rem; }
 .production-links { display: flex; align-items: start; flex-wrap: wrap; gap: 12px 22px; margin-top: 16px; }
 .production-qr summary { cursor: pointer; color: var(--indigo); font-weight: 600; }
+.batch-target { overflow-wrap: anywhere; font-size: .82rem; }
+.batch-warnings { color: var(--rust); font-size: .82rem; }
+.lot-backfill { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--status-warning-line); border-radius: 4px; background: var(--status-warning-bg); color: var(--status-warning-ink); font-size: .88rem; }
 .production-qr img { display: block; margin-top: 8px; border: 1px solid var(--line); border-radius: 4px; }
 
 @keyframes detail-enter {

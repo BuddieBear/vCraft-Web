@@ -5,16 +5,18 @@ import { defaultStageCodes, productionStepTitles, usesDefaultProductionSteps } f
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { batchImageParts, batchImagePath, publicImageFilename } from "../../../frontend/src/data/batch-media.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { privateImageExists } from "../config/media-storage.js";
+import { legacyImageExists, privateImageExists } from "../config/media-storage.js";
 
 const timelineFields = {
     batchCode: true,
     status: true,
+    startedAt: true,
+    createdAt: true,
     productionSteps: true,
     product: { select: { slug: true, name: true, description: true, culturalStory: true, artisan: { select: { workshopName: true } } } },
     logs: {
         orderBy: [{ stepOrder: "asc" }, { loggedAt: "asc" }, { id: "asc" }],
-        select: { stage: true, stageTitle: true, description: true, evidenceImageUrls: true, loggedAt: true, stepOrder: true },
+        select: { stage: true, stageTitle: true, description: true, evidenceImageUrls: true, loggedAt: true, createdAt: true, stepOrder: true },
     },
 };
 
@@ -137,7 +139,7 @@ export function createOwnedBatch(userId, data) {
             select: { id: true },
         });
         if (duplicate) throw new ApiError(409, "BATCH_CODE_TAKEN", "Mã lô này đã tồn tại (không phân biệt chữ hoa/thường).");
-        const batch = { ...data, startedAt: productionDate(), productionSteps: productionStepTitles(product.productionSteps) };
+        const batch = { ...data, startedAt: data.startedAt ?? productionDate(), productionSteps: productionStepTitles(product.productionSteps) };
         if (data.orderAssignmentId) {
             await db.locks.lockAssignment(tx, data.orderAssignmentId);
             const assignment = await tx.orderAssignment.findFirst({
@@ -199,17 +201,41 @@ async function logImages(batch, urls = [], previous = []) {
     return checked;
 }
 
-function checkLogOrder(date, previous, next) {
+const dayText = day => day.split("-").reverse().join("/");
+
+// Start date ≤ first stage ≤ later stages, compared as Vietnam calendar days. Completion is
+// always "today", and no date can be in the future, so it needs no separate check.
+function checkLogOrder(date, startedAt, previous, next) {
     const day = vietnamToday(date);
-    if ((previous && day < vietnamToday(previous.loggedAt)) || (next && day > vietnamToday(next.loggedAt))) {
-        throw new ApiError(409, "LOG_DATE_ORDER", "Ngày công đoạn phải theo thứ tự sản xuất. Kiểm tra ngày bước trước và bước sau.");
+    const start = vietnamToday(startedAt);
+    if (day < start) {
+        const message = `Công đoạn ngày ${dayText(day)} trước ngày bắt đầu sản xuất ${dayText(start)}. Nếu việc làm bắt đầu sớm hơn, hãy sửa ngày bắt đầu của lô trước.`;
+        throw new ApiError(409, "LOG_BEFORE_START", message, [{ name: "loggedOn", message }]);
     }
+    if ((previous && day < vietnamToday(previous.loggedAt)) || (next && day > vietnamToday(next.loggedAt))) {
+        const message = "Ngày công đoạn phải theo thứ tự sản xuất. Kiểm tra ngày bước trước và bước sau.";
+        throw new ApiError(409, "LOG_DATE_ORDER", message, [{ name: "loggedOn", message }]);
+    }
+}
+
+export function updateOwnedStartDate(userId, batchId, startedAt) {
+    return prisma.$transaction(async tx => {
+        await db.locks.lockProductBatch(tx, batchId);
+        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { id: true } });
+        if (!batch) return null;
+        const first = await tx.batchLog.findFirst({ where: { batchId }, orderBy: { loggedAt: "asc" }, select: { loggedAt: true } });
+        if (first && vietnamToday(startedAt) > vietnamToday(first.loggedAt)) {
+            const message = `Ngày bắt đầu không được sau ngày công đoạn sớm nhất (${dayText(vietnamToday(first.loggedAt))}).`;
+            throw new ApiError(409, "LOG_DATE_ORDER", message, [{ name: "startedAt", message }]);
+        }
+        return tx.productBatch.update({ where: { id: batchId }, data: { startedAt } });
+    });
 }
 
 export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
     return prisma.$transaction(async (tx) => {
         await db.locks.lockProductBatch(tx, batchId);
-        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { id: true, orderAssignmentId: true, productionSteps: true } });
+        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { id: true, orderAssignmentId: true, productionSteps: true, startedAt: true } });
         if (!batch) return null;
         const count = await tx.batchLog.count({ where: { batchId } });
         const next = count + 1;
@@ -219,31 +245,46 @@ export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
             (stepOrder !== undefined && stepOrder !== next)) throw new Error("Invalid production step");
         const previous = count ? await tx.batchLog.findUnique({ where: { batchId_stepOrder: { batchId, stepOrder: count } }, select: { loggedAt: true } }) : null;
         const loggedAt = data.loggedAt ?? new Date();
-        checkLogOrder(loggedAt, previous);
+        checkLogOrder(loggedAt, batch.startedAt, previous);
         const evidenceImageUrls = await logImages(batch, data.evidenceImageUrls);
         const log = await tx.batchLog.create({ data: { ...data, loggedAt, evidenceImageUrls, batchId, stage: nextStage, stepOrder: next } });
         return privateLog(batchId, log);
     });
 }
+
+// A lot needs at least one of its own evidence images still on disk before it can be completed.
+async function hasEvidenceImage(batchId, logs) {
+    for (const url of logs.flatMap(log => log.evidenceImageUrls)) {
+        const legacy = publicImageFilename(url);
+        const own = batchImageParts(url);
+        if (legacy ? await legacyImageExists(legacy)
+            : own?.batchId === batchId && !own.legacy && await privateImageExists(batchId, own.filename)) return true;
+    }
+    return false;
+}
+
 export function completeOwnedBatch(userId, batchId) {
     return prisma.$transaction(async (tx) => {
         await db.locks.lockProductBatch(tx, batchId);
-        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { productionSteps: true } });
+        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { productionSteps: true, startedAt: true } });
         if (!batch) return null;
-        const logs = await tx.batchLog.findMany({ where: { batchId }, orderBy: { stepOrder: "asc" }, select: { loggedAt: true } });
+        const logs = await tx.batchLog.findMany({ where: { batchId }, orderBy: { stepOrder: "asc" }, select: { loggedAt: true, evidenceImageUrls: true } });
         if (logs.length !== productionStepTitles(batch.productionSteps).length) throw new Error("Incomplete production timeline");
-        logs.forEach((log, index) => checkLogOrder(log.loggedAt, logs[index - 1]));
+        logs.forEach((log, index) => checkLogOrder(log.loggedAt, batch.startedAt, logs[index - 1]));
+        if (!await hasEvidenceImage(batchId, logs)) {
+            throw new ApiError(409, "EVIDENCE_IMAGE_REQUIRED", "Chưa thể hoàn thành: lô cần ít nhất một ảnh minh chứng còn xem được. Mở một công đoạn, tải ảnh lên, lưu lại rồi hoàn thành lô.");
+        }
         return tx.productBatch.update({ where: { id: batchId }, data: { status: "COMPLETED", completedAt: productionDate() } });
     });
 }
 export function editOwnedLog(userId, batchId, logId, { expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {
         await db.locks.lockProductBatch(tx, batchId);
-        const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true } } } });
+        const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true, startedAt: true } } } });
         if (!record) return null;
         if (record.revision !== expectedRevision) throw new ApiError(409, "LOG_CHANGED", "Công đoạn đã được sửa. Hãy tải lại nhật ký và đối chiếu trước khi lưu.");
         const neighbors = await tx.batchLog.findMany({ where: { batchId, stepOrder: { in: [record.stepOrder - 1, record.stepOrder + 1] } }, select: { loggedAt: true, stepOrder: true } });
-        checkLogOrder(data.loggedAt ?? record.loggedAt, neighbors.find(log => log.stepOrder < record.stepOrder), neighbors.find(log => log.stepOrder > record.stepOrder));
+        checkLogOrder(data.loggedAt ?? record.loggedAt, record.batch.startedAt, neighbors.find(log => log.stepOrder < record.stepOrder), neighbors.find(log => log.stepOrder > record.stepOrder));
         const evidenceImageUrls = await logImages(record.batch, data.evidenceImageUrls, record.evidenceImageUrls);
         const log = await tx.batchLog.update({ where: { id: logId }, data: { ...data, evidenceImageUrls, revision: { increment: 1 } } });
         return privateLog(batchId, log);

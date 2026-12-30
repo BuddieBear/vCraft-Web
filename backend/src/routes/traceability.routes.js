@@ -16,6 +16,7 @@ import {
     updateStandaloneBatch,
     finishBatch,
     cancelBatch,
+    updateBatchStartDate,
 } from "../services/traceability.service.js";
 import { batchLandingUrl, productLandingUrl } from "../config/trace-url.js";
 import { authenticate } from "../middlewares/authenticate.js";
@@ -58,7 +59,7 @@ router.get(["/batches/:code/qr", "/private/:code/qr"], validate({ params: codePa
 router.get(["/batches/:code/timeline", "/private/:code/timeline"], validate({ params: codeParams }), async (req, res) => {
     const batch = await getPublicBatch(req.validatedParams.code);
     if (!batch) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy nhật ký lô.");
-    res.set("Cache-Control", "private, no-store").json({ data: batch });
+    res.set("Cache-Control", "private, no-store").json({ data: { ...batch, landingUrl: batchLandingUrl(batch.batchCode) } });
 });
 router.get("/product-guide/:slug/lots", validate({ params: productParams }), async (req, res) => {
     const product = await getPublicProductionProduct(req.validatedParams.slug, false);
@@ -67,7 +68,7 @@ router.get("/product-guide/:slug/lots", validate({ params: productParams }), asy
 });
 router.get("/product-guide/reference/:slug/qr", validate({ params: productParams }), productQr(true));
 router.get("/product-guide/:slug/qr", validate({ params: productParams }), productQr(false));
-router.post("/batches", ...own, validate({ body: z.object({ productId: uuid, orderAssignmentId: uuid.nullable().optional(), batchCode: z.string().min(1).max(50).regex(/^[a-zA-Z0-9_-]+$/).refine((value) => value.toLowerCase() !== "mine"), totalQuantity: z.number().int().positive().max(2147483647) }).strict() }), async (req, res) => res.status(201).json({ data: await createBatch(req.user.id, req.validatedBody) }));
+router.post("/batches", ...own, validate({ body: z.object({ productId: uuid, orderAssignmentId: uuid.nullable().optional(), batchCode: z.string().min(1).max(50).regex(/^[a-zA-Z0-9_-]+$/).refine((value) => value.toLowerCase() !== "mine"), totalQuantity: z.number().int().positive().max(2147483647), startedAt: z.iso.date().optional() }).strict() }), async (req, res) => res.status(201).json({ data: await createBatch(req.user.id, req.validatedBody) }));
 const evidenceUrls = z.array(z.union([mediaUrl, z.string().max(500).refine(url => Boolean(batchImageParts(url)))])).max(20);
 const logContent = z.object({
     stageTitle: z.string().trim().min(1).max(150),
@@ -90,6 +91,7 @@ const cancelBatchBody = z.object({
     reason: z.string().trim().min(5).max(500).optional(),
 }).strict().optional();
 router.patch("/batches/:id", ...own, batchWriteLimit, validate({ params: byId, body: updateBatchBody }), async (req, res) => res.json({ data: await updateStandaloneBatch(req.user.id, req.validatedParams.id, req.validatedBody) }));
+router.patch("/batches/:id/start-date", ...own, batchWriteLimit, validate({ params: byId, body: z.object({ startedAt: z.iso.date() }).strict() }), async (req, res) => res.json({ data: await updateBatchStartDate(req.user.id, req.validatedParams.id, req.validatedBody) }));
 router.post("/batches/:id/complete", ...own, validate({ params: byId }), async (req, res) => res.json({ data: await finishBatch(req.user.id, req.validatedParams.id) }));
 router.post("/batches/:id/cancel", ...own, batchWriteLimit, validate({ params: byId, body: cancelBatchBody }), async (req, res) => res.json({ data: await cancelBatch(req.user.id, req.validatedParams.id, req.validatedBody) }));
 export default router;
