@@ -13,7 +13,7 @@ import siteRoutes, { siteNotFound } from "./routes/site.routes.js";
 import { frontendDirectory } from "./config/site-pages.js";
 import { browserDocumentPolicy } from "./config/browser-policy.js";
 import { securityHeaders } from "./middlewares/security-headers.js";
-import { apiLimit } from "./middlewares/rate-limit.js";
+import { apiLimit, thumbnailLimit } from "./middlewares/rate-limit.js";
 
 export const app = express();
 
@@ -45,7 +45,7 @@ app.use(cors({ origin: (origin, done) => done(null, Boolean(origin && origins.in
 app.use("/api", apiLimit);
 app.use("/api/news", express.json({ limit: "256kb" }));
 app.use(express.json({ limit: "64kb" }));
-app.get("/uploads/thumbs/:filename", async (request, response, next) => {
+app.get("/uploads/thumbs/:filename", thumbnailLimit, async (request, response, next) => {
     const { filename } = request.params;
     if (!imageFilename.test(filename) || await isLegacyPrivateImage(filename)) {
         return response.set("Cache-Control", "no-store").status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy ảnh." } });

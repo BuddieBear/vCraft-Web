@@ -123,4 +123,9 @@ test("ensurePublicThumbnail backfills missing thumbnails and rejects invalid/mis
     // Missing and invalid names return null
     assert.equal(await ensurePublicThumbnail("not-a-uuid.webp", { uploadDir }), null);
     assert.equal(await ensurePublicThumbnail("33333333-3333-4333-8333-333333333333.webp", { uploadDir }), null);
+
+    // No half-written temporary stays behind, and a thumbnail stops being served with its source gone.
+    assert.deepEqual(await readdir(join(uploadDir, "thumbs")), [filename]);
+    await unlink(join(uploadDir, filename));
+    assert.equal(await ensurePublicThumbnail(filename, { uploadDir }), null);
 });

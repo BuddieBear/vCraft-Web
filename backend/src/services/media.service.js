@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, writeFile, unlink } from "node:fs/promises";
+import { access, mkdir, readFile, rename, writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -30,6 +30,14 @@ export async function ensurePublicThumbnail(filename, options = {}) {
     const thumbDir = join(baseUploadDir, "thumbs");
     const thumbPath = join(thumbDir, filename);
 
+    // A thumbnail is served only while its public source exists, including one made earlier.
+    try {
+        await access(sourcePath);
+    } catch (error) {
+        if (error.code === "ENOENT") return null;
+        throw error;
+    }
+
     try {
         await access(thumbPath);
         return thumbPath;
@@ -40,19 +48,16 @@ export async function ensurePublicThumbnail(filename, options = {}) {
     if (inFlightThumbs.has(thumbPath)) return inFlightThumbs.get(thumbPath);
 
     const task = (async () => {
-        try {
-            await access(sourcePath);
-        } catch (error) {
-            if (error.code === "ENOENT") return null;
-            throw error;
-        }
         const sourceBuffer = await readFile(sourcePath);
         const buffer = await createThumbnailBuffer(sourceBuffer);
         await mkdir(thumbDir, { recursive: true });
+        // Rename into place so another request never reads (and caches as immutable) a half-written file.
+        const temporary = `${thumbPath}.${randomUUID()}.tmp`;
         try {
-            await writeFile(thumbPath, buffer, { flag: "wx" });
-        } catch (error) {
-            if (error.code !== "EEXIST") throw error;
+            await writeFile(temporary, buffer);
+            await rename(temporary, thumbPath);
+        } finally {
+            await unlink(temporary).catch(() => {});
         }
         return thumbPath;
     })().finally(() => {

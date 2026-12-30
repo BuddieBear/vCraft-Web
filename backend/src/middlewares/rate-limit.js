@@ -1,4 +1,8 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { rateLimit } from "express-rate-limit";
+import { publicThumbDirectory } from "../config/media-storage.js";
+import { imageFilename } from "../../../frontend/src/data/batch-media.js";
 
 const minute = 60_000;
 const accountKey = request => request.user.id;
@@ -22,6 +26,11 @@ export const apiLimit = createLimiter("api", 600, minute, {
         (["GET", "HEAD"].includes(request.method) && /^\/health\/?$/i.test(request.path)),
 });
 export const authLimit = createLimiter("auth", 20, 15 * minute);
+// Public and outside /api. Only requests that could start image work count, so cached thumbnails always load.
+export const thumbnailLimit = createLimiter("thumbnail", 120, minute, {
+    skip: request => imageFilename.test(request.params.filename) &&
+        existsSync(join(publicThumbDirectory, request.params.filename)),
+});
 
 // Mount only after authenticate. Each operation has its own store across sessions.
 export const passwordLimit = createLimiter("password", 5, 15 * minute, { keyGenerator: accountKey });
