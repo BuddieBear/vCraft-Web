@@ -208,6 +208,12 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA);
         assertPrivate(deliveredA);
         expectStatus(deliveredA, 200);
+        // One workshop delivered: the order waits for the other, and the transfer was counted once, at reconciliation.
+        const partly = (await getOrder(buyer1)).json.data;
+        assert.deepEqual([partly.status, partly.paymentStatus], ["SHIPPING", "PAID"]);
+        assert.deepEqual(new Map(partly.fulfillments.map(part => [part.artisanId, part.status])),
+            new Map([[workshopA.id, "DELIVERED"], [workshopB.id, "SHIPPING"]]));
+        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 40460);
         const deliveredB = await status(admin, transfer, "DELIVERED", workshopB);
         assertPrivate(deliveredB);
         expectStatus(deliveredB, 200);
@@ -238,7 +244,18 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         assert.deepEqual([await stock(a), await stock(b)], stockAfterDelivery.map(quantity => quantity - 1));
         expectStatus(await status(artisanA, cod, "SHIPPING", workshopA), 200);
         expectStatus(await status(artisanA, cod, "DELIVERED", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
+        // COD is collected part by part, so revenue follows each workshop's own delivery.
+        const beforeCollection = await paid();
+        const collected = async () => Math.round(((await paid()) - beforeCollection) * 100);
+        const codOrder = async () => expectStatus(await call("/retail/orders/" + cod.id, { token: buyer1 }), 200);
         assert.equal(expectStatus(await status(artisanA, cod, "DELIVERED", workshopA, true), 200).paymentStatus, "PAID");
+        assert.equal(await collected(), 10125);
+        assert.equal((await codOrder()).paymentStatus, "UNPAID");
+        for (const state of ["CONFIRMED", "SHIPPING"]) expectStatus(await status(artisanB, cod, state, workshopB), 200);
+        assert.equal(await collected(), 10125);
+        expectStatus(await status(artisanB, cod, "DELIVERED", workshopB, true), 200);
+        assert.equal(await collected(), 30335);
+        assert.equal((await codOrder()).paymentStatus, "PAID");
 
         for (const token of [buyer1, buyer2]) expectStatus(await set(token, last, 1), 200);
         const race = await Promise.all([buyer1, buyer2].map(token => checkout(token, [checked(last)])));
