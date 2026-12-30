@@ -184,7 +184,7 @@
       flex-direction: column;
     }
 
-    & .dashboard-toolbar :is(label, select) { width: 100%; }
+    & .dashboard-toolbar :is(label:not(.sr-only), select) { width: 100%; }
   }
 }
 
