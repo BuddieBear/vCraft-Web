@@ -66,19 +66,33 @@
 html,
 body {
   font-family: var(--sans);
+  font-weight: 500;
   font-kerning: normal;
   font-feature-settings: "kern" 1, "liga" 1;
   text-rendering: optimizeLegibility;
   letter-spacing: 0;
 }
 
+strong,
+b {
+  font-weight: 700;
+}
+
 h1,
 h2,
 h3,
 .page-title,
-.brand,
 .hero .hero-slide-title {
   font-family: var(--serif);
+  font-weight: 600;
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+.brand {
+  font-family: var(--serif);
+  font-weight: 700;
   font-optical-sizing: auto;
   font-kerning: normal;
   font-feature-settings: "kern" 1, "liga" 1;
@@ -166,7 +180,7 @@ h3 {
 .hero .hero-slide-title {
   font-family: var(--serif);
   font-optical-sizing: auto;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   color: var(--white);
 }
@@ -205,6 +219,7 @@ h3 {
 }
 .hero-index strong {
   font-family: var(--serif);
+  font-weight: 600;
   font-optical-sizing: auto;
   letter-spacing: -0.015em;
   color: var(--white);
@@ -282,7 +297,7 @@ h3 {
   font-style: italic;
   font-optical-sizing: auto;
   font-size: 0.92rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0;
 }
 
@@ -290,19 +305,19 @@ h3 {
   font-family: var(--serif);
   font-optical-sizing: auto;
   font-size: 1.04rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.005em;
 }
 
 #header .nav-links a[aria-current] {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 #header .header-actions :is(a, button) {
   font-family: var(--serif);
   font-optical-sizing: auto;
   font-size: 0.98rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .village-intro {
@@ -393,7 +408,7 @@ dialog.cart-dialog .button-primary {
   font-style: italic;
   font-optical-sizing: auto;
   font-size: 0.98rem;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: none;
   letter-spacing: 0.01em;
   padding-inline-end: 14px;
@@ -404,7 +419,7 @@ dialog.cart-dialog .button-primary {
   font-family: var(--serif);
   font-optical-sizing: auto;
   font-size: 1rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0;
 }
 .backoffice-link:hover {
@@ -415,7 +430,7 @@ dialog.cart-dialog .button-primary {
   background: var(--rust);
   border-color: rgba(239, 201, 125, 0.45);
   color: var(--white);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 @media (max-width: 1120px) {
