@@ -165,9 +165,24 @@ export function createMapLibreAdapter(ml, mapNode, {
   let activePopupAnchor = null;
   let buildingsGeoJson = null;
   let workshopMarkers = [];
+  let workshopMarkerMeta = [];
   let localLandmarkMarkers = [];
   let regionalLandmarkMarkers = [];
   let onBuildingsStatus = () => {};
+
+  const SPIDER_ZOOM_THRESHOLD = 15.2;
+  function syncSpiderOffsets() {
+    const spread = gl.getZoom() >= SPIDER_ZOOM_THRESHOLD;
+    for (const { marker, baseOffset, lineEl } of workshopMarkerMeta) {
+      if (spread) {
+        marker.setOffset(baseOffset);
+        if (lineEl) lineEl.hidden = false;
+      } else {
+        marker.setOffset([0, 0]);
+        if (lineEl) lineEl.hidden = true;
+      }
+    }
+  }
 
   const gl = new ml.Map({
     container: mapNode,
@@ -200,6 +215,7 @@ export function createMapLibreAdapter(ml, mapNode, {
 
   gl.on("dragstart", () => onUserMove?.());
   gl.on("zoomstart", event => { if (event?.originalEvent) onUserMove?.(); });
+  gl.on("zoom", syncSpiderOffsets);
 
   function attachBuildingsLayer() {
     if (!buildingsGeoJson || currentMode !== "vector") return;
@@ -417,6 +433,7 @@ export function createMapLibreAdapter(ml, mapNode, {
     clearWorkshopMarkers() {
       closePopup();
       clearMarkers(workshopMarkers);
+      workshopMarkerMeta = [];
     },
     addWorkshopMarker({ point, label, offset, area, referenceOnly, open, text, spiderLine, popupElement }) {
       const btn = document.createElement("button");
@@ -428,11 +445,12 @@ export function createMapLibreAdapter(ml, mapNode, {
       const pin = document.createElement("div");
       pin.className = "map-pin-number";
       pin.textContent = text;
+      let lineEl = null;
       if (spiderLine) {
-        const line = document.createElement("i");
-        line.style.width = spiderLine.width + "px";
-        line.style.transform = spiderLine.transform;
-        pin.append(line);
+        lineEl = document.createElement("i");
+        lineEl.style.width = spiderLine.width + "px";
+        lineEl.style.transform = spiderLine.transform;
+        pin.append(lineEl);
       }
 
       const hoverLabel = document.createElement("span");
@@ -440,7 +458,10 @@ export function createMapLibreAdapter(ml, mapNode, {
       hoverLabel.textContent = label;
       btn.append(pin, hoverLabel);
 
-      const marker = new ml.Marker({ element: btn, offset, anchor: "center" }).setLngLat([point[1], point[0]]);
+      const baseOffset = Array.isArray(offset) ? offset : [0, 0];
+      const spread = gl.getZoom() >= SPIDER_ZOOM_THRESHOLD;
+      if (lineEl) lineEl.hidden = !spread;
+      const marker = new ml.Marker({ element: btn, offset: spread ? baseOffset : [0, 0], anchor: "center" }).setLngLat([point[1], point[0]]);
       const openMarkerPopup = () => openPopupAt(point, popupElement, btn, { maxWidth: "300px" });
       btn.addEventListener("click", event => {
         event.stopPropagation();
@@ -450,6 +471,7 @@ export function createMapLibreAdapter(ml, mapNode, {
         if (event.key === "Escape") closePopup();
       });
       workshopMarkers.push(marker);
+      workshopMarkerMeta.push({ marker, baseOffset, lineEl });
       if (!regionalMode) marker.addTo(gl);
       return {
         focus() {

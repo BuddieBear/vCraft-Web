@@ -558,7 +558,9 @@
   color: var(--rust);
 }
 .workshop-pin.maplibregl-marker {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 36px;
   height: 36px;
   border: 0;
@@ -593,6 +595,9 @@
   opacity: 1;
 }
 .map-landmark-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
