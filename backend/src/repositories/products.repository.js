@@ -159,8 +159,14 @@ export async function listOwnedProducts(userId, { skip, take }) {
         _sum: { totalQuantity: true },
     });
     const recording = new Map(open.map(row => [row.productId, row._sum.totalQuantity]));
+    // Units of a hidden lot show up as "Chưa có lô"; this flag lets the screen say why.
+    const hidden = await prisma.productBatch.findMany({
+        where: { productId: { in: products.map(product => product.id) }, orderAssignmentId: null, status: "COMPLETED", isHidden: true },
+        select: { productId: true }, distinct: ["productId"],
+    });
+    const hasHidden = new Set(hidden.map(row => row.productId));
     return (await withBuyableQuantity(prisma, products)).map(({ buyableQuantity, ...product }) => ({
-        ...product, coveredQuantity: buyableQuantity,
+        ...product, coveredQuantity: buyableQuantity, hasHiddenLot: hasHidden.has(product.id),
         recordingQuantity: Math.min(product.stockQuantity - buyableQuantity, recording.get(product.id) ?? 0),
     }));
 }

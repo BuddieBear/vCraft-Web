@@ -269,7 +269,7 @@ test("a lot hidden by the admin stops being sold, keeps its orders and comes bac
     expect(await put(buyer, product, 5), 409, "INSUFFICIENT_STOCK");
     expect(await call(`/traceability/batches/${lot.batchCode}/timeline`, { token: null }), 404, "NOT_FOUND");
     const mine = expect(await call("/products/mine?limit=50"), 200).find(row => row.id === product.id);
-    assert.equal(mine.coveredQuantity, 0);
+    assert.deepEqual([mine.coveredQuantity, mine.hasHiddenLot], [0, true]);
     const [kept] = expect(await call("/retail/orders", { token: buyer.token }), 200);
     assert.deepEqual(kept.items[0].lots, [{ quantity: 2, batch: { batchCode: lot.batchCode, isHidden: true } }]);
 

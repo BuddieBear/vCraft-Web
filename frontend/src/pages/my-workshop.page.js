@@ -567,6 +567,7 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
   const unlotted = isContact ? 0 : Math.max(0, product.stockQuantity - product.coveredQuantity - recording);
   if (!isContact && product.stockQuantity > 0) {
     panel.append(paragraph(`Đã có nhật ký, đang mở bán ${product.coveredQuantity} · Đang ghi nhật ký ${recording} · Chưa có lô ${unlotted}`));
+    if (product.hasHiddenLot) panel.append(paragraph("Có lô đang bị Ban quản lý ẩn nên hàng thuộc lô đó không mở bán."));
   }
   pictures(panel, product.mediaUrls.slice(0, 4), product.name);
   if (product.isPublished && !isSuspended) {
