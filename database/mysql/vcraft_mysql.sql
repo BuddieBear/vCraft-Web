@@ -246,6 +246,8 @@ CREATE TABLE product_batches (
     `completed_at` DATE NULL,
     `total_quantity` INTEGER NOT NULL,
     `status` ENUM('PLANNING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'IN_PROGRESS',
+    `is_hidden` BOOLEAN NOT NULL DEFAULT false,
+    `hidden_reason` VARCHAR(500) NULL,
     `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
     `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

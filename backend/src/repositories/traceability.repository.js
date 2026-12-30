@@ -34,9 +34,9 @@ function privateLog(batchId, log) {
     }) };
 }
 
-const activeBatch = { status: { in: ["IN_PROGRESS", "COMPLETED"] } };
+const activeBatch = { status: { in: ["IN_PROGRESS", "COMPLETED"] }, isHidden: false };
 
-export async function listRecentPublicLots(limit = 6) {
+export async function listRecentPublicLots(limit = 24) {
     const rows = await prisma.productBatch.findMany({
         where: {
             ...activeBatch,
@@ -55,14 +55,35 @@ export async function listRecentPublicLots(limit = 6) {
         select: {
             batchCode: true,
             status: true,
-            product: { select: { name: true } },
+            totalQuantity: true,
+            startedAt: true,
+            createdAt: true,
+            productionSteps: true,
+            product: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    saleUnit: true,
+                    artisan: { select: { id: true, workshopName: true } },
+                },
+            },
+            logs: {
+                orderBy: [{ stepOrder: "asc" }, { loggedAt: "asc" }, { id: "asc" }],
+                select: { stepOrder: true, stageTitle: true, loggedAt: true },
+            },
             _count: { select: { logs: true } },
         },
     });
-    return rows.map(({ batchCode, status, product, _count }) => ({
+    return rows.map(({ batchCode, status, totalQuantity, startedAt, createdAt, productionSteps, product, logs, _count }) => ({
         batchCode,
         status,
-        product: { name: product.name },
+        totalQuantity,
+        startedAt,
+        createdAt,
+        productionSteps,
+        product,
+        logs,
         logCount: _count.logs,
     }));
 }

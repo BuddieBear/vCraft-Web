@@ -357,6 +357,8 @@ model ProductBatch {
   totalQuantity     Int         @map("total_quantity")
   productionSteps   String[]    @default([]) @map("production_steps")
   status            BatchStatus @default(IN_PROGRESS)
+  isHidden          Boolean     @default(false) @map("is_hidden")
+  hiddenReason      String?     @map("hidden_reason") @db.VarChar(500)
   createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 

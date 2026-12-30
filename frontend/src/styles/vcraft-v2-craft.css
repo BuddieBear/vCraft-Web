@@ -2276,3 +2276,178 @@ dialog.cart-dialog .button-primary {
     transform: none;
   }
 }
+
+/* Hierarchical Lot Tree (Workshop → Product → Lots → Journal + QR) & Admin Moderation */
+.public-lot-tree-slot {
+  margin-top: 22px;
+}
+.public-lot-tree-slot[hidden] {
+  display: none;
+}
+.public-lot-tree {
+  padding: clamp(16px, 2.5vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--white);
+}
+.lot-tree-heading h2 {
+  margin: 6px 0 8px;
+}
+.lot-tree-lead {
+  max-width: 68ch;
+  margin: 0 0 20px;
+  color: var(--soft-ink);
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+.lot-tree {
+  display: grid;
+  gap: 20px;
+}
+.lot-tree-workshop {
+  padding: 16px clamp(14px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--rust);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.lot-tree-workshop-head {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 14px;
+}
+.lot-tree-node-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rust);
+}
+.lot-tree-workshop-head h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--indigo-deep);
+}
+.lot-tree-products {
+  display: grid;
+  gap: 16px;
+  padding-left: clamp(12px, 2vw, 22px);
+  border-left: 2px solid var(--gold-thread);
+}
+.lot-tree-product-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+.lot-tree-product-head h4 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+.lot-tree-count {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--indigo);
+}
+.lot-tree-batches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 14px;
+}
+.lot-tree-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+}
+.lot-tree-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px dashed var(--line);
+}
+.lot-tree-status {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.lot-tree-status.is-done {
+  background: #e6f3ec;
+  color: #175c3e;
+  border: 1px solid #b8ddc8;
+}
+.lot-tree-status.is-active {
+  background: #fbf2de;
+  color: #7c520a;
+  border: 1px solid #e6cb8e;
+}
+.lot-tree-branches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px 16px;
+}
+.lot-tree-branch {
+  min-width: 0;
+}
+.lot-tree-branch-title {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--indigo);
+}
+.lot-stage-chain {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.84rem;
+}
+.lot-stage-chain li {
+  color: var(--ink);
+}
+.lot-stage-chain time {
+  margin-left: 6px;
+  color: var(--soft-ink);
+  font-size: 0.78rem;
+}
+.lot-tree-open-link {
+  font-size: 0.86rem;
+}
+.batch-hidden-banner {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid #d79aa2;
+  border-radius: 6px;
+  background: #fdf1f2;
+  color: #7e1c2b;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.admin-batch-console {
+  display: grid;
+  gap: 14px;
+}
+.admin-batch-controls {
+  display: grid;
+  gap: 10px;
+}
+.admin-batch-list {
+  display: grid;
+  gap: 14px;
+}

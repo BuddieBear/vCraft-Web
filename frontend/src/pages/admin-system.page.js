@@ -35,12 +35,15 @@ export const AUDIT_ACTION_LABELS = Object.freeze({
   CATEGORY_CREATED: "Tạo danh mục",
   CATEGORY_UPDATED: "Cập nhật danh mục",
   CATEGORY_DELETED: "Xóa danh mục",
+  BATCH_HIDDEN_BY_ADMIN: "Ban quản lý ẩn lô sản xuất",
+  BATCH_UNHIDDEN_BY_ADMIN: "Ban quản lý hiện lại lô sản xuất",
 });
 
 export const AUDIT_TARGET_LABELS = Object.freeze({
   users: "Tài khoản người dùng",
   artisan_profiles: "Hồ sơ xưởng",
   products: "Sản phẩm",
+  product_batches: "Lô sản xuất",
   categories: "Danh mục",
   community_news: "Tin cộng đồng",
   quotation_requests: "Yêu cầu đặt sỉ",

@@ -434,3 +434,138 @@ export async function deleteCategoryTransaction(adminId, categoryId) {
         throw mapCategoryPersistenceError(error);
     }
 }
+
+const adminBatchSelect = {
+    id: true,
+    batchCode: true,
+    status: true,
+    isHidden: true,
+    hiddenReason: true,
+    totalQuantity: true,
+    startedAt: true,
+    completedAt: true,
+    createdAt: true,
+    updatedAt: true,
+    productionSteps: true,
+    product: {
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            saleUnit: true,
+            artisan: { select: { id: true, workshopName: true, userId: true } },
+        },
+    },
+    logs: {
+        orderBy: [{ stepOrder: "asc" }, { loggedAt: "asc" }, { id: "asc" }],
+        select: {
+            id: true,
+            stepOrder: true,
+            stageTitle: true,
+            description: true,
+            loggedAt: true,
+            createdAt: true,
+            evidenceImageUrls: true,
+        },
+    },
+};
+
+function batchStatusWhere(status) {
+    if (status === "HIDDEN") return { isHidden: true };
+    if (status && status !== "ALL") return { status };
+    return {};
+}
+
+export async function listAdminBatches({ skip = 0, take = 20, q, status = "ALL" } = {}) {
+    const search = q?.trim();
+    const searchWhere = search
+        ? {
+            OR: [
+                { batchCode: { contains: search, mode: "insensitive" } },
+                { product: { name: { contains: search, mode: "insensitive" } } },
+                { product: { artisan: { workshopName: { contains: search, mode: "insensitive" } } } },
+            ],
+        }
+        : {};
+    const where = { ...searchWhere, ...batchStatusWhere(status) };
+    const [rows, allCount, inProgressCount, completedCount, hiddenCount, cancelledCount] = await Promise.all([
+        prisma.productBatch.findMany({
+            where,
+            select: adminBatchSelect,
+            orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+            skip,
+            take,
+        }),
+        prisma.productBatch.count({ where: searchWhere }),
+        prisma.productBatch.count({ where: { ...searchWhere, status: "IN_PROGRESS" } }),
+        prisma.productBatch.count({ where: { ...searchWhere, status: "COMPLETED" } }),
+        prisma.productBatch.count({ where: { ...searchWhere, isHidden: true } }),
+        prisma.productBatch.count({ where: { ...searchWhere, status: "CANCELLED" } }),
+    ]);
+    return {
+        rows,
+        counts: {
+            ALL: allCount,
+            IN_PROGRESS: inProgressCount,
+            COMPLETED: completedCount,
+            HIDDEN: hiddenCount,
+            CANCELLED: cancelledCount,
+        },
+    };
+}
+
+export async function updateBatchVisibilityTransaction(adminId, batchId, { isHidden, reason }) {
+    return prisma.$transaction(async (tx) => {
+        const existing = await tx.productBatch.findUnique({
+            where: { id: batchId },
+            select: {
+                id: true,
+                batchCode: true,
+                isHidden: true,
+                product: { select: { name: true, artisan: { select: { workshopName: true, userId: true } } } },
+            },
+        });
+        if (!existing) {
+            throw new ApiError(404, "BATCH_NOT_FOUND", "Không tìm thấy lô sản xuất.");
+        }
+        const updated = await tx.productBatch.update({
+            where: { id: batchId },
+            data: {
+                isHidden,
+                hiddenReason: isHidden ? reason ?? null : null,
+            },
+            select: adminBatchSelect,
+        });
+        await tx.auditLog.create({
+            data: {
+                userId: adminId,
+                action: isHidden ? "BATCH_HIDDEN_BY_ADMIN" : "BATCH_UNHIDDEN_BY_ADMIN",
+                targetTable: "product_batches",
+                targetRecordId: batchId,
+                metadata: {
+                    batchCode: existing.batchCode,
+                    oldValues: { isHidden: existing.isHidden },
+                    newValues: { isHidden },
+                    ...(reason ? { reason } : {}),
+                },
+            },
+        });
+        const title = isHidden
+            ? `Lô ${existing.batchCode} đã bị Ban quản lý tạm ẩn`
+            : `Lô ${existing.batchCode} đã được hiển thị lại`;
+        const baseMessage = isHidden
+            ? `Nhật ký công khai của lô ${existing.batchCode} (${existing.product.name}) đã bị Ban quản lý tạm ẩn.`
+            : `Nhật ký công khai của lô ${existing.batchCode} (${existing.product.name}) đã được Ban quản lý cho hiển thị lại.`;
+        const notification = await tx.notification.create({
+            data: {
+                userId: existing.product.artisan.userId,
+                title,
+                message: reason ? `${baseMessage} Lý do: ${reason}` : baseMessage,
+                type: "SYSTEM",
+                linkUrl: sitePaths.workshop,
+            },
+            select: notificationSelect,
+        });
+        return { batch: updated, notification };
+    });
+}

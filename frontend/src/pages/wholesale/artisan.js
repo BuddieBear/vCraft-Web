@@ -287,6 +287,11 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   const startedOn = batch.startedAt?.slice(0, 10);
   const startShown = shownStartDate(batch);
   if (startedOn) block.append(paragraph(`${startShown ? `Bắt đầu sản xuất · ${formatUtcDateVN(startShown)} · ` : ""}Lập lô · ${formatDateVN(batch.createdAt)}`));
+  if (batch.isHidden) {
+    const notice = paragraph(`Lô này đang bị Ban quản lý tạm ẩn khỏi trang công khai.${batch.hiddenReason ? " Lý do: " + batch.hiddenReason : ""}`);
+    notice.className = "batch-hidden-banner";
+    block.append(notice);
+  }
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
   if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}`, forWorkshop: true }));

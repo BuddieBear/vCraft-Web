@@ -6,11 +6,13 @@ import { validate } from "../middlewares/validate-request.js";
 import { byId, catalogMediaUrl, newPassword, pageArgs, pageQuery, uuid } from "./schemas.js";
 import { issueArtisan, pendingArtisans, managedArtisansWithCounts, artisanReviewDetails, reviewArtisan, changeArtisanSuspension, getAnalyticsDashboard, exportAnalyticsReport } from "../services/admin.service.js";
 import {
+    changeBatchVisibility,
     changeBuyerStatus,
     changeProductVisibility,
     createAdminCategory,
     deleteAdminCategory,
     getAdminAuditLogs,
+    getAdminBatches,
     getAdminBuyers,
     getAdminCategories,
     getAdminProducts,
@@ -155,6 +157,29 @@ router.patch("/categories/:id", validate({ params: byId, body: categoryUpdateBod
 router.delete("/categories/:id", validate({ params: byId }), async (req, res) => {
     await deleteAdminCategory(req.user.id, req.validatedParams.id);
     res.set("Cache-Control", "private, no-store").status(204).end();
+});
+
+router.get("/batches", validate({
+    query: pageQuery.extend({
+        q: optionalSearchText,
+        status: z.enum(["ALL", "IN_PROGRESS", "COMPLETED", "HIDDEN", "CANCELLED"]).default("ALL"),
+    }).strict(),
+}), async (req, res) => {
+    res.set("Cache-Control", "private, no-store").json(await getAdminBatches(req.validatedQuery));
+});
+
+router.patch("/batches/:id/visibility", validate({
+    params: byId,
+    body: z.object({
+        isHidden: z.boolean({ error: "Trạng thái ẩn/hiện phải là giá trị đúng/sai." }),
+        reason: optionalReason,
+    }).strict().refine(
+        value => !value.isHidden || (typeof value.reason === "string" && value.reason.trim().length >= 5),
+        { path: ["reason"], message: "Nhập lý do ẩn nội dung vi phạm (tối thiểu 5 ký tự)." },
+    ),
+}), async (req, res) => {
+    const data = await changeBatchVisibility(req.user.id, req.validatedParams.id, req.validatedBody);
+    res.set("Cache-Control", "private, no-store").json({ data });
 });
 
 export default router;

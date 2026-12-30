@@ -724,7 +724,7 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
     assert.equal(dom.journalOrderLinks.hidden, true);
   }
 
-  // Case 3: Network error fallback + Admin -> silent fallback, zero chips, hidden toolbar & error.
+  // Case 3: Network error fallback + Admin -> silent fallback for public chips, mounts Admin batch console toolbar.
   {
     t.mock.method(globalThis, "fetch", async () => {
       throw new TypeError("Offline");
@@ -739,7 +739,7 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
 
     assert.equal(dom.lookupInput.placeholder, "Nhập mã lô trên sản phẩm");
     assert.equal(dom.container.querySelector(".lot-quick-chips"), null);
-    assert.equal(dom.toolbar.hidden, true);
+    assert.equal(dom.toolbar.hidden, false);
     assert.equal(dom.errorSlot.hidden, true);
     assert.equal(dom.journalOrderLinks.hidden, true);
   }
