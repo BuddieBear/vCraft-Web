@@ -1,12 +1,94 @@
-import { mountReferenceShowroom, mountReferenceWorkshops } from "./workshop-reference.page.js";
+import { mountReferenceShowroom, setWorkshopLogo, workshopLogoExtensions } from "./workshop-reference.page.js";
 import { mediaUrl, request } from "../api/http.js";
-import { sitePaths, verifiedWorkshopPath } from "../site-paths.js";
-import { card, mountPageList, paragraph } from "./wholesale/view.js";
+import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
-import { createErrorState } from "../components/ui-states.js";
+import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { workshopCover } from "../components/workshop-cover.js";
+import { renderWorkshopProductCard, wholesaleQuoteHref } from "../components/workshop-product-card.js";
+import { icon } from "../components/ui.js";
+import { foldVietnamese } from "../data/formatters.js";
+
+function namesMatch(left, right) {
+  const a = foldVietnamese(left);
+  const b = foldVietnamese(right);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const shorter = Math.min(a.length, b.length);
+  return shorter >= 6 && (a.includes(b) || b.includes(a));
+}
+
+function mergeUnifiedWorkshops(storefrontList = [], referenceList = []) {
+  const merged = [];
+  const usedRefs = new Set();
+
+  for (const db of storefrontList) {
+    const matchIndex = referenceList.findIndex((ref, idx) => !usedRefs.has(idx) && (
+      (ref.verifiedAccountId && ref.verifiedAccountId === db.id)
+      || namesMatch(db.workshopName, ref.name)
+    ));
+    const ref = matchIndex >= 0 ? referenceList[matchIndex] : null;
+    if (matchIndex >= 0) usedRefs.add(matchIndex);
+    merged.push({
+      key: `db-${db.id}`,
+      name: db.workshopName,
+      subtitle: db.address || ref?.description || "",
+      artisanId: db.id,
+      referenceSlug: ref?.slug || null,
+      coverImageUrl: db.coverImageUrl || null,
+      productCount: ref?.productCount || 0,
+      hasLiveAccount: true,
+      db,
+      ref,
+    });
+  }
+
+  for (let i = 0; i < referenceList.length; i += 1) {
+    if (usedRefs.has(i)) continue;
+    const ref = referenceList[i];
+    merged.push({
+      key: `ref-${ref.slug}`,
+      name: ref.name,
+      subtitle: ref.location?.address || ref.description || "",
+      artisanId: null,
+      referenceSlug: ref.slug,
+      coverImageUrl: null,
+      productCount: ref.productCount || 0,
+      hasLiveAccount: false,
+      db: null,
+      ref,
+    });
+  }
+
+  return merged.sort((a, b) => {
+    const rankA = a.hasLiveAccount ? 0 : (a.productCount > 0 ? 1 : 2);
+    const rankB = b.hasLiveAccount ? 0 : (b.productCount > 0 ? 1 : 2);
+    if (rankA !== rankB) return rankA - rankB;
+    if (rankA === 1 && b.productCount !== a.productCount) return b.productCount - a.productCount;
+    return a.name.localeCompare(b.name, "vi");
+  });
+}
+
+function buildWorkshopCoverFrame(workshop) {
+  const frame = document.createElement("div");
+  frame.className = "workshop-directory-media";
+  if (workshop.referenceSlug && workshopLogoExtensions.has(workshop.referenceSlug)) {
+    const img = document.createElement("img");
+    img.className = "is-workshop-logo";
+    img.alt = workshop.name;
+    img.width = 480;
+    img.height = 278;
+    img.loading = "lazy";
+    img.decoding = "async";
+    setWorkshopLogo(img, workshop.referenceSlug);
+    frame.append(img);
+    return frame;
+  }
+  const cover = workshopCover(workshop.db || { workshopName: workshop.name, coverImageUrl: workshop.coverImageUrl });
+  frame.append(cover);
+  return frame;
+}
 
 export function renderArtisans(container, referenceSlug, routeWorkshopId) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
@@ -24,45 +106,95 @@ export function renderArtisans(container, referenceSlug, routeWorkshopId) {
     bindPageLifecycle(() => requests.abort(), () => { if (pending) load(); });
     return load();
   }
+
   container.innerHTML = `
     <div class="village-intro artisans-intro">
       <p class="eyebrow"><span></span>Người giữ nghề</p>
       <h1 id="artisans-title" class="page-title">Các xưởng lụa Nha Xá</h1>
+      <p class="workshop-directory-note">Chọn một xưởng để xem giới thiệu và toàn bộ mặt hàng mua lẻ hoặc đặt sỉ theo báo giá.</p>
       <a class="text-link" href="${sitePaths.map}">Bản đồ làng nghề</a>
     </div>
-    <section class="workshop-directory trade-list-section" aria-labelledby="registered-workshops-title">
-      <div class="workshop-directory-head">
-        <h2 id="registered-workshops-title">Xưởng đã xác minh trên vCraft</h2>
-        <p class="workshop-directory-note">Các xưởng có tài khoản đã được Ban quản lý duyệt, hỗ trợ đặt mua và đánh giá trực tiếp trên nền tảng.</p>
-      </div>
-    </section>
-    <section class="reference-workshops" aria-labelledby="reference-workshops"></section>`;
-  let directory;
-  const pages = new Map();
-  function loadDirectory() {
-    directory = new AbortController();
-    const target = container.querySelector(".workshop-directory");
-    while (target.children.length > 1) target.lastElementChild.remove();
-    mountPageList(target, {
-      key: "public-workshops", path: "/artisans?storefront=true", label: "xưởng đã xác minh", auth: false,
-      state: pages, signal: directory.signal, empty: "",
-      render(workshops, target) {
-        for (const workshop of workshops) {
-          const entry = card(target, workshop.workshopName, workshop.address);
-          entry.prepend(workshopCover(workshop));
-          entry.append(paragraph(visitorStatus(workshop)));
-          const link = document.createElement("a");
-          link.className = "text-link";
-          link.href = verifiedWorkshopPath(workshop.id);
-          link.textContent = "Xem hồ sơ và sản phẩm";
-          entry.append(link);
-        }
-      },
-    });
+    <p class="reference-status" role="status">Đang tải danh sách xưởng…</p>
+    <div class="workshop-directory-container"></div>`;
+
+  const statusEl = container.querySelector("[role=status]");
+  const gridContainer = container.querySelector(".workshop-directory-container");
+  const requests = createLatestRequest();
+
+  function renderDirectory(workshops) {
+    if (!workshops.length) {
+      gridContainer.replaceChildren(createEmptyState({
+        title: "Chưa có xưởng lụa nào",
+        description: "Bạn có thể xem thêm trên bản đồ làng nghề.",
+        actions: [{ label: "Mở bản đồ làng nghề", href: sitePaths.map, primary: true }],
+      }));
+      return;
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "workshop-directory-grid";
+
+    for (const workshop of workshops) {
+      const card = document.createElement("article");
+      card.className = "workshop-directory-card";
+
+      const link = document.createElement("a");
+      link.className = "workshop-card-link";
+      link.href = workshop.artisanId
+        ? verifiedWorkshopPath(workshop.artisanId)
+        : referenceWorkshopPath(workshop.referenceSlug);
+
+      const body = document.createElement("div");
+      body.className = "workshop-directory-body";
+
+      const title = document.createElement("h2");
+      title.textContent = workshop.name;
+      body.append(title);
+
+      if (workshop.subtitle) {
+        const sub = document.createElement("p");
+        sub.textContent = workshop.subtitle;
+        body.append(sub);
+      }
+
+      const action = document.createElement("span");
+      action.className = "workshop-directory-cta";
+      action.textContent = "Xem giới thiệu & mặt hàng";
+      action.insertAdjacentHTML("beforeend", icon("arrow"));
+
+      link.append(buildWorkshopCoverFrame(workshop), body, action);
+      card.append(link);
+      grid.append(card);
+    }
+
+    gridContainer.replaceChildren(grid);
   }
-  bindPageLifecycle(() => directory?.abort(), loadDirectory);
+
+  async function loadDirectory() {
+    const { signal, isCurrent } = requests.next();
+    statusEl.textContent = "Đang tải danh sách xưởng…";
+    gridContainer.replaceChildren(createSkeleton("card-list", { count: 6 }));
+    try {
+      const [dbRes, refRes] = await Promise.all([
+        request("/artisans?storefront=true&limit=100", { signal }).catch(() => ({ data: [] })),
+        request("/artisans/reference", { signal }).catch(() => ({ data: [] })),
+      ]);
+      if (!isCurrent()) return;
+      const workshops = mergeUnifiedWorkshops(
+        Array.isArray(dbRes?.data) ? dbRes.data : [],
+        Array.isArray(refRes?.data) ? refRes.data : [],
+      );
+      renderDirectory(workshops);
+      statusEl.textContent = "";
+    } catch (error) {
+      if (!isCurrent()) return;
+      statusEl.textContent = "";
+      gridContainer.replaceChildren(createErrorState({ error, onRetry: loadDirectory }));
+    }
+  }
+
+  bindPageLifecycle(() => requests.abort(), loadDirectory);
   loadDirectory();
-  mountReferenceWorkshops(container.querySelector(".reference-workshops"));
 }
 
 async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
@@ -70,7 +202,6 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     <h1 id="artisans-title" class="page-title">Hồ sơ xưởng</h1>
     <p class="reference-status" role="status">Đang tải hồ sơ…</p>
     <article class="trade-card workshop-showroom" hidden>
-      <p class="workshop-scope-badge is-verified">Tài khoản xưởng đã xác minh trên vCraft</p>
       <div data-workshop-cover></div>
       <p class="workshop-address"></p>
       <p class="workshop-hours"></p>
@@ -79,8 +210,18 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
       <p class="workshop-story"></p>
       <div class="workshop-pictures"></div>
       <section class="workshop-certificates" hidden><h2>Chứng nhận chất lượng</h2><ul></ul></section>
-      <a class="button button-primary">Xem sản phẩm đang bán</a>
-    </article>`;
+      <div class="trade-toolbar">
+        <a class="button button-primary" data-quote-link>Đặt sỉ / Yêu cầu báo giá xưởng này</a>
+        <a class="button button-outline" data-products-link>Xem trong danh mục</a>
+      </div>
+    </article>
+    <section class="workshop-products-section" hidden aria-labelledby="workshop-products-heading">
+      <div class="workshop-products-head">
+        <h2 id="workshop-products-heading">Mặt hàng của xưởng</h2>
+        <p>Chọn mua lẻ hoặc bấm mua sỉ để chuyển sang biểu mẫu đặt sỉ đã điền sẵn mặt hàng.</p>
+      </div>
+      <div class="workshop-products-grid" data-workshop-products></div>
+    </section>`;
   const breadcrumb = createBreadcrumb([
     { label: "Trang chủ", href: sitePaths.home },
     { label: "Hồ sơ xưởng", href: sitePaths.artisans },
@@ -89,8 +230,23 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
   container.prepend(breadcrumb.element);
   const status = container.querySelector("[role=status]");
   try {
-    const { data: workshop } = await request("/artisans/" + encodeURIComponent(id) + "?storefront=true", { signal });
+    const [{ data: workshop }, liveProductsRes, refListRes] = await Promise.all([
+      request("/artisans/" + encodeURIComponent(id) + "?storefront=true", { signal }),
+      request(`/products?artisanId=${encodeURIComponent(id)}&storefront=true&limit=24`, { signal }).catch(() => ({ data: [] })),
+      request("/artisans/reference", { signal }).catch(() => ({ data: [] })),
+    ]);
     if (!isCurrent()) return;
+
+    const refList = Array.isArray(refListRes?.data) ? refListRes.data : [];
+    const matchedRef = refList.find(ref =>
+      (ref.verifiedAccountId && ref.verifiedAccountId === workshop.id)
+      || namesMatch(workshop.workshopName, ref.name),
+    );
+    const refDetailRes = matchedRef
+      ? await request(`/artisans/reference/${encodeURIComponent(matchedRef.slug)}`, { signal }).catch(() => null)
+      : null;
+    if (!isCurrent()) return;
+
     breadcrumb.setCurrent(workshop.workshopName);
     container.querySelector("h1").textContent = workshop.workshopName;
     document.title = workshop.workshopName + " · vCraft";
@@ -135,8 +291,47 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
       certificates.querySelector("ul").append(item);
     }
     certificates.hidden = !workshop.certificates.length;
-    article.querySelector("a.button").href = sitePaths.catalog + "?" + new URLSearchParams({ mua: "1", xuong: workshop.id });
+    article.querySelector("[data-products-link]").href = sitePaths.catalog + "?" + new URLSearchParams({ mua: "1", xuong: workshop.id });
+    article.querySelector("[data-quote-link]").href = wholesaleQuoteHref({
+      workshopName: workshop.workshopName,
+      artisanId: workshop.id,
+    });
     article.hidden = false;
+
+    const liveProducts = Array.isArray(liveProductsRes?.data) ? liveProductsRes.data : [];
+    const refProducts = Array.isArray(refDetailRes?.data?.products) ? refDetailRes.data.products : [];
+    const entries = [];
+    const seen = new Set();
+    for (const product of liveProducts) {
+      const folded = foldVietnamese(product.name);
+      if (folded) seen.add(folded);
+      entries.push({ kind: "live", data: product });
+    }
+    for (const product of refProducts) {
+      const folded = foldVietnamese(product.name);
+      if (folded && seen.has(folded)) continue;
+      if (folded) seen.add(folded);
+      entries.push({ kind: "reference", data: product });
+    }
+
+    const productsSection = container.querySelector(".workshop-products-section");
+    const productsGrid = productsSection.querySelector("[data-workshop-products]");
+    const workshopMeta = { id: workshop.id, artisanId: workshop.id, name: workshop.workshopName };
+    if (entries.length) {
+      productsGrid.replaceChildren(...entries.map(entry => renderWorkshopProductCard(entry, workshopMeta)));
+    } else {
+      productsGrid.replaceChildren(createEmptyState({
+        title: "Xưởng chưa đăng mặt hàng cụ thể",
+        description: "Bạn có thể gửi yêu cầu báo giá riêng cho xưởng này.",
+        actions: [{
+          label: "Yêu cầu báo giá xưởng này",
+          href: wholesaleQuoteHref({ workshopName: workshop.workshopName, artisanId: workshop.id }),
+          primary: true,
+        }],
+      }));
+    }
+    productsSection.hidden = false;
+
     status.textContent = "";
     mountPublicReviews(container, { workshopId: workshop.id });
   } catch (error) {

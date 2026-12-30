@@ -10,8 +10,34 @@ const village = [20.66024, 106.02325]; // OpenStreetMap node 9959123317.
 const villageBounds = [[20.6594, 106.0145], [20.6694, 106.030]];
 const landmarks = [
   { name: "Làng lụa Nha Xá", point: village, description: "Làng dệt lụa truyền thống ở phường Duy Tân, Ninh Bình." },
+  { name: "Ngã tư Nha Xá", point: [20.66320, 106.01890], description: "Khu trung tâm giao thương và các gian trưng bày lụa Nha Xá." },
   { name: "Đền Lảnh Giang", point: [20.6689599, 106.0253848], description: "Di tích ở tổ dân phố Yên Lạc, bên sông Hồng." },
 ];
+
+const zoneCoordinates = new Map([
+  ["hoat-ha-silk", { latitude: 20.66320, longitude: 106.01890, zone: "Khu vực Ngã tư làng Nha Xá" }],
+  ["nhaxasilk", { latitude: 20.66320, longitude: 106.01890, zone: "Khu vực Ngã tư Nha Xá" }],
+  ["vu-viet-silk", { latitude: 20.6644888, longitude: 106.019715, zone: "Đường Mương Nha Xá · gần Đền Lảnh Giang" }],
+  ["mon-silk", { latitude: 20.663089, longitude: 106.015528, zone: "Tổ dân phố Nha Xá · trung tâm làng nghề" }],
+  ["ngoc-tam-silk", { latitude: 20.663089, longitude: 106.015528, zone: "Ngõ 37, tổ dân phố Nha Xá · trung tâm làng nghề" }],
+  ["son-thuy-silk", { latitude: 20.663089, longitude: 106.015528, zone: "Tổ dân phố Nha Xá · trung tâm làng nghề" }],
+  ["htx-hong-tien", { latitude: 20.663089, longitude: 106.015528, zone: "Tổ dân phố Nha Xá · khu trung tâm làng nghề" }],
+  ["hong-duc-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · ven sông Hồng (chân cầu Yên Lệnh)" }],
+  ["ngoc-an-y", { latitude: 20.66024, longitude: 106.02325, zone: "Làng Nha Xá · khu vực xã Mộc Nam cũ" }],
+  ["hai-huyen-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · ven sông Hồng" }],
+  ["moc-tra-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Khu vực làng lụa Nha Xá · chân cầu Yên Lệnh" }],
+  ["nguyet-hung-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · khu dân cư truyền thống" }],
+  ["thuc-lien-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · ven sông Hồng" }],
+]);
+
+function namesMatch(left, right) {
+  const a = foldVietnamese(left);
+  const b = foldVietnamese(right);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const shorter = Math.min(a.length, b.length);
+  return shorter >= 6 && (a.includes(b) || b.includes(a));
+}
 // Regional reference points, not individual workshop addresses.
 const villages = [
   landmarks[0],
@@ -142,19 +168,35 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     artisan.textContent = craft.join(" · ");
     card.append(artisan);
   }
-  for (const text of [workshop.address?.trim() || "Địa chỉ chưa công bố", workshop.hours]) {
-    const paragraph = document.createElement("p");
-    paragraph.textContent = text;
-    card.append(paragraph);
+  const addressLine = document.createElement("p");
+  addressLine.className = "map-detail-line";
+  const addressLabel = document.createElement("strong");
+  addressLabel.textContent = "Địa chỉ: ";
+  addressLine.append(addressLabel, workshop.address?.trim() || "Chưa công bố");
+  card.append(addressLine);
+
+  if (workshop.zone) {
+    const zoneLine = document.createElement("p");
+    zoneLine.className = "map-zone-tag";
+    zoneLine.textContent = "Khu vực: " + workshop.zone;
+    card.append(zoneLine);
   }
+
+  if (workshop.hours) {
+    const hoursLine = document.createElement("p");
+    hoursLine.textContent = workshop.hours;
+    card.append(hoursLine);
+  }
+
   if (showCoordinates || workshop.areaPoint) {
     const coordinates = document.createElement("p");
     coordinates.className = "map-coordinates";
-    const note = "Ghim khu vực · liên hệ để xác nhận điểm đến";
+    const note = workshop.areaPoint ? "Ghim khu vực làng nghề" : "Vị trí xưởng";
     if (showCoordinates) {
-      coordinates.textContent = point ? "Tọa độ · " + formatCoordinates(point) : "Chưa có tọa độ công khai.";
-      if (point && workshop.areaPoint) coordinates.append(" · " + note);
-    } else coordinates.textContent = note;
+      coordinates.textContent = point ? `Tọa độ: ${formatCoordinates(point)} · ${note}` : "Chưa có tọa độ công khai.";
+    } else {
+      coordinates.textContent = note;
+    }
     card.append(coordinates);
   }
   const actions = document.createElement("div");
@@ -165,6 +207,15 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     link.href = href;
     link.textContent = label;
     actions.append(link);
+  }
+  if (point) {
+    const directions = document.createElement("a");
+    directions.className = "text-link";
+    directions.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(point[0] + "," + point[1])}`;
+    directions.target = "_blank";
+    directions.rel = "noopener noreferrer";
+    directions.textContent = "Chỉ đường Google Maps ↗";
+    actions.append(directions);
   }
   card.append(actions);
   return card;
@@ -225,16 +276,17 @@ async function addBuildingOutlines(L, map, signal, isActive) {
     attribution: buildingAttribution,
     interactive: false,
     renderer: L.canvas(),
-    style: { color: "#8b7764", weight: 0.55, opacity: 0.65, fillColor: "#a8937e", fillOpacity: 0.56 },
+    style: { color: "#8b7764", weight: 0.7, opacity: 0.7, fillColor: "#c8b39a", fillOpacity: 0.42 },
   });
   function updateVisibility() {
     if (!isActive()) return;
-    if (map.getZoom() >= 15 && map.getBounds().intersects(layer.getBounds())) layer.addTo(map);
+    if (map.getZoom() >= 15 && map.getBounds().intersects(layer.getBounds()) && map._vcraftBasemapMode !== "satellite") layer.addTo(map);
     else layer.removeFrom(map);
   }
   map.on("moveend", updateVisibility);
   signal.addEventListener("abort", () => map.off("moveend", updateVisibility), { once: true });
   updateVisibility();
+  return updateVisibility;
 }
 
 const mountedMaps = new WeakMap();
@@ -259,6 +311,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     <div class="artisan-map-layout">
       <div class="map-panel">
         <div class="map-places" data-map-places hidden>
+          <button type="button" data-map-style="street" aria-pressed="true">Bản đồ đường phố</button>
+          <button type="button" data-map-style="satellite" aria-pressed="false">Ảnh vệ tinh</button>
           <button type="button" data-map-region>${villages.length} làng nghề</button>
           <button type="button" data-map-all>Xem các xưởng trên bản đồ</button>
         </div>
@@ -299,6 +353,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const mapRetry = section.querySelector("[data-map-retry]");
   const mapReset = section.querySelector("[data-map-reset]");
   const places = section.querySelector("[data-map-places]");
+  const streetBtn = section.querySelector('[data-map-style="street"]');
+  const satelliteBtn = section.querySelector('[data-map-style="satellite"]');
   const region = section.querySelector("[data-map-region]");
   const allPins = section.querySelector("[data-map-all]");
   const legend = section.querySelector(".map-legend");
@@ -310,7 +366,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const clearSearch = section.querySelector(".map-search button");
   const list = section.querySelector(".map-workshops");
   visitsOnly.checked = !embedded && new URLSearchParams(location.search).get("don-khach") === "1";
-  let L, map, markers, localLayer, regionalLayer;
+  let L, map, markers, localLayer, regionalLayer, basemapControl, updateBuildings;
   let workshopsController;
   let workshopPoints = [];
   let registered = [];
@@ -436,7 +492,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
           marker.addTo(markers);
           closePopupOnEscape(map, marker);
           for (const { workshop, card, number } of group) {
-            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, point }));
+            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true, point }));
             const show = document.createElement("button");
             show.type = "button";
             show.className = "text-button map-show-pin";
@@ -526,7 +582,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       L = await loadLeaflet();
       if (!isActive()) return;
       mapNode.hidden = false;
-      map = L.map(mapNode, { dragging: !touchDevice, scrollWheelZoom: false, zoomSnap: 0.25, maxZoom: 20, worldCopyJump: true }).setView(village, 16);
+      map = L.map(mapNode, { dragging: !touchDevice, scrollWheelZoom: !embedded, zoomSnap: 0.25, maxZoom: 20, worldCopyJump: true }).setView(village, 16);
+      map._vcraftBasemapMode = "street";
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Thư viện bản đồ tương tác Leaflet">Leaflet</a>');
       map.on("popupopen", ({ popup }) => {
         popup.getElement()?.querySelector(".leaflet-popup-close-button")?.setAttribute("aria-label", "Đóng thông tin trên bản đồ");
@@ -552,10 +609,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       addLandmarks(L, map, cardHeading, localLayer, landmarks);
       addLandmarks(L, map, cardHeading, regionalLayer, villages, true);
       if (!list.hasAttribute("aria-busy")) refreshDirectory();
-      addBasemap(L, map, section.querySelector("[data-tile-feedback]"));
+      basemapControl = addBasemap(L, map, section.querySelector("[data-tile-feedback]"), { initialMode: "street" });
       mapStatus.textContent = "";
       places.hidden = mapReset.hidden = legend.hidden = false;
-      addBuildingOutlines(L, map, signal, isActive).catch(() => {
+      addBuildingOutlines(L, map, signal, isActive).then(updater => { updateBuildings = updater; }).catch(() => {
         if (isActive()) section.querySelector("[data-building-status]").textContent = "Chưa tải được lớp công trình.";
       });
     } catch {
@@ -590,19 +647,29 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       productsAction: "Xem sản phẩm của xưởng",
       productsHref: sitePaths.catalog + "?" + new URLSearchParams({ mua: "1", xuong: workshop.id }),
     }));
-    if (catalog.status === "fulfilled") references = catalog.value.data.map(workshop => ({
-      ...workshop.location,
-      isReference: true,
-      verifiedAccountId: workshop.verifiedAccountId ?? null,
-      workshopName: workshop.name,
-      visitorStatusUnknown: Boolean(workshop.visitorStatusUnknown),
-      isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
-      hours: "Giờ làm việc · " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
-      action: "Xem gian trưng bày",
-      href: referenceWorkshopPath(workshop.slug),
-      productsAction: "Xem mẫu lụa của cơ sở",
-      productsHref: sitePaths.catalog + "?" + new URLSearchParams({ "co-so": workshop.slug }),
-    }));
+    if (catalog.status === "fulfilled") {
+      references = catalog.value.data.map(workshop => {
+        const matched = registered.find(db => namesMatch(db.workshopName, workshop.name));
+        const fallbackZone = zoneCoordinates.get(workshop.slug);
+        if (matched && !matched.zone) matched.zone = workshop.location?.zone || fallbackZone?.zone || "";
+        const hasOwnCoords = workshop.location?.latitude != null && workshop.location?.longitude != null;
+        return {
+          ...workshop.location,
+          zone: workshop.location?.zone || fallbackZone?.zone || "",
+          ...(hasOwnCoords ? {} : fallbackZone ? { latitude: fallbackZone.latitude, longitude: fallbackZone.longitude, areaPoint: true } : {}),
+          isReference: true,
+          verifiedAccountId: workshop.verifiedAccountId ?? matched?.id ?? null,
+          workshopName: workshop.name,
+          visitorStatusUnknown: Boolean(workshop.visitorStatusUnknown),
+          isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
+          hours: "Giờ làm việc · " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
+          action: "Xem gian trưng bày",
+          href: referenceWorkshopPath(workshop.slug),
+          productsAction: "Xem mẫu lụa của cơ sở",
+          productsHref: sitePaths.catalog + "?" + new URLSearchParams({ "co-so": workshop.slug }),
+        };
+      });
+    }
     incomplete = accounts.status === "rejected" || catalog.status === "rejected";
     visitsOnly.disabled = accounts.status === "rejected" && catalog.status === "rejected" && !registered.length && !references.length;
     search.disabled = visitsOnly.disabled;
@@ -610,6 +677,16 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     refreshDirectory();
   }
 
+  function setMapStyle(mode) {
+    if (!map || !basemapControl) return;
+    map._vcraftBasemapMode = mode;
+    streetBtn.setAttribute("aria-pressed", String(mode === "street"));
+    satelliteBtn.setAttribute("aria-pressed", String(mode === "satellite"));
+    basemapControl.setMode(mode);
+    updateBuildings?.();
+  }
+  streetBtn.addEventListener("click", () => setMapStyle("street"), { signal });
+  satelliteBtn.addEventListener("click", () => setMapStyle("satellite"), { signal });
   mapRetry.addEventListener("click", loadMap, { signal });
   region.addEventListener("click", () => {
     if (region.getAttribute("aria-pressed") === "true") {
