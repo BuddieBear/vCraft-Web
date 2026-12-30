@@ -1,7 +1,27 @@
+import { formatNumberVN } from "./formatters.js";
+
 export const GUEST_CART_STORAGE_KEY = "vcraft-guest-cart-v1";
 
 export function isTransientGuestCartMergeError(error) {
   return !error?.status || error.status >= 500 || error.code !== "INSUFFICIENT_STOCK";
+}
+
+export const NO_JOURNAL_LABEL = "Chưa có nhật ký sản xuất, chưa mở bán";
+
+/** Số lượng khách mua được: máy chủ tính `buyableQuantity`; dữ liệu cũ chỉ có tồn kho. */
+export const buyableLimit = product => Number(product.buyableQuantity ?? product.stockQuantity);
+
+export function limitMessage(product) {
+  const limit = buyableLimit(product);
+  return limit < Number(product.stockQuantity)
+    ? `Sản phẩm chỉ còn ${limit} có nhật ký sản xuất để bán.`
+    : `Sản phẩm chỉ còn ${limit} trong kho.`;
+}
+
+/** Câu báo khi số lượng gõ vào bị hạ xuống mức mua được (`limit`), đúng lý do: nhật ký hay tồn kho. */
+export function loweredMessage(limit, onHand, unit) {
+  const reason = limit < onHand ? `chỉ ${formatNumberVN(limit)} ${unit} có nhật ký sản xuất` : `kho chỉ còn ${formatNumberVN(limit)} ${unit}`;
+  return `Đã giảm còn ${formatNumberVN(limit)} vì ${reason}.`;
 }
 
 let temporaryCart;
@@ -14,8 +34,8 @@ export function isPurchasableRetailProduct(product) {
   if (!product || typeof product.id !== "string" || !product.id.trim()) return false;
   if (product.price == null || !/^\d{1,10}(?:\.\d{1,2})?$/.test(String(product.price).trim())) return false;
   if (product.pricingMode !== undefined && product.pricingMode !== "FIXED") return false;
-  const stock = Number(product.stockQuantity);
-  if (!Number.isInteger(stock) || stock <= 0) return false;
+  const limit = buyableLimit(product);
+  if (!Number.isInteger(limit) || limit <= 0) return false;
   if (product.isPublished === false || product.isAvailable === false) return false;
   return true;
 }
@@ -25,8 +45,7 @@ function sanitizeItem(entry) {
   if (!isPurchasableRetailProduct(product)) return null;
   const rawQty = Number(entry?.quantity);
   if (!Number.isFinite(rawQty) || rawQty < 1) return null;
-  const stock = Number(product.stockQuantity);
-  const quantity = Math.min(Math.floor(rawQty), stock);
+  const quantity = Math.min(Math.floor(rawQty), buyableLimit(product));
   if (quantity < 1) return null;
   const artisan = product.artisan;
   const hasWorkshop = typeof artisan?.id === "string" && artisan.id.trim() &&
@@ -39,7 +58,8 @@ function sanitizeItem(entry) {
       price: String(product.price).trim(),
       saleUnit: typeof product.saleUnit === "string" ? product.saleUnit : "PIECE",
       pricingMode: "FIXED",
-      stockQuantity: stock,
+      stockQuantity: Number(product.stockQuantity),
+      ...(product.buyableQuantity !== undefined && { buyableQuantity: Number(product.buyableQuantity) }),
       isPublished: true,
       isAvailable: true,
       ...(hasWorkshop && { artisan: { id: artisan.id.trim(), workshopName: artisan.workshopName.trim() } }),
@@ -59,7 +79,7 @@ function normalizeItems(items) {
     if (!clean) continue;
     const prev = merged.get(clean.product.id);
     if (prev) {
-      prev.quantity = Math.min(prev.quantity + clean.quantity, clean.product.stockQuantity);
+      prev.quantity = Math.min(prev.quantity + clean.quantity, buyableLimit(clean.product));
     } else {
       merged.set(clean.product.id, clean);
     }
@@ -107,6 +127,7 @@ function assertRetailAddable(product) {
   if (!Number.isInteger(stock) || stock <= 0) {
     throw new Error("Sản phẩm hiện tạm hết hàng.");
   }
+  if (buyableLimit(product) <= 0) throw new Error(NO_JOURNAL_LABEL + ".");
   if (!isPurchasableRetailProduct(product)) {
     throw new Error("Sản phẩm hiện không thể thêm vào giỏ hàng.");
   }
@@ -121,12 +142,11 @@ export function addGuestCartItem(product, storage, quantity = 1) {
     throw new Error("Số lượng sản phẩm không hợp lệ.");
   }
   const items = readGuestCart(storage);
-  const stock = Number(product.stockQuantity);
-  const limit = Math.min(stock, MAX_CART_QUANTITY);
+  const limit = Math.min(buyableLimit(product), MAX_CART_QUANTITY);
   const existing = items.find(entry => entry.product.id === product.id);
   const nextQuantity = (existing?.quantity || 0) + addedQuantity;
   if (nextQuantity > limit) {
-    throw new Error(`Sản phẩm chỉ còn ${limit} trong kho.`);
+    throw new Error(limitMessage(product));
   }
   if (existing) {
     delete existing.mergeTarget;
@@ -155,9 +175,8 @@ export function setGuestCartItemQuantity(productId, quantity, storage) {
   const item = items[index];
   delete item.mergeTarget;
   assertRetailAddable(item.product);
-  const stock = Number(item.product.stockQuantity);
-  if (nextQuantity > stock) {
-    throw new Error(`Sản phẩm chỉ còn ${stock} trong kho.`);
+  if (nextQuantity > buyableLimit(item.product)) {
+    throw new Error(limitMessage(item.product));
   }
   item.quantity = nextQuantity;
   return writeGuestCart(items, storage);

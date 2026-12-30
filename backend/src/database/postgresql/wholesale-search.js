@@ -10,7 +10,7 @@ const weaveName = Prisma.sql`CASE qr.preferred_weave_type::text ${Prisma.join(
 
 const expired = today => Prisma.sql`(
     qr.status IN ('DRAFT', 'PENDING_DISPATCH', 'SENT_TO_ARTISANS', 'ARTISANS_BIDDING')
-    AND qr.deadline < ${today}::date
+    AND CASE WHEN qr.status = 'ARTISANS_BIDDING' THEN qr.deadline ELSE COALESCE(qr.bid_deadline, qr.deadline) END < ${today}::date
 )`;
 
 function search(q, weaveType) {
@@ -42,7 +42,7 @@ function artisanScope({ artisanId, view, today }) {
     const uuid = Prisma.sql`${artisanId}::uuid`;
     const visibility = view === "mine" ? Prisma.sql`EXISTS (
         SELECT 1 FROM bids b WHERE b.quotation_request_id = qr.id AND b.artisan_id = ${uuid}
-    )` : Prisma.sql`qr.status IN ('SENT_TO_ARTISANS', 'ARTISANS_BIDDING') AND qr.deadline >= ${today}::date
+    )` : Prisma.sql`qr.status IN ('SENT_TO_ARTISANS', 'ARTISANS_BIDDING') AND COALESCE(qr.bid_deadline, qr.deadline) >= ${today}::date
         AND (qr.target_artisan_id IS NULL OR qr.target_artisan_id = ${uuid})
         AND (
             NOT EXISTS (SELECT 1 FROM quote_recipients r WHERE r.quotation_request_id = qr.id)
@@ -77,7 +77,7 @@ function quoteIds(tx, scope, options) {
 
 async function quoteCounts(tx, scope, options) {
     const allocation = scope === adminScope ? Prisma.sql`
-        COUNT(*) FILTER (WHERE qr.status = 'BUYER_ACCEPTED' AND NOT EXISTS (
+        COUNT(*) FILTER (WHERE qr.status = 'BUYER_ACCEPTED' AND qr.allocation_proposal IS NULL AND NOT EXISTS (
             SELECT 1 FROM order_assignments oa WHERE oa.quotation_request_id = qr.id
         ))::int AS "AWAITING_ALLOCATION",` : Prisma.empty;
     const [result] = await tx.$queryRaw`SELECT COUNT(*)::int AS "ALL",

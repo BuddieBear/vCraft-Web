@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import test from "node:test";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { closeAllNotificationStreams } from "../../src/services/notification-stream.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot } from "../lot-fixtures.js";
 
 const ONE_BY_ONE_PNG = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -183,7 +185,7 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             token: artisanToken,
             body: {
                 proposedPrice: "1000000.00",
-                proposedCompletionDays: 3,
+                proposedCompletionDays: 3, maxQuantity: 10, earliestStartDate: vietnamToday(),
                 note: "Regression bid",
             },
         });
@@ -207,6 +209,14 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
         });
         assert.equal(firstAssignment.status, 201);
 
+        const proposed = await request(`/wholesale/quotes/${quoteId}`, { token: buyerToken });
+        const confirmed = await request(`/wholesale/quotes/${quoteId}/allocation-response`, {
+            method: "POST",
+            token: buyerToken,
+            body: { expectedVersion: proposed.body.data.revision, approve: true, deliveryEstimateDate: vietnamToday() },
+        });
+        assert.equal(confirmed.status, 200);
+
         const secondAssignment = await request(`/wholesale/quotes/${quoteId}/assignments`, {
             method: "POST",
             token: adminToken,
@@ -220,6 +230,8 @@ test("audit fixes: assignments, media, analytics periods, workshop references, a
             where: { isPublished: true, stockQuantity: { gt: 1 } },
             select: { id: true, price: true, saleUnit: true },
         });
+
+        await coveredLot(prisma, product.id, 2);
 
         async function createRetailOrder() {
             const cart = await request(`/retail/cart/${product.id}`, {

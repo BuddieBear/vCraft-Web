@@ -9,6 +9,7 @@ import { normalizeUsername, validatePassword } from "./auth.service.js";
 import { vietnamToday } from "../../../frontend/src/data/input-values.js";
 import { retailStatusLabel } from "../../../frontend/src/data/retail-status.js";
 import { wholesaleStatusLabel } from "../../../frontend/src/data/display-labels.js";
+import { VISITORS_ACCEPTED } from "../../../frontend/src/data/visitor-status.js";
 
 export async function issueArtisan(adminId, { email, username, password, fullName, ...profile }) {
     validatePassword(password);
@@ -61,7 +62,7 @@ const WORKSHOP_STATUS_LABELS = {
     identityReview: "Chờ duyệt thay đổi định danh",
     suspended: "Đang đình chỉ",
     rejected: "Đã từ chối",
-    openForVisitors: "Đang mở cửa đón khách",
+    openForVisitors: VISITORS_ACCEPTED,
 };
 
 export async function getAnalyticsDashboard({ days = 30 } = {}) {

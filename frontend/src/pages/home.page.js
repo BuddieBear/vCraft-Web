@@ -26,7 +26,7 @@ const stories = [
   {
     image: "hero-nha-xa", alt: "Người thợ hong tấm lụa màu nâu đồng trong sân xưởng",
     title: "Sắc lụa", subtitle: "từ tay người thợ",
-    intro: "Ghé thăm các xưởng dệt trong làng, tìm hiểu dòng lụa riêng và giờ đón khách của từng nhà.",
+    intro: "Ghé thăm các xưởng dệt trong làng, tìm hiểu dòng lụa riêng và lịch tham quan của từng nhà.",
     action: "Gặp gỡ các xưởng", href: sitePaths.artisans,
   },
   {

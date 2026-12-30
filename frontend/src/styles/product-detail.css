@@ -208,6 +208,11 @@
   line-height: 1.4;
 }
 
+/* An empty live region stays in the page without opening a gap. */
+.product-detail-page .detail-quantity-hint:empty {
+  position: absolute;
+}
+
 .product-detail-page .detail-actions .button {
   flex: 1 1 10rem;
   min-width: 0;

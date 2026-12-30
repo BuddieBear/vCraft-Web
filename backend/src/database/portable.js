@@ -13,7 +13,7 @@ export const health = {
 // Lọc từng trang trong giao dịch đọc của Repository. Chỉ tính offset sau khi
 // đã so khớp tiếng Việt và loại xưởng mẫu, kể cả khi kết quả nằm ở trang sau.
 async function findMatchingProductIds(tx, options) {
-    const { category, artisanId, minPrice, maxPrice, inStock, sort, storefront, skip = 0, take } = options;
+    const { category, artisanId, minPrice, maxPrice, inStock, productIds, sort, storefront, skip = 0, take } = options;
     const needle = foldVietnamese(options.q);
     if (!needle || take === 0) return [];
     const where = {
@@ -30,6 +30,7 @@ async function findMatchingProductIds(tx, options) {
     if (inStock) {
         where.pricingMode = "FIXED";
         where.stockQuantity = { gt: 0 };
+        where.id = { in: productIds };
     }
     const orderBy = [{ slug: "asc" }];
     if (sort === "newest") orderBy.unshift({ createdAt: "desc" });

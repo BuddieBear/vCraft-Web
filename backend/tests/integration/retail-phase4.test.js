@@ -10,6 +10,7 @@ process.env.JWT_SECRET ??= randomBytes(48).toString("base64url");
 const { app } = await import("../../src/app.js");
 const { prisma } = await import("../../src/database/prisma.js");
 const { restoreStock } = await import("../../src/repositories/retail-stock.js");
+const { coveredLot } = await import("../lot-fixtures.js");
 
 const recipientBase = {
     recipientPhone: "0912345678",
@@ -102,6 +103,7 @@ test("phase 4: order financial breakdown, buyer orders filter/sort/counts, and u
             },
         });
         productIds.push(product.id);
+        await coveredLot(prisma, product.id, stockQuantity);
         return product;
     }
 

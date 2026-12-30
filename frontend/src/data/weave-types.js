@@ -5,3 +5,9 @@ export const weaveTypes = {
   LUA_TO_TAM_THO: "Lụa tơ tằm thô", PHU_KIEN_LUA: "Phụ kiện lụa",
 };
 export const weaveTypeLabel = code => labelFor(weaveTypes, code, "Loại lụa khác");
+
+/** Why a workshop matches the requested weave type, from its published products. */
+export function weaveMatchReason(matches, weaveType) {
+  if (!weaveType) return "Yêu cầu không chọn loại lụa để đối chiếu.";
+  return `${matches ? "Có" : "Chưa có"} sản phẩm ${weaveTypeLabel(weaveType)} đang đăng bán.`;
+}

@@ -118,7 +118,7 @@ export const villageContactInfo = Object.freeze({
   commitmentText:
     "Kiểm duyệt chặt định danh xưởng, theo dõi điều phối các đơn sỉ nhiều xưởng, xử lý phản hồi khách hàng và tạm ngưng hiển thị ngay các cơ sở vi phạm tiêu chuẩn làng nghề.",
   address: "Làng lụa Nha Xá, phường Duy Tân, tỉnh Ninh Bình",
-  visitingHours: "07:30 – 17:30 hằng ngày (kể cả cuối tuần & ngày lễ)",
+  visitingHours: "Chưa công bố lịch chung. Liên hệ từng xưởng trước khi đến.",
   supportEmail: "bql.nhaxa@vcraft.example",
   supportNote:
     "Ban quản lý hỗ trợ xác minh tem QR, kết nối đặt may/đặt dệt số lượng lớn và sắp xếp lịch đón đoàn tham quan, trải nghiệm khung cửi tại các xưởng mở cửa.",

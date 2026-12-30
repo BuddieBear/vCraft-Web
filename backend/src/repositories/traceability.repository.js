@@ -283,7 +283,6 @@ export function addOwnedLog(userId, batchId, { stage, stepOrder, ...data }) {
         return privateLog(batchId, log);
     });
 }
-
 // A lot needs at least one of its own evidence images still on disk before it can be completed.
 async function hasEvidenceImage(batchId, logs) {
     for (const url of logs.flatMap(log => log.evidenceImageUrls)) {
@@ -362,6 +361,11 @@ export function updateOwnedStandaloneBatch(userId, batchId, { totalQuantity, rea
             );
         }
         if (batch.status === "COMPLETED") {
+            // More units would become sellable with no new stage or photo behind them.
+            if (totalQuantity > batch.totalQuantity) {
+                const message = "Lô đã hoàn thành không thể tăng số lượng. Nếu làm thêm hàng, hãy tạo lô mới và ghi nhật ký cho lô đó.";
+                throw new ApiError(409, "BATCH_COMPLETED_NO_INCREASE", message, [{ name: "totalQuantity", message }]);
+            }
             const cleanReason = requireCompletedBatchReason(reason);
             await tx.auditLog.create({
                 data: {

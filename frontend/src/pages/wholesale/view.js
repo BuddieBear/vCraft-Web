@@ -3,11 +3,11 @@ import { bindDebouncedSearch, createLatestRequest } from "../../components/async
 import { preserveScroll } from "../../components/partial-updates.js";
 import { focusLost, formatPrice, icon, keepFocus } from "../../components/ui.js";
 import { vietnamToday } from "../../data/input-values.js";
-import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
+import { allocatedPriceCents, bidCutoff, decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
 import { weaveTypeLabel, weaveTypes } from "../../data/weave-types.js";
 import { wholesaleStatusLabel } from "../../data/display-labels.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../../components/ui-states.js";
-import { utcDateFormat, viDateFormat } from "../../data/formatters.js";
+import { formatNumberVN, formatUtcDateVN, utcDateFormat, viDateFormat } from "../../data/formatters.js";
 
 const quoteSteps = ["DRAFT", "SENT_TO_ARTISANS", "ARTISANS_BIDDING", "BUYER_ACCEPTED", "IN_PRODUCTION", "DELIVERED"];
 const openQuoteStates = ["DRAFT", "PENDING_DISPATCH", "SENT_TO_ARTISANS", "ARTISANS_BIDDING"];
@@ -79,8 +79,12 @@ export function daysUntilDeadline(deadline) {
   return Math.round((time.getTime() - today) / 86_400_000);
 }
 
+// Once bids are in, the buyer can still choose until the needed-by date; earlier steps end with the bid cutoff.
+const openUntil = (quote, status) => status === "ARTISANS_BIDDING" ? quote.deadline : bidCutoff(quote);
+
 export function deadlineAlert(record, status = record?.status) {
-  const days = daysUntilDeadline(record?.deadline ?? record?.quotationRequest?.deadline);
+  const source = (record?.deadline ? record : record?.quotationRequest) ?? {};
+  const days = daysUntilDeadline(openQuoteStates.includes(status) ? openUntil(source, status) : source.deadline);
   if (days == null) return null;
   if (openQuoteStates.includes(status)) {
     if (days < 0) return { text: "Đã quá hạn", tone: "is-expired" };
@@ -123,7 +127,15 @@ export function quoteMeta(record) {
   return meta;
 }
 
-export const quoteExpired = quote => (daysUntilDeadline(quote.deadline) ?? 0) < 0;
+export const quoteExpired = quote => (daysUntilDeadline(openUntil(quote, quote.status)) ?? 0) < 0;
+export const biddingClosed = quote => (daysUntilDeadline(bidCutoff(quote)) ?? 0) < 0;
+export const bidTerms = bid => [
+  bid.maxQuantity == null ? "Chưa khai số lượng làm được" : `Làm được tối đa ${formatNumberVN(bid.maxQuantity)} sản phẩm`,
+  bid.earliestStartDate ? "Bắt đầu sớm nhất " + formatUtcDateVN(bid.earliestStartDate) : "Chưa khai ngày bắt đầu",
+].join(" · ");
+export const deliveryText = assignment => assignment.expectedDeliveryDate
+  ? " · Giao dự kiến " + formatUtcDateVN(assignment.expectedDeliveryDate) : "";
+export const capacityMessage = bid => `${workshopName(bid)} chỉ nhận tối đa ${formatNumberVN(bid.maxQuantity)} sản phẩm.`;
 export const progressStatus = quote => openQuoteStates.includes(quote.status) && quoteExpired(quote) ? "EXPIRED" : quote.status;
 export const quoteLabel = quote => progressStatus(quote) === "EXPIRED" ? "Đã hết hạn" : wholesaleStatusLabel(quote.status);
 
@@ -150,18 +162,16 @@ export function allocationPreview(output, quote, bids, allocations) {
     output.textContent = "Nhập số nguyên dương cho mỗi xưởng đã chọn.";
     return false;
   }
-  const overCapacity = allocations.find(item => {
-    const bid = bids.find(entry => entry.id === item.bidId);
-    return bid?.maxCapacity != null && item.quantity > bid.maxCapacity;
-  });
-  if (overCapacity) {
-    const bid = bids.find(entry => entry.id === overCapacity.bidId);
-    output.textContent = `${workshopName(bid)} chỉ nhận tối đa ${bid.maxCapacity} sản phẩm (đang chia ${overCapacity.quantity}).`;
-    return false;
+  for (const item of allocations) {
+    const bid = bids.find(row => row.id === item.bidId);
+    if (bid.maxQuantity != null && item.quantity > bid.maxQuantity) {
+      output.textContent = capacityMessage(bid) + " Hãy chia bớt cho xưởng khác.";
+      return false;
+    }
   }
   const selectedBids = allocations.map(item => bids.find(entry => entry.id === item.bidId)).filter(Boolean);
-  if (selectedBids.length && selectedBids.every(bid => bid.maxCapacity != null)) {
-    const totalCap = selectedBids.reduce((sum, bid) => sum + BigInt(bid.maxCapacity), 0n);
+  if (selectedBids.length && selectedBids.every(bid => bid.maxQuantity != null)) {
+    const totalCap = selectedBids.reduce((sum, bid) => sum + BigInt(bid.maxQuantity), 0n);
     if (totalCap < BigInt(quote.targetQuantity)) {
       output.textContent = `Tổng năng lực tối đa của các xưởng đã chọn (${totalCap}) chưa đủ ${quote.targetQuantity} sản phẩm.`;
       return false;
@@ -255,7 +265,7 @@ export function summarizeAllocationMeter(quote, bids = [], allocations = []) {
   let hasOverCapacity = false;
   const segments = valid.map(item => {
     const bid = bids.find(entry => entry.id === item.bidId);
-    const overCapacity = bid?.maxCapacity != null && item.quantity > bid.maxCapacity;
+    const overCapacity = bid?.maxQuantity != null && item.quantity > bid.maxQuantity;
     if (overCapacity) hasOverCapacity = true;
     const sharePercent = target > 0 ? Math.round((item.quantity / target) * 100) : 0;
     const widthPercent = Math.max(2, Math.round((item.quantity / denominator) * 1000) / 10);
@@ -704,7 +714,4 @@ export function listSection(target, title) {
 }
 
 export const workshopName = record => record.artisan?.workshopName || "Xưởng";
-export const bidText = bid => {
-  const base = workshopName(bid) + " · " + formatPrice(bid.proposedPrice) + " · " + bid.proposedCompletionDays + " ngày";
-  return bid.maxCapacity != null ? `${base} · Tối đa ${bid.maxCapacity} sản phẩm` : base;
-};
+export const bidText = bid => workshopName(bid) + " · " + formatPrice(bid.proposedPrice) + " · " + bid.proposedCompletionDays + " ngày";

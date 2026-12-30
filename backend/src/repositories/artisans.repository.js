@@ -83,9 +83,12 @@ export async function findStorefrontArtisanMeta(id) {
 export async function listPublicArtisans({ skip = 0, take = 24, visitorsOnly = false, storefront = false } = {}) {
     const workshops = await prisma.artisanProfile.findMany({
         where: { ...(storefront ? publicStorefront : publicWorkshop), ...(visitorsOnly ? { isOpenForVisitors: true } : {}) },
-        select: fields, orderBy: [{ workshopName: "asc" }, { id: "asc" }], skip, take,
+        select: { ...fields, products: { where: { isPublished: true }, distinct: ["weaveType"], select: { weaveType: true } } },
+        orderBy: [{ workshopName: "asc" }, { id: "asc" }], skip, take,
     });
-    return withPublicRatings(workshops);
+    // Public already through the catalogue; lets the buyer see specialities while picking workshops.
+    return withPublicRatings(workshops.map(({ products = [], ...workshop }) => (
+        { ...workshop, weaveTypes: products.map(({ weaveType }) => weaveType).filter(Boolean) })));
 }
 
 export async function findPublicArtisan(id, storefront = false) {

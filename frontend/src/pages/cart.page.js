@@ -15,6 +15,9 @@ import { renderOrderHistory } from "./cart/orders.js";
 import {
   addGuestCartItem,
   isPurchasableRetailProduct,
+  buyableLimit,
+  limitMessage,
+  NO_JOURNAL_LABEL,
   isTransientGuestCartMergeError,
   readGuestCart,
   setGuestCartItemQuantity,
@@ -155,7 +158,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
           });
           return true;
         };
-        let target = Math.min(desired, existing?.product.stockQuantity ?? product.stockQuantity);
+        let target = Math.min(desired, buyableLimit(existing?.product ?? product));
         let merged = desired <= quantity;
         try {
           if (!merged) merged = await put(target);
@@ -165,7 +168,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
             try {
               const { data } = await request("/products/by-slug/" + encodeURIComponent(product.slug));
               if (data?.id === product.id && isPurchasableRetailProduct(data)) {
-                target = Math.min(desired, data.stockQuantity);
+                target = Math.min(desired, buyableLimit(data));
                 merged = await put(target);
               }
             } catch { /* Keep this item for a later retry. */ }
@@ -180,7 +183,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       }
       if (!current()) return;
       const details = [];
-      if (adjusted.length) details.push("Đã điều chỉnh theo tồn kho: " + adjusted.join(", ") + ".");
+      if (adjusted.length) details.push("Đã điều chỉnh theo số lượng còn mua được: " + adjusted.join(", ") + ".");
       if (remaining.size) details.push("Chưa thể nhập vào giỏ tài khoản, đã giữ lại trong giỏ khách: "
         + [...remaining.values()].map(item => item.product.name).join(", ") + ".");
       if (details.length) notify(details.join(" "), "warning");
@@ -850,7 +853,8 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         if (!product || product.price === null || product.price === undefined || product.pricingMode === "CONTACT") {
           throw new Error("Sản phẩm giá liên hệ chỉ hỗ trợ yêu cầu báo giá / đặt sỉ.");
         }
-        throw new Error(Number(product.stockQuantity) <= 0 ? "Sản phẩm hiện tạm hết hàng." : "Sản phẩm hiện không thể thêm vào giỏ hàng.");
+        throw new Error(Number(product.stockQuantity) <= 0 ? "Sản phẩm hiện tạm hết hàng."
+          : buyableLimit(product) <= 0 ? NO_JOURNAL_LABEL + "." : "Sản phẩm hiện không thể thêm vào giỏ hàng.");
       }
       const parsedQuantity = Number(quantity);
       const amount = Number.isFinite(parsedQuantity) ? Math.max(1, Math.floor(parsedQuantity)) : 1;
@@ -869,10 +873,10 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
         if (buyer !== account.profile) return false;
         const existing = items.find(item => item.product.id === product.id);
         const currentQuantity = existing?.quantity || 0;
-        const effectiveStock = Number(existing?.product?.stockQuantity ?? product.stockQuantity);
+        const current = existing?.product ?? product;
         const nextQuantity = currentQuantity + amount;
-        if (Number.isInteger(effectiveStock) && nextQuantity > effectiveStock) {
-          throw new Error(`Sản phẩm chỉ còn ${effectiveStock} trong kho.`);
+        if (nextQuantity > buyableLimit(current)) {
+          throw new Error(limitMessage(current));
         }
         await updateQuantity(product.id, nextQuantity, product);
         selectedIds.add(product.id);

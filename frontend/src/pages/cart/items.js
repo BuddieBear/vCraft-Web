@@ -2,17 +2,19 @@ import { formatPrice, icon } from "../../components/ui.js";
 import { saleUnitLabel } from "../../data/display-labels.js";
 import { decimalFromCents, moneyCents } from "../../data/quote-pricing.js";
 import { productPagePath } from "../../site-paths.js";
+import { buyableLimit, NO_JOURNAL_LABEL } from "../../data/guest-cart.js";
 
 const unavailableMessages = {
   HIDDEN: "Sản phẩm này đã bị xưởng ẩn khỏi danh mục. Hãy xóa khỏi giỏ để tiếp tục.",
   WORKSHOP_SUSPENDED: "Xưởng hiện đang tạm đình chỉ hoạt động. Hãy xóa món này khỏi giỏ để tiếp tục.",
   CONTACT_ONLY: "Sản phẩm đã chuyển sang giá liên hệ, không hỗ trợ đặt mua lẻ.",
   OUT_OF_STOCK: "Sản phẩm hiện đã hết hàng. Hãy xóa khỏi giỏ để tiếp tục.",
+  NO_JOURNAL: NO_JOURNAL_LABEL + ". Hãy xóa khỏi giỏ để tiếp tục.",
 };
 
 export function available(product) {
   return !product.unavailableReason && product.isAvailable !== false && product.isPublished !== false &&
-    product.price != null && product.stockQuantity > 0;
+    product.price != null && buyableLimit(product) > 0;
 }
 
 export function cartChangeMessage(before, after, fallback) {
@@ -34,7 +36,9 @@ export function cartChangeMessage(before, after, fallback) {
       if (old.quantity !== quantity) details.push(`số lượng từ ${old.quantity} thành ${quantity}`);
     }
     if (!available(product)) details.push("không thể đặt");
-    else if (quantity > product.stockQuantity) details.push(`chỉ còn ${product.stockQuantity} trong kho`);
+    else if (quantity > buyableLimit(product)) {
+      details.push(`chỉ còn ${buyableLimit(product)} ${buyableLimit(product) < product.stockQuantity ? "có nhật ký sản xuất" : "trong kho"}`);
+    }
     if (details.length) changes.push(`${product.name} · ${details.join(", ")}`);
   }
   for (const { product } of previous.values()) changes.push(`${product.name} · đã xóa khỏi giỏ`);
@@ -84,7 +88,8 @@ function renderCartItem({ product, quantity }, subtotal, { checked = false, canS
     <button class="remove" type="button" data-action="remove">Xóa</button>`;
   actions.querySelector("span").textContent = quantity;
   const purchasable = available(product);
-  actions.querySelector('[data-action="increase"]').disabled = !purchasable || quantity >= product.stockQuantity;
+  const limit = buyableLimit(product);
+  actions.querySelector('[data-action="increase"]').disabled = !purchasable || quantity >= limit;
 
   if (showSinglePay && canSelect) {
     const paySingle = document.createElement("button");
@@ -101,11 +106,13 @@ function renderCartItem({ product, quantity }, subtotal, { checked = false, canS
   description.append(name, workshop, price);
   content.append(description);
   if (subtotal !== null) content.append(sum);
-  if (!purchasable || quantity > product.stockQuantity) {
+  if (!purchasable || quantity > limit) {
     const warning = document.createElement("p");
     warning.className = "cart-item-warning";
     warning.textContent = purchasable
-      ? `Tồn kho hiện chỉ còn ${product.stockQuantity}. Hãy giảm số lượng hoặc xóa sản phẩm.`
+      ? limit < product.stockQuantity
+        ? `Chỉ còn ${limit} có nhật ký sản xuất để bán. Hãy giảm số lượng hoặc xóa sản phẩm.`
+        : `Tồn kho hiện chỉ còn ${limit}. Hãy giảm số lượng hoặc xóa sản phẩm.`
       : unavailableMessages[product.unavailableReason] || "Sản phẩm hiện không thể đặt. Hãy xóa khỏi giỏ để tiếp tục.";
     content.append(warning);
   }
@@ -131,7 +138,7 @@ export function renderCartGroups(list, items, { selectedIds = null } = {}) {
   for (const item of items) {
     const { product, quantity } = item;
     const isAvail = available(product);
-    const overStock = quantity > product.stockQuantity;
+    const overStock = quantity > buyableLimit(product);
     const canSelect = isAvail && !overStock;
     if (canSelect) purchasableIds.push(product.id);
     else {
@@ -150,7 +157,7 @@ export function renderCartGroups(list, items, { selectedIds = null } = {}) {
     workshops.add(key);
 
     const isAvail = available(product);
-    const overStock = quantity > product.stockQuantity;
+    const overStock = quantity > buyableLimit(product);
     const canSelect = isAvail && !overStock;
     const isSelected = selectedIds instanceof Set ? (selectedIds.has(product.id) && canSelect) : canSelect;
 

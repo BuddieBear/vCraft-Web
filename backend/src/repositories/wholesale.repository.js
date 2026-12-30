@@ -5,7 +5,9 @@ import { checkWholesaleImages, ownsWholesaleImage } from "../config/media-storag
 import { wholesaleImagePath } from "../../../frontend/src/data/wholesale-media.js";
 import { tradingWorkshop } from "./artisans.repository.js";
 import { ApiError } from "../middlewares/api-error.js";
-import { allocatedPriceCents, decimalFromCents, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
+import { allocatedPriceCents, bidCutoff, daysLate, decimalFromCents, expectedDeliveryDate, moneyCents } from "../../../frontend/src/data/quote-pricing.js";
+import { bidCapacityError, bidDeadlineError, vietnamToday } from "../../../frontend/src/data/input-values.js";
+import { weaveMatchReason } from "../../../frontend/src/data/weave-types.js";
 import { wholesaleStatusLabel } from "../../../frontend/src/data/display-labels.js";
 import { biddingPagePath, quotePagePath, sitePaths } from "../../../frontend/src/site-paths.js";
 import { findActiveAdminUserIds, notificationSelect } from "./notifications.repository.js";
@@ -19,6 +21,33 @@ const bidWorkshop = { select: {
     workshopName: true, verificationStatus: true, isSuspended: true,
     user: { select: { isActive: true, role: true } },
 } };
+const acceptedBidWorkshop = { artisan: { select: { userId: true, workshopName: true } } };
+// Split lines, late-delivery lists and assignments follow this order.
+const bidOrder = [{ createdAt: "asc" }, { id: "asc" }];
+const invalidField = (name, message) => new ApiError(400, "VALIDATION_ERROR", "Dữ liệu gửi lên không hợp lệ.", [{ name, message }]);
+export const invalidCutoff = () => invalidField("bidDeadline", bidDeadlineError);
+const staleBid = () => new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
+
+/** Plain, public-data reason shown next to each workshop. Stock never excludes a workshop. */
+async function matchReasons(client, weaveType, artisanIds) {
+    if (!weaveType) return () => weaveMatchReason(false, null);
+    const rows = artisanIds.length ? await client.product.findMany({
+        where: { artisanId: { in: artisanIds }, weaveType, isPublished: true },
+        distinct: ["artisanId"], select: { artisanId: true },
+    }) : [];
+    const matching = new Set(rows.map(row => row.artisanId));
+    return artisanId => weaveMatchReason(matching.has(artisanId), weaveType);
+}
+
+/** A pending proposal is dated as if the buyer confirmed it today. */
+function withCurrentDeliveryDates(quote, today) {
+    const proposal = quote.allocationProposal;
+    if (!proposal) return quote;
+    const bids = new Map(quote.bids.map(bid => [bid.id, bid]));
+    quote.allocationProposal = { ...proposal, items: proposal.items.map(item => bids.has(item.bidId)
+        ? { ...item, expectedDeliveryDate: expectedDeliveryDate(today, bids.get(item.bidId)) } : item) };
+    return quote;
+}
 
 function withBidAvailability(quote) {
     if (!quote) return quote;
@@ -31,7 +60,7 @@ function withBidAvailability(quote) {
 }
 
 export async function findBuyerQuote(quoteId, buyerId) {
-    return withBidAvailability(await prisma.quotationRequest.findFirst({
+    const quote = withBidAvailability(await prisma.quotationRequest.findFirst({
         where: { id: quoteId, buyerId, buyer: { isActive: true, role: "BUYER" } },
         include: {
             bids: { include: { artisan: bidWorkshop } },
@@ -44,6 +73,14 @@ export async function findBuyerQuote(quoteId, buyerId) {
             reviews: { select: { targetType: true, productId: true, artisanId: true } },
         },
     }));
+    if (!quote) return quote;
+    const rows = [...quote.recipients, ...quote.bids];
+    if (quote.targetArtisan) rows.push(Object.assign(quote.targetArtisan, { artisanId: quote.targetArtisan.id }));
+    const reason = await matchReasons(prisma, quote.preferredWeaveType, [...new Set(rows.map(row => row.artisanId))]);
+    for (const row of rows) row.matchReason = reason(row.artisanId);
+    // The buyer's screen counts delivery estimates from this date and sends it back when agreeing to them.
+    quote.deliveryEstimateDate = vietnamToday();
+    return withCurrentDeliveryDates(quote, quote.deliveryEstimateDate);
 }
 
 const journalScope = buyerId => ({
@@ -91,7 +128,7 @@ export function findBuyerJournal(quoteId, buyerId) {
             assignments: {
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
                 select: {
-                    id: true, status: true, allocatedQuantity: true, agreedPrice: true,
+                    id: true, status: true, allocatedQuantity: true, agreedPrice: true, expectedDeliveryDate: true,
                     artisan: { select: { workshopName: true } },
                     batches: journalBatches,
                 },
@@ -116,8 +153,8 @@ export function findApprovedArtisan(userId) { return approvedArtisan(prisma, use
 function openToArtisan(artisanId, today) {
     return {
         status: { in: ["SENT_TO_ARTISANS", "ARTISANS_BIDDING"] },
-        deadline: { gte: today },
         AND: [
+            { OR: [{ bidDeadline: null, deadline: { gte: today } }, { bidDeadline: { gte: today } }] },
             { OR: [{ targetArtisanId: null }, { targetArtisanId: artisanId }] },
             { OR: [{ recipients: { none: {} } }, { recipients: { some: { artisanId } } }] },
         ],
@@ -125,10 +162,10 @@ function openToArtisan(artisanId, today) {
 }
 function artisanQuoteFields(artisanId) {
     return {
-        id: true, title: true, specifications: true, targetQuantity: true, deadline: true, maxBudget: true,
+        id: true, title: true, specifications: true, targetQuantity: true, deadline: true, bidDeadline: true, maxBudget: true,
         preferredWeaveType: true, attachmentUrls: true, status: true,
         assignments: { where: { artisanId }, select: { id: true } },
-        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, maxCapacity: true, status: true, note: true, sampleImages: true, revision: true } },
+        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, maxQuantity: true, earliestStartDate: true, status: true, note: true, sampleImages: true, revision: true } },
     };
 }
 
@@ -196,11 +233,13 @@ const workshopName = { select: { workshopName: true } };
 const adminQuoteRelations = {
     buyer: { select: { fullName: true } },
     targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
-    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, maxCapacity: true, status: true, note: true, revision: true, artisan: bidWorkshop } },
+    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, maxQuantity: true, earliestStartDate: true, status: true, note: true, revision: true, artisan: bidWorkshop } },
     recipients: { select: { artisanId: true, artisan: workshopName } },
-    assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan: workshopName,
+    assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, expectedDeliveryDate: true, status: true, artisan: workshopName,
         batches: { select: { id: true, batchCode: true, status: true, totalQuantity: true,
-            startedAt: true, completedAt: true, _count: { select: { logs: true } } } },
+            startedAt: true, completedAt: true, _count: { select: { logs: true } },
+            // The earliest stage date decides whether the start date may be shown.
+            logs: { orderBy: { loggedAt: "asc" }, take: 1, select: { loggedAt: true } } } },
     } },
 };
 
@@ -238,7 +277,9 @@ async function adminPageRows(tx, id) {
             });
         }
     }
-    return rows.map(withBidAvailability).map(quote => ({ ...quote, intervention: interventionFor(quote) }));
+    const today = vietnamToday();
+    return rows.map(withBidAvailability).map(quote => withCurrentDeliveryDates(quote, today))
+        .map(quote => ({ ...quote, intervention: interventionFor(quote) }));
 }
 
 export function listAdminQuotesWithCounts(options) {
@@ -303,7 +344,7 @@ export async function createQuote(data) {
         await checkWholesaleImages(data.userId, data.attachmentUrls);
         const quote = await tx.quotationRequest.create({ data: {
             buyerId: data.userId, title: data.title, specifications: data.specifications, targetQuantity: data.targetQuantity,
-            deadline: data.deadline, targetArtisanId: data.targetArtisanId, maxBudget: data.maxBudget,
+            deadline: data.deadline, bidDeadline: data.bidDeadline, targetArtisanId: data.targetArtisanId, maxBudget: data.maxBudget,
             preferredWeaveType: data.preferredWeaveType, attachmentUrls: data.attachmentUrls, status,
             ...(recipientIds.length && { recipients: { create: recipientIds.map(artisanId => ({ artisanId })) } }),
         } });
@@ -370,18 +411,29 @@ async function interventionState(tx, quote) {
 async function quoteTransition(tx, quote, operation, input) {
     if (operation === "EDIT") {
         if (quote.status !== "DRAFT") throw changedQuote();
-        const { title, specifications, targetQuantity, deadline, maxBudget, preferredWeaveType } = input;
-        return { data: { title, specifications, targetQuantity, deadline, maxBudget, preferredWeaveType },
+        const { title, specifications, targetQuantity, deadline, bidDeadline, maxBudget, preferredWeaveType } = input;
+        if ((bidDeadline === undefined ? quote.bidDeadline : bidDeadline) > deadline) throw invalidCutoff();
+        return { data: { title, specifications, targetQuantity, deadline, bidDeadline, maxBudget, preferredWeaveType },
             action: "QUOTE_DRAFT_EDITED", audience: [] };
     }
     if (operation === "CANCEL") {
-        if (!["DRAFT", "PENDING_DISPATCH", ...biddingStates].includes(quote.status)) throw changedQuote();
-        const audience = await cancellationAudience(tx, quote);
-        await tx.bid.updateMany({ where: { quotationRequestId: quote.id, status: "SUBMITTED" },
+        const where = { quotationRequestId: quote.id };
+        // Until workshops are assigned, the buyer may still walk away from the ones they chose.
+        const unassigned = quote.status === "BUYER_ACCEPTED" && !await tx.orderAssignment.count({ where });
+        if (!unassigned && !["DRAFT", "PENDING_DISPATCH", ...biddingStates].includes(quote.status)) throw changedQuote();
+        // Once workshops are chosen, tell the same people as an approved closure: BQL and those workshops.
+        const audience = unassigned ? [
+            ...(await findActiveAdminUserIds(tx)).map(row => row.id),
+            ...await workshopUsers(tx, (await tx.bid.findMany({ where: { ...where, status: "ACCEPTED" },
+                select: { artisanId: true } })).map(row => row.artisanId)),
+        ] : await cancellationAudience(tx, quote);
+        await tx.bid.updateMany({ where: { ...where, status: { in: ["SUBMITTED", "ACCEPTED"] } },
             data: { status: "REJECTED", revision: { increment: 1 } } });
-        return { data: { status: "CANCELLED", cancelledFromDraft: quote.status === "DRAFT" },
-            audience, action: "QUOTE_CANCELLED", title: "Người mua đã hủy yêu cầu đặt sỉ" };
+        return { data: { status: "CANCELLED", cancelledFromDraft: quote.status === "DRAFT",
+            allocationProposal: databaseNull, closureProposal: databaseNull },
+        audience, action: "QUOTE_CANCELLED", title: "Người mua đã hủy yêu cầu đặt sỉ" };
     }
+    if (operation === "ALLOCATE") return allocationResponse(tx, quote, input);
     const current = await interventionState(tx, quote);
     if (operation === "RESPOND") {
         if (!quote.closureProposal || quote.status !== "BUYER_ACCEPTED" || current.assignments.length) throw changedQuote();
@@ -400,10 +452,31 @@ async function quoteTransition(tx, quote, operation, input) {
     const audience = [quote.buyerId];
     if (action === "CLOSE") return { data: { status: "CANCELLED", closureReason: reason },
         audience, action: "QUOTE_CLOSED", title: "Ban quản lý đã đóng yêu cầu điều phối" };
-    if (action === "PROPOSE") return { data: { closureProposal: { reason } },
+    // A closure proposal replaces any split still waiting for the buyer.
+    if (action === "PROPOSE") return { data: { closureProposal: { reason }, allocationProposal: databaseNull },
         audience, action: "QUOTE_CLOSURE_PROPOSED", title: "Ban quản lý đề nghị đóng yêu cầu" };
     audience.push(...await workshopUsers(tx, affectedWorkshops(current)));
     return { data: { followUpReason: reason }, audience, action: "QUOTE_FOLLOW_UP", title: "Ban quản lý theo dõi tiến độ giao hàng" };
+}
+
+/** The buyer's answer to a proposed split; runs under the quote lock after the version check. */
+async function allocationResponse(tx, quote, input) {
+    const { approve } = input;
+    const where = { quotationRequestId: quote.id };
+    if (!quote.allocationProposal || quote.status !== "BUYER_ACCEPTED" || await tx.orderAssignment.count({ where })) throw changedQuote();
+    const audience = (await findActiveAdminUserIds(tx)).map(row => row.id);
+    const data = { allocationProposal: databaseNull };
+    if (!approve) return { data, audience, action: "ALLOCATION_DECLINED", title: "Người mua từ chối đề xuất chia số lượng" };
+    const { items, total } = quote.allocationProposal;
+    const bids = await tx.bid.findMany({ where: { ...where, status: "ACCEPTED" }, orderBy: bidOrder, include: acceptedBidWorkshop });
+    await lockEligibleWorkshops(tx, bids.map(bid => bid.artisanId));
+    const terms = new Map(items.map(item => [item.bidId, item]));
+    if (bids.length !== items.length || bids.some(bid => bid.revision !== terms.get(bid.id)?.bidRevision)) throw staleBid();
+    const assignments = await createAssignments(tx, quote, bids, items, input);
+    if (assignments.some(row => moneyCents(row.agreedPrice) !== moneyCents(terms.get(row.bidId).price))
+        || assignments.reduce((sum, row) => sum + moneyCents(row.agreedPrice), 0n) !== moneyCents(total)) throw staleBid();
+    audience.push(...bids.map(bid => bid.artisan.userId));
+    return { data, audience, action: "ALLOCATION_CONFIRMED", title: "Người mua đã xác nhận phân công" };
 }
 
 export async function changeQuoteRecord(userId, quoteId, operation, expectedVersion, input) {
@@ -464,7 +537,7 @@ export async function submitForDispatch(userId, quoteId, deadlinePassed, expecte
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
-        if (deadlinePassed(quote.deadline)) throw expiredQuote();
+        if (deadlinePassed(bidCutoff(quote))) throw expiredQuote();
         checkDraftVersion(quote, expectedVersion);
         if (quote.targetArtisanId || await tx.quoteRecipient.count({ where: { quotationRequestId: quoteId } })) throw new Error("Quote not found or invalid state");
         const updated = await tx.quotationRequest.update({ where: { id: quoteId }, data: { revision: { increment: 1 }, status: "PENDING_DISPATCH" } });
@@ -498,7 +571,7 @@ export async function sendQuote(userId, quoteId, deadlinePassed, linkUrl, expect
         if (!await activeUser(tx, userId, "BUYER")) throw new Error("Buyer is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.buyerId !== userId || quote.status !== "DRAFT") throw new Error("Quote not found or invalid state");
-        if (deadlinePassed(quote.deadline)) throw expiredQuote();
+        if (deadlinePassed(bidCutoff(quote))) throw expiredQuote();
         checkDraftVersion(quote, expectedVersion);
         const recipients = await tx.quoteRecipient.findMany({ where: { quotationRequestId: quoteId }, select: { artisanId: true } });
         const routed = await quoteWorkshops(tx, {
@@ -529,7 +602,7 @@ export async function dispatchQuote(userId, quoteId, artisanIds, deadlinePassed,
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "PENDING_DISPATCH") throw new Error("Quote not found or invalid state");
         if (!await activeUser(tx, quote.buyerId, "BUYER")) throw new Error("Quote buyer is unavailable");
-        if (deadlinePassed(quote.deadline)) throw expiredQuote();
+        if (deadlinePassed(bidCutoff(quote))) throw expiredQuote();
         if (quote.targetArtisanId && (artisanIds.length !== 1 || artisanIds[0] !== quote.targetArtisanId)) throw new Error("Invalid allocations");
         const artisans = await tx.artisanProfile.findMany({ where: { id: { in: artisanIds }, ...tradingWorkshop }, select: { id: true, userId: true } });
         if (artisans.length !== artisanIds.length) throw new Error("Artisan is unavailable");
@@ -553,7 +626,7 @@ export async function closeExpiredDispatch(userId, quoteId, deadlinePassed, link
         createdNotifications = [];
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
-        if (!quote || quote.status !== "PENDING_DISPATCH" || !deadlinePassed(quote.deadline)) throw new Error("Quote not found or invalid state");
+        if (!quote || quote.status !== "PENDING_DISPATCH" || !deadlinePassed(bidCutoff(quote))) throw new Error("Quote not found or invalid state");
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { revision: { increment: 1 }, status: "CANCELLED" } });
         await tx.auditLog.create({ data: { userId, action: "QUOTE_EXPIRED_CLOSED", targetTable: "quotation_requests", targetRecordId: quoteId } });
         createdNotifications.push(await tx.notification.create({
@@ -572,7 +645,7 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
         createdNotifications = [];
         const quote = await lockQuote(tx, data.quoteId);
         if (!quote || !biddingStates.includes(quote.status)) throw new Error("Quote not found or invalid state");
-        if (deadlinePassed(quote.deadline)) throw expiredQuote();
+        if (deadlinePassed(bidCutoff(quote))) throw expiredQuote();
         if (!await activeUser(tx, quote.buyerId, "BUYER")) throw new Error("Quote buyer is unavailable");
         const [artisan] = await db.locks.lockTradingArtisan(tx, data.userId);
         if (!artisan || (quote.targetArtisanId && quote.targetArtisanId !== artisan.id)) throw new Error("Artisan cannot bid on quote");
@@ -584,9 +657,11 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
         const allowed = action === "create" ? !existing || existing.status === "WITHDRAWN" : existing?.status === "SUBMITTED";
         if (!allowed) throw new ApiError(409, "BID_STATE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại yêu cầu.");
         if (action !== "create" && existing.revision !== data.expectedRevision) throw new ApiError(409, "BID_STATE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại yêu cầu.");
+        if (!withdrawing && data.maxQuantity > quote.targetQuantity) throw invalidField("maxQuantity", bidCapacityError);
         if (!withdrawing) await checkWholesaleImages(data.userId, data.sampleImages, existing?.sampleImages);
         const values = withdrawing ? { status: "WITHDRAWN" } : {
-            status: "SUBMITTED", proposedPrice: data.price, proposedCompletionDays: data.proposedCompletionDays, maxCapacity: data.maxCapacity ?? null, note: data.note,
+            status: "SUBMITTED", proposedPrice: data.price, proposedCompletionDays: data.proposedCompletionDays, note: data.note,
+            maxQuantity: data.maxQuantity, earliestStartDate: data.earliestStartDate,
             sampleImages: action === "create" ? (data.sampleImages ?? []) : data.sampleImages,
         };
         const bid = existing ? await tx.bid.update({ where: key, data: { ...values, revision: { increment: 1 } } }) : await tx.bid.create({ data: { quotationRequestId: data.quoteId, artisanId: artisan.id, ...values } });
@@ -603,7 +678,7 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
     return result;
 }
 
-export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions) {
+export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUrl, allocations, bidVersions, agreed) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
@@ -612,18 +687,14 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
         if (!quote || quote.buyerId !== userId || quote.status !== "ARTISANS_BIDDING") throw new Error("Quote not found or invalid state");
         if (deadlinePassed(quote.deadline)) throw expiredQuote();
         if (bidIds.length > quote.targetQuantity) throw new Error("Too many bids for the requested quantity");
-        const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, include: { artisan: { select: { userId: true } } } });
+        const bids = await tx.bid.findMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, orderBy: bidOrder, include: acceptedBidWorkshop });
         if (bids.length !== bidIds.length) throw new Error("Invalid or unavailable bids");
         await lockEligibleWorkshops(tx, bids.map(row => row.artisanId));
         if (bids.some(bid => bid.revision !== (bidVersions ? bidVersions[bid.id] : 0))) {
             throw new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
         }
-        checkSelectedCapacity(quote, bids);
-        if (allocations) await createAssignments(tx, quote, bids, allocations);
-        else if (quote.maxBudget !== null) {
-            if (bids.length > 1) throw new ApiError(409, "ALLOCATIONS_REQUIRED", "Cần chia số lượng cho từng xưởng trước khi chốt yêu cầu có ngân sách.");
-            checkBudget(quote, moneyCents(bids[0].proposedPrice));
-        }
+        if (allocations) await createAssignments(tx, quote, bids, allocations, agreed);
+        else checkSplittable(quote, bids);
         await tx.bid.updateMany({ where: { quotationRequestId: quoteId, status: "SUBMITTED", id: { notIn: bidIds } }, data: { status: "REJECTED" } });
         await tx.bid.updateMany({ where: { id: { in: bidIds }, quotationRequestId: quoteId, status: "SUBMITTED" }, data: { status: "ACCEPTED" } });
         const result = await tx.quotationRequest.update({ where: { id: quoteId }, data: { revision: { increment: 1 }, status: "BUYER_ACCEPTED" } });
@@ -643,53 +714,99 @@ async function lockEligibleWorkshops(tx, workshopIds) {
     if (active.length !== ids.length) throw new ApiError(409, "ARTISAN_UNAVAILABLE", "Xưởng không còn nhận đơn mới. Hãy kiểm tra lại báo giá.");
 }
 
-function checkSelectedCapacity(quote, bids) {
-    if (bids.some(bid => bid.maxCapacity == null)) return;
-    const combined = bids.reduce((sum, bid) => sum + BigInt(bid.maxCapacity), 0n);
-    if (combined < BigInt(quote.targetQuantity)) {
-        throw new ApiError(409, "BID_CAPACITY_EXCEEDED",
-            `Tổng năng lực tối đa của các xưởng đã chọn (${combined}) chưa đủ số lượng yêu cầu (${quote.targetQuantity}).`);
-    }
-}
-
-async function createAssignments(tx, quote, bids, allocations) {
+function allocationTerms(quote, bids, allocations) {
     const quantities = new Map(allocations.map(({ bidId, quantity }) => [bidId, quantity]));
     if (bids.length !== quantities.size || allocations.reduce((sum, item) => sum + item.quantity, 0) !== quote.targetQuantity || bids.some(({ id }) => !quantities.has(id))) throw new Error("Allocations must cover accepted bids and requested quantity");
-    const exceeded = bids.find(bid => bid.maxCapacity != null && quantities.get(bid.id) > bid.maxCapacity);
-    if (exceeded) {
-        throw new ApiError(409, "BID_CAPACITY_EXCEEDED",
-            `Số lượng phân bổ (${quantities.get(exceeded.id)}) vượt quá năng lực tối đa (${exceeded.maxCapacity}) của xưởng.`);
-    }
     const terms = bids.map(bid => ({ bid, quantity: quantities.get(bid.id), price: allocatedPriceCents(bid.proposedPrice, quantities.get(bid.id), quote.targetQuantity) }));
+    const over = terms.find(term => term.bid.maxQuantity !== null && term.quantity > term.bid.maxQuantity);
+    if (over) throw capacityExceeded(`Xưởng “${over.bid.artisan.workshopName}” chỉ nhận tối đa ${over.bid.maxQuantity} sản phẩm.`);
     if (terms.some(term => term.price === 0n)) throw new ApiError(409, "INVALID_ALLOCATION_PRICE", "Giá phần hàng phải ít nhất 0,01 ₫. Hãy điều chỉnh số lượng chia cho từng xưởng.");
     checkBudget(quote, terms.reduce((sum, term) => sum + term.price, 0n));
+    return terms;
+}
+
+const capacityExceeded = message => new ApiError(409, "CAPACITY_EXCEEDED", message);
+
+/** Accept only bids that at least one split can cover within capacity and budget. */
+function checkSplittable(quote, bids) {
+    let rest = quote.targetQuantity - bids.length;
+    const cheapest = [...bids].sort((a, b) => Number(moneyCents(a.proposedPrice) - moneyCents(b.proposedPrice))).map(bid => {
+        const extra = Math.min(rest, (bid.maxQuantity ?? quote.targetQuantity) - 1);
+        rest -= extra;
+        return { bidId: bid.id, quantity: 1 + extra };
+    });
+    if (rest > 0) throw capacityExceeded("Số lượng các xưởng đã khai không đủ cho yêu cầu này. Hãy chọn thêm báo giá.");
+    const terms = allocationTerms({ ...quote, maxBudget: null }, bids, cheapest);
+    // Parts are rounded one by one, so another split can total less than this cheapest one. Reject only
+    // when none can fit: a rounded total is more than the exact total minus half a cent per bid.
+    // ponytail: within that margin this accepts without proof of a fitting split; propose/confirm stay strict.
+    const exactTimesQuantity = terms.reduce((sum, term) => sum + moneyCents(term.bid.proposedPrice) * BigInt(term.quantity), 0n);
+    if (quote.maxBudget !== null && 2n * exactTimesQuantity >= (2n * moneyCents(quote.maxBudget) + BigInt(bids.length)) * BigInt(quote.targetQuantity)) throw overBudget();
+}
+
+async function createAssignments(tx, quote, bids, allocations, { deliveryEstimateDate, acknowledgeLateDelivery }) {
+    const today = vietnamToday();
+    // The buyer agrees to the dates they saw; those were counted from an earlier day.
+    if (deliveryEstimateDate !== today) {
+        throw new ApiError(409, "QUOTE_CHANGED", "Ngày giao dự kiến đã thay đổi. Hãy kiểm tra ngày giao mới rồi xác nhận lại.");
+    }
+    const terms = allocationTerms(quote, bids, allocations)
+        .map(term => ({ ...term, delivery: expectedDeliveryDate(today, term.bid) }));
+    const late = terms.filter(term => daysLate(term.delivery, quote.deadline));
+    if (late.length && !acknowledgeLateDelivery) {
+        throw new ApiError(409, "LATE_DELIVERY_CONFIRMATION_REQUIRED",
+            "Có phần hàng dự kiến giao sau ngày cần hàng. Hãy xem ngày giao và xác nhận nếu vẫn đồng ý.", undefined, {
+                neededBy: quote.deadline.toISOString().slice(0, 10),
+                parts: late.map(term => ({ bidId: term.bid.id, workshopName: term.bid.artisan.workshopName,
+                    expectedDeliveryDate: term.delivery, daysLate: daysLate(term.delivery, quote.deadline) })),
+            });
+    }
     const assignments = [];
-    for (const { bid, quantity, price } of terms) {
-        assignments.push(await tx.orderAssignment.create({ data: { quotationRequestId: quote.id, artisanId: bid.artisanId, bidId: bid.id, allocatedQuantity: quantity, agreedPrice: decimalFromCents(price) } }));
+    for (const { bid, quantity, price, delivery } of terms) {
+        assignments.push(await tx.orderAssignment.create({ data: { quotationRequestId: quote.id, artisanId: bid.artisanId, bidId: bid.id, allocatedQuantity: quantity, agreedPrice: decimalFromCents(price), expectedDeliveryDate: new Date(delivery) } }));
     }
     return assignments;
 }
 
+const overBudget = () => new ApiError(409, "QUOTE_BUDGET_EXCEEDED", "Tổng tiền phân công vượt ngân sách tối đa của yêu cầu.");
+
 function checkBudget(quote, total) {
-    if (quote.maxBudget !== null && total > moneyCents(quote.maxBudget)) throw new ApiError(409, "QUOTE_BUDGET_EXCEEDED", "Tổng tiền phân công vượt ngân sách tối đa của yêu cầu.");
+    if (quote.maxBudget !== null && total > moneyCents(quote.maxBudget)) throw overBudget();
 }
 
-export function assignBids(userId, quoteId, allocations) {
-    return prisma.$transaction(async (tx) => {
+/** The admin's split is only a proposal; the buyer's confirmation creates the assignments. */
+export async function assignBids(userId, quoteId, allocations) {
+    let createdNotifications = [];
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
         if (!await activeUser(tx, userId, "ADMIN")) throw new Error("Admin is not active");
         const quote = await lockQuote(tx, quoteId);
         if (!quote || quote.status !== "BUYER_ACCEPTED") throw new Error("Quote not found or invalid state");
         if (quote.closureProposal) throw changedQuote();
         const existingCount = await tx.orderAssignment.count({ where: { quotationRequestId: quoteId } });
         if (existingCount > 0) throw new ApiError(409, "ALREADY_ASSIGNED", "Yêu cầu này đã được phân công cho các xưởng.");
-        const bids = await tx.bid.findMany({
-            where: { quotationRequestId: quoteId, status: "ACCEPTED" },
-        });
+        if (quote.allocationProposal) throw changedQuote();
+        const bids = await tx.bid.findMany({ where: { quotationRequestId: quoteId, status: "ACCEPTED" }, orderBy: bidOrder, include: acceptedBidWorkshop });
         if (!bids.length) throw new Error("Quote not found or invalid state");
         await lockEligibleWorkshops(tx, bids.map(row => row.artisanId));
-        await tx.quotationRequest.update({ where: { id: quoteId }, data: { revision: { increment: 1 } } });
-        return createAssignments(tx, quote, bids, allocations);
+        const terms = allocationTerms(quote, bids, allocations);
+        const today = vietnamToday();
+        const proposal = {
+            items: terms.map(({ bid, quantity, price }) => ({ bidId: bid.id, bidRevision: bid.revision, workshopName: bid.artisan.workshopName,
+                quantity, price: decimalFromCents(price), expectedDeliveryDate: expectedDeliveryDate(today, bid) })),
+            total: decimalFromCents(terms.reduce((sum, term) => sum + term.price, 0n)),
+        };
+        const updated = await tx.quotationRequest.update({ where: { id: quoteId }, data: { allocationProposal: proposal, revision: { increment: 1 } } });
+        await tx.auditLog.create({ data: { userId, action: "ALLOCATION_PROPOSED", targetTable: "quotation_requests", targetRecordId: quoteId,
+            metadata: { from: quote.status, to: updated.status, revision: updated.revision, total: proposal.total } } });
+        createdNotifications.push(await tx.notification.create({
+            data: { userId: quote.buyerId, title: "Ban quản lý đề xuất chia số lượng", message: quote.title, type: "ORDER_STATUS", linkUrl: quotePagePath(quoteId) },
+            select: notificationSelect,
+        }));
+        return proposal;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
 export async function advanceAssignment(userId, assignmentId, status, linkForQuote) {

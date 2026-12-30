@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setToken } from "../src/api/http.js";
 import { buyerQuoteView } from "../src/pages/wholesale/buyer.js";
+import { reloadedMessage } from "../src/pages/wholesale.page.js";
 import { findReferenceProduct, workshopReferences } from "../../backend/src/data/workshop-references.js";
 
 class Element extends EventTarget {
@@ -29,6 +30,7 @@ class Element extends EventTarget {
   removeAttribute(name) { delete this[name]; }
   closest() { return this; }
   after() {}
+  before(...nodes) { (this.previous ??= []).push(...nodes); }
   querySelectorAll(selector) {
     return selector === 'input[type="checkbox"]'
       ? this.children.flatMap(child => child.children.filter(node => node.type === "checkbox"))
@@ -89,6 +91,7 @@ async function mountQuote(t, quote, mutate = () => Response.json({ data: quote }
         ["[data-workshop-selection]", new Element("p")],
         [".quote-selected-workshops", new Element("ul")],
         ["[data-workshop-options]", new Element("div")],
+        ['button[type="submit"]', new Element("button")],
       ]);
       const querySelector = node.querySelector.bind(node);
       node.querySelector = selector => slots.get(selector) || querySelector(selector);
@@ -131,7 +134,7 @@ test("saving draft details sends the required fields and uses the revision retur
   const editor = quote.forms.get("Lưu thông tin yêu cầu");
   assert.ok(editor, "the draft has a details editor");
   assert.deepEqual([...editor.fields.values()].map(field => field.value).sort(),
-    ["2099-06-12", "40000.25", "8", "Khăn lụa", "LUA_SATIN", "Màu xanh"].sort());
+    ["2099-06-12", "", "40000.25", "8", "Khăn lụa", "LUA_SATIN", "Màu xanh"].sort());
   editor.edit("specifications", "  Viền đỏ  ");
   editor.edit("maxBudget", "");
   editor.edit("preferredWeaveType", "");
@@ -152,7 +155,7 @@ test("saving draft details sends the required fields and uses the revision retur
   await dispatch.action();
   assert.deepEqual(quote.calls, [
     { path: "/api/wholesale/quotes/buyer-quote", method: "PATCH", body: {
-      title: "Khăn lụa", specifications: "Viền đỏ", deadline: "2099-06-12",
+      title: "Khăn lụa", specifications: "Viền đỏ", deadline: "2099-06-12", bidDeadline: null,
       targetQuantity: 8, maxBudget: null, preferredWeaveType: null, expectedVersion: 7,
     } },
     { path: "/api/wholesale/quotes/buyer-quote/request-dispatch", method: "POST", body: { expectedVersion: 12 } },
@@ -173,6 +176,21 @@ test("an edit conflict preserves the input and keeps both send actions blocked",
   assert.equal(quote.action("Gửi xưởng có sản phẩm cùng loại lụa").action(), false);
   assert.equal(quote.action("Gửi Ban quản lý điều phối").action(), false);
   assert.equal(quote.calls.length, 1);
+});
+
+test("a QUOTE_CHANGED refusal is not followed by a request to reload the reloaded page", async t => {
+  const message = "Ngày giao dự kiến đã thay đổi. Hãy kiểm tra ngày giao mới rồi xác nhận lại.";
+  const quote = await mountQuote(t, draft, () => Response.json({
+    error: { code: "QUOTE_CHANGED", message },
+  }, { status: 409 }));
+  await assert.rejects(quote.action("Gửi Ban quản lý điều phối").action(), error => error.message === message);
+});
+
+test("after an automatic reload the buyer is told to check, not to reload again (#72)", () => {
+  const stale = { code: "QUOTE_CHANGED", message: "Yêu cầu đã thay đổi. Hãy tải lại để kiểm tra trước khi tiếp tục." };
+  assert.equal(reloadedMessage(stale), "Yêu cầu đã thay đổi. Hãy kiểm tra thông tin mới cập nhật trước khi tiếp tục.");
+  const dated = "Ngày giao dự kiến đã thay đổi. Hãy kiểm tra ngày giao mới rồi xác nhận lại.";
+  assert.equal(reloadedMessage({ code: "QUOTE_CHANGED", message: dated }), dated);
 });
 
 test("a saved details edit leaves unsaved attachments blocking both send actions", async t => {
@@ -250,6 +268,36 @@ test("buyers can respond to an accepted quote's closure proposal before assignme
   assert.deepEqual(quote.calls, [false, true].map(approve => ({
     path: "/api/wholesale/quotes/buyer-quote/closure-response", method: "POST", body: { expectedVersion: 7, approve },
   })));
+});
+
+test("buyers can cancel chosen workshops until they are assigned", async t => {
+  const proposal = { total: "40000.00", items: [{ bidId: "bid-1", workshopName: "Xưởng Nha Xá",
+    quantity: 8, price: "40000.00", expectedDeliveryDate: "2099-01-06" }] };
+  for (const [name, allocationProposal] of [["waiting or declined", null], ["pending proposal", proposal]]) {
+    await t.test(name, async t => {
+      const quote = await mountQuote(t, { ...draft, status: "BUYER_ACCEPTED", allocationProposal });
+      const cancel = quote.action("Hủy yêu cầu");
+      assert.match(cancel.options.confirm.message, /tạo yêu cầu mới/);
+      await cancel.action();
+      assert.deepEqual(quote.calls, [{
+        path: "/api/wholesale/quotes/buyer-quote/cancel", method: "POST", body: { expectedVersion: 7 },
+      }]);
+    });
+  }
+  await t.test("assigned", async t => {
+    const quote = await mountQuote(t, { ...draft, status: "BUYER_ACCEPTED",
+      assignments: [{ artisan: { workshopName: "Xưởng Nha Xá" }, allocatedQuantity: 8, agreedPrice: "50000" }] });
+    assert.equal(quote.action("Hủy yêu cầu"), undefined);
+  });
+});
+
+test("delivery estimates are counted from the server date, not the browser clock", async t => {
+  const quote = await mountQuote(t, { ...draft, status: "ARTISANS_BIDDING", deliveryEstimateDate: "2099-01-01",
+    bids: [{ id: "bid-1", status: "SUBMITTED", revision: 0, proposedPrice: "40000", proposedCompletionDays: 5,
+      artisan: { workshopName: "Xưởng Nha Xá" } }] });
+  const preview = quote.forms.get("Chốt báo giá").node.querySelector('button[type="submit"]').previous
+    .find(node => node.className === "quote-allocation-preview");
+  assert.match(preview.previous[0].textContent, /Giao dự kiến nếu chốt hôm nay · 6 thg 1, 2099/);
 });
 
 test("an accepted quote with an assignment does not offer a closure response", async t => {

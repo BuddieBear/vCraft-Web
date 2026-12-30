@@ -1,3 +1,5 @@
+import { visitorText } from "../data/visitor-status.js";
+
 const messages = {
   pending: ["Hồ sơ chờ xác minh", "Ban quản lý làng nghề Nha Xá đang xác minh hồ sơ. Bạn vẫn có thể hoàn thiện hồ sơ và chứng nhận. Quyền đăng sản phẩm công khai và chào giá sỉ sẽ mở sau khi xưởng được duyệt."],
   rejected: ["Hồ sơ bị từ chối", "Hãy chỉnh sửa hồ sơ hoặc bổ sung chứng nhận, sau đó nộp lại để Ban quản lý xác minh."],
@@ -45,7 +47,7 @@ export function renderWorkshopStatusBanner(workshop) {
   const heading = document.createElement("h2");
   heading.textContent = title;
   const description = document.createElement("p");
-  description.textContent = message || (workshop.isOpenForVisitors ? "Đang đón khách tham quan" : "Tạm đóng đón khách");
+  description.textContent = message || visitorText(workshop);
   banner.append(heading, description);
   if (tone === "rejected" && rejectionReason) {
     const reason = document.createElement("p");

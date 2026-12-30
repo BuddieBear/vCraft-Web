@@ -14,6 +14,7 @@ export const editDraft = mutation("EDIT");
 export const cancelQuote = mutation("CANCEL");
 export const closureResponse = mutation("RESPOND");
 export const intervene = mutation("INTERVENE");
+export const allocationResponse = mutation("ALLOCATE");
 
 export async function buyerQuotes(req, res) {
     res.set("Cache-Control", "private, no-store").json(await buyerQuotePage(req.user.id, filters(req)));

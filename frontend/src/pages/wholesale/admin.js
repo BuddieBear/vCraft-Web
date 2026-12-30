@@ -1,9 +1,10 @@
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { batchStatusLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
-import { allocationPreview, bidText, card, createAllocationMeter, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, renderBidBadges, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
+import { allocationPreview, bidTerms, bidText, capacityMessage, card, createAllocationMeter, deliveryText, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, renderBidBadges, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
 import { confirmAction, formatPrice } from "../../components/ui.js";
 import { formatDateTimeVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
+import { shownStartDate } from "../../components/public-lots.js";
 import { imageGallery, quoteImageAudience } from "./images.js";
 
 const quoteListUpdate = { refresh: ["admin-quotes"] };
@@ -50,7 +51,7 @@ function appendDetailList(target, title, entries, emptyMessage, render) {
 
 function renderAssignmentDetail(target, assignment) {
   const quantity = formatNumberVN(assignment.allocatedQuantity);
-  target.append(paragraph(`${workshopName(assignment)} · ${quantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}`));
+  target.append(paragraph(`${workshopName(assignment)} · ${quantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}${deliveryText(assignment)}`));
   const batches = assignment.batches ?? [];
   if (!batches.length) {
     target.append(paragraph("Chưa tạo lô sản xuất."));
@@ -62,8 +63,9 @@ function renderAssignmentDetail(target, assignment) {
     const quantity = formatNumberVN(batch.totalQuantity);
     const logs = formatNumberVN(batch._count.logs);
     item.append(paragraph(`${batch.batchCode} · ${batchStatusLabel(batch.status)} · ${quantity} sản phẩm · ${logs} mục nhật ký`));
+    const startedAt = shownStartDate(batch);
     const dates = [
-      batch.startedAt && "Bắt đầu " + formatDateTimeVN(batch.startedAt),
+      startedAt && "Bắt đầu " + formatDateTimeVN(startedAt),
       batch.completedAt && "Hoàn thành " + formatDateTimeVN(batch.completedAt),
     ].filter(Boolean);
     if (dates.length) item.append(paragraph(dates.join(" · ")));
@@ -104,6 +106,7 @@ function renderQuoteDetails(details, quote, form, signal) {
   appendDetail(metadata, "Người mua", quote.buyer?.fullName || "—");
   appendDetail(metadata, "Quy cách", quote.specifications);
   appendDetail(metadata, "Ngày cần hàng", formatUtcDateVN(quote.deadline));
+  if (quote.bidDeadline) appendDetail(metadata, "Hạn nhận báo giá", formatUtcDateVN(quote.bidDeadline));
   if (quote.maxBudget != null) appendDetail(metadata, "Ngân sách tối đa", formatPrice(quote.maxBudget));
   if (quote.targetArtisan) appendDetail(metadata, "Xưởng được yêu cầu", quote.targetArtisan.workshopName);
   if (quote.closureProposal?.reason) appendDetail(metadata, "Lý do đề nghị đóng", quote.closureProposal.reason);
@@ -121,7 +124,7 @@ function renderQuoteDetails(details, quote, form, signal) {
     const availability = bid.available === false ? " · Xưởng không còn nhận đơn mới" : "";
     const badges = renderBidBadges(bid, bidHighlights);
     if (badges) item.append(badges);
-    item.append(paragraph(`${bidText(bid)} · ${wholesaleStatusLabel(bid.status)} · Lần sửa ${bid.revision}${availability}`));
+    item.append(paragraph(`${bidText(bid)} · ${wholesaleStatusLabel(bid.status)} · Lần sửa ${bid.revision}${availability}`), paragraph(bidTerms(bid)));
     if (bid.note) {
       const note = paragraph(bid.note);
       note.className = "quote-notes";
@@ -187,7 +190,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     if (quote.assignments.length) {
       panel.append(paragraph("Đã phân công cho " + quote.assignments.length + " xưởng."));
       for (const assignment of quote.assignments) {
-        panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}`));
+        panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)} · ${wholesaleStatusLabel(assignment.status)}${deliveryText(assignment)}`));
       }
       continue;
     }
@@ -206,18 +209,17 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       panel.append(paragraph("Chưa thể phân công vì có xưởng không còn nhận đơn mới."));
       continue;
     }
-    let sumErrorField;
-    const allocate = form("", "Lưu phân công", async values => {
-      const allocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(values.get(bid.id)) }));
-      const exceeded = allocations.find(({ bidId, quantity }) => {
-        const bid = bids.find(entry => entry.id === bidId);
-        return bid?.maxCapacity != null && quantity > bid.maxCapacity;
-      });
-      if (exceeded) {
-        const bid = bids.find(entry => entry.id === exceeded.bidId);
-        const message = `${workshopName(bid)} chỉ nhận tối đa ${bid.maxCapacity} sản phẩm.`;
-        throw Object.assign(new Error(message), { fields: [{ name: bid.id, message }] });
+    if (quote.allocationProposal) {
+      panel.append(paragraph("Đang chờ người mua xác nhận đề xuất chia số lượng."));
+      for (const item of quote.allocationProposal.items) {
+        panel.append(paragraph(`${item.workshopName} · ${item.quantity} sản phẩm · ${formatPrice(item.price)} · giao dự kiến ${formatUtcDateVN(item.expectedDeliveryDate)}`));
       }
+      panel.append(paragraph("Tổng tiền · " + formatPrice(quote.allocationProposal.total)));
+      continue;
+    }
+    let sumErrorField;
+    const allocate = form("", "Gửi đề xuất cho người mua", async values => {
+      const allocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(values.get(bid.id)) }));
       if (allocations.reduce((total, allocation) => total + allocation.quantity, 0) !== quote.targetQuantity) {
         sumErrorField = allocate.elements.namedItem(bids[0]?.id);
         const message = `Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.`;
@@ -225,7 +227,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       }
       if (!allocationPreview(preview, quote, bids, allocations)) throw new Error(preview.textContent);
       await write("/wholesale/quotes/" + quote.id + "/assignments", { allocations });
-      return quoteListUpdate;
+      return { ...quoteListUpdate, message: "Đã gửi đề xuất cho người mua xác nhận." };
     }, { primary: true });
     for (const bid of bids) {
       const label = document.createElement("label");
@@ -233,11 +235,12 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       input.type = "number";
       input.name = bid.id;
       input.min = 1;
-       input.max = bid.maxCapacity != null ? Math.min(quote.targetQuantity, bid.maxCapacity) : quote.targetQuantity;
+       input.max = Math.min(quote.targetQuantity, bid.maxQuantity ?? quote.targetQuantity);
        input.step = "1";
       input.required = true;
       if (bids.length === 1) input.value = quote.targetQuantity;
-      label.append(bidText(bid) + " · Số lượng", input);
+      if (bid.maxQuantity != null) input.dataset.maxMessage = capacityMessage(bid);
+      label.append(bidText(bid) + " · " + bidTerms(bid) + " · Số lượng", input);
       allocate.prepend(label);
     }
     const meter = createAllocationMeter();

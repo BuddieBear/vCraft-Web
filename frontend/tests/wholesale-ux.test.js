@@ -158,21 +158,21 @@ test("routing never falls back to a broader audience by accident", async () => {
   }
 });
 
-test("allocation preview enforces workshop maxCapacity individually and in combination", () => {
+test("allocation preview enforces workshop maxQuantity individually and in combination", () => {
   const output = {};
   const quote = { targetQuantity: 5000, maxBudget: null };
   const bids = [
-    { id: "a", proposedPrice: "200000000", maxCapacity: 3000, artisan: { workshopName: "Hộ A" } },
-    { id: "b", proposedPrice: "210000000", maxCapacity: 2500, artisan: { workshopName: "Hộ B" } },
+    { id: "a", proposedPrice: "200000000", maxQuantity: 3000, artisan: { workshopName: "Hộ A" } },
+    { id: "b", proposedPrice: "210000000", maxQuantity: 2500, artisan: { workshopName: "Hộ B" } },
   ];
   assert.equal(allocationPreview(output, quote, bids, [{ bidId: "a", quantity: 5000 }]), false);
-  assert.match(output.textContent, /Hộ A.*tối đa 3000/);
+  assert.match(output.textContent, /Hộ A.*tối đa 3\.000/);
 
   assert.equal(allocationPreview(output, quote, bids, [
     { bidId: "a", quantity: 3500 },
     { bidId: "b", quantity: 1500 },
   ]), false);
-  assert.match(output.textContent, /Hộ A.*tối đa 3000/);
+  assert.match(output.textContent, /Hộ A.*tối đa 3\.000/);
 
   assert.equal(allocationPreview(output, quote, bids, [
     { bidId: "a", quantity: 3000 },

@@ -64,8 +64,8 @@ test("B4: bid highlights pick lowest price and fastest delivery without false po
 test("B4: allocation meter computes exact, partial, excess, and over-capacity states", () => {
   const quote = { targetQuantity: 5000 };
   const bids = [
-    { id: "a", maxCapacity: 3000, artisan: { workshopName: "Hộ A" } },
-    { id: "b", maxCapacity: 2500, artisan: { workshopName: "Hộ B" } },
+    { id: "a", maxQuantity: 3000, artisan: { workshopName: "Hộ A" } },
+    { id: "b", maxQuantity: 2500, artisan: { workshopName: "Hộ B" } },
   ];
   assert.equal(summarizeAllocationMeter(quote, bids, []).state, "empty");
 

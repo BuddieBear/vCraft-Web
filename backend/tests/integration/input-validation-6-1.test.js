@@ -107,11 +107,11 @@ test("Task 6.1 synchronizes boundary validation across auth, workshop, wholesale
         assert.equal(quote.status, 201, JSON.stringify(quote.json));
         for (const proposedPrice of [0, -1, "abc", "1e2", "10000000000.00"]) {
             assertValidation(await request(`/wholesale/quotes/${quote.json.data.id}/bids`, {
-                method: "POST", token: artisan, body: { proposedPrice, proposedCompletionDays: 3 },
+                method: "POST", token: artisan, body: { proposedPrice, proposedCompletionDays: 3, maxQuantity: 5, earliestStartDate: vietnamToday() },
             }), "proposedPrice", bidPriceError);
         }
         assertValidation(await request(`/wholesale/quotes/${quote.json.data.id}/bids`, {
-            method: "POST", token: artisan, body: { proposedPrice: "100.00", proposedCompletionDays: 1.5 },
+            method: "POST", token: artisan, body: { proposedPrice: "100.00", proposedCompletionDays: 1.5, maxQuantity: 5, earliestStartDate: vietnamToday() },
         }), "proposedCompletionDays");
 
         const product = await prisma.product.findFirstOrThrow({ where: { artisanId: artisanRecord.id }, include: { category: true } });

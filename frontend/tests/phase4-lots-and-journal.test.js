@@ -554,19 +554,29 @@ test("standalone renderBatch shows allocated count, blocks cancel when allocated
 
     const editForm = forms.find(item => item.label === "Lưu số lượng");
     assert.ok(editForm.fields.has("reason"));
+    // A finished lot can only shrink (#69): the field says so and a raise sends nothing.
+    assert.equal(editForm.fields.get("totalQuantity").max, "8");
+    assert.match(editForm.node.innerHTML, /Lô đã hoàn thành chỉ giảm được số lượng, tối đa 8\./);
+    const sent = calls.length;
+    const raise = new FormData();
+    raise.set("totalQuantity", "9");
+    raise.set("reason", "Đính chính số lượng kiểm đếm thực tế");
+    await assert.rejects(editForm.submit(raise), /không tăng được số lượng/);
+    assert.equal(calls.length, sent);
+
     const shortReason = new FormData();
-    shortReason.set("totalQuantity", "9");
+    shortReason.set("totalQuantity", "7");
     shortReason.set("reason", "ngắn");
     await assert.rejects(editForm.submit(shortReason), /5 đến 500 ký tự/);
 
     const goodEdit = new FormData();
-    goodEdit.set("totalQuantity", "9");
+    goodEdit.set("totalQuantity", "7");
     goodEdit.set("reason", "Đính chính số lượng kiểm đếm thực tế");
     await editForm.submit(goodEdit);
     assert.deepEqual(calls.at(-1), {
       url: "/api/traceability/batches/b-done",
       method: "PATCH",
-      body: { totalQuantity: 9, reason: "Đính chính số lượng kiểm đếm thực tế" },
+      body: { totalQuantity: 7, reason: "Đính chính số lượng kiểm đếm thực tế" },
     });
 
     const cancelForm = forms.find(item => item.label === "Hủy lô");
@@ -620,6 +630,35 @@ test("standalone renderBatch shows allocated count, blocks cancel when allocated
     assert.equal(forms.some(item => item.label === "Lưu số lượng"), false);
     assert.equal(buttons.some(item => item.label === "Hủy lô nhập sai"), true);
     assert.equal(buttons.some(item => item.label === "Xác nhận hủy lô"), true);
+  }
+});
+
+test("completing a lot asks first and states the quantity; going back sends nothing (#69)", async t => {
+  const { body } = setupDom(t);
+  let answer, message;
+  const append = body.append.bind(body);
+  body.append = node => {
+    append(node);
+    node.showModal = () => { node.open = true; };
+    node.close = () => { node.open = false; };
+    message = node.querySelector(".confirm-dialog-message").textContent;
+    queueMicrotask(() => node.querySelector(answer).dispatchEvent(new Event("click")));
+  };
+  for (const orderAssignmentId of [null, "assign-1"]) {
+    const forms = [];
+    renderBatch(new MockElement("div"), {
+      id: "b", batchCode: "NX-7", totalQuantity: 4, orderAssignmentId, status: "IN_PROGRESS", productionSteps: ["Dệt lụa"],
+      logs: [{ id: "l1", stageTitle: "Dệt lụa", description: "Xong", loggedAt: "2026-01-01T00:00:00.000Z", evidenceImageUrls: [], revision: 1 }],
+    }, { button: () => new MockElement("button"), form: createFormFactory(forms) }, false);
+    const complete = forms.find(item => item.label === "Hoàn thành lô");
+    const trigger = new MockElement("button");
+    answer = ".button-outline";
+    // The form sends only what prepare accepts.
+    assert.equal(await complete.options.prepare(new FormData(), trigger), false);
+    assert.equal(message, "Số lượng 4 sẽ không tăng được sau khi hoàn thành.");
+    assert.equal(document.activeElement, trigger);
+    answer = ".button-warning";
+    assert.equal(await complete.options.prepare(new FormData(), trigger), true);
   }
 });
 

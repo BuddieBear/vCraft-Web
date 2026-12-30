@@ -8,6 +8,7 @@ function toProductSummary(product) {
         saleUnit: product.saleUnit,
         weaveType: product.weaveType ?? null,
         stockQuantity: product.stockQuantity,
+        buyableQuantity: product.buyableQuantity,
         isUniquePiece: product.isUniquePiece,
         averageRating: product.averageRating.toString(),
         totalReviews: product.totalReviews,

@@ -4,6 +4,7 @@ import test from "node:test";
 import { app } from "../../src/app.js";
 import { prisma } from "../../src/database/prisma.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { coveredLot, evidenceImage } from "../lot-fixtures.js";
 
 const recipient = {
     recipientName: "Khách kiểm thử", recipientPhone: "0912345678",
@@ -39,12 +40,14 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         buyers.push(created.json.data.id);
         return login(email, password);
     }
-    async function product(workshop, name, price, stockQuantity) {
+    async function product(workshop, name, price, stockQuantity, covered = stockQuantity) {
         const item = await prisma.product.create({ data: {
             artisanId: workshop.id, name, slug: "retail-qa19-" + suffix + "-" + fixtures.length,
             price, stockQuantity, isPublished: true,
         } });
         fixtures.push(item.id);
+        // Retail buying needs stock that a completed lot covers.
+        if (covered) await coveredLot(prisma, item.id, covered);
         return item;
     }
 
@@ -75,21 +78,24 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         ]);
         const a = await product(workshopA, "Khăn lụa QA", "101.25", 5);
         const b = await product(workshopB, "Hộp lụa QA", "202.10", 5);
-        const traced = await product(workshopA, "Lụa truy xuất", "10", 4);
+        const traced = await product(workshopA, "Lụa truy xuất", "10", 4, 0);
         for (const number of [1, 2]) {
             const batch = expectStatus(await call("/traceability/batches", {
                 token: artisanA, body: { productId: traced.id, batchCode: "LOT-" + suffix + number, totalQuantity: 1 },
             }), 201);
             for (let stepOrder = 1; stepOrder <= batch.productionSteps.length; stepOrder++) {
                 expectStatus(await call("/traceability/batches/" + batch.id + "/logs", {
-                    token: artisanA, body: { stepOrder, stageTitle: "Bước " + stepOrder, description: "Lô " + number },
+                    token: artisanA, body: { stepOrder, stageTitle: "Bước " + stepOrder, description: "Lô " + number,
+                        evidenceImageUrls: stepOrder === 1 ? [await evidenceImage(batch.id)] : [] },
                 }), 201);
             }
             expectStatus(await call("/traceability/batches/" + batch.id + "/complete", { token: artisanA, method: "POST" }), 200);
         }
         const lotBuyer = await buyer("lots");
-        expectStatus(await set(lotBuyer, traced, 3), 200);
-        const split = expectStatus(await checkout(lotBuyer, [checked(traced, 3)]), 201);
+        // Stock is 4 but the two completed lots cover only 2.
+        expectStatus(await set(lotBuyer, traced, 3), 409, "INSUFFICIENT_STOCK");
+        expectStatus(await set(lotBuyer, traced, 2), 200);
+        const split = expectStatus(await checkout(lotBuyer, [checked(traced, 2)]), 201);
         const lotPath = "/traceability/purchased/LOT-" + suffix + "1";
         assert.deepEqual(split.items[0].lots.map(lot => lot.quantity), [1, 1]);
         expectStatus(await call(lotPath, { token: lotBuyer }), 200);

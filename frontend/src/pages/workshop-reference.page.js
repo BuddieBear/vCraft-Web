@@ -9,6 +9,9 @@ import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { foldVietnamese } from "../data/formatters.js";
+import { visitorText } from "../data/visitor-status.js";
+import { locationNote } from "../data/location-note.js";
+import { appendLocationNote } from "../components/location-note.js";
 
 export const workshopLogoExtensions = new Map([
   ["mon-silk", "svg"],
@@ -121,7 +124,8 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     <article class="trade-card reference-showroom" hidden>
       <dl>
         <div><dt>Địa chỉ tại làng nghề</dt><dd data-address></dd></div>
-        <div><dt>Giờ làm việc</dt><dd data-hours></dd></div>
+        <div><dt>Đón khách</dt><dd data-visitors></dd></div>
+        <div><dt>Giờ liên hệ</dt><dd data-hours></dd></div>
         <div><dt>Điểm đến</dt><dd data-position></dd></div>
         <div><dt>Nguồn thông tin</dt><dd data-source></dd></div>
       </dl>
@@ -159,13 +163,12 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     setWorkshopLogo(logoImage, slug, logoFrame);
     if (logoFrame) logoFrame.hidden = !workshopLogoExtensions.has(slug);
     info.querySelector("[data-address]").textContent = locationInfo.address;
+    info.querySelector("[data-visitors]").textContent = visitorText(workshop);
     info.querySelector("[data-hours]").textContent = [
-      locationInfo.workingHours || "Chưa xác minh được giờ làm việc. Vui lòng xác nhận trước khi đến.",
+      locationInfo.workingHours || "Chưa công bố giờ liên hệ. Vui lòng xác nhận trước khi đến.",
       locationInfo.workingHoursNote,
     ].filter(Boolean).join(". ");
-    info.querySelector("[data-position]").textContent = locationInfo.areaPoint
-      ? "Ghim khu vực theo hồ sơ công khai. Xác nhận địa điểm cụ thể trước khi đi."
-      : Number.isFinite(locationInfo.latitude) ? "Có ghim trên bản đồ làng nghề." : "Chưa có tọa độ công khai.";
+    appendLocationNote(info.querySelector("[data-position]"), locationNote(locationInfo, Number.isFinite(locationInfo.latitude)));
     info.querySelector("[data-source]").textContent = locationInfo.source
       ? new URL(locationInfo.source).hostname.replace(/^www\./, "") : "Chưa công bố";
     const contact = info.querySelector("[data-contact]");

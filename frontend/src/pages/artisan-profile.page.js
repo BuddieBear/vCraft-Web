@@ -10,25 +10,15 @@ import { workshopCover } from "../components/workshop-cover.js";
 import { renderWorkshopProductCard, wholesaleQuoteHref } from "../components/workshop-product-card.js";
 import { icon } from "../components/ui.js";
 import { foldVietnamese } from "../data/formatters.js";
-
-function namesMatch(left, right) {
-  const a = foldVietnamese(left);
-  const b = foldVietnamese(right);
-  if (!a || !b) return false;
-  if (a === b) return true;
-  const shorter = Math.min(a.length, b.length);
-  return shorter >= 6 && (a.includes(b) || b.includes(a));
-}
+import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
 
 function mergeUnifiedWorkshops(storefrontList = [], referenceList = []) {
   const merged = [];
   const usedRefs = new Set();
 
   for (const db of storefrontList) {
-    const matchIndex = referenceList.findIndex((ref, idx) => !usedRefs.has(idx) && (
-      (ref.verifiedAccountId && ref.verifiedAccountId === db.id)
-      || namesMatch(db.workshopName, ref.name)
-    ));
+    // Linked only by the explicit verifiedAccountId, never by a similar name.
+    const matchIndex = referenceList.findIndex((ref, idx) => !usedRefs.has(idx) && ref.verifiedAccountId === db.id);
     const ref = matchIndex >= 0 ? referenceList[matchIndex] : null;
     if (matchIndex >= 0) usedRefs.add(matchIndex);
     merged.push({
@@ -90,6 +80,7 @@ function buildWorkshopCoverFrame(workshop) {
   frame.append(cover);
   return frame;
 }
+import { visitorText } from "../data/visitor-status.js";
 
 export function renderArtisans(container, referenceSlug, routeWorkshopId) {
   if (referenceSlug) return mountReferenceShowroom(container, referenceSlug);
@@ -158,6 +149,13 @@ export function renderArtisans(container, referenceSlug, routeWorkshopId) {
         body.append(sub);
       }
 
+      const badge = document.createElement("span");
+      badge.className = "workshop-scope-badge" + (workshop.hasLiveAccount ? " is-verified" : "");
+      badge.textContent = workshop.hasLiveAccount ? "Xưởng đã xác minh trên vCraft" : "Cơ sở tham khảo, chưa xác minh tài khoản";
+      const visitors = document.createElement("p");
+      visitors.textContent = visitorText(workshop.db || workshop.ref);
+      body.append(badge, visitors);
+
       const action = document.createElement("span");
       action.className = "workshop-directory-cta";
       action.textContent = "Xem giới thiệu & mặt hàng";
@@ -175,18 +173,19 @@ export function renderArtisans(container, referenceSlug, routeWorkshopId) {
     const { signal, isCurrent } = requests.next();
     statusEl.textContent = "Đang tải danh sách xưởng…";
     gridContainer.replaceChildren(createSkeleton("card-list", { count: 6 }));
+    // Verified workshops never wait on the reference list, and a failed reference list does not hide them.
+    const references = request("/artisans/reference", { signal }).then(res => res.data, () => null);
     try {
-      const [dbRes, refRes] = await Promise.all([
-        request("/artisans?storefront=true&limit=100", { signal }).catch(() => ({ data: [] })),
-        request("/artisans/reference", { signal }).catch(() => ({ data: [] })),
-      ]);
+      const registered = await loadRegisteredWorkshops(signal);
       if (!isCurrent()) return;
-      const workshops = mergeUnifiedWorkshops(
-        Array.isArray(dbRes?.data) ? dbRes.data : [],
-        Array.isArray(refRes?.data) ? refRes.data : [],
-      );
-      renderDirectory(workshops);
-      statusEl.textContent = "";
+      if (registered.length) {
+        renderDirectory(mergeUnifiedWorkshops(registered));
+        statusEl.textContent = "";
+      }
+      const listed = await references;
+      if (!isCurrent()) return;
+      renderDirectory(mergeUnifiedWorkshops(registered, listed ?? []));
+      statusEl.textContent = listed ? "" : "Chưa tải được danh sách cơ sở tham khảo. Tải lại trang để thử lại.";
     } catch (error) {
       if (!isCurrent()) return;
       statusEl.textContent = "";
@@ -239,10 +238,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     if (!isCurrent()) return;
 
     const refList = Array.isArray(refListRes?.data) ? refListRes.data : [];
-    const matchedRef = refList.find(ref =>
-      (ref.verifiedAccountId && ref.verifiedAccountId === workshop.id)
-      || namesMatch(workshop.workshopName, ref.name),
-    );
+    const matchedRef = refList.find(ref => ref.verifiedAccountId === workshop.id);
     const refDetailRes = matchedRef
       ? await request(`/artisans/reference/${encodeURIComponent(matchedRef.slug)}`, { signal }).catch(() => null)
       : null;
@@ -254,7 +250,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
     const article = container.querySelector("article");
     article.querySelector("[data-workshop-cover]").replaceChildren(workshopCover(workshop));
     article.querySelector(".workshop-address").textContent = workshop.address;
-    article.querySelector(".workshop-hours").textContent = visitorStatus(workshop);
+    article.querySelector(".workshop-hours").textContent = visitorText(workshop);
     article.querySelector(".workshop-title").textContent = workshop.artisanTitle || "";
     if (workshop.experienceYears != null) {
       const experience = article.querySelector(".workshop-experience");
@@ -342,9 +338,4 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
       actions: [{ label: "Về danh sách xưởng", href: sitePaths.artisans }],
     }));
   }
-}
-
-function visitorStatus(workshop) {
-  if (!workshop.isOpenForVisitors) return "Chưa mở cửa tham quan";
-  return workshop.openingHours ? "Đón khách · " + workshop.openingHours : "Đón khách tham quan";
 }

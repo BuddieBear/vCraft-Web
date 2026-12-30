@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderPublicTimeline } from "../src/components/public-lots.js";
 import { qrTargetWarning } from "../src/data/qr-target.js";
+import { addGuestCartItem, loweredMessage, readGuestCart, setGuestCartItemQuantity } from "../src/data/guest-cart.js";
 import { renderBatchPage } from "../../backend/src/presenters/traceability.presenter.js";
 
 test("QR target warning covers loopback and private addresses only (#77)", () => {
@@ -39,6 +40,11 @@ test("a start date later than a stage is left out of the public journal, not rew
   assert.equal(batch.startedAt, "2031-12-20T00:00:00.000Z");
 });
 
+test("a lowered quantity is explained by the journal or by the stock, whichever set the limit (#69)", () => {
+  assert.equal(loweredMessage(6, 10, "mét"), "Đã giảm còn 6 vì chỉ 6 mét có nhật ký sản xuất.");
+  assert.equal(loweredMessage(6, 6, "mét"), "Đã giảm còn 6 vì kho chỉ còn 6 mét.");
+});
+
 test("only the workshop is told not to print labels for an unreachable address (#77)", t => {
   const previous = process.env.QR_BASE_URL;
   process.env.QR_BASE_URL = "http://localhost:3000/trace";
@@ -58,4 +64,16 @@ test("the public journal says when a stage was entered after the Vietnam day it 
   assert.match(sameDay, /Ghi vào nhật ký ngày/);
   assert.doesNotMatch(sameDay, /khai bổ sung/);
   assert.match(render("2032-01-01T17:30:00.000Z"), /khai bổ sung sau ngày làm/); // 00:30 ngày 02/01
+});
+
+test("the guest cart stops at the quantity covered by completed lots (#69)", () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) };
+  const product = { id: "p", name: "Lụa", price: "100", stockQuantity: 10, buyableQuantity: 6 };
+  assert.throws(() => addGuestCartItem({ ...product, buyableQuantity: 0 }, storage), /Chưa có nhật ký sản xuất, chưa mở bán/);
+  assert.throws(() => addGuestCartItem(product, storage, 7), /chỉ còn 6 có nhật ký sản xuất/);
+  addGuestCartItem(product, storage, 6);
+  assert.throws(() => setGuestCartItemQuantity("p", 7, storage), /chỉ còn 6/);
+  setGuestCartItemQuantity("p", 2, storage);
+  assert.equal(readGuestCart(storage)[0].quantity, 2);
 });

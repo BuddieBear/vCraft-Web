@@ -2,7 +2,7 @@ import { isPersistenceConflict } from "../database/prisma.js";
 import { ZodError } from "zod";
 import { ApiError } from "./api-error.js";
 import multer from "multer";
-import { accountPhoneError, bidPriceError, productPricingError, quoteBudgetError, quoteDeadlineError, recipientPhoneError, slugError,
+import { accountPhoneError, bidCapacityError, bidDeadlineError, bidPriceError, bidStartDateError, declineReasonError, productPricingError, quoteBudgetError, quoteDeadlineError, recipientPhoneError, slugError,
     usernameError, vietnamLatitudeError, vietnamLongitudeError } from "../../../frontend/src/data/input-values.js";
 import { passwordMaxError, passwordMinError } from "../../../frontend/src/data/password-policy.js";
 
@@ -34,6 +34,12 @@ function validationFields(issues) {
         if (name === "phone") message = accountPhoneError;
         if (name === "recipientPhone") message = recipientPhoneError;
         if (name === "deadline") message = quoteDeadlineError;
+        if (name === "bidDeadline") message = bidDeadlineError;
+        if (name === "maxQuantity") message = bidCapacityError;
+        if (name === "earliestStartDate") message = bidStartDateError;
+        if (name === "reason" && issue.code === "custom") message = declineReasonError;
+        if (name === "basis") message = "Ghi căn cứ duyệt từ 5 đến 500 ký tự: Ban quản lý đã kiểm tra những gì.";
+        if (name === "exceptionReason") message = "Ghi lý do ngoại lệ từ 5 đến 500 ký tự.";
         if (name === "latitude") message = vietnamLatitudeError;
         if (name === "longitude") message = vietnamLongitudeError;
         if (name === "proposedPrice") message = bidPriceError;
@@ -66,8 +72,8 @@ export function errorHandler(error, _request, response, next) {
     }
 
     if (error instanceof ApiError) {
-        const { code, message, fields } = error;
-        return response.status(error.status).json({ error: { code, message, ...(fields?.length && { fields }) } });
+        const { code, message, fields, details } = error;
+        return response.status(error.status).json({ error: { code, message, ...(fields?.length && { fields }), ...(details && { details }) } });
     }
     if (error.message === "Quote buyer is unavailable") return response.status(409).json({ error: { code: "BUYER_UNAVAILABLE", message: "Tài khoản người mua không còn hoạt động." } });
     if (error.message === "Artisan is unavailable") return response.status(409).json({ error: { code: "ARTISAN_UNAVAILABLE", message: "Xưởng hiện không đủ điều kiện tham gia giao dịch." } });

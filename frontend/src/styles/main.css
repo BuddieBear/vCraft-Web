@@ -1197,7 +1197,7 @@ h2 { margin-top: 7px; font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1.18;
 .confirm-dialog[data-tone="danger"] .confirm-dialog-header svg { color: var(--rust); }
 .confirm-dialog[data-tone="warning"] .confirm-dialog-header svg { background: var(--gold); }
 .confirm-dialog-header h2 { min-width: 0; margin: 0; font: 600 clamp(1.22rem, 4vw, 1.45rem)/1.25 var(--serif); overflow-wrap: anywhere; }
-.confirm-dialog-message { color: var(--soft-ink); line-height: 1.55; overflow-wrap: anywhere; }
+.confirm-dialog-message { color: var(--soft-ink); line-height: 1.55; overflow-wrap: anywhere; white-space: pre-line; }
 .confirm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; min-width: 0; }
 .confirm-dialog-actions .button { min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
 @media (max-width: 420px) {
@@ -1291,6 +1291,10 @@ h2 { margin-top: 7px; font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1.18;
 .notification-link { display: flex; width: fit-content; margin-block: 8px; }
 .quote-detail { grid-column: 1 / -1; width: min(100%, 900px); }
 .quote-notes { white-space: pre-wrap; }
+.quote-choice-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.quote-choice-text small { color: var(--soft-ink); }
+.quote-match-reasons, .quote-proposal { overflow-wrap: anywhere; }
+.quote-proposal { display: grid; gap: 10px; }
 .quote-progress { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr)); gap: 8px; margin: 16px 0; padding: 0; list-style: none; }
 .quote-progress li { border-top: 2px solid var(--line); color: var(--soft-ink); padding: 8px 4px; font-size: .82rem; line-height: 1.35; }
 .quote-progress li[data-completed] { border-color: var(--gold); }

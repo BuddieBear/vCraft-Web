@@ -61,12 +61,14 @@ test("assigned lot QR links resolve one public timeline without order data", asy
         } });
         assert.equal(quote.status, 201);
         const quotePath = `/wholesale/quotes/${quote.json.data.id}`;
-        const bid = await request(`${quotePath}/bids`, { method: "POST", token: artisan, body: { proposedPrice: 100, proposedCompletionDays: 3 } });
+        const bid = await request(`${quotePath}/bids`, { method: "POST", token: artisan, body: { proposedPrice: 100, proposedCompletionDays: 3, maxQuantity: 2, earliestStartDate: vietnamToday() } });
         assert.equal(bid.status, 201);
         assert.equal((await request(`${quotePath}/accept`, { method: "POST", token: buyer, body: { bidIds: [bid.json.data.id] } })).status, 200);
         const allocation = await request(`${quotePath}/assignments`, { method: "POST", token: admin, body: { allocations: [{ bidId: bid.json.data.id, quantity: 2 }] } });
         assert.equal(allocation.status, 201);
-        const assignmentId = allocation.json.data[0].id;
+        const proposed = await request(quotePath, { token: buyer });
+        assert.equal((await request(`${quotePath}/allocation-response`, { method: "POST", token: buyer, body: { expectedVersion: proposed.json.data.revision, approve: true, deliveryEstimateDate: vietnamToday() } })).status, 200);
+        const assignmentId = (await request(quotePath, { token: buyer })).json.data.assignments[0].id;
         assert.equal((await request(`/wholesale/assignments/${assignmentId}`, { method: "PATCH", token: artisan, body: { status: "IN_PRODUCTION" } })).status, 200);
 
         const buyerMe = await request("/auth/me", { method: "GET", token: buyer });

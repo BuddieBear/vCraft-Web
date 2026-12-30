@@ -11,6 +11,7 @@ import { addOwnedLog, completeOwnedBatch, createOwnedBatch, findBatchTimeline } 
 import { findActiveCredentialsByEmail, findActiveUserProfile } from "../../src/repositories/users.repository.js";
 import { getCatalogProduct, hideCatalogProduct } from "../../src/services/products.service.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
+import { evidenceImage } from "../lot-fixtures.js";
 
 test("batch start and completion use Vietnam dates just after local midnight", async t => {
     assertIsolatedTestDatabase();
@@ -27,7 +28,7 @@ test("batch start and completion use Vietnam dates just after local midnight", a
         });
         assert.equal(batch.startedAt.toISOString().slice(0, 10), "2032-01-02");
         for (const title of batch.productionSteps) {
-            await addOwnedLog(userId, batch.id, { stageTitle: title, description: "QA", evidenceImageUrls: [] });
+            await addOwnedLog(userId, batch.id, { stageTitle: title, description: "QA", evidenceImageUrls: [await evidenceImage(batch.id)] });
         }
         t.mock.timers.setTime(Date.parse("2032-01-02T17:05:00Z"));
         const completed = await completeOwnedBatch(userId, batch.id);
@@ -111,7 +112,7 @@ test("repositories, public DTO and product audit transaction", async () => {
             await addOwnedLog(owner.userId, fixtureBatch.id, {
                 stageTitle: title,
                 description: "Persistence fixture stage log",
-                evidenceImageUrls: [],
+                evidenceImageUrls: [await evidenceImage(fixtureBatch.id)],
             });
         }
         await completeOwnedBatch(owner.userId, fixtureBatch.id);
