@@ -227,6 +227,27 @@ test("renderBankTransferBox renders instructions, VietQR PNG, copy buttons, adju
   const exactBadge = missingBox.findAll(el => el.className.includes("reconcile-badge"))[0];
   assert.match(exactBadge.className, /is-exact/);
   assert.equal(exactBadge.textContent, "Khớp đủ số tiền");
+
+  // Shipping/Delivered orders close bank transfer instructions and hide QR + copy buttons
+  for (const closedStatus of ["SHIPPING", "DELIVERED"]) {
+    const closedBox = renderBankTransferBox({
+      orderCode: "NX-1005",
+      status: closedStatus,
+      totalAmount: "500000",
+      paymentInstructions: {
+        bankName: "Vietcombank",
+        accountName: "VCRAFT",
+        accountNumber: "0123456789",
+        transferContent: "VCRAFT NX-1005",
+        qrDataUrl: validQr,
+      },
+      transferReconciliation: { matchStatus: "EXACT", receivedAmount: 500000, expectedAmount: 500000 },
+    });
+    assert.match(closedBox.textContent, /đã đóng/);
+    assert.equal(closedBox.findAll(el => el.tagName === "IMG").length, 0);
+    assert.equal(closedBox.findAll(el => el.className.includes("bank-transfer-copy-btn")).length, 0);
+    assert.equal(closedBox.findAll(el => el.className.includes("reconcile-badge")).length, 1);
+  }
 });
 
 test("cart/orders renderOrderCard renders BANK_TRANSFER box and VNPAY pending retry link", t => {
@@ -318,13 +339,15 @@ test("retail/order-card shows Admin reconcile form only for non-cancelled BANK_T
   });
   assert.equal(sellerCard.findAll(el => el.className.includes("reconcile-form")).length, 0);
 
-  // Cancelled order must NOT show reconcile form
-  const cancelledCard = renderRetailOrderCard({ ...order, status: "CANCELLED" }, {
-    seller: false,
-    appendAction() {},
-    onReconcile() {},
-  });
-  assert.equal(cancelledCard.findAll(el => el.className.includes("reconcile-form")).length, 0);
+  // Cancelled, shipping, and delivered orders must NOT show reconcile form
+  for (const closedStatus of ["CANCELLED", "SHIPPING", "DELIVERED"]) {
+    const closedCard = renderRetailOrderCard({ ...order, status: closedStatus }, {
+      seller: false,
+      appendAction() {},
+      onReconcile() {},
+    });
+    assert.equal(closedCard.findAll(el => el.className.includes("reconcile-form")).length, 0);
+  }
 });
 
 test("renderPaymentResultCard displays verified status, expiry, recheck, retry VNPay, and orders link", t => {
@@ -376,6 +399,7 @@ test("payment modules satisfy Strict CSP and architecture boundaries", () => {
 
   for (const rel of [
     "../src/components/bank-transfer-box.js",
+    "../src/components/retail-progress-stepper.js",
     "../src/pages/payment-result.page.js",
     "../src/pages/cart.page.js",
     "../src/pages/cart/orders.js",
@@ -387,4 +411,104 @@ test("payment modules satisfy Strict CSP and architecture boundaries", () => {
     assert.doesNotMatch(src, /\bconsole\.(log|debug)\s*\(/, rel);
     assert.doesNotMatch(src, /\bstyle\s*=/i, rel);
   }
+});
+
+test("renderOrderCard renders Shopee-style retail progress stepper for COD, prepaid, delivered, and cancelled orders", t => {
+  setupDom(t);
+
+  const codPending = renderBuyerOrderCard({
+    id: "ord-step-cod",
+    orderCode: "NX-COD-1",
+    status: "PENDING",
+    paymentMethod: "COD",
+    paymentStatus: "UNPAID",
+    createdAt: "2026-12-30T02:00:00.000Z",
+    totalAmount: "250000",
+    fulfillments: [],
+    items: [],
+  }, { page: 1 });
+  const codList = codPending.findAll(el => el.className === "retail-order-stepper")[0];
+  assert.ok(codList);
+  assert.equal(codList.dataset.stepCount, "4");
+  const codSteps = codList.children;
+  assert.equal(codSteps.length, 4);
+  assert.equal(codSteps[0].className, "retail-step is-done");
+  assert.equal(codSteps[0].textContent, "✓Đặt hàng");
+  assert.equal(codSteps[1].className, "retail-step is-current");
+  assert.equal(codSteps[1].getAttribute("aria-current"), "step");
+  assert.match(codSteps[1].textContent, /Chờ xác nhận/);
+  assert.equal(codSteps[2].className, "retail-step is-pending");
+  assert.equal(codSteps[3].className, "retail-step is-pending");
+
+  const btConfirmedUnpaid = renderBuyerOrderCard({
+    id: "ord-step-bt",
+    orderCode: "NX-BT-2",
+    status: "CONFIRMED",
+    paymentMethod: "BANK_TRANSFER",
+    paymentStatus: "UNPAID",
+    createdAt: "2026-12-30T02:00:00.000Z",
+    totalAmount: "300000",
+    fulfillments: [],
+    items: [],
+  }, { page: 1 });
+  const btList = btConfirmedUnpaid.findAll(el => el.className === "retail-order-stepper")[0];
+  assert.ok(btList);
+  assert.equal(btList.dataset.stepCount, "5");
+  assert.equal(btList.children[1].className, "retail-step is-done");
+  assert.match(btList.children[1].textContent, /Đã xác nhận/);
+  assert.equal(btList.children[2].className, "retail-step is-current");
+  assert.equal(btList.children[2].getAttribute("aria-current"), "step");
+  assert.match(btList.children[2].textContent, /Chờ thanh toán/);
+
+  const btShippingPaid = renderBuyerOrderCard({
+    id: "ord-step-ship",
+    orderCode: "NX-BT-3",
+    status: "SHIPPING",
+    paymentMethod: "BANK_TRANSFER",
+    paymentStatus: "PAID",
+    createdAt: "2026-12-30T02:00:00.000Z",
+    totalAmount: "300000",
+    fulfillments: [],
+    items: [],
+  }, { page: 1 });
+  const shipList = btShippingPaid.findAll(el => el.className === "retail-order-stepper")[0];
+  assert.equal(shipList.children[0].className, "retail-step is-done");
+  assert.equal(shipList.children[1].className, "retail-step is-done");
+  assert.equal(shipList.children[2].className, "retail-step is-done");
+  assert.match(shipList.children[2].textContent, /Đã thanh toán/);
+  assert.equal(shipList.children[3].className, "retail-step is-current");
+  assert.equal(shipList.children[3].getAttribute("aria-current"), "step");
+  assert.match(shipList.children[3].textContent, /Đang giao/);
+
+  const deliveredPaid = renderBuyerOrderCard({
+    id: "ord-step-done",
+    orderCode: "NX-BT-4",
+    status: "DELIVERED",
+    paymentMethod: "BANK_TRANSFER",
+    paymentStatus: "PAID",
+    createdAt: "2026-12-30T02:00:00.000Z",
+    totalAmount: "300000",
+    fulfillments: [],
+    items: [],
+  }, { page: 1 });
+  const doneList = deliveredPaid.findAll(el => el.className === "retail-order-stepper")[0];
+  assert.equal(doneList.children.length, 5);
+  assert.ok(doneList.children.every(step => step.className.includes("is-done")));
+  assert.equal(doneList.children[4].getAttribute("aria-current"), "step");
+  assert.match(doneList.children[4].textContent, /Giao thành công/);
+
+  const cancelledOrder = renderBuyerOrderCard({
+    id: "ord-step-cancel",
+    orderCode: "NX-CN-1",
+    status: "CANCELLED",
+    paymentMethod: "COD",
+    paymentStatus: "UNPAID",
+    createdAt: "2026-12-30T02:00:00.000Z",
+    totalAmount: "0",
+    fulfillments: [],
+    items: [],
+  }, { page: 1 });
+  const cancelledBox = cancelledOrder.findAll(el => el.className === "retail-order-stepper is-cancelled")[0];
+  assert.ok(cancelledBox);
+  assert.match(cancelledBox.textContent, /Đơn hàng đã hủy/);
 });

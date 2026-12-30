@@ -75,7 +75,7 @@ export async function listOrdersWithCounts(userId, { page = 1, limit = 24, statu
 }
 
 // The caller authenticates the user; this service verifies ownership and current data again.
-export async function checkout({ userId, recipientName, recipientPhone, shippingAddress, shippingNote, paymentMethod = "COD", confirmedItems, requireConfirmation = false, clientIp }) {
+export async function checkout({ userId, recipientName, recipientPhone, shippingAddress, shippingNote, paymentMethod = "COD", confirmedItems, partialSelection = false, requireConfirmation = false, clientIp }) {
     if (typeof userId !== "string" || !userId.trim()) throw new Error("Invalid userId");
     const normalizedPhone = typeof recipientPhone === "string" ? normalizeVietnamesePhone(recipientPhone) : recipientPhone;
     if (typeof normalizedPhone !== "string" || !normalizedPhone.trim() || normalizedPhone.length > 20 || !validRecipientPhone(normalizedPhone)) {
@@ -97,7 +97,10 @@ export async function checkout({ userId, recipientName, recipientPhone, shipping
             userId,
             { recipientName: recipientName.trim(), recipientPhone: normalizedPhone, shippingAddress: shippingAddress.trim(), shippingNote, paymentMethod },
             confirmedItems,
-            paymentMethod === "BANK_TRANSFER" ? { buildTransferSnapshot: buildBankTransferSnapshot } : undefined,
+            {
+                ...(paymentMethod === "BANK_TRANSFER" ? { buildTransferSnapshot: buildBankTransferSnapshot } : {}),
+                partialSelection,
+            },
         );
         if (paymentMethod === "VNPAY" && vnpayPaymentsEnabled() && order?.paymentAttempt?.status === "PENDING") {
             const paymentUrl = buildVnpayPaymentUrl({

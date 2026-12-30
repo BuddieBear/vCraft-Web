@@ -88,16 +88,18 @@ async function createOrderNotifications(tx, { data, select }) {
     return tx.notification.createManyAndReturn({ data, select });
 }
 
-export async function checkoutOrder(userId, details, confirmedItems, { buildTransferSnapshot } = {}) {
+export async function checkoutOrder(userId, details, confirmedItems, { buildTransferSnapshot, partialSelection = false } = {}) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
         if (!await findCheckoutBuyer(tx, userId)) throw new Error("Buyer is not active");
-        const items = await findCheckoutItems(tx, userId);
-        if (!items.length) throw new Error("Cart is empty");
+        const allItems = await findCheckoutItems(tx, userId);
+        if (!allItems.length) throw new Error("Cart is empty");
+        let items = allItems;
         if (confirmedItems !== undefined) {
             const confirmed = new Map(confirmedItems.map(item => [item.productId, item]));
-            if (confirmed.size !== items.length || confirmedItems.length !== items.length || items.some(({ product, quantity }) => {
+            items = partialSelection ? allItems.filter(item => confirmed.has(item.product.id)) : allItems;
+            if (confirmed.size !== items.length || confirmedItems.length !== items.length || !items.length || items.some(({ product, quantity }) => {
                 const previous = confirmed.get(product.id);
                 return !previous || previous.saleUnit !== product.saleUnit || previous.quantity !== quantity || !product.price?.equals(previous.unitPrice);
             })) throw new ApiError(409, "CART_CHANGED", "Giỏ hàng, đơn vị bán hoặc giá đã đổi. Hãy kiểm tra lại trước khi đặt hàng.");
@@ -417,10 +419,13 @@ function notifyBuyer(tx, order, status, workshopName) {
 
 function nextPayment(order, part, status, paymentCollected) {
     if (order.paymentMethod === "VNPAY" && part.paymentStatus !== "PAID") throw new Error("Invalid order transition");
+    if (order.paymentMethod === "BANK_TRANSFER" && ["SHIPPING", "DELIVERED"].includes(status) && part.paymentStatus !== "PAID") {
+        throw new ApiError(409, "PAYMENT_CONFIRMATION_REQUIRED", "Chỉ bắt đầu giao hàng sau khi đơn chuyển khoản đã được xác nhận thanh toán.");
+    }
     if (progress.indexOf(status) !== progress.indexOf(part.status) + 1 || part.status === "CANCELLED") {
         throw new Error("Invalid order transition");
     }
-    const collectingOnDelivery = status === "DELIVERED" && retailPaymentMethods.includes(order.paymentMethod) && part.paymentStatus === "UNPAID";
+    const collectingOnDelivery = status === "DELIVERED" && order.paymentMethod === "COD" && part.paymentStatus === "UNPAID";
     if (collectingOnDelivery !== paymentCollected || (status === "DELIVERED" && !collectingOnDelivery && part.paymentStatus !== "PAID")) {
         throw new Error("Invalid payment confirmation");
     }

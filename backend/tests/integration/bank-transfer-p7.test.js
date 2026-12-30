@@ -122,6 +122,13 @@ test("reconcileBankTransferTransaction handles validation, history, underpaid/ex
             () => reconcileBankTransferTransaction({ orderId: cancelledOrder.id, actorId: admin.id, receivedAmount: 500000 }),
             (error) => error.status === 409 && error.code === "ORDER_CANCELLED",
         );
+        for (const closedStatus of ["SHIPPING", "DELIVERED"]) {
+            const closedOrder = await makeOrder({ buyerId: buyer.id, status: closedStatus });
+            await assert.rejects(
+                () => reconcileBankTransferTransaction({ orderId: closedOrder.id, actorId: admin.id, receivedAmount: 500000 }),
+                (error) => error.status === 409 && error.code === "TRANSFER_CLOSED_FOR_SHIPPING",
+            );
+        }
 
         const underpaid = await reconcileBankTransferTransaction({
             orderId: transferOrder.id,

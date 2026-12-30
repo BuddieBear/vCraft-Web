@@ -169,24 +169,40 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
             retailOrderId: transfer.id, rating: 5, comment: "Đánh giá đã xác minh",
         } });
         expectStatus(await review("PRODUCT"), 409);
-        for (const phase of ["CONFIRMED", "SHIPPING"]) {
-            const movedA = await status(artisanA, transfer, phase, workshopA);
-            assertPrivate(movedA);
-            expectStatus(movedA, 200);
-            const movedB = await status(artisanB, transfer, phase, workshopB);
-            assertPrivate(movedB);
-            expectStatus(movedB, 200);
+        for (const [artisan, workshop] of [[artisanA, workshopA], [artisanB, workshopB]]) {
+            const confirmed = await status(artisan, transfer, "CONFIRMED", workshop);
+            assertPrivate(confirmed);
+            expectStatus(confirmed, 200);
             expectStatus(await review("PRODUCT"), 409);
         }
-        expectStatus(await status(artisanA, transfer, "DELIVERED", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
+        // BANK_TRANSFER orders cannot enter SHIPPING before payment is confirmed.
+        expectStatus(await status(artisanA, transfer, "SHIPPING", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
         const paid = async () => Number(expectStatus(await call("/admin/analytics", { token: admin }), 200).retail.paidRevenue);
         const beforePayment = await paid();
-        const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA, true);
+        const reconciled = await call(`/payments/bank-transfer/${transfer.id}/reconcile`, {
+            token: admin,
+            body: { receivedAmount: 405, bankRef: "VCB-TEST-1" },
+        });
+        assertPrivate(reconciled);
+        assert.equal(expectStatus(reconciled, 200).paymentStatus, "PAID");
+        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 40460);
+
+        for (const [artisan, workshop] of [[artisanA, workshopA], [artisanB, workshopB]]) {
+            const shipped = await status(artisan, transfer, "SHIPPING", workshop);
+            assertPrivate(shipped);
+            expectStatus(shipped, 200);
+            expectStatus(await review("PRODUCT"), 409);
+        }
+        // Once in SHIPPING, bank transfer reconciliation is closed.
+        expectStatus(await call(`/payments/bank-transfer/${transfer.id}/reconcile`, {
+            token: admin,
+            body: { receivedAmount: 405, bankRef: "VCB-TEST-2" },
+        }), 409, "TRANSFER_CLOSED_FOR_SHIPPING");
+
+        const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA);
         assertPrivate(deliveredA);
         expectStatus(deliveredA, 200);
-        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 20250);
-        assert.equal((await getOrder(buyer1)).json.data.paymentStatus, "UNPAID");
-        const deliveredB = await status(admin, transfer, "DELIVERED", workshopB, true);
+        const deliveredB = await status(admin, transfer, "DELIVERED", workshopB);
         assertPrivate(deliveredB);
         expectStatus(deliveredB, 200);
         const delivered = (await getOrder(buyer1)).json.data;

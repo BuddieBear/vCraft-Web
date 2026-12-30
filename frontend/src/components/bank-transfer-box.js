@@ -103,6 +103,20 @@ export function renderBankTransferBox(order, { compact = false, notify } = {}) {
 
   const instructions = order?.paymentInstructions ?? null;
   const reconciliation = order?.transferReconciliation ?? null;
+  const transferClosed = ["SHIPPING", "DELIVERED"].includes(order?.status);
+
+  if (transferClosed) {
+    const closedHeading = makeEl("h4", "bank-transfer-title", "Chuyển khoản ngân hàng (đã đóng)");
+    box.append(closedHeading);
+    box.append(makeEl(
+      "p",
+      "bank-transfer-closed-note",
+      "Đơn hàng đã bước vào giai đoạn giao hàng nên chức năng chuyển khoản đã đóng.",
+    ));
+    const recNode = renderReconciliation(reconciliation);
+    if (recNode) box.append(recNode);
+    return box;
+  }
 
   const heading = makeEl("h4", "bank-transfer-title", compact ? "Chuyển khoản ngân hàng" : "Hướng dẫn chuyển khoản ngân hàng");
   box.append(heading);

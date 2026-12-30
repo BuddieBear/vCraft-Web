@@ -29,6 +29,9 @@ export async function reconcileBankTransferTransaction({ orderId, actorId, recei
         if (order.status === "CANCELLED") {
             throw new ApiError(409, "ORDER_CANCELLED", "Không thể đối chiếu đơn hàng đã hủy.");
         }
+        if (["SHIPPING", "DELIVERED"].includes(order.status) || order.fulfillments.some(part => ["SHIPPING", "DELIVERED"].includes(part.status))) {
+            throw new ApiError(409, "TRANSFER_CLOSED_FOR_SHIPPING", "Đơn hàng đã bước vào giai đoạn giao hàng, chức năng chuyển khoản đã đóng.");
+        }
 
         const expectedAmount = Number(order.totalAmount);
         const received = Number(numericReceived.toFixed(2));

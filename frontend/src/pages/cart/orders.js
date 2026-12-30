@@ -1,12 +1,14 @@
 import { appendLotLinks } from "../../components/public-lots.js";
 import { renderBankTransferBox } from "../../components/bank-transfer-box.js";
+import { renderRetailProgressStepper } from "../../components/retail-progress-stepper.js";
 import { saleUnitLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { createEmptyState } from "../../components/ui-states.js";
 import { formatDateTimeVN } from "../../data/formatters.js";
 import { paymentAttemptStateLabel, paymentLabel, paymentStateLabel } from "../../data/payment-labels.js";
 import { retailStatusLabel } from "../../data/retail-status.js";
-import { paymentResultPath } from "../../site-paths.js";
+import { paymentResultPath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
+import { hasQuoteJournal, progressStatus, quoteLabel, quoteMeta, quoteProgress, statusPill } from "../wholesale/view.js";
 import { reviewForm } from "../reviews.page.js";
 
 function hasPositiveAmount(value) {
@@ -73,6 +75,7 @@ export function renderOrderCard(order, { page, id }) {
   const payment = document.createElement("p");
   payment.textContent = formatPrice(order.totalAmount) + " · " + paymentLabel(order);
   item.append(header, date, payment);
+  item.append(renderRetailProgressStepper(order));
 
   const financeSummary = renderFinanceSummary(order);
   if (financeSummary) item.append(financeSummary);
@@ -187,32 +190,125 @@ export function renderOrderCard(order, { page, id }) {
   return item;
 }
 
-export function renderOrderHistory(target, { rows, page, id, pagination, browseProducts }) {
-  const heading = document.createElement("h3");
-  heading.textContent = id ? "Chi tiết đơn hàng" : "Lịch sử đơn hàng";
+function makeOrderKindBadge(kind) {
+  const badge = document.createElement("span");
+  badge.className = `order-kind-badge is-${kind}`;
+  badge.textContent = kind === "wholesale" ? "Đặt sỉ" : "Mua lẻ";
+  return badge;
+}
+
+function renderWholesaleOrderItem(quote) {
+  const item = document.createElement("li");
+  item.className = "cart-wholesale-item";
+  const head = document.createElement("div");
+  head.className = "cart-wholesale-head";
+  const titleWrap = document.createElement("div");
+  titleWrap.className = "buyer-order-title-wrap";
+  const title = document.createElement("a");
+  title.className = "cart-wholesale-title";
+  title.href = quotePagePath(quote.id);
+  title.textContent = quote.title;
+  titleWrap.append(makeOrderKindBadge("wholesale"), title);
+  head.append(titleWrap, statusPill(progressStatus(quote), quoteLabel(quote)));
+  item.append(head, quoteMeta(quote), quoteProgress(progressStatus(quote)));
+
+  const actions = document.createElement("div");
+  actions.className = "cart-wholesale-actions";
+  const detail = document.createElement("a");
+  detail.className = "text-link";
+  detail.href = quotePagePath(quote.id);
+  detail.textContent = "Xem chi tiết & báo giá";
+  actions.append(detail);
+  if (hasQuoteJournal(quote.status)) {
+    const journal = document.createElement("a");
+    journal.className = "text-link";
+    journal.href = quoteJournalPath(quote.id);
+    journal.textContent = "Nhật ký lô";
+    actions.append(journal);
+  }
+  item.append(actions);
+  return item;
+}
+
+function orderTimestamp(value) {
+  const ts = Date.parse(value || "");
+  return Number.isFinite(ts) ? ts : 0;
+}
+
+export function renderOrderHistory(target, {
+  rows,
+  page,
+  id,
+  pagination,
+  browseProducts,
+  wholesaleRows = [],
+  wholesaleTotal = wholesaleRows.length,
+}) {
+  let pager = null;
+  if (pagination && (page > 1 || pagination.hasNext)) {
+    pager = document.createElement("div");
+    pager.className = "cart-orders-pagination";
+    for (const [available, next, label] of [[page > 1, page - 1, "Trang trước"], [pagination.hasNext, page + 1, "Trang sau"]]) {
+      if (!available) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-outline";
+      button.dataset.action = "orders";
+      button.dataset.page = next;
+      button.textContent = label;
+      pager.append(button);
+    }
+  }
+
+  if (!id && (rows.length > 0 || wholesaleRows.length > 0)) {
+    const totalCount = rows.length + wholesaleTotal;
+    const section = document.createElement("section");
+    section.className = "cart-orders-section";
+    const head = document.createElement("div");
+    head.className = "cart-orders-section-head";
+    const heading = document.createElement("h3");
+    heading.textContent = `Đơn hàng đã đặt (${totalCount})`;
+    head.append(heading);
+    if (sitePaths.myOrders) {
+      const viewAll = document.createElement("a");
+      viewAll.className = "text-link";
+      viewAll.href = sitePaths.myOrders;
+      viewAll.textContent = "Mở trong Tài khoản";
+      head.append(viewAll);
+    }
+
+    const combined = [
+      ...rows.map(order => ({ kind: "retail", ts: orderTimestamp(order.createdAt), data: order })),
+      ...wholesaleRows.map(quote => ({ kind: "wholesale", ts: orderTimestamp(quote.createdAt || quote.updatedAt), data: quote })),
+    ].sort((a, b) => b.ts - a.ts);
+
+    const list = document.createElement("ul");
+    list.className = "cart-unified-list";
+    for (const entry of combined) {
+      if (entry.kind === "wholesale") {
+        list.append(renderWholesaleOrderItem(entry.data));
+      } else {
+        const card = renderOrderCard(entry.data, { page, id });
+        card.querySelector(".cart-order-header")?.prepend(makeOrderKindBadge("retail"));
+        list.append(card);
+      }
+    }
+    section.append(head, list);
+    if (pager) section.append(pager);
+    target.replaceChildren(section);
+    return;
+  }
+
   const orders = document.createElement("ul");
   orders.className = "cart-order-list";
   for (const order of rows) orders.append(renderOrderCard(order, { page, id }));
-
+  const heading = document.createElement("h3");
+  heading.textContent = id ? "Chi tiết đơn hàng" : "Lịch sử đơn hàng";
   target.replaceChildren(heading, rows.length ? orders : createEmptyState({
     compact: true,
     title: "Bạn chưa có đơn hàng nào",
-    description: "Các đơn mua lẻ bạn đặt sẽ được theo dõi tiến độ giao nhận tại đây.",
+    description: "Các đơn mua lẻ và đặt sỉ bạn gửi sẽ được theo dõi tiến độ tại đây.",
     actions: [browseProducts],
   }));
-
-  if (!pagination || (page <= 1 && !pagination.hasNext)) return;
-  const pager = document.createElement("div");
-  pager.className = "cart-orders-pagination";
-  for (const [available, next, label] of [[page > 1, page - 1, "Trang trước"], [pagination.hasNext, page + 1, "Trang sau"]]) {
-    if (!available) continue;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "button button-outline";
-    button.dataset.action = "orders";
-    button.dataset.page = next;
-    button.textContent = label;
-    pager.append(button);
-  }
-  target.append(pager);
+  if (pager) target.append(pager);
 }

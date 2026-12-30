@@ -367,7 +367,7 @@ export function mountRetailOrders(section, account, notify) {
     if (!next) return;
     const form = document.createElement("form");
     form.className = "account-form";
-    const collect = next === "DELIVERED" && retailPaymentMethods.includes(order.paymentMethod) && part.paymentStatus === "UNPAID";
+    const collect = next === "DELIVERED" && order.paymentMethod === "COD" && part.paymentStatus === "UNPAID";
     if (next === "DELIVERED" && !collect && part.paymentStatus !== "PAID") {
       const feedback = document.createElement("p");
       feedback.textContent = "Chỉ xác nhận giao hàng khi đơn đã thanh toán.";
@@ -396,6 +396,11 @@ export function mountRetailOrders(section, account, notify) {
     const feedback = document.createElement("p");
     feedback.className = "trade-feedback";
     feedback.setAttribute("role", "status");
+    if (order.paymentMethod === "BANK_TRANSFER" && next === "SHIPPING" && part.paymentStatus !== "PAID") {
+      button.disabled = true;
+      button.textContent = "Chờ xác nhận chuyển khoản";
+      feedback.textContent = "Chỉ bắt đầu giao hàng sau khi đơn chuyển khoản được xác nhận đã thanh toán.";
+    }
     form.append(button);
     if (["PENDING", "CONFIRMED"].includes(part.status) && part.paymentStatus === "UNPAID") {
       const cancel = document.createElement("button");

@@ -1,5 +1,6 @@
 import { appendLotLinks } from "../../components/public-lots.js";
 import { renderBankTransferBox } from "../../components/bank-transfer-box.js";
+import { renderRetailProgressStepper } from "../../components/retail-progress-stepper.js";
 import { saleUnitLabel } from "../../data/display-labels.js";
 import { formatPrice } from "../../components/ui.js";
 import { formatDateTimeVN } from "../../data/formatters.js";
@@ -195,6 +196,7 @@ export function renderOrderCard(order, { seller, appendAction, onReconcile }) {
   summary.className = "retail-order-meta";
   summary.textContent = [formatDateTimeVN(order.createdAt), formatPrice(order.totalAmount), paymentLabel(order)].join(" · ");
   card.append(header, summary);
+  card.append(renderRetailProgressStepper(order));
   const financeSummary = renderFinanceSummary(order);
   if (financeSummary) card.append(financeSummary);
 
@@ -232,7 +234,9 @@ export function renderOrderCard(order, { seller, appendAction, onReconcile }) {
       card.append(workshop);
     }
     card.append(renderOrderDetails([], order, order.id, "Xem thông tin giao nhận"));
-    if (order.paymentMethod === "BANK_TRANSFER" && order.status !== "CANCELLED" && typeof onReconcile === "function") {
+    const transferClosed = ["SHIPPING", "DELIVERED", "CANCELLED"].includes(order.status)
+      || (order.fulfillments ?? []).some(part => ["SHIPPING", "DELIVERED"].includes(part.status));
+    if (order.paymentMethod === "BANK_TRANSFER" && !transferClosed && typeof onReconcile === "function") {
       card.append(renderReconcileForm(order, onReconcile));
     }
   }
