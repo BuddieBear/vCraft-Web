@@ -119,7 +119,10 @@ export async function presentBankTransferInstructions(order) {
     const payableAmount = Number(order.totalAmount ?? originalAmount);
 
     let { qrPayload, qrDataUrl } = snapshot;
-    if (payableAmount !== originalAmount && payableAmount > 0) {
+    if (payableAmount <= 0) {
+        qrPayload = null;
+        qrDataUrl = null;
+    } else if (payableAmount !== originalAmount) {
         qrPayload = buildVietQrPayload({
             bankBin: snapshot.bankBin,
             accountNumber: snapshot.accountNumber,

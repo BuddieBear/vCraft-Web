@@ -8,7 +8,13 @@ import { buildVnpayPaymentUrl } from "./vnpay.service.js";
 
 async function presentOrder(order) {
     if (!order || order.paymentMethod !== "BANK_TRANSFER" || !order.paymentInstructions) return order;
-    return { ...order, paymentInstructions: await presentBankTransferInstructions(order) };
+    return {
+        ...order,
+        paymentInstructions: await presentBankTransferInstructions({
+            ...order,
+            totalAmount: order.orderTotalAmount ?? order.totalAmount,
+        }),
+    };
 }
 
 function presentOrders(orders) {
@@ -25,7 +31,7 @@ async function listSalesPage({ page, limit, ...filters }, list, { present = fals
     };
 }
 
-export const listSalesWithCounts = (userId, query) => listSalesPage(query, options => listArtisanOrdersWithCounts(userId, options));
+export const listSalesWithCounts = (userId, query) => listSalesPage(query, options => listArtisanOrdersWithCounts(userId, options), { present: true });
 export const listAdminSalesWithCounts = query => listSalesPage(query, listAdminOrdersWithCounts, { present: true });
 export async function changeOrderStatus(actor, id, status, paymentCollected = false) {
     const result = await transitionOrder(actor, id, status, paymentCollected);

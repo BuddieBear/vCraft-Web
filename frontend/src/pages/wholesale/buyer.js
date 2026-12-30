@@ -150,11 +150,14 @@ async function draftSource(query, signal) {
   return { reference, product };
 }
 
+const CUSTOM_TITLE_VALUE = "__custom__";
+
 const quoteCreateSelectFields = `
   <div class="quote-pair">
     <label>Sản phẩm cần đặt<select name="title" required><option value="">-- Chọn sản phẩm các xưởng đang có --</option></select></label>
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
   </div>
+  <label data-custom-title-wrap hidden>Tên sản phẩm theo yêu cầu<input name="customTitle" maxlength="255" placeholder="Ví dụ: Khăn lụa in logo Trường Đại học Công nghệ" disabled></label>
   <div class="quote-pair">
     <div class="quote-qty-cell"><label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label></div>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
@@ -196,6 +199,35 @@ export function workshopsForProduct(index = [], selectedTitle = "") {
   return index.find(entry => entry.name.toLocaleLowerCase("vi") === key)?.workshops ?? [];
 }
 
+export function resolveCandidateWorkshops(
+  productIndex = [],
+  selectedTitle = "",
+  { initialTitle = "", pinnedWorkshops = [], allWorkshops = [], customMode = false } = {},
+) {
+  const mergeUnique = (lists) => {
+    const byId = new Map();
+    for (const list of lists) {
+      for (const item of list ?? []) {
+        if (item?.id && item?.workshopName && !byId.has(item.id)) {
+          byId.set(item.id, { id: item.id, workshopName: item.workshopName });
+        }
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.workshopName.localeCompare(b.workshopName, "vi"));
+  };
+  if (customMode) return mergeUnique([pinnedWorkshops, allWorkshops]);
+  const cleanTitle = typeof selectedTitle === "string" ? selectedTitle.trim() : "";
+  if (!cleanTitle) return [];
+  const matches = workshopsForProduct(productIndex, cleanTitle);
+  const matchesInitial = Boolean(
+    initialTitle && cleanTitle.toLocaleLowerCase("vi") === initialTitle.trim().toLocaleLowerCase("vi"),
+  );
+  if (matchesInitial && pinnedWorkshops.length) {
+    return mergeUnique([matches, pinnedWorkshops]);
+  }
+  return matches;
+}
+
 async function loadAllPublishedProducts(signal) {
   const all = [];
   for (let page = 1; page <= 20; page++) {
@@ -207,7 +239,15 @@ async function loadAllPublishedProducts(signal) {
   return all;
 }
 
-function mountProductFilteredWorkshopPicker(form, productIndex, titleSelect, weaveSelect, selected, onChange) {
+function mountProductFilteredWorkshopPicker(
+  form,
+  productIndex,
+  titleSelect,
+  weaveSelect,
+  selected,
+  onChange,
+  { initialTitle = "", pinnedWorkshops = [], allWorkshops = [] } = {},
+) {
   const count = form.querySelector("[data-workshop-selection]");
   const options = form.querySelector("[data-workshop-options]");
   const summary = form.querySelector(".quote-selected-workshops");
@@ -240,9 +280,11 @@ function mountProductFilteredWorkshopPicker(form, productIndex, titleSelect, wea
   }
 
   function syncBySelectedProduct({ autoFillWeave = true } = {}) {
-    const chosenTitle = titleSelect.value.trim();
+    const rawValue = titleSelect.value;
+    const customMode = rawValue === CUSTOM_TITLE_VALUE;
+    const chosenTitle = customMode ? "" : rawValue.trim();
     options.replaceChildren();
-    if (!chosenTitle) {
+    if (!customMode && !chosenTitle) {
       selected.clear();
       const hint = document.createElement("p");
       hint.className = "field-hint";
@@ -252,13 +294,20 @@ function mountProductFilteredWorkshopPicker(form, productIndex, titleSelect, wea
       return;
     }
 
-    const entry = productIndex.find(item => item.name.toLocaleLowerCase("vi") === chosenTitle.toLocaleLowerCase("vi"));
-    if (autoFillWeave && entry?.weaveType && weaveSelect) {
-      weaveSelect.value = entry.weaveType;
-      clearFormFieldError(weaveSelect);
+    if (!customMode) {
+      const entry = productIndex.find(item => item.name.toLocaleLowerCase("vi") === chosenTitle.toLocaleLowerCase("vi"));
+      if (autoFillWeave && entry?.weaveType && weaveSelect) {
+        weaveSelect.value = entry.weaveType;
+        clearFormFieldError(weaveSelect);
+      }
     }
 
-    const matches = workshopsForProduct(productIndex, chosenTitle);
+    const matches = resolveCandidateWorkshops(productIndex, chosenTitle, {
+      initialTitle,
+      pinnedWorkshops,
+      allWorkshops,
+      customMode,
+    });
     const allowedIds = new Set(matches.map(w => w.id));
     for (const id of [...selected.keys()]) {
       if (!allowedIds.has(id)) selected.delete(id);
@@ -273,7 +322,7 @@ function mountProductFilteredWorkshopPicker(form, productIndex, titleSelect, wea
       return;
     }
 
-    if (matches.length === 1 && selected.size === 0) {
+    if (!customMode && matches.length === 1 && selected.size === 0) {
       selected.set(matches[0].id, matches[0].workshopName);
     }
 
@@ -302,12 +351,16 @@ function mountProductFilteredWorkshopPicker(form, productIndex, titleSelect, wea
 export async function buyerView(root, { form, query, signal }) {
   const create = card(root, "Tạo yêu cầu", "Gửi yêu cầu để nhận báo giá. Bạn sẽ chọn xưởng và chốt giá trước khi sản xuất.", "h2");
   create.classList.add("quote-create");
-  const [source, publishedProducts] = await Promise.all([
+  const [source, publishedProducts, artisansRes] = await Promise.all([
     draftSource(query, signal).catch(error => ({ error })),
     loadAllPublishedProducts(signal).catch(() => []),
+    request("/artisans", { signal }).catch(() => null),
   ]);
   if (signal.aborted) return;
   const productIndex = buildProductWorkshopIndex(publishedProducts);
+  const allWorkshops = Array.isArray(artisansRes?.data)
+    ? artisansRes.data.filter(w => w?.id && w?.workshopName).map(w => ({ id: w.id, workshopName: w.workshopName }))
+    : [];
   const sample = source?.product;
   const listedPrice = sample?.price == null ? "" : "Giá niêm yết tham khảo · " + (
     source.reference ? referenceProductPrice(sample) : formatPrice(sample.price, saleUnitLabel(sample.saleUnit))
@@ -319,8 +372,11 @@ export async function buyerView(root, { form, query, signal }) {
   const workshopIdParam = (query.get("xuong") || "").trim();
   if (sample?.artisan?.id) selectedWorkshops.set(sample.artisan.id, sample.artisan.workshopName);
   if (!selectedWorkshops.size && workshopIdParam && /^[0-9a-f-]{36}$/i.test(workshopIdParam)) {
-    selectedWorkshops.set(workshopIdParam, workshopNameParam || "Xưởng đã chọn");
+    const matched = allWorkshops.find(w => w.id === workshopIdParam);
+    selectedWorkshops.set(workshopIdParam, matched?.workshopName || workshopNameParam || "Xưởng đã chọn");
   }
+  const initialTitle = sample?.name || customName || "";
+  const pinnedWorkshops = Array.from(selectedWorkshops, ([id, workshopName]) => ({ id, workshopName }));
   const fields = form(`
     ${quoteCreateSelectFields}
     ${quoteSpecificationsField}
@@ -340,7 +396,19 @@ export async function buyerView(root, { form, query, signal }) {
     </fieldset>
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
-    const { maxBudget, preferredWeaveType, ...details } = quoteDetails(values, priceNote);
+    const resolvedValues = new Map(values);
+    if (resolvedValues.get("title") === CUSTOM_TITLE_VALUE) {
+      const enteredTitle = String(values.get("customTitle") ?? "").trim();
+      if (!enteredTitle) {
+        const message = "Nhập tên sản phẩm theo yêu cầu riêng.";
+        throw Object.assign(new Error(message), { fields: [{ name: "customTitle", message }] });
+      }
+      resolvedValues.set("title", enteredTitle);
+    }
+    const formValues = {
+      get: name => resolvedValues.get(name) ?? values.get(name),
+    };
+    const { maxBudget, preferredWeaveType, ...details } = quoteDetails(formValues, priceNote);
     const isDraft = actionMode === "DRAFT";
     const delivery = quoteRouting(routing, isDraft, selectedWorkshops, preferredWeaveType);
     if (!isDraft && !await confirmAction({ ...deliveryConfirmation(routing, selectedWorkshops), signal })) return false;
@@ -360,6 +428,8 @@ export async function buyerView(root, { form, query, signal }) {
   mountQuoteDetailFields(fields);
 
   const titleSelect = fields.elements.namedItem("title");
+  const customTitleWrap = fields.querySelector("[data-custom-title-wrap]");
+  const customTitleInput = fields.elements.namedItem("customTitle");
   const weaveType = fields.elements.namedItem("preferredWeaveType");
   const byWeaveGroup = new Map();
   for (const item of productIndex) {
@@ -378,18 +448,33 @@ export async function buyerView(root, { form, query, signal }) {
     }
     titleSelect.append(group);
   }
+  const customChoice = document.createElement("option");
+  customChoice.value = CUSTOM_TITLE_VALUE;
+  customChoice.textContent = "Khác (nhập sản phẩm theo yêu cầu riêng)";
+  titleSelect.append(customChoice);
+
+  const syncCustomTitle = () => {
+    const isCustom = titleSelect.value === CUSTOM_TITLE_VALUE;
+    if (customTitleWrap) customTitleWrap.hidden = !isCustom;
+    if (customTitleInput) {
+      customTitleInput.disabled = !isCustom;
+      customTitleInput.required = isCustom;
+      if (!isCustom) clearFormFieldError(customTitleInput);
+    }
+  };
+  titleSelect.addEventListener("change", syncCustomTitle);
 
   const ensureTitleOption = value => {
     const clean = value.trim();
     if (!clean) return;
-    const existing = [...titleSelect.options].find(opt => opt.value.toLocaleLowerCase("vi") === clean.toLocaleLowerCase("vi"));
+    const existing = [...titleSelect.options].find(opt => opt.value !== CUSTOM_TITLE_VALUE && opt.value.toLocaleLowerCase("vi") === clean.toLocaleLowerCase("vi"));
     if (existing) {
       titleSelect.value = existing.value;
     } else {
       const customOpt = document.createElement("option");
       customOpt.value = clean;
       customOpt.textContent = clean;
-      titleSelect.append(customOpt);
+      titleSelect.insertBefore(customOpt, customChoice);
       titleSelect.value = clean;
     }
   };
@@ -414,6 +499,7 @@ export async function buyerView(root, { form, query, signal }) {
     if (workshopNameParam) specs.push("Xưởng: " + workshopNameParam);
     fields.elements.namedItem("specifications").value = specs.join("\n");
   }
+  syncCustomTitle();
 
   const workshopSection = fields.querySelectorAll("fieldset.quote-workshops")[1];
   const matchingNote = fields.querySelector("[data-matching-note]");
@@ -431,9 +517,17 @@ export async function buyerView(root, { form, query, signal }) {
     if (dispatchRadio) dispatchRadio.checked = true;
   }
   syncRouting();
-  mountProductFilteredWorkshopPicker(fields, productIndex, titleSelect, weaveType, selectedWorkshops, () => {
-    if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
-  });
+  mountProductFilteredWorkshopPicker(
+    fields,
+    productIndex,
+    titleSelect,
+    weaveType,
+    selectedWorkshops,
+    () => {
+      if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
+    },
+    { initialTitle, pinnedWorkshops, allWorkshops },
+  );
   create.append(fields);
 }
 

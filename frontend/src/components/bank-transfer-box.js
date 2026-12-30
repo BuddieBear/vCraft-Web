@@ -103,7 +103,8 @@ export function renderBankTransferBox(order, { compact = false, notify } = {}) {
 
   const instructions = order?.paymentInstructions ?? null;
   const reconciliation = order?.transferReconciliation ?? null;
-  const transferClosed = ["SHIPPING", "DELIVERED"].includes(order?.status);
+  const transferClosed = ["SHIPPING", "DELIVERED"].includes(order?.status)
+    || (order?.fulfillments ?? []).some(part => ["SHIPPING", "DELIVERED"].includes(part.status));
 
   if (transferClosed) {
     const closedHeading = makeEl("h4", "bank-transfer-title", "Chuyển khoản ngân hàng (đã đóng)");

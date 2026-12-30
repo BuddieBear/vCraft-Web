@@ -353,7 +353,7 @@ async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest
         where: { ...(ids && { id: { in: ids.map(({ id }) => id) } }), fulfillments: { some: { ...own, ...(status && { status }) } } },
         select: {
             id: true, orderCode: true, recipientName: true, recipientPhone: true, shippingAddress: true,
-            shippingNote: true, paymentMethod: true, paymentInstructions: true, transferReconciliation: true, createdAt: true,
+            shippingNote: true, totalAmount: true, paymentMethod: true, paymentInstructions: true, transferReconciliation: true, createdAt: true,
             fulfillments: { where: own, select: { artisanId: true, status: true, paymentStatus: true } },
             items: { where: own, select: { id: true, productId: true, productNameAtPurchase: true, saleUnitAtPurchase: true, quantity: true, unitPrice: true, subtotal: true, lots: lotDetails, product: lineWithName.product } },
             paymentAttempts: paymentRefundSelect,
@@ -372,6 +372,7 @@ async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest
             ...order,
             ...part,
             paymentAttempt: latestPaymentAttempt(paymentAttempts),
+            orderTotalAmount: order.totalAmount,
             totalAmount: active,
             originalTotalAmount: original.toString(),
             cancelledAmount: cancelled.toString(),

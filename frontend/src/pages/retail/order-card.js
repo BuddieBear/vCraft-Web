@@ -121,8 +121,8 @@ function renderReconcileForm(order, onReconcile) {
   amountInput.setAttribute("step", "1000");
   amountInput.setAttribute("inputmode", "numeric");
   const defaultAmount = order.transferReconciliation?.receivedAmount
-    ?? order.paymentInstructions?.payableAmount
-    ?? order.totalAmount;
+    ?? order.totalAmount
+    ?? order.paymentInstructions?.payableAmount;
   if (defaultAmount !== undefined && defaultAmount !== null && defaultAmount !== "") {
     amountInput.value = String(defaultAmount);
   }

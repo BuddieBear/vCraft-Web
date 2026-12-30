@@ -84,6 +84,29 @@ function renderQuoteSummary(root, quote) {
   panel.append(link);
 }
 
+export function describeBidPricing({ proposedPrice, targetQuantity, maxCapacity } = {}) {
+  const priceText = String(proposedPrice ?? "").trim();
+  if (!validPositiveAmount(priceText, bidPriceMax)) return "";
+  if (!Number.isInteger(targetQuantity) || targetQuantity <= 0) return "";
+  const total = Number(priceText);
+  if (!Number.isFinite(total) || total <= 0) return "";
+  const unitPrice = Math.round((total / targetQuantity) * 100) / 100;
+  let text = `Đơn giá quy đổi: ~${formatPrice(unitPrice)} / sản phẩm`;
+  const rawCap = maxCapacity === null || maxCapacity === undefined ? "" : String(maxCapacity).trim();
+  if (rawCap !== "") {
+    const cap = Number(rawCap);
+    if (Number.isInteger(cap) && cap > 0) {
+      if (cap < targetQuantity) {
+        const capTotal = Math.round((total * cap / targetQuantity) * 100) / 100;
+        text += ` · Nếu được giao đủ năng lực tối đa (${formatNumberVN(cap)} sản phẩm): ${formatPrice(capTotal)}`;
+      } else if (cap > targetQuantity) {
+        text += ` · Năng lực vượt số lượng đơn (tối đa giao ${formatNumberVN(targetQuantity)} sản phẩm).`;
+      }
+    }
+  }
+  return text;
+}
+
 export async function artisanBidView(root, tools) {
   if (showBiddingRestriction(root, tools)) return;
   const { bidQuoteId, button, form, signal, isSuspended, setBreadcrumbLabel } = tools;
@@ -104,7 +127,10 @@ export async function artisanBidView(root, tools) {
     const offer = document.createElement("div");
     offer.className = "quote-bid-option";
     const capacityNote = bid.maxCapacity != null ? ` · Tối đa ${formatNumberVN(bid.maxCapacity)} sản phẩm` : "";
-    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày${capacityNote}`), statusPill(bid.status));
+    const unitRate = quote.targetQuantity > 0
+      ? ` (~${formatPrice(Math.round((Number(bid.proposedPrice) / quote.targetQuantity) * 100) / 100)}/sp)`
+      : "";
+    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)}${unitRate} · ${bid.proposedCompletionDays} ngày${capacityNote}`), statusPill(bid.status));
     if (bid.note) offer.append(paragraph(bid.note));
     const audience = bid.status === "WITHDRAWN" ? "Chỉ xưởng xem được ảnh tải lên của báo giá đã rút." : bidImageAudience;
     if (bid.sampleImages?.length) offer.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", audience, signal));
@@ -121,10 +147,11 @@ export async function artisanBidView(root, tools) {
   const editing = bid?.status === "SUBMITTED";
   const path = `/wholesale/quotes/${quote.id}/bids`;
   const bidForm = form(`
-    <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
+    <p>Nhập tổng giá chào cho toàn bộ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được phân bổ một phần (ví dụ theo năng lực tối đa), hệ thống tự tính tiền theo đúng đơn giá × số lượng được giao (làm tròn đến 0,01 ₫).</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="${bidPriceMax}" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
     <label>Năng lực tối đa (sản phẩm, để trống nếu nhận đủ đơn)<input name="maxCapacity" type="number" min="1" max="2147483647" step="1" placeholder="Ví dụ: ${quote.targetQuantity}"></label>
+    <p class="product-price-preview bid-pricing-preview" aria-live="polite" data-bid-pricing-preview hidden></p>
     <p>${bidImageAudience}</p>
     <div data-image-selection></div>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -162,6 +189,25 @@ export async function artisanBidView(root, tools) {
     bidForm.elements.namedItem("note").value = bid.note || "";
   }
   mountMoneyPreview(bidForm.elements.namedItem("proposedPrice"), { label: "Tổng giá chào" });
+  const priceInput = bidForm.elements.namedItem("proposedPrice");
+  const capacityInput = bidForm.elements.namedItem("maxCapacity");
+  const pricingPreview = bidForm.querySelector("[data-bid-pricing-preview]");
+  const syncBidPricingPreview = () => {
+    if (!pricingPreview) return;
+    const text = describeBidPricing({
+      proposedPrice: priceInput.value,
+      targetQuantity: quote.targetQuantity,
+      maxCapacity: capacityInput.value,
+    });
+    pricingPreview.textContent = text;
+    pricingPreview.hidden = !text;
+  };
+  priceInput.addEventListener("input", syncBidPricingPreview);
+  priceInput.addEventListener("change", syncBidPricingPreview);
+  capacityInput.addEventListener("input", syncBidPricingPreview);
+  capacityInput.addEventListener("change", syncBidPricingPreview);
+  bidForm.addEventListener("reset", () => queueMicrotask(syncBidPricingPreview));
+  syncBidPricingPreview();
   panel.append(bidForm);
   if (editing) panel.append(button("Rút báo giá", async () => {
     await write(path + "/withdraw", { expectedRevision: bid.revision });

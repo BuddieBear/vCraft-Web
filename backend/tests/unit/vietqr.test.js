@@ -235,5 +235,14 @@ test("presentBankTransferInstructions keeps original snapshot bank account and r
         const beneficiary = parseTlv(parseTlv(top.get("38")).get("01"));
         assert.equal(beneficiary.get("00"), "970436");
         assert.equal(beneficiary.get("01"), "001100111222");
+
+        const cancelled = await presentBankTransferInstructions({
+            totalAmount: 0,
+            paymentInstructions: snapshot,
+        });
+        assert.equal(cancelled.originalAmount, 1000000);
+        assert.equal(cancelled.payableAmount, 0);
+        assert.equal(cancelled.qrPayload, null);
+        assert.equal(cancelled.qrDataUrl, null);
     });
 });
