@@ -139,7 +139,7 @@ h3 {
   border-bottom: 1px solid var(--line);
 }
 #main-content {
-  min-height: 60svh;
+  min-height: 100svh;
 }
 #header::after {
   height: 2px;
