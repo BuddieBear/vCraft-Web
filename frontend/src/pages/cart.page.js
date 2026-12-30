@@ -9,7 +9,7 @@ import { paymentResultPath, signInPath, sitePaths } from "../site-paths.js";
 import { renderBankTransferBox } from "../components/bank-transfer-box.js";
 import { createEmptyState, createSkeleton } from "../components/ui-states.js";
 import { enhanceDialog } from "../components/dialog-ux.js";
-import { available, cartChangeMessage, renderCartGroups } from "./cart/items.js";
+import { available, cartChangeMessage, renderCartGroups, selectable } from "./cart/items.js";
 import { mountRecipients } from "./cart/recipients.js";
 import { renderOrderHistory } from "./cart/orders.js";
 import {
@@ -229,9 +229,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
   }
 
   function syncSelectionWithItems() {
-    const validIds = items
-      .filter(({ product, quantity }) => available(product) && quantity <= product.stockQuantity)
-      .map(({ product }) => product.id);
+    const validIds = items.filter(selectable).map(({ product }) => product.id);
     const validSet = new Set(validIds);
     if (!selectionInitialized) {
       selectedIds = new Set(validIds);
@@ -752,7 +750,7 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       items = items.filter(({ product }) => !purchasedIds.has(product.id));
       for (const id of purchasedIds) selectedIds.delete(id);
       if (items.length && !selectedIds.size) {
-        selectedIds = new Set(items.filter(({ product, quantity }) => available(product) && quantity <= product.stockQuantity).map(({ product }) => product.id));
+        selectedIds = new Set(items.filter(selectable).map(({ product }) => product.id));
       }
       updateBadge(itemCount());
       clearCheckout();

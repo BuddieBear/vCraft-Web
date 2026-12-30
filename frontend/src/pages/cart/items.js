@@ -17,6 +17,9 @@ export function available(product) {
     product.price != null && buyableLimit(product) > 0;
 }
 
+/** A line can be ticked for checkout only while its quantity fits what may be sold (#69). */
+export const selectable = ({ product, quantity }) => available(product) && quantity <= buyableLimit(product);
+
 export function cartChangeMessage(before, after, fallback) {
   if (!after.length) return "Giỏ hàng hiện trống. Hãy kiểm tra đơn đã đặt trước khi thêm hàng lại.";
   const previous = new Map(before.map(item => [item.product.id, item]));
@@ -136,11 +139,9 @@ export function renderCartGroups(list, items, { selectedIds = null } = {}) {
   let selectedCount = 0;
 
   for (const item of items) {
-    const { product, quantity } = item;
+    const { product } = item;
     const isAvail = available(product);
-    const overStock = quantity > buyableLimit(product);
-    const canSelect = isAvail && !overStock;
-    if (canSelect) purchasableIds.push(product.id);
+    if (selectable(item)) purchasableIds.push(product.id);
     else {
       blocked.push(product.name);
       if (!isAvail) removable = true;
@@ -156,9 +157,7 @@ export function renderCartGroups(list, items, { selectedIds = null } = {}) {
     const key = product.artisan?.id || "default";
     workshops.add(key);
 
-    const isAvail = available(product);
-    const overStock = quantity > buyableLimit(product);
-    const canSelect = isAvail && !overStock;
+    const canSelect = selectable(item);
     const isSelected = selectedIds instanceof Set ? (selectedIds.has(product.id) && canSelect) : canSelect;
 
     const subtotal = product.price == null ? null : moneyCents(product.price) * BigInt(quantity);
