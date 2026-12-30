@@ -117,9 +117,12 @@ export async function decideArtisan(adminId, id, { status, expectedVersion, reas
     return result;
 }
 
-export function setArtisanSuspension(adminId, id, isSuspended, expectedVersion) {
-    return prisma.$transaction(async (tx) => {
-        const result = await tx.artisanProfile.updateMany({
+export async function setArtisanSuspension(adminId, id, isSuspended, expectedVersion, reason) {
+    let createdNotifications = [];
+    const cleanReason = typeof reason === "string" && reason.trim() ? reason.trim() : undefined;
+    const result = await prisma.$transaction(async (tx) => {
+        createdNotifications = [];
+        const updated = await tx.artisanProfile.updateMany({
             where: {
                 id,
                 verificationStatus: "APPROVED",
@@ -129,12 +132,43 @@ export function setArtisanSuspension(adminId, id, isSuspended, expectedVersion) 
             },
             data: { isSuspended, reviewVersion: { increment: 1 } },
         });
-        if (result.count) await tx.auditLog.create({ data: {
-            userId: adminId, action: isSuspended ? "ARTISAN_SUSPENDED" : "ARTISAN_REOPENED",
-            targetTable: "artisan_profiles", targetRecordId: id,
-        } });
-        return result;
+        if (updated.count) {
+            const workshop = await tx.artisanProfile.findUnique({
+                where: { id },
+                select: { userId: true, workshopName: true },
+            });
+            await tx.auditLog.create({
+                data: {
+                    userId: adminId,
+                    action: isSuspended ? "ARTISAN_SUSPENDED" : "ARTISAN_REOPENED",
+                    targetTable: "artisan_profiles",
+                    targetRecordId: id,
+                    metadata: { isSuspended, ...(cleanReason ? { reason: cleanReason } : {}) },
+                },
+            });
+            if (workshop) {
+                const title = isSuspended
+                    ? "Xưởng đã bị Ban quản lý tạm đình chỉ"
+                    : "Xưởng đã được mở lại hoạt động";
+                const baseMessage = isSuspended
+                    ? `Xưởng ${workshop.workshopName} đã bị Ban quản lý tạm đình chỉ.`
+                    : `Xưởng ${workshop.workshopName} đã được Ban quản lý mở lại hoạt động.`;
+                createdNotifications.push(await tx.notification.create({
+                    data: {
+                        userId: workshop.userId,
+                        title,
+                        message: cleanReason ? `${baseMessage} Lý do: ${cleanReason}` : baseMessage,
+                        type: "SYSTEM",
+                        linkUrl: sitePaths.workshop,
+                    },
+                    select: notificationSelect,
+                }));
+            }
+        }
+        return updated;
     });
+    publishNotificationsCreated(createdNotifications);
+    return result;
 }
 
 export function findActiveCredentialsByEmail(email) {

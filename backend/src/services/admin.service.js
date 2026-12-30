@@ -49,8 +49,9 @@ export async function reviewArtisan(adminId, id, decision) {
     }
 }
 
-export async function changeArtisanSuspension(adminId, id, isSuspended, expectedVersion) {
-    const result = await setArtisanSuspension(adminId, id, isSuspended, expectedVersion);
+export async function changeArtisanSuspension(adminId, id, isSuspended, expectedVersion, reason) {
+    const cleanReason = typeof reason === "string" && reason.trim() ? reason.trim() : undefined;
+    const result = await setArtisanSuspension(adminId, id, isSuspended, expectedVersion, cleanReason);
     if (!result.count) throw new ApiError(409, "CONFLICT", "Trạng thái hồ sơ xưởng đã thay đổi ở phiên khác. Vui lòng tải lại danh sách.");
 }
 

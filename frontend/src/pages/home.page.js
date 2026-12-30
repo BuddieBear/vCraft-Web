@@ -1,6 +1,7 @@
 import { formatDateVN } from "../data/formatters.js";
 import { asset, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { mountVillageFaqAndContact } from "../components/village-info.js";
 import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { createSilkSeal, createSilkShowcase } from "../components/silk-emblem.js";
@@ -187,7 +188,7 @@ export function renderHome(container) {
       const src = mediaUrl(thumbnailUrl);
       if (src) {
         const cover = document.createElement("img");
-        cover.src = src;
+        applyResponsiveImage(cover, src, "(max-width: 760px) 100vw, 420px");
         cover.width = 600;
         cover.height = 334;
         cover.decoding = "async";

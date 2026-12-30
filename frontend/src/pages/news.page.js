@@ -138,7 +138,7 @@ function renderPublicNewsCard(item) {
   const copy = document.createElement("div");
   copy.className = "news-preview-copy";
   copy.append(articleBadges(item, false), articleMeta(item), heading);
-  const rawContent = String(item.content ?? "").replace(/\s+/g, " ").trim();
+  const rawContent = String(item.excerpt ?? item.content ?? "").replace(/\s+/g, " ").trim();
   if (rawContent) {
     const excerpt = document.createElement("p");
     excerpt.className = "promo-excerpt";

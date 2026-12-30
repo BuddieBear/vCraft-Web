@@ -65,14 +65,14 @@ const decision = z.discriminatedUnion("status", [
     z.object({ status: z.literal("REJECTED"), expectedVersion: reviewVersion, reason: z.string().trim().min(1).max(2000) }).strict(),
 ]);
 router.patch("/artisans/:id/verification", validate({ params: byId, body: decision }), async (req, res) => { await reviewArtisan(req.user.id, req.validatedParams.id, req.validatedBody); res.status(204).end(); });
-router.patch("/artisans/:id/suspension", validate({ params: byId, body: z.object({ isSuspended: z.boolean(), expectedVersion: reviewVersion.optional() }).strict() }), async (req, res) => {
-    await changeArtisanSuspension(req.user.id, req.validatedParams.id, req.validatedBody.isSuspended, req.validatedBody.expectedVersion);
+const optionalReason = z.string().trim().max(500, "Lý do tối đa 500 ký tự.").optional();
+router.patch("/artisans/:id/suspension", validate({ params: byId, body: z.object({ isSuspended: z.boolean(), expectedVersion: reviewVersion.optional(), reason: optionalReason }).strict() }), async (req, res) => {
+    await changeArtisanSuspension(req.user.id, req.validatedParams.id, req.validatedBody.isSuspended, req.validatedBody.expectedVersion, req.validatedBody.reason);
     res.status(204).end();
 });
 
 const optionalFilterText = z.string().trim().min(1, "Giá trị lọc không hợp lệ.").max(100, "Giá trị lọc tối đa 100 ký tự.").optional();
 const optionalSearchText = z.string().max(100, "Từ khóa tìm kiếm tối đa 100 ký tự.").refine((value) => value.trim().length > 0, "Từ khóa tìm kiếm không hợp lệ.").optional();
-const optionalReason = z.string().trim().max(500, "Lý do tối đa 500 ký tự.").optional();
 const categorySlug = z.string().trim().min(1, "Vui lòng nhập mã đường dẫn danh mục.").max(120, "Mã đường dẫn danh mục tối đa 120 ký tự.").regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, slugError);
 const optionalThumbnail = z.union([catalogMediaUrl, z.literal("")]).nullable().optional();
 
