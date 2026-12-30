@@ -2,7 +2,7 @@ import { formatPrice, icon } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { renderProductLots } from "../components/public-lots.js";
 import { mediaUrl, request } from "../api/http.js";
-import { normalizeGallery } from "../data/media-url.js";
+import { applyResponsiveImage, normalizeGallery } from "../data/media-url.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { silkSummaries } from "../data/silk-summaries.js";
@@ -216,7 +216,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       image.setAttribute("fetchpriority", "high");
       image.decoding = "async";
       image.referrerPolicy = "no-referrer";
-      image.src = src;
+      applyResponsiveImage(image, src, "(max-width: 900px) 100vw, 560px");
       image.alt = product.name;
       figure.insertBefore(image, caption);
       if (images.length > 1) {
@@ -229,7 +229,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
           button.className = "detail-thumb-btn";
           button.setAttribute("aria-pressed", String(index === 0));
           const thumb = document.createElement("img");
-          thumb.src = thumbSrc;
+          applyResponsiveImage(thumb, thumbSrc, "80px");
           thumb.width = 64;
           thumb.height = 64;
           thumb.alt = product.name + " — ảnh " + (index + 1);
@@ -238,7 +238,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
           thumb.referrerPolicy = "no-referrer";
           button.append(thumb);
           button.addEventListener("click", () => {
-            image.src = thumbSrc;
+            applyResponsiveImage(image, thumbSrc, "(max-width: 900px) 100vw, 560px");
             for (const item of thumbs.children) item.setAttribute("aria-pressed", String(item === button));
           });
           thumbs.append(button);

@@ -1,5 +1,6 @@
 import { uploadImages } from "../api/media.js";
 import { request, mediaUrl } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { captureDetails, preserveScroll, readListPages, restoreDetails } from "../components/partial-updates.js";
@@ -110,7 +111,7 @@ function addPicture(card, item) {
   const src = mediaUrl(item.thumbnailUrl);
   if (!src) return;
   const picture = document.createElement("img");
-  picture.src = src;
+  applyResponsiveImage(picture, src, "(max-width: 760px) 100vw, 420px");
   picture.width = 640;
   picture.height = 360;
   picture.alt = "";

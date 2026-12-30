@@ -1,7 +1,7 @@
 import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
-import { normalizeGallery } from "../data/media-url.js";
+import { applyResponsiveImage, normalizeGallery } from "../data/media-url.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { addProductPreview } from "../components/product-preview.js";
@@ -168,7 +168,7 @@ export function mountCatalog(container) {
       image.height = 414;
       image.loading = "lazy";
       image.decoding = "async";
-      image.src = src;
+      applyResponsiveImage(image, src, "(max-width: 640px) 50vw, (max-width: 1120px) 33vw, 280px");
       image.alt = product.name;
       imageWrap.append(image);
     } else {

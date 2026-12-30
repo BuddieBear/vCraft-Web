@@ -1,4 +1,5 @@
 import { mediaUrl } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { saleUnitLabel } from "../data/display-labels.js";
 import { productPagePath, quoteDraftPath, sitePaths } from "../site-paths.js";
 import { referenceProductPrice } from "./reference-product-card.js";
@@ -27,7 +28,7 @@ function createThumb(src, alt, href) {
   link.setAttribute("aria-label", `Xem ${alt}`);
   if (src) {
     const img = document.createElement("img");
-    img.src = src;
+    applyResponsiveImage(img, src, "(max-width: 640px) 50vw, (max-width: 1120px) 33vw, 280px");
     img.alt = alt;
     img.width = 400;
     img.height = 300;

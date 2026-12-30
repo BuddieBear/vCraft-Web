@@ -5,6 +5,7 @@ import { publicMediaUrl } from "../../../frontend/src/data/media-url.js";
 import { join, resolve } from "node:path";
 
 export const uploadDirectory = resolve(process.env.UPLOAD_DIR || "storage/uploads");
+export const publicThumbDirectory = join(uploadDirectory, "thumbs");
 export const privateWholesaleDirectory = join(uploadDirectory, "private-wholesale");
 
 export async function ownsWholesaleImage(userId, filename) {

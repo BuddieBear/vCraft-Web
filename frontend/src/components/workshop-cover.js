@@ -1,4 +1,5 @@
 import { mediaUrl } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 
 const demoPhotos = {
   "/public/images/artisan-van.webp": 2,
@@ -30,7 +31,7 @@ export function workshopCover(workshop) {
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     image.addEventListener("error", () => image.remove(), { once: true });
-    image.src = src;
+    applyResponsiveImage(image, src, "(max-width: 760px) 100vw, 480px");
     wrapper.prepend(image);
     if (demoNumber) {
       const caption = document.createElement("figcaption");

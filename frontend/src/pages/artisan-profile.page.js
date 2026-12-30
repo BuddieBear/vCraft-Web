@@ -1,5 +1,6 @@
 import { mountReferenceShowroom, setWorkshopLogo, workshopLogoExtensions } from "./workshop-reference.page.js";
 import { mediaUrl, request } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { mountPublicReviews } from "../components/public-reviews.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
@@ -271,7 +272,7 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
       image.loading = "lazy";
       image.decoding = "async";
       image.referrerPolicy = "no-referrer";
-      image.src = src;
+      applyResponsiveImage(image, src, "160px");
       article.querySelector(".workshop-pictures").append(image);
     }
     const certificates = article.querySelector(".workshop-certificates");
