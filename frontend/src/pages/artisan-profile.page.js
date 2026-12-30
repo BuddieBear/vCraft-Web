@@ -327,6 +327,14 @@ async function renderWorkshop(container, id, { signal, isCurrent }, retry) {
         }],
       }));
     }
+    // The profile loads one page of products; the catalogue's workshop filter has the rest.
+    if (liveProductsRes.pagination?.hasNext) {
+      const more = document.createElement("a");
+      more.className = "button button-outline";
+      more.href = article.querySelector("[data-products-link]").href;
+      more.textContent = "Xem tất cả mặt hàng của xưởng";
+      productsSection.append(more);
+    }
     productsSection.hidden = false;
 
     status.textContent = "";
