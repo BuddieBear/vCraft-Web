@@ -218,6 +218,6 @@ Sau khi sao lưu, ghi đè `~/image.txt` bằng tệp mới và thay `DAN_SHA_CO
 
 ### Quay lại digest cũ
 
-Chạy lại đúng khối lệnh cập nhật với commit và `image.txt` cũ. Việc này **chỉ đổi mã ứng dụng, không gỡ migration**: image cũ chỉ chạy đúng nếu schema mới còn tương thích. Nếu không tương thích, khôi phục bản sao lưu vào database và volume mới rồi kiểm tra trước khi mở lại tunnel.
+Chạy lại đúng khối lệnh cập nhật với commit và `image.txt` cũ. Nếu không còn `image.txt` cũ, lấy từ bản sao lưu: `sed 's/^IMAGE=//' ~/vcraft-backups/<thời-điểm>/image.env > ~/image.txt`; commit nằm trong `commit.txt` cùng thư mục. Việc này **chỉ đổi mã ứng dụng, không gỡ migration**: image cũ chỉ chạy đúng nếu schema mới còn tương thích. Nếu không tương thích, khôi phục bản sao lưu vào database và volume mới rồi kiểm tra trước khi mở lại tunnel.
 
 **Không bao giờ chạy `dc down -v`**: lệnh này xóa cả database lẫn ảnh upload.
