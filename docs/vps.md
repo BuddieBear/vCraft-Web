@@ -166,7 +166,7 @@ Các tài khoản mẫu dùng chung mật khẩu này. Đổi mật khẩu tài 
 
 ### Trỏ tunnel
 
-Trong cấu hình Cloudflare Tunnel, thêm public hostname `vcraftgroup4.dpdns.org` với service `http://127.0.0.1:5000`. `cloudflared` phải là proxy duy nhất trước app (`TRUST_PROXY=1`). Không bật Managed Transform **Remove visitor IP headers** (mọi khách sẽ bị tính chung một IP); tắt Rocket Loader và Email Address Obfuscation như [hướng dẫn triển khai](deploy.md#3-phương-án-a--chạy-trên-máy-cá-nhân--cloudflare-tunnel-cloudflared).
+Trong cấu hình Cloudflare Tunnel, thêm public hostname `www.vcraftgroup4.dpdns.org` (trùng host trong `SITE_URL`) với service `http://127.0.0.1:5000`. `cloudflared` phải là proxy duy nhất trước app (`TRUST_PROXY=1`). Không bật Managed Transform **Remove visitor IP headers** (mọi khách sẽ bị tính chung một IP); tắt Rocket Loader và Email Address Obfuscation như [hướng dẫn triển khai](deploy.md#3-phương-án-a--chạy-trên-máy-cá-nhân--cloudflare-tunnel-cloudflared).
 
 ### Sao lưu trước khi cập nhật
 
