@@ -3,9 +3,14 @@ import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js"
 import { bidDeadlineError, quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { weaveTypes } from "../../data/weave-types.js";
 
-export const quoteBidDeadlineField = `<label>Hạn nhận báo giá (tùy chọn, bỏ trống thì nhận đến ngày cần hàng)<input name="bidDeadline" type="date"></label>`;
+export const quoteOptionalFields = `
+  <details class="quote-optional-panel">
+    <summary>Tùy chọn thêm</summary>
+    <label>Hạn nhận báo giá (tùy chọn, bỏ trống thì nhận đến ngày cần hàng)<input name="bidDeadline" type="date"></label>
+    <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>
+  </details>`;
 
-export const quoteCreateDetailFields = `
+export const quoteDetailFields = `
   <div class="quote-pair">
     <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
     <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
@@ -14,11 +19,7 @@ export const quoteCreateDetailFields = `
     <div class="quote-qty-cell"><label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label></div>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
   </div>
-  ${quoteBidDeadlineField}`;
-
-export const quoteDetailFields = `
-  ${quoteCreateDetailFields}
-  <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Không bắt buộc"></label>`;
+  ${quoteOptionalFields}`;
 
 export const quoteSpecificationsField = `<label>Ghi chú và quy cách<textarea name="specifications" rows="3" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>`;
 
@@ -47,8 +48,7 @@ export function quoteDetails(values, priceNote = "") {
 }
 
 export function mountQuoteDetailFields(form) {
-  const budgetField = form.elements.namedItem("maxBudget");
-  const updateMoney = budgetField ? mountMoneyPreview(budgetField, { label: "Ngân sách tối đa" }) : () => {};
+  const updateMoney = mountMoneyPreview(form.elements.namedItem("maxBudget"), { label: "Ngân sách tối đa" });
   const deadline = form.elements.namedItem("deadline");
   deadline.min = vietnamToday();
   deadline.dataset.minMessage = quoteDeadlineError;
@@ -61,8 +61,7 @@ export function mountQuoteDetailFields(form) {
 }
 
 export function mountDraftDetails(form, quote, { onChange, save }) {
-  const detailMarkup = quote.maxBudget != null ? quoteDetailFields : quoteCreateDetailFields;
-  const editor = form(detailMarkup + quoteSpecificationsField, "Lưu thông tin yêu cầu", async values => {
+  const editor = form(quoteDetailFields + quoteSpecificationsField, "Lưu thông tin yêu cầu", async values => {
     if (!isDirty()) return false;
     const result = await save(quoteDetails(values));
     if (result !== false) {
@@ -72,8 +71,7 @@ export function mountDraftDetails(form, quote, { onChange, save }) {
     return result;
   }, { preserveOnConflict: true });
   const fields = ["title", "preferredWeaveType", "targetQuantity", "deadline", "bidDeadline", "maxBudget", "specifications"]
-    .map(name => [name, editor.elements.namedItem(name)])
-    .filter(([, field]) => field != null);
+    .map(name => [name, editor.elements.namedItem(name)]);
   const updateMoney = mountQuoteDetailFields(editor);
   let savedValues;
   function isDirty() {
@@ -85,6 +83,8 @@ export function mountDraftDetails(form, quote, { onChange, save }) {
     }
     savedValues = fields.map(([, field]) => field.value);
     editor.elements.namedItem("bidDeadline").max = quote.deadline.slice(0, 10);
+    // A saved value must be visible; an empty draft keeps the panel as the buyer left it.
+    if (quote.bidDeadline || quote.maxBudget != null) editor.elements.namedItem("maxBudget").closest("details").open = true;
     updateMoney();
   }
   reset();

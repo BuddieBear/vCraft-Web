@@ -304,6 +304,19 @@ test("blur-induced change during focusFirstInvalid preserves unedited field erro
   assert.equal(budget.getAttribute("aria-invalid"), null);
 });
 
+test("an invalid field inside a closed details panel opens it before taking focus", t => {
+  installDocument(t);
+  const panel = { open: false };
+  const budget = new FakeElement("input", "maxBudget");
+  budget.closest = selector => selector === "details" ? panel : null;
+  let openWhenFocused;
+  budget.focus = () => { openWhenFocused = panel.open; };
+  const form = new FakeForm(namedFields([budget]));
+  bindFormErrors(form);
+  showFormErrors(form, [{ name: "maxBudget", message: "Ngân sách không hợp lệ." }]);
+  assert.equal(openWhenFocused, true);
+});
+
 test("datetime-local badInput uses localized Vietnamese message", t => {
   installDocument(t);
   const publishedAt = new FakeElement("input", "publishedAt");

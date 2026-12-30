@@ -12,7 +12,7 @@ import { reviewForm } from "../reviews.page.js";
 import { allocationPreview, bidTerms, bidText, capacityMessage, card, createAllocationMeter, deliveryText, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, renderBidBadges, statusPill, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { bidImageAudience, draftImageAudience, imageGallery, mountImageSelection, quoteImageAudience, saveDraftAttachments } from "./images.js";
-import { mountDraftDetails, mountQuoteDetailFields, quoteBidDeadlineField, quoteDetails, quoteSpecificationsField } from "./buyer-draft.js";
+import { mountDraftDetails, mountQuoteDetailFields, quoteDetails, quoteOptionalFields, quoteSpecificationsField } from "./buyer-draft.js";
 import { weaveTypes } from "../../data/weave-types.js";
 import { request } from "../../api/http.js";
 
@@ -186,7 +186,7 @@ const quoteCreateSelectFields = `
     <div class="quote-qty-cell"><label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label></div>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
   </div>
-  ${quoteBidDeadlineField}`;
+  ${quoteOptionalFields}`;
 
 export function buildProductWorkshopIndex(products = []) {
   const byName = new Map();
