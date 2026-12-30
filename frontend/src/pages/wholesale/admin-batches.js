@@ -139,7 +139,8 @@ export function adminBatchesView(root, { button, form, signal }) {
         const hideSummary = document.createElement("summary");
         hideSummary.textContent = "Ẩn nội dung vi phạm";
         const hideForm = form(
-          `<label>Lý do ẩn (tối thiểu 5 ký tự)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>`,
+          `<p class="field-hint">Lô bán lẻ bị ẩn cũng tạm ngừng bán phần hàng còn lại. Đơn đã đặt và tiến độ đơn sỉ giữ nguyên.</p>
+          <label>Lý do ẩn (tối thiểu 5 ký tự)<textarea name="reason" minlength="5" maxlength="500" required></textarea></label>`,
           "Xác nhận ẩn lô",
           async values => {
             const reason = String(values.get("reason") ?? "").trim();

@@ -2,13 +2,14 @@ import { ApiError } from "../middlewares/api-error.js";
 import { saleUnitLabel } from "../../../frontend/src/data/display-labels.js";
 
 // The one definition of what a buyer may order: shelf stock that also has a completed
-// standalone production journal. Cart, checkout, product API and the in-stock filter use it.
+// standalone production journal the admin has not hidden. Cart, checkout, product API,
+// the in-stock filter and the workshop's covered count use it.
 
 // ponytail: reads every completed lot of the requested products (all of them for the
 // in-stock filter); move to a SQL view if lots reach tens of thousands.
 export async function openLots(client, productIds) {
     const batches = await client.productBatch.findMany({
-        where: { orderAssignmentId: null, status: "COMPLETED", ...(productIds && { productId: { in: productIds } }) },
+        where: { orderAssignmentId: null, status: "COMPLETED", isHidden: false, ...(productIds && { productId: { in: productIds } }) },
         orderBy: [{ completedAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
         select: { id: true, productId: true, totalQuantity: true },
     });

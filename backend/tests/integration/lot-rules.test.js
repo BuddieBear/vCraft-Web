@@ -249,6 +249,39 @@ test("#69 only stock covered by completed lots can be bought, and cancelling ret
     assert.deepEqual([await stockOf(product), await buyable(product)], [10, 6]);
 });
 
+test("a lot hidden by the admin stops being sold, keeps its orders and comes back when unhidden", async () => {
+    const product = await newProduct("Lụa bị ẩn");
+    const [buyer, admin] = [await account("BUYER"), await account("ADMIN")];
+    const lot = await coveredLot(prisma, product.id, 6);
+    expect(await put(buyer, product, 2), 200);
+    const order = expect(await checkout(buyer, [[product, 2]]), 201);
+    expect(await put(buyer, product, 4), 200);
+
+    const setHidden = async isHidden => expect(await call(`/admin/batches/${lot.id}/visibility`, {
+        token: admin.token, method: "PATCH", body: { isHidden, reason: "Ảnh minh chứng sai lô" },
+    }), 200);
+    await setHidden(true);
+    assert.equal(await buyable(product), 0);
+    assert.ok(!(await listed()).includes(product.id));
+    const [line] = expect(await call("/retail/cart", { token: buyer.token }), 200);
+    assert.equal(line.product.unavailableReason, "NO_JOURNAL");
+    expect(await checkout(buyer, [[product, 4]]), 409);
+    expect(await put(buyer, product, 5), 409, "INSUFFICIENT_STOCK");
+    expect(await call(`/traceability/batches/${lot.batchCode}/timeline`, { token: null }), 404, "NOT_FOUND");
+    const mine = expect(await call("/products/mine?limit=50"), 200).find(row => row.id === product.id);
+    assert.equal(mine.coveredQuantity, 0);
+    const [kept] = expect(await call("/retail/orders", { token: buyer.token }), 200);
+    assert.deepEqual(kept.items[0].lots, [{ quantity: 2, batch: { batchCode: lot.batchCode, isHidden: true } }]);
+
+    // Cancelling an order that holds units of a hidden lot returns the stock; nothing goes negative.
+    expect(await cancel(buyer, order), 200);
+    assert.deepEqual([await stockOf(product), await buyable(product)], [10, 0]);
+
+    await setHidden(false);
+    assert.equal(await buyable(product), 6);
+    assert.ok((await listed()).includes(product.id));
+});
+
 test("#69 a checkout that cannot cover every line writes nothing", async () => {
     const [kept, lost] = [await newProduct("Lụa giữ"), await newProduct("Lụa mất lô")];
     const buyer = await account("BUYER");

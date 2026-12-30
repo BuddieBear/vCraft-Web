@@ -46,10 +46,10 @@ export function appendLotLinks(row, line) {
   const unit = line.saleUnitAtPurchase ? " " + saleUnitLabel(line.saleUnitAtPurchase) : "";
   let remaining = line.quantity;
   for (const { batch, quantity } of line.lots ?? []) {
-    const link = document.createElement("a");
-    link.className = "text-link order-lot";
-    link.href = batchPath(batch.batchCode);
-    link.textContent = `Lô ${batch.batchCode} · ${quantity}${unit} · Xem nhật ký`;
+    const link = document.createElement(batch.isHidden ? "span" : "a");
+    link.className = batch.isHidden ? "order-lot" : "text-link order-lot";
+    if (!batch.isHidden) link.href = batchPath(batch.batchCode);
+    link.textContent = `Lô ${batch.batchCode} · ${quantity}${unit} · ${batch.isHidden ? "Nhật ký đang tạm ẩn" : "Xem nhật ký"}`;
     row.append(link);
     remaining -= quantity;
   }

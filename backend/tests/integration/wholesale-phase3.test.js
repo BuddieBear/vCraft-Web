@@ -486,6 +486,12 @@ test("admin sees batch progress and can log follow-up for a suspended assigned w
         batchCode, status, totalQuantity, logs: _count?.logs,
     })), [{ batchCode: batch.batchCode, status: "IN_PROGRESS", totalQuantity: 5, logs: 1 }]);
 
+    // Hiding a lot is a publication decision: what the workshop produced still counts.
+    await prisma.productBatch.update({ where: { id: batch.id }, data: { status: "COMPLETED", isHidden: true } });
+    const [progress] = await request(artisan, "GET", `${wholesale}/assignments`);
+    assert.deepEqual([progress.batchedQuantity, progress.completedQuantity], [5, 5]);
+    await prisma.productBatch.update({ where: { id: batch.id }, data: { status: "IN_PROGRESS", isHidden: false } });
+
     const body = { action: "FOLLOW_UP", reason: `  ${reason}  `, expectedVersion: detail.revision };
     await request(admin, "POST", interventionPath(id), { ...body, action: "PROPOSE" }, 409);
     const before = await Promise.all([notificationCount(buyer), notificationCount(artisan)]);

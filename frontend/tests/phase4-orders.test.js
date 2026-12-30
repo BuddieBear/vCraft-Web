@@ -93,6 +93,17 @@ test("appendLotLinks includes saleUnitAtPurchase and handles missing unit safely
   assert.equal(legacyRow.children[1].textContent, "3 chưa có mã lô · Xem các lô của sản phẩm");
 });
 
+test("a lot hidden after the sale stays on the order without a link", t => {
+  setupDom(t);
+
+  const row = new FakeElement("li");
+  appendLotLinks(row, { quantity: 2, lots: [{ batch: { batchCode: "NX-04", isHidden: true }, quantity: 2 }] });
+  assert.equal(row.children.length, 1);
+  assert.equal(row.children[0].tagName, "SPAN");
+  assert.equal(row.children[0].href, undefined);
+  assert.equal(row.children[0].textContent, "Lô NX-04 · 2 · Nhật ký đang tạm ẩn");
+});
+
 test("cart/orders renderOrderCard shows financial breakdown on full-cancel, partial-cancel, and refunded orders", t => {
   setupDom(t);
 

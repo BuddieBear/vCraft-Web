@@ -36,7 +36,8 @@ function reserveStock(tx, product, quantity) {
         });
 }
 
-const lotDetails = { select: { quantity: true, batch: { select: { batchCode: true } } }, orderBy: { batch: { batchCode: "asc" } } };
+// A lot hidden after the sale stays on the order; isHidden stops the screen linking to its 404 page.
+const lotDetails = { select: { quantity: true, batch: { select: { batchCode: true, isHidden: true } } }, orderBy: { batch: { batchCode: "asc" } } };
 
 // Called after reserving product stock in the same serializable transaction, so two checkouts
 // cannot take the same lot quantity. Every unit must come from a lot, or nothing is sold.
