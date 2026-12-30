@@ -13,6 +13,7 @@ export const prisma = new PrismaClient({
 });
 
 export function isPersistenceConflict(error) {
+    // P2010 + 40001: a row lock inside a serializable transaction lost to a concurrent update.
     return error instanceof Prisma.PrismaClientKnownRequestError
-        && ["P2002", "P2003", "P2025", "P2034"].includes(error.code);
+        && (["P2002", "P2003", "P2025", "P2034"].includes(error.code) || (error.code === "P2010" && error.meta?.code === "40001"));
 }

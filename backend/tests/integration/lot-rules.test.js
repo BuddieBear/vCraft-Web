@@ -447,6 +447,86 @@ test("#69 wholesale, unfinished and cancelled lots cover nothing, and open lots 
     assert.ok(Date.parse(shown.logs[0].loggedAt) < Date.parse(shown.startedAt));
 });
 
+const startDate = lot => call(`/traceability/batches/${lot.id}/start-date`, { method: "PATCH", body: { startedAt: daysAgo(3) } });
+const editLog = (lot, log) => call(`/traceability/batches/${lot.id}/logs/${log.id}`, {
+    method: "PUT", body: { stageTitle: "Viết lại", description: "Viết lại", expectedRevision: log.revision, evidenceImageUrls: [] },
+});
+const setQuantity = (lot, totalQuantity) => call(`/traceability/batches/${lot.id}`, { method: "PATCH", body: { totalQuantity, reason } });
+const cancelLot = lot => call(`/traceability/batches/${lot.id}/cancel`, { body: { reason } });
+const storedLot = lot => prisma.productBatch.findUniqueOrThrow({ where: { id: lot.id }, include: { logs: { orderBy: { stepOrder: "asc" } } } });
+const refusedHidden = async (...requests) => {
+    for (const send of requests) assert.match(expect(await send(), 409, "BATCH_HIDDEN").message, /Ban quản lý để được hiển thị lại/);
+};
+
+test("a workshop cannot alter or cancel a hidden lot, but can still add stages and complete it", async () => {
+    const admin = await account("ADMIN");
+    const product = await newProduct("Lụa ẩn khóa");
+    const lot = await newLot(product);
+    const first = expect(await addLog(lot, 1, undefined, [await evidenceImage(lot.id)]), 201);
+    await hide(admin, lot);
+    const before = await storedLot(lot);
+    await refusedHidden(() => startDate(lot), () => editLog(lot, first), () => setQuantity(lot, 3), () => cancelLot(lot));
+    assert.deepEqual(await storedLot(lot), before);
+
+    expect(await addLog(lot, 2), 201);
+    expect(await addLog(lot, 3), 201);
+    expect(await complete(lot), 200);
+    const done = await storedLot(lot);
+    assert.deepEqual([done.status, done.isHidden, done.hiddenReason], ["COMPLETED", true, before.hiddenReason]);
+    assert.deepEqual([done.startedAt, done.totalQuantity, done.logs[0]], [before.startedAt, before.totalQuantity, before.logs[0]]);
+    expect(await call(`/traceability/batches/${lot.batchCode}/timeline`, { token: null }), 404, "NOT_FOUND");
+    await refusedHidden(() => setQuantity(lot, 3), () => cancelLot(lot));
+    assert.deepEqual(await storedLot(lot), done);
+
+    await hide(admin, lot, false);
+    expect(await setQuantity(lot, 3), 200);
+    expect(await cancelLot(lot), 200);
+});
+
+test("a hidden wholesale lot cannot be cancelled by the workshop and does not block the board", async () => {
+    const admin = await account("ADMIN");
+    const product = await newProduct("Lụa sỉ ẩn");
+    const { quoteId, orderAssignmentId } = await wholesaleAssignment();
+    const lot = await coveredLot(prisma, product.id, 3, { orderAssignmentId, status: "IN_PROGRESS", completedAt: null });
+    await hide(admin, lot);
+    await refusedHidden(() => cancelLot(lot));
+    assert.equal(await lotStatus(lot), "IN_PROGRESS");
+    // Once workshops are assigned the board's only intervention is a follow-up, for a suspended one.
+    const suspend = isSuspended => prisma.artisanProfile.update({ where: { id: workshopId }, data: { isSuspended } });
+    await suspend(true);
+    try {
+        const { revision } = await prisma.quotationRequest.findUniqueOrThrow({ where: { id: quoteId } });
+        expect(await call(`/wholesale/admin/quotes/${quoteId}/intervention`, {
+            token: admin.token, body: { expectedVersion: revision, action: "FOLLOW_UP", reason },
+        }), 200);
+    } finally {
+        await suspend(false);
+    }
+});
+
+// The board's hide is still uncommitted when the workshop's change arrives: the change must wait
+// for the row and then see the flag.
+for (const [name, change] of [["start date", startDate], ["cancellation", cancelLot]]) {
+    test(`a ${name} change racing a hide never goes through`, async () => {
+        const lot = await newLot(await newProduct("Lụa đua ẩn"));
+        const locked = Promise.withResolvers(), release = Promise.withResolvers();
+        const hiding = prisma.$transaction(async tx => {
+            await tx.productBatch.update({ where: { id: lot.id }, data: { isHidden: true } });
+            locked.resolve();
+            await release.promise;
+        });
+        await locked.promise;
+        const changing = change(lot);
+        await new Promise(resolve => setTimeout(resolve, 300));
+        release.resolve();
+        await hiding;
+        const result = await changing;
+        assert.equal(result.status, 409, JSON.stringify(result.json?.error));
+        const after = await storedLot(lot);
+        assert.deepEqual([after.status, after.startedAt.toISOString().slice(0, 10)], ["IN_PROGRESS", daysAgo(0)]);
+    });
+}
+
 test("#69 a unique piece needs a journal and returns to sale exactly once", async () => {
     const product = await newProduct("Lụa độc bản", 1);
     await prisma.product.update({ where: { id: product.id }, data: { isUniquePiece: true } });

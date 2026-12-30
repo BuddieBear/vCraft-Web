@@ -352,8 +352,10 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   const startedOn = batch.startedAt?.slice(0, 10);
   const startShown = shownStartDate(batch);
   if (startedOn) block.append(paragraph(`${startShown ? `Bắt đầu sản xuất · ${formatUtcDateVN(startShown)} · ` : ""}Lập lô · ${formatDateVN(batch.createdAt)}`));
-  if (batch.isHidden) {
-    const notice = paragraph(`Lô này đang bị Ban quản lý tạm ẩn khỏi trang công khai.${batch.hiddenReason ? " Lý do: " + batch.hiddenReason : ""}`);
+  // The server refuses edits and cancellation of a hidden lot (BATCH_HIDDEN); only appending stays.
+  const locked = Boolean(batch.isHidden);
+  if (locked) {
+    const notice = paragraph(`Lô này đang bị Ban quản lý tạm ẩn khỏi trang công khai.${batch.hiddenReason ? " Lý do: " + batch.hiddenReason : ""} Chưa thể sửa hoặc hủy lô; hãy liên hệ Ban quản lý để được hiển thị lại.`);
     notice.className = "batch-hidden-banner";
     block.append(notice);
   }
@@ -378,7 +380,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     note.className = "field-hint";
     block.append(note);
   }
-  if (editable && startedOn) {
+  if (editable && !locked && startedOn) {
     if (!startShown) {
       block.append(paragraph("Có công đoạn ghi trước ngày bắt đầu sản xuất. Sửa ngày bắt đầu của lô trước khi lưu công đoạn đó hoặc hoàn thành lô."));
     }
@@ -399,7 +401,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     const summary = document.createElement("summary");
     summary.textContent = entry.stageTitle + " · " + formatDateVN(entry.loggedAt);
     details.append(summary);
-    if (editable) {
+    if (editable && !locked) {
       details.append(logForm(form, batchId, entry.stageTitle, body => saveBatch("/logs/" + encodeURIComponent(entry.id), body, "PUT"), entry));
     } else {
       details.append(paragraph(entry.description));
@@ -419,7 +421,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     block.append(logForm(form, batchId, stages[step], body => saveBatch("/logs", { ...body, stepOrder: step + 1 })));
   } else if (editable) {
     if (!batch.logs.some(entry => entry.evidenceImageUrls?.length)) {
-      block.append(paragraph("Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. Mở một công đoạn ở trên để tải ảnh."));
+      block.append(paragraph(`Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. ${locked ? "Liên hệ Ban quản lý để được hiển thị lại rồi tải ảnh." : "Mở một công đoạn ở trên để tải ảnh."}`));
     }
     // A form keeps the refusal (e.g. missing evidence image) next to the button, not at the page top.
     // No lot can grow once finished (order lots never could), so the maker confirms the quantity first.
@@ -435,7 +437,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     }));
   }
   const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
-  if (isStandalone && options.canEditQuantity && isActiveBatch) {
+  if (isStandalone && options.canEditQuantity && isActiveBatch && !locked) {
     const isCompleted = batch.status === "COMPLETED";
     const minQuantity = Math.max(1, allocated);
     // A finished lot can only shrink: more goods need their own lot and journal.
@@ -473,7 +475,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     editDetails.append(editForm);
     block.append(editDetails);
   }
-  if (options.canCancel && isActiveBatch) {
+  if (options.canCancel && isActiveBatch && !locked) {
     if (isStandalone) {
       if (allocated > 0) {
         const note = paragraph("Lô đã phân bổ cho đơn bán lẻ, không thể hủy.");

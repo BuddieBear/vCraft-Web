@@ -704,6 +704,29 @@ test("renderBatch hides QR and public link when batch is moderated (isHidden: tr
   assert.doesNotMatch(target.textContent, /Mã QR lô/);
 });
 
+test("renderBatch offers only the appending controls on a hidden lot", t => {
+  setupDom(t);
+  const controls = (isHidden, status, orderAssignmentId = null) => {
+    const forms = [], buttons = [];
+    const target = new MockElement("div");
+    renderBatch(target, {
+      id: "b", batchCode: "NX-H", totalQuantity: 5, orderAssignmentId, status, isHidden,
+      startedAt: "2026-12-20T00:00:00.000Z", createdAt: "2026-12-20T03:00:00.000Z", productionSteps: ["Ươm tơ", "Dệt lụa"],
+      logs: [{ id: "l1", stageTitle: "Ươm tơ", description: "Xong", loggedAt: "2026-12-21T03:00:00.000Z", evidenceImageUrls: [], revision: 1 }],
+    }, {
+      button: label => (buttons.push(label), new MockElement("button")),
+      form: createFormFactory(forms),
+    }, { canCancel: true, canEditQuantity: true });
+    return [...forms.map(form => form.label), ...buttons];
+  };
+  assert.deepEqual(controls(true, "IN_PROGRESS"), ["Ghi công đoạn Dệt lụa"]);
+  assert.deepEqual(controls(true, "COMPLETED"), []);
+  assert.deepEqual(controls(true, "IN_PROGRESS", "assignment"), ["Ghi công đoạn Dệt lụa"]);
+  assert.ok(controls(false, "IN_PROGRESS").includes("Lưu công đoạn"));
+  assert.ok(controls(false, "IN_PROGRESS").includes("Hủy lô"));
+  assert.ok(controls(false, "COMPLETED").includes("Lưu số lượng"));
+});
+
 test("renderBatch hides edit, log, and complete controls when readOnly is true (suspended workshop)", t => {
   setupDom(t);
   const forms = [];
