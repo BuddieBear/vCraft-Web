@@ -100,7 +100,9 @@ Sau khi lấy bản mã đã chọn, chạy `prod build web` rồi `prod up -d -
 
 Cách này độc lập với mục 1–4: không build trên VPS, không Nginx hay Certbot. [compose.release.yaml](../compose.release.yaml) (project `vcraft-release`, volume riêng) chạy PostgreSQL 18 và app. App chỉ mở ở `127.0.0.1:5000`, PostgreSQL không mở cổng. Cần Docker Engine, Compose plugin từ 2.24.4, Git, OpenSSL, curl và `cloudflared` cài trực tiếp trên VPS.
 
-Mỗi lần push lên `main`, CI đẩy image linux/amd64 lên GHCR và tạo artifact `release` chứa `image.txt` (tên image kèm digest). Tải artifact từ trang Actions; GitHub giữ artifact có thời hạn nên hãy lưu lại `image.txt` của các bản đã chạy. Nếu package GHCR còn private, đăng nhập bằng personal access token (classic) chỉ có quyền `read:packages`: `docker login ghcr.io -u <tên-github>`.
+Mỗi lần push lên `main`, CI đẩy image linux/amd64 lên GHCR và tạo artifact `release` chứa `image.txt` (tên image kèm digest). Chỉ tải `release` từ lần chạy **CI thành công, event `push`, nhánh `main`** trên trang Actions, vì nhánh của bất kỳ ai có quyền ghi cũng có thể tạo artifact cùng tên. GitHub giữ artifact có thời hạn nên hãy lưu lại `image.txt` của các bản đã chạy. Nếu package GHCR còn private, đăng nhập bằng personal access token (classic) chỉ có quyền `read:packages`: `docker login ghcr.io -u <tên-github>`.
+
+Email đặt lại mật khẩu, chuyển khoản ngân hàng và VNPay đang tắt trong `compose.release.yaml`; thêm biến của chúng vào `.env.release` không có tác dụng.
 
 ### Tệp cần có và lần chạy đầu
 
