@@ -118,7 +118,7 @@ Chỉ có image và compose là **chưa đủ**: compose còn mount [init.sql](.
     [[ $image =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "image.txt không hợp lệ" >&2; exit 1; }
     [ -d ~/vCraft-Web/.git ] || git clone https://github.com/BuddieBear/vCraft-Web.git ~/vCraft-Web
     cd ~/vCraft-Web
-    git checkout "$commit"
+    grep -q '^IMAGE=.' .env.release 2>/dev/null || git checkout "$commit"
     cp -n .env.release.example .env.release || test -f .env.release
     chmod 600 .env.release
     for key in PG_ADMIN_PASSWORD MIGRATOR_PASSWORD APP_PASSWORD JWT_SECRET; do
@@ -134,13 +134,15 @@ Chỉ có image và compose là **chưa đủ**: compose còn mount [init.sql](.
 )
 ```
 
-Khối này chỉ điền các giá trị còn trống trong `.env.release`, nên chạy lại không thay secret hay image đã có; đổi image bằng khối cập nhật bên dưới. `migrate` và `grants` phải kết thúc với mã 0. Khi lỗi, xem log:
+Khối này chỉ điền các giá trị còn trống trong `.env.release`; khi `IMAGE` đã có, chạy lại cũng không đổi commit. Đổi phiên bản bằng khối cập nhật bên dưới. `migrate` và `grants` phải kết thúc với mã 0.
+
+Giữ bản sao `.env.release` ở nơi an toàn. Mật khẩu PostgreSQL chỉ được tạo khi volume còn trống: **đổi mật khẩu trong tệp env về sau không đổi role PostgreSQL**, phải `ALTER ROLE` tương ứng.
+
+Khi lỗi, xem log:
 
 ```bash
 (cd ~/vCraft-Web && docker compose --env-file .env.release -f compose.release.yaml logs --tail 50 db migrate grants web)
 ```
-
- Giữ bản sao `.env.release` ở nơi an toàn. Mật khẩu PostgreSQL chỉ được tạo khi volume còn trống: **đổi mật khẩu trong tệp env về sau không đổi role PostgreSQL**, phải `ALTER ROLE` tương ứng.
 
 ### Seed dữ liệu demo (tùy chọn, chỉ database demo)
 
