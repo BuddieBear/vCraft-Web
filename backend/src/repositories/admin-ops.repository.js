@@ -249,8 +249,8 @@ export async function updateProductVisibilityTransaction(adminId, productId, { i
             ? "Sản phẩm đã được hiển thị lại"
             : "Sản phẩm đã bị tạm ẩn bởi Ban quản lý";
         const baseMessage = isPublished
-            ? `Sản phẩm "${existing.name}" của xưởng ${existing.artisan.workshopName} đã được Ban quản lý cho hiển thị lại.`
-            : `Sản phẩm "${existing.name}" của xưởng ${existing.artisan.workshopName} đã bị Ban quản lý tạm ẩn.`;
+            ? `Sản phẩm "${existing.name}" của ${existing.artisan.workshopName} đã được Ban quản lý cho hiển thị lại.`
+            : `Sản phẩm "${existing.name}" của ${existing.artisan.workshopName} đã bị Ban quản lý tạm ẩn.`;
         const notification = await tx.notification.create({
             data: {
                 userId: existing.artisan.userId,

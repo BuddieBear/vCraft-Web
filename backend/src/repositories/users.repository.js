@@ -151,8 +151,8 @@ export async function setArtisanSuspension(adminId, id, isSuspended, expectedVer
                     ? "Xưởng đã bị Ban quản lý tạm đình chỉ"
                     : "Xưởng đã được mở lại hoạt động";
                 const baseMessage = isSuspended
-                    ? `Xưởng ${workshop.workshopName} đã bị Ban quản lý tạm đình chỉ.`
-                    : `Xưởng ${workshop.workshopName} đã được Ban quản lý mở lại hoạt động.`;
+                    ? `${workshop.workshopName} đã bị Ban quản lý tạm đình chỉ.`
+                    : `${workshop.workshopName} đã được Ban quản lý mở lại hoạt động.`;
                 createdNotifications.push(await tx.notification.create({
                     data: {
                         userId: workshop.userId,
