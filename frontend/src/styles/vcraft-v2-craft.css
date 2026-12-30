@@ -615,18 +615,6 @@ dialog.cart-dialog .button-primary {
   border-radius: 6px;
   background: var(--white);
   color: var(--ink);
-  text-align: left;
-  touch-action: manipulation;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.dye-swatch-card:hover {
-  border-color: var(--gold-thread);
-}
-
-.dye-swatch-card[aria-pressed="true"] {
-  border-color: var(--rust);
-  box-shadow: inset 0 0 0 1px var(--rust);
 }
 
 .dye-swatch-chip {
@@ -640,14 +628,14 @@ dialog.cart-dialog .button-primary {
 .dye-swatch--cunau {
   background: linear-gradient(135deg, #693b21 0%, #8c5636 55%, #5b3119 100%);
 }
-.dye-swatch--cham {
-  background: linear-gradient(135deg, #1b2c3b 0%, #2d475e 55%, #162532 100%);
+.dye-swatch--labang {
+  background: linear-gradient(135deg, #3f4a22 0%, #66703a 55%, #343e1c 100%);
 }
-.dye-swatch--dau {
-  background: linear-gradient(135deg, #9d7e4e 0%, #c4a673 55%, #8c6f41 100%);
-}
-.dye-swatch--sen {
+.dye-swatch--cankien {
   background: linear-gradient(135deg, #541b2c 0%, #7d2d46 55%, #461423 100%);
+}
+.dye-swatch--trau {
+  background: linear-gradient(135deg, #1f3d2b 0%, #3a6248 55%, #183222 100%);
 }
 
 .dye-swatch-title {
@@ -655,46 +643,18 @@ dialog.cart-dialog .button-primary {
   color: var(--indigo);
 }
 
-.dye-swatch-tone {
+.heritage-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--rust);
-}
-
-.dye-swatch-desc {
-  font-size: 0.86rem;
-  line-height: 1.5;
   color: var(--soft-ink);
-}
-
-.dye-ledger-note {
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-inline-start: 3px solid var(--gold-thread);
-  border-radius: 4px;
-  background: var(--white);
-  font-size: 0.9rem;
-  line-height: 1.55;
-  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 960px) {
   .dye-ledger-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .dye-ledger-grid {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: 12px;
-    padding-bottom: 6px;
-  }
-  .dye-swatch-card {
-    flex: 0 0 74%;
-    scroll-snap-align: start;
   }
 }
 

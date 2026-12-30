@@ -27,7 +27,7 @@ export const CRAFT_PROCESS_STAGES = [
   {
     step: "04", title: "Nhuộm tự nhiên", image: "stage-nhuom-mau.webp",
     alt: "Tấm lụa đang được nhúng vào nước nhuộm",
-    summary: "Nhúng lụa nhiều lượt trong nước nhuộm từ củ nâu, lá bàng, cánh kiến hoặc chàm để lên màu đều.",
+    summary: "Nhúng lụa nhiều lượt trong nước nhuộm từ củ nâu, lá bàng, cánh kiến hoặc lá trầu không để lên màu đều.",
   },
   {
     step: "05", title: "Cán láng", image: "stage-can-lang.webp",
@@ -56,35 +56,18 @@ export function createHeritageStrip(metrics = HERITAGE_METRICS) {
   return section;
 }
 
+export const HERITAGE_SOURCES = [
+  { label: "Sở Du lịch Ninh Bình", href: "https://sodulich.ninhbinh.gov.vn/vi/du-lich-lang-nghe/nghe-det-lua-nha-xa-hon-lua-gan-nghin-nam-ben-bo-song-hong-2408.html" },
+  { label: "VietnamPlus", href: "https://www.vietnamplus.vn/tu-khung-cui-truyen-thong-den-cong-nghe-moi-lua-nha-xa-doi-thay-giu-nghe-post1080101.vnp" },
+  { label: "Báo Tin tức", href: "https://baotintuc.vn/nha-xa-hon-que-gui-trong-tung-vat-lua-post1400354.html" },
+];
+
+// The sources name the ingredients, not the colours they give; the swatches are illustrations.
 export const NATURAL_DYE_PALETTE = [
-  {
-    key: "cunau",
-    name: "Củ nâu",
-    tone: "Nâu đồng trầm",
-    summary: "Nhuộm nhiều lượt bằng nước củ nâu giã nhỏ, giữ sắc ấm mộc mạc và bền màu theo thời gian.",
-    note: "Thường dùng cho áo dài truyền thống, khăn choàng thu đông và dòng vải dệt thủ công.",
-  },
-  {
-    key: "cham",
-    name: "Lá chàm",
-    tone: "Chàm sâu ven sông",
-    summary: "Ủ và nhúng liên tiếp để sắc chàm ăn sâu vào từng sợi tơ tằm mà vẫn giữ độ mềm thoáng.",
-    note: "Phù hợp cho khăn lụa, trang phục thường nhật và quà tặng mang nét trầm tĩnh.",
-  },
-  {
-    key: "dau",
-    name: "Vỏ cây dâu",
-    tone: "Vàng tơ ấm",
-    summary: "Lên tông vàng mật dịu nhẹ hài hòa với ánh óng tự nhiên của sợi kén tằm Nha Xá.",
-    note: "Nổi bật dưới ánh sáng tự nhiên, dễ phối cùng phụ kiện gỗ, mây và gốm men ngà.",
-  },
-  {
-    key: "sen",
-    name: "Cánh sen",
-    tone: "Hồng phai dịu",
-    summary: "Cho sắc đỏ mận – hồng sen thanh nhã, tạo điểm nhấn mềm mại mà không gắt mắt.",
-    note: "Được ưa chuộng ở các bộ sưu tập áo dài lễ hội và khăn lụa làm quà biếu.",
-  },
+  { key: "cunau", name: "Củ nâu" },
+  { key: "labang", name: "Lá bàng" },
+  { key: "cankien", name: "Cánh kiến" },
+  { key: "trau", name: "Lá trầu không" },
 ];
 
 export function createNaturalDyeStrip(palette = NATURAL_DYE_PALETTE) {
@@ -98,61 +81,43 @@ export function createNaturalDyeStrip(palette = NATURAL_DYE_PALETTE) {
   const intro = document.createElement("div");
   const title = document.createElement("h2");
   title.id = "home-dye-title";
-  title.textContent = "Bảng sắc nhuộm tự nhiên Nha Xá";
+  title.textContent = "Nguyên liệu nhuộm tự nhiên Nha Xá";
   const subtitle = document.createElement("p");
-  subtitle.textContent = "Chọn một sắc nhuộm bên dưới để xem nhanh nguồn gốc màu và gợi ý ứng dụng mặt vải.";
+  subtitle.textContent = "Bốn nguyên liệu tự nhiên dùng để nhuộm lụa ở Nha Xá. Màu các ô chỉ để minh họa, không phải màu vải thành phẩm.";
   intro.append(title, subtitle);
   heading.append(intro);
 
-  const grid = document.createElement("div");
+  const grid = document.createElement("ul");
   grid.className = "dye-ledger-grid";
-  grid.setAttribute("role", "group");
-  grid.setAttribute("aria-label", "Chọn sắc nhuộm tự nhiên");
-
-  const note = document.createElement("p");
-  note.className = "dye-ledger-note";
-  note.setAttribute("role", "status");
-  const buttons = [];
-
-  function selectDye(index) {
-    const dye = palette[index];
-    if (!dye) return;
-    buttons.forEach((button, idx) => {
-      button.setAttribute("aria-pressed", String(idx === index));
-    });
-    note.textContent = `${dye.name} (${dye.tone}): ${dye.note}`;
-  }
-
-  palette.forEach((dye, index) => {
-    const card = document.createElement("button");
-    card.type = "button";
+  grid.setAttribute("role", "list");
+  for (const dye of palette) {
+    const card = document.createElement("li");
     card.className = "dye-swatch-card";
-    card.setAttribute("aria-pressed", String(index === 0));
-
     const chip = document.createElement("span");
     chip.className = `dye-swatch-chip dye-swatch--${dye.key}`;
     chip.setAttribute("aria-hidden", "true");
-
     const name = document.createElement("strong");
     name.className = "dye-swatch-title";
     name.textContent = dye.name;
-
-    const tone = document.createElement("span");
-    tone.className = "dye-swatch-tone";
-    tone.textContent = dye.tone;
-
-    const desc = document.createElement("span");
-    desc.className = "dye-swatch-desc";
-    desc.textContent = dye.summary;
-
-    card.append(chip, name, tone, desc);
-    card.addEventListener("click", () => selectDye(index));
-    buttons.push(card);
+    card.append(chip, name);
     grid.append(card);
-  });
+  }
 
-  selectDye(0);
-  section.append(heading, grid, note);
+  // One source line for the timeline above and this strip.
+  const sources = document.createElement("p");
+  sources.className = "heritage-sources";
+  sources.append("Nguồn:");
+  for (const { label, href } of HERITAGE_SOURCES) {
+    const link = document.createElement("a");
+    link.className = "text-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label + " ↗";
+    sources.append(" ", link);
+  }
+
+  section.append(heading, grid, sources);
   return section;
 }
 
@@ -214,50 +179,62 @@ export function createCraftProcess(stages = CRAFT_PROCESS_STAGES) {
 
 export const NHA_XA_TIMELINE_ERAS = [
   {
-    id: "era-13",
-    period: "Thế kỷ XIII–XIV",
-    label: "Tổ nghề Trần Khánh Dư",
-    title: "Khởi nguồn nghề dệt bên tả ngạn sông Hồng",
+    id: "era-origin",
+    period: "Cuối thế kỷ XIII – đầu thế kỷ XIV",
+    label: "Danh tướng Trần Khánh Dư",
+    title: "Khởi nguồn nghề dệt bên sông Hồng",
     image: "hero-nha-xa.webp",
     alt: "Người thợ hong tấm lụa nâu đồng trong sân xưởng làng Nha Xá",
-    summary: "Theo truyền tích làng nghề, Nhân Huệ Vương Trần Khánh Dư khi về vùng tả ngạn sông Hồng đã truyền dạy dân làng trồng dâu, nuôi tằm và dệt lụa, đặt nền móng cho hơn 700 năm giữ nghề ở Nha Xá.",
-    highlights: ["Bãi dâu ven sông Hồng", "Đền Lảnh Giang", "Khung cửi gỗ truyền đời"],
+    summary: "Theo tài liệu cổ và truyền thuyết dân gian, làng có từ cuối thế kỷ XIII – đầu thế kỷ XIV, gắn với danh tướng Trần Khánh Dư, người dạy dân ươm cá bột, ươm tơ, dệt lụa. Nghề đã có hơn 700 năm.",
+    highlights: ["Bên sông Hồng", "Ươm cá bột · Ươm tơ · Dệt lụa", "Hơn 700 năm"],
     ctaLabel: "Gặp gỡ các xưởng giữ nghề",
     href: sitePaths.artisans,
   },
   {
-    id: "era-17",
-    period: "Thế kỷ XVII–XIX",
-    label: "Nhuộm thảo mộc",
-    title: "Bí quyết nhuộm củ nâu, cánh kiến và phơi lụa triền đê",
+    id: "era-dye",
+    period: "Nghề truyền thống",
+    label: "Nhuộm tự nhiên",
+    title: "Nhuộm lụa bằng củ nâu, cánh kiến và lá cây",
     image: "stage-nhuom-mau.webp",
-    alt: "Tấm lụa đang được nhúng vào nước nhuộm tự nhiên trong xưởng",
-    summary: "Nghệ nhân Nha Xá tận dụng nguồn nguyên liệu sẵn có quanh làng như củ nâu, lá chàm, cánh kiến, hoa hòe để nhuộm nhiều lượt rồi phơi đón gió triền đê sông Hồng, giữ sắc trầm ấm và bền màu.",
-    highlights: ["Củ nâu · Lá chàm · Cánh kiến", "Nhuộm nhiều nước thủ công", "Sắc trầm ấm bền màu"],
+    alt: "Tấm lụa đang được nhúng vào nước nhuộm trong xưởng",
+    summary: "Người làm lụa Nha Xá nhuộm bằng nguyên liệu tự nhiên như củ nâu, cánh kiến, lá bàng và lá trầu không. Khâu nhuộm cần người thợ có kinh nghiệm lâu năm.",
+    highlights: ["Củ nâu · Cánh kiến", "Lá bàng · Lá trầu không", "Kinh nghiệm người thợ"],
     ctaLabel: "Khám phá mẫu lụa Nha Xá",
     href: sitePaths.catalog,
   },
   {
-    id: "era-20",
-    period: "Thế kỷ XX",
-    label: "Hoa văn cổ Nha Xá",
-    title: "Khung cửi hoa văn sen, chữ Thọ và lụa gấm Bắc Bộ",
+    id: "era-range",
+    period: "Khi thị trường mở rộng",
+    label: "Thêm dòng sản phẩm",
+    title: "Mẫu hoa văn mới và khung dệt hiện đại",
     image: "silk-brocade.webp",
-    alt: "Cận cảnh tấm lụa gấm với hoa văn dệt nổi truyền thống",
-    summary: "Bên cạnh lụa trơn và đũi tơ tằm, các hộ dệt phát triển thêm lụa hoa, lụa gấm và satin tơ tằm mang họa tiết cổ điển như hoa sen, chữ Thọ, tứ quý, đáp ứng cả nhu cầu mặc lễ hội lẫn đặt dệt số lượng lớn.",
-    highlights: ["Hoa sen · Chữ Thọ · Tứ quý", "Lụa gấm & satin tơ tằm", "Đơn đặt dệt truyền thống"],
+    alt: "Cận cảnh tấm lụa có hoa văn dệt nổi",
+    summary: "Bên cạnh lụa trơn, làng nghề làm thêm lụa hoa, đũi, tơ se, lanh với các mẫu hoa văn mới, kết hợp tay nghề thủ công với khung dệt hiện đại.",
+    highlights: ["Lụa hoa · Đũi", "Tơ se · Lanh", "Khung dệt hiện đại"],
     ctaLabel: "Đặt dệt theo yêu cầu riêng",
     href: sitePaths.wholesale,
+  },
+  {
+    id: "era-2021",
+    period: "2021",
+    label: "Di sản quốc gia",
+    title: "Di sản văn hóa phi vật thể quốc gia",
+    image: "weaving-detail.webp",
+    alt: "Con thoi gỗ trên khung cửi đang dệt lụa",
+    summary: "Năm 2021, nghề dệt lụa Nha Xá được Bộ Văn hóa, Thể thao và Du lịch công nhận là di sản văn hóa phi vật thể quốc gia.",
+    highlights: ["Năm 2021", "Bộ Văn hóa, Thể thao và Du lịch"],
+    ctaLabel: "Xem bản đồ làng nghề",
+    href: sitePaths.map,
   },
   {
     id: "era-now",
     period: "Hiện tại · vCraft",
     label: "Triển lãm số & QR",
-    title: "Số hóa di sản làng nghề và truy xuất từng lô lụa",
+    title: "Giới thiệu xưởng và tra nhật ký từng lô lụa",
     image: "nha-xa-weaver.webp",
     alt: "Người thợ nâng mép tấm lụa đỏ bên cửa sổ nhìn ra sông",
-    summary: "Mỗi xưởng có không gian giới thiệu riêng trên vCraft, ghi chép nhật ký sản xuất 5 công đoạn theo từng lô và phát hành chứng thư xuất xứ số có dấu triện son tra cứu trực tiếp bằng mã QR.",
-    highlights: ["Hồ sơ từng xưởng lụa", "Nhật ký 5 công đoạn", "Chứng thư xuất xứ mã QR"],
+    summary: "Mỗi xưởng có trang giới thiệu trên vCraft và ghi nhật ký sản xuất theo từng công đoạn cho mỗi lô. Trang công khai của lô mở được bằng mã QR, kèm chứng thư xuất xứ số lập từ nhật ký xưởng ghi.",
+    highlights: ["Hồ sơ từng xưởng lụa", "Nhật ký theo công đoạn", "Mã QR từng lô"],
     ctaLabel: "Xem nhật ký lô sản xuất",
     href: sitePaths.journal,
   },
@@ -285,7 +262,7 @@ export function createHeritageTimeline(eras = NHA_XA_TIMELINE_ERAS) {
   emphasis.textContent = "Làng lụa Nha Xá";
   title.append("Dòng thời gian ", emphasis);
   const subtitle = document.createElement("p");
-  subtitle.textContent = "Chọn từng chặng lịch sử để theo dõi hành trình từ khung cửi ven sông Hồng đến nền tảng truy xuất số.";
+  subtitle.textContent = "Chọn từng chặng để xem câu chuyện từ khung cửi bên sông Hồng đến nhật ký lô trên vCraft.";
   intro.append(eyebrow, title, subtitle);
 
   const navControls = document.createElement("div");
@@ -294,19 +271,19 @@ export function createHeritageTimeline(eras = NHA_XA_TIMELINE_ERAS) {
   prevBtn.type = "button";
   prevBtn.className = "button button-outline timeline-step-btn";
   prevBtn.textContent = "Chặng trước";
-  prevBtn.setAttribute("aria-label", "Chặng lịch sử trước");
+  prevBtn.setAttribute("aria-label", "Chặng trước");
   const nextBtn = document.createElement("button");
   nextBtn.type = "button";
   nextBtn.className = "button button-outline timeline-step-btn";
   nextBtn.textContent = "Chặng sau";
-  nextBtn.setAttribute("aria-label", "Chặng lịch sử tiếp theo");
+  nextBtn.setAttribute("aria-label", "Chặng tiếp theo");
   navControls.append(prevBtn, nextBtn);
   heading.append(intro, navControls);
 
   const rail = document.createElement("div");
   rail.className = "timeline-rail";
   rail.setAttribute("role", "group");
-  rail.setAttribute("aria-label", "Chọn giai đoạn lịch sử làng lụa Nha Xá");
+  rail.setAttribute("aria-label", "Chọn chặng trong câu chuyện làng lụa Nha Xá");
 
   const stage = document.createElement("article");
   stage.className = "timeline-stage";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { traceSecurityHeaders } from "../../backend/src/config/site-pages.js";
 import { renderBatchPage } from "../../backend/src/presenters/traceability.presenter.js";
-import { NHA_XA_TIMELINE_ERAS, createHeritageTimeline } from "../src/components/home-editorial.js";
+import { HERITAGE_SOURCES, NATURAL_DYE_PALETTE, NHA_XA_TIMELINE_ERAS, createHeritageTimeline, createNaturalDyeStrip, CRAFT_PROCESS_STAGES } from "../src/components/home-editorial.js";
 import { summarizeAllocationMeter, summarizeBidHighlights } from "../src/pages/wholesale/view.js";
 
 test("B1: batch trace page renders digital provenance certificate, red seal SVG, and external print script", () => {
@@ -115,7 +115,7 @@ test("B9: Nha Xá 7-century timeline renders through DOM and navigates eras by c
   assert.equal(rail.children[2].getAttribute("aria-pressed"), "true");
   assert.equal(rail.children[0].getAttribute("aria-pressed"), "false");
   assert.equal(stage.children[1].children[1].textContent, NHA_XA_TIMELINE_ERAS[2].title);
-  assert.match(live.textContent, /Thế kỷ XX/);
+  assert.match(live.textContent, /Khi thị trường mở rộng/);
 
   // Navigate with keyboard ArrowRight wrapping to era 3
   const arrowRight = new Event("keydown");
@@ -129,6 +129,8 @@ test("B9: Nha Xá 7-century timeline renders through DOM and navigates eras by c
   // Navigate with Next/Prev buttons
   const [, navControls] = heading.children;
   navControls.children[1].dispatchEvent(new Event("click"));
+  assert.equal(rail.children[4].getAttribute("aria-pressed"), "true");
+  navControls.children[1].dispatchEvent(new Event("click"));
   assert.equal(rail.children[0].getAttribute("aria-pressed"), "true");
 
   // Untrusted text stays literal textContent
@@ -136,4 +138,29 @@ test("B9: Nha Xá 7-century timeline renders through DOM and navigates eras by c
   const custom = createHeritageTimeline([{ ...NHA_XA_TIMELINE_ERAS[0], title: payload, summary: payload }]);
   assert.equal(custom.children[2].children[1].children[1].textContent, payload);
   assert.equal(custom.children[2].children[1].children[2].textContent, payload);
+});
+
+test("heritage text stays within what the cited sources say", () => {
+  assert.deepEqual(NATURAL_DYE_PALETTE.map(dye => dye.name), ["Củ nâu", "Lá bàng", "Cánh kiến", "Lá trầu không"]);
+  assert.deepEqual(NHA_XA_TIMELINE_ERAS.map(era => era.period),
+    ["Cuối thế kỷ XIII – đầu thế kỷ XIV", "Nghề truyền thống", "Khi thị trường mở rộng", "2021", "Hiện tại · vCraft"]);
+  assert.match(NHA_XA_TIMELINE_ERAS[0].summary, /^Theo tài liệu cổ và truyền thuyết dân gian/);
+  const text = JSON.stringify([NHA_XA_TIMELINE_ERAS, NATURAL_DYE_PALETTE, CRAFT_PROCESS_STAGES]);
+  assert.doesNotMatch(text, /tả ngạn|Tổ nghề|Nhân Huệ|Đền Lảnh|chàm|vỏ cây dâu|cánh sen|hoa hòe|chữ Thọ|tứ quý|gấm|trồng dâu|bền màu/i);
+
+  class Node {
+    constructor(tagName) { Object.assign(this, { tagName, children: [], dataset: {} }); }
+    setAttribute() {}
+    append(...nodes) { this.children.push(...nodes); }
+  }
+  globalThis.document = { createElement: tagName => new Node(tagName) };
+  try {
+    const sources = createNaturalDyeStrip().children.at(-1);
+    const links = sources.children.filter(node => node.tagName === "a");
+    assert.deepEqual(links.map(link => link.href), HERITAGE_SOURCES.map(source => source.href));
+    assert.equal(links.length, 3);
+    for (const link of links) assert.equal(link.rel, "noopener noreferrer");
+  } finally {
+    delete globalThis.document;
+  }
 });
