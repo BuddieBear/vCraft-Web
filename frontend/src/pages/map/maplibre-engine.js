@@ -165,27 +165,15 @@ export function createMapLibreAdapter(ml, mapNode, {
   let activePopupAnchor = null;
   let buildingsGeoJson = null;
   let workshopMarkers = [];
-  let workshopMarkerMeta = [];
+  let workshopCaptions = [];
   let localLandmarkMarkers = [];
   let regionalLandmarkMarkers = [];
   let onBuildingsStatus = () => {};
 
-  const SPIDER_ZOOM_THRESHOLD = 15.2;
   const CAPTION_ZOOM_THRESHOLD = 15.6;
-  function syncSpiderOffsets() {
-    const zoom = gl.getZoom();
-    const spread = zoom >= SPIDER_ZOOM_THRESHOLD;
-    const showCaptions = zoom >= CAPTION_ZOOM_THRESHOLD;
-    for (const { marker, baseOffset, lineEl, captionEl } of workshopMarkerMeta) {
-      if (spread) {
-        marker.setOffset(baseOffset);
-        if (lineEl) lineEl.hidden = false;
-      } else {
-        marker.setOffset([0, 0]);
-        if (lineEl) lineEl.hidden = true;
-      }
-      if (captionEl) captionEl.hidden = !showCaptions;
-    }
+  function syncCaptions() {
+    const hidden = gl.getZoom() < CAPTION_ZOOM_THRESHOLD;
+    for (const captionEl of workshopCaptions) captionEl.hidden = hidden;
   }
 
   const gl = new ml.Map({
@@ -219,7 +207,7 @@ export function createMapLibreAdapter(ml, mapNode, {
 
   gl.on("dragstart", () => onUserMove?.());
   gl.on("zoomstart", event => { if (event?.originalEvent) onUserMove?.(); });
-  gl.on("zoom", syncSpiderOffsets);
+  gl.on("zoom", syncCaptions);
 
   function attachBuildingsLayer() {
     if (!buildingsGeoJson || currentMode !== "vector") return;
@@ -285,12 +273,18 @@ export function createMapLibreAdapter(ml, mapNode, {
     }
   }
 
-  function openPopupAt(point, domContent, anchorEl, { maxWidth = "300px" } = {}) {
+  // The popup belongs to the spread pin, not to the shared anchor in the middle of its ring.
+  function pinPopupOffsets([dx, dy]) {
+    const up = [dx, dy - 18], down = [dx, dy + 18];
+    return { center: [dx, dy], top: down, "top-left": down, "top-right": down, bottom: up, "bottom-left": up, "bottom-right": up, left: [dx + 18, dy], right: [dx - 18, dy] };
+  }
+
+  function openPopupAt(point, domContent, anchorEl, { maxWidth = "300px", offset = 20 } = {}) {
     closePopup();
     const popup = new ml.Popup({
       closeButton: true,
       closeOnClick: true,
-      offset: 20,
+      offset,
       maxWidth,
     })
       .setLngLat([point[1], point[0]])
@@ -456,7 +450,7 @@ export function createMapLibreAdapter(ml, mapNode, {
     clearWorkshopMarkers() {
       closePopup();
       clearMarkers(workshopMarkers);
-      workshopMarkerMeta = [];
+      workshopCaptions = [];
     },
     addWorkshopMarker({ point, label, offset, area, referenceOnly, open, text, spiderLine, popupElement }) {
       const btn = document.createElement("button");
@@ -491,10 +485,9 @@ export function createMapLibreAdapter(ml, mapNode, {
       }
 
       const baseOffset = Array.isArray(offset) ? offset : [0, 0];
-      const spread = gl.getZoom() >= SPIDER_ZOOM_THRESHOLD;
-      if (lineEl) lineEl.hidden = !spread;
-      const marker = new ml.Marker({ element: btn, offset: spread ? baseOffset : [0, 0], anchor: "center" }).setLngLat([point[1], point[0]]);
-      const openMarkerPopup = () => openPopupAt(point, popupElement, btn, { maxWidth: "300px" });
+      // Shared pins stay spread at every zoom so none of them is ever stacked under another.
+      const marker = new ml.Marker({ element: btn, offset: baseOffset, anchor: "center" }).setLngLat([point[1], point[0]]);
+      const openMarkerPopup = () => openPopupAt(point, popupElement, btn, { maxWidth: "300px", offset: pinPopupOffsets(baseOffset) });
       btn.addEventListener("click", event => {
         event.stopPropagation();
         openMarkerPopup();
@@ -503,7 +496,7 @@ export function createMapLibreAdapter(ml, mapNode, {
         if (event.key === "Escape") closePopup();
       });
       workshopMarkers.push(marker);
-      workshopMarkerMeta.push({ marker, baseOffset, lineEl, captionEl });
+      if (captionEl) workshopCaptions.push(captionEl);
       if (!regionalMode) marker.addTo(gl);
       return {
         focus() {

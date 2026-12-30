@@ -12,6 +12,8 @@ import { appendLocationNote } from "../components/location-note.js";
 
 const village = [20.66024, 106.02325]; // OpenStreetMap node 9959123317.
 const villageBounds = [[20.6594, 106.0145], [20.6694, 106.030]];
+// The backend's NHA_XA_VILLAGE_POINT: the only place a workshop without its own coordinate may be anchored.
+export const villageAreaPoint = [20.663089, 106.015528];
 const landmarks = [
   { name: "Làng lụa Nha Xá", point: village, description: "Làng dệt lụa truyền thống ở phường Duy Tân, Ninh Bình." },
   { name: "Đền Lảnh Giang", point: [20.6689599, 106.0253848], description: "Di tích ở tổ dân phố Yên Lạc, bên sông Hồng." },
@@ -21,7 +23,7 @@ const landmarks = [
 const villageTourStops = [
   { name: "Làng lụa Nha Xá", point: village, zoom: 17.2, pitch: 55, bearing: -16 },
   { name: "Đền Lảnh Giang · ven sông Hồng", point: [20.6689599, 106.0253848], zoom: 17.1, pitch: 52, bearing: -35 },
-  { name: "Toàn cảnh Làng lụa Nha Xá", point: [20.66310, 106.02020], zoom: 15.8, pitch: 48, bearing: -14 },
+  { name: "Toàn cảnh Làng lụa Nha Xá", point: villageAreaPoint, zoom: 15.8, pitch: 48, bearing: -14 },
 ];
 
 // Regional reference points, not individual workshop addresses.
@@ -89,10 +91,10 @@ export function workshopSummary(workshops, total) {
   if (!total) return "";
   const shown = `Đang hiển thị ${workshops.length}/${total} cơ sở.`;
   if (!workshops.length) return shown;
-  const pinned = workshops.filter(workshopPoint);
-  if (!pinned.length) return `Không có ghim tọa độ trong kết quả. ${shown}`;
-  const accepting = pinned.filter(acceptsVisitors).length;
-  return `Có nhận khách: ${accepting}/${pinned.length} cơ sở có ghim. ${shown}`;
+  const located = workshops.filter(workshopPoint);
+  if (!located.length) return `Không có cơ sở nào có tọa độ trong kết quả. ${shown}`;
+  const accepting = located.filter(acceptsVisitors).length;
+  return `Có nhận khách: ${accepting}/${located.length} cơ sở có tọa độ. ${shown}`;
 }
 
 export function revealWorkshopMatches(map, points) {
@@ -116,10 +118,42 @@ export function workshopPoint(workshop) {
     ? [lat, lng] : null;
 }
 
+/** True when the pin marks the village area, not the workshop: no coordinate, or only an area-level one. */
+export function isAreaPin(workshop) {
+  return !workshopPoint(workshop) || workshop.coordinatePrecision === "area";
+}
+
+/** Directions never target a display position: an area pin is reached by its address, else the village point. */
+export function mapDirections(workshop) {
+  const address = workshop.address?.trim();
+  const [query, label] = !isAreaPin(workshop) ? [workshopPoint(workshop).join(","), "Chỉ đường Google Maps ↗"]
+    : address ? [address, "Chỉ đường theo địa chỉ ↗"]
+    : [villageAreaPoint.join(","), "Chỉ đường đến khu vực làng Nha Xá ↗"];
+  return { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query), label };
+}
+
+/** The location note on the map; a workshop without a coordinate still has an area pin here. */
+export function mapLocationNote(workshop) {
+  const point = workshopPoint(workshop);
+  const note = locationNote(workshop, Boolean(point));
+  if (point) return note;
+  const links = [...note.links];
+  if (workshop.source && !links.some(link => link.href === workshop.source)) {
+    links.push({ href: workshop.source, label: "Xem trang nguồn của cơ sở" });
+  }
+  return { text: "Vị trí khu vực làng Nha Xá, chưa có tọa độ riêng.", links };
+}
+
+// ponytail: up to 16 shared pins spread into one ring; a bigger group would leave a phone screen, so it becomes one "N×" pin.
+const maxSpreadPins = 16;
+function pinGroups(entries) {
+  return entries.length > maxSpreadPins ? [entries] : entries.map(entry => [entry]);
+}
+
 /** Pin appearance for a group of workshops sharing a point; both map engines use it. */
 export function pinFlags(group) {
   return {
-    area: group.every(({ workshop }) => workshop.coordinatePrecision === "area"),
+    area: group.every(({ workshop }) => isAreaPin(workshop)),
     referenceOnly: group.every(({ workshop }) => !workshop.registered),
     open: group.some(({ workshop }) => acceptsVisitors(workshop)),
   };
@@ -131,7 +165,8 @@ export function formatCoordinates(point) {
   return coordinates ? coordinates.map(value => coordinateFormat.format(value)).join(", ") : "";
 }
 
-function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, point = workshopPoint(workshop) }) {
+function workshopInfo(workshop, tag, { headingTag, showCoordinates = false }) {
+  const point = workshopPoint(workshop);
   const card = document.createElement(tag);
   card.className = "map-workshop";
   if (workshop.registered) card.append(workshopCover(workshop));
@@ -182,7 +217,7 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
   }
   const location = document.createElement("p");
   location.className = "map-coordinates map-location-note";
-  appendLocationNote(location, locationNote(workshop, Boolean(point)));
+  appendLocationNote(location, mapLocationNote(workshop));
   card.append(location);
   const actions = document.createElement("div");
   actions.className = "map-workshop-actions";
@@ -193,15 +228,14 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     link.textContent = label;
     actions.append(link);
   }
-  if (point) {
-    const directions = document.createElement("a");
-    directions.className = "text-link";
-    directions.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(point[0] + "," + point[1])}`;
-    directions.target = "_blank";
-    directions.rel = "noopener noreferrer";
-    directions.textContent = "Chỉ đường Google Maps ↗";
-    actions.append(directions);
-  }
+  const directions = document.createElement("a");
+  const { href, label } = mapDirections(workshop);
+  directions.className = "text-link";
+  directions.href = href;
+  directions.target = "_blank";
+  directions.rel = "noopener noreferrer";
+  directions.textContent = label;
+  actions.append(directions);
   card.append(actions);
   return card;
 }
@@ -362,6 +396,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   let glAdapter = null;
   let workshopsController;
   let workshopPoints = [];
+  let spreadRadius = 0;
   let registered = [];
   let references = [];
   let viewChanged = false;
@@ -433,10 +468,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     setRegional(false);
     if (glAdapter) {
       const localPoints = workshopPoints.filter(p => Math.abs(p[0] - village[0]) <= 0.015 && Math.abs(p[1] - village[1]) <= 0.02);
-      const targets = [village, ...localPoints, [20.66320, 106.01890]];
+      const targets = [village, ...localPoints];
       glAdapter.closePopup();
       fittingVillage = true;
-      glAdapter.fitBounds(targets, { padding: 68, maxZoom: 16.6, animate: false });
+      glAdapter.fitBounds(targets, { padding: Math.max(68, spreadRadius + 24), maxZoom: 16.6, animate: false });
       fittingVillage = false;
       return;
     }
@@ -449,7 +484,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     map.closePopup();
     fittingVillage = true;
     if (!wide && !localPoints.length) map.setView(village, 16);
-    else map.fitBounds(bounds, { paddingTopLeft: [60, 60], paddingBottomRight: [60, 72], maxZoom: 17, animate: false });
+    else {
+      const pad = Math.max(60, spreadRadius + 24);
+      map.fitBounds(bounds, { paddingTopLeft: [pad, pad], paddingBottomRight: [pad, pad + 12], maxZoom: 17, animate: false });
+    }
     fittingVillage = false;
   }
 
@@ -463,16 +501,17 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     list.replaceChildren();
     markers?.clearLayers();
     for (const workshop of workshops) {
-      const point = workshopPoint(workshop);
-      const card = workshopInfo(workshop, "article", { headingTag: cardHeading, showCoordinates: true, point });
-      if (point) {
-        const key = point.join(",");
-        if (!points.has(key)) points.set(key, { point, entries: [] });
-        points.get(key).entries.push({ workshop, card, number: ++number });
-      }
+      // The anchor is where the pin is drawn from; it is never written back to the workshop.
+      const anchor = workshopPoint(workshop) ?? villageAreaPoint;
+      const card = workshopInfo(workshop, "article", { headingTag: cardHeading, showCoordinates: true });
+      const key = anchor.join(",");
+      if (!points.has(key)) points.set(key, { point: anchor, entries: [] });
+      points.get(key).entries.push({ workshop, card, number: ++number });
       list.append(card);
     }
     workshopPoints = [...points.values()].map(({ point }) => point);
+    spreadRadius = Math.max(0, ...[...points.values()]
+      .map(({ entries }) => Math.hypot(...pinOffset(0, pinGroups(entries).length))));
     allPins.disabled = !workshopPoints.length;
     if (glAdapter) {
       glAdapter.clearWorkshopMarkers();
@@ -481,11 +520,12 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         showVillage();
       }
       for (const { point, entries } of points.values()) {
-        const groups = entries.length > 8 ? [entries] : entries.map(entry => [entry]);
+        const groups = pinGroups(entries);
         groups.forEach((group, index) => {
           const popup = document.createElement("div");
           popup.className = "map-popup";
-          const label = group.map(({ workshop }) => workshop.workshopName).join(", ");
+          const label = group.map(({ workshop }) => workshop.workshopName).join(", ")
+            + (pinFlags(group).area ? " (vị trí khu vực)" : "");
           const [dx, dy] = pinOffset(index, groups.length);
           const spiderLine = groups.length > 1
             ? { width: Math.hypot(dx, dy), transform: `rotate(${Math.atan2(-dy, -dx)}rad)` }
@@ -503,7 +543,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
             popupElement: popup,
           });
           for (const { workshop, card, number } of group) {
-            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true, point }));
+            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true }));
             const show = document.createElement("button");
             show.type = "button";
             show.className = "text-button map-show-pin";
@@ -532,12 +572,12 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         showVillage();
       }
       for (const { point, entries } of points.values()) {
-        // Keep very large groups compact and list every member in their popup.
-        const groups = entries.length > 8 ? [entries] : entries.map(entry => [entry]);
+        const groups = pinGroups(entries);
         groups.forEach((group, index) => {
           const popup = document.createElement("div");
           popup.className = "map-popup";
-          const label = group.map(({ workshop }) => workshop.workshopName).join(", ");
+          const label = group.map(({ workshop }) => workshop.workshopName).join(", ")
+            + (pinFlags(group).area ? " (vị trí khu vực)" : "");
           const [dx, dy] = pinOffset(index, groups.length);
           const pin = document.createElement("div");
           pin.className = "map-pin-number";
@@ -566,7 +606,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
           marker.addTo(markers);
           closePopupOnEscape(map, marker);
           for (const { workshop, card, number } of group) {
-            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true, point }));
+            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true }));
             const show = document.createElement("button");
             show.type = "button";
             show.className = "text-button map-show-pin";

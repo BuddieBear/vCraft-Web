@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterMapWorkshops, formatCoordinates, mountArtisanMap, pinOffset, revealWorkshopMatches, workshopPoint, workshopSummary } from "../src/pages/artisan-map.page.js";
+import { filterMapWorkshops, formatCoordinates, isAreaPin, mapDirections, mapLocationNote, mountArtisanMap, pinFlags, pinOffset, revealWorkshopMatches, villageAreaPoint, workshopPoint, workshopSummary } from "../src/pages/artisan-map.page.js";
+import { NHA_XA_VILLAGE_POINT } from "../../backend/src/data/village-area.js";
 
 test("shared coordinates have distinct numbered targets without moving the geographic point", () => {
   assert.deepEqual(pinOffset(0, 1), [0, 0]);
@@ -11,6 +12,30 @@ test("shared coordinates have distinct numbered targets without moving the geogr
       for (const [u, v] of positions.slice(i + 1)) assert.ok(Math.hypot(x - u, y - v) >= 44);
     }
   }
+});
+
+test("a workshop without its own coordinate is an area pin that never claims a position of its own", () => {
+  assert.deepEqual(villageAreaPoint, [NHA_XA_VILLAGE_POINT.latitude, NHA_XA_VILLAGE_POINT.longitude]);
+  const unplaced = { address: "Làng Nha Xá", source: "https://example.test/co-so" };
+  const exact = { latitude: 20.6658388, longitude: 106.0174378, coordinatePrecision: "address", address: "Số 9" };
+  assert.equal(isAreaPin(unplaced), true);
+  assert.equal(isAreaPin({ ...exact, coordinatePrecision: "area" }), true);
+  assert.equal(isAreaPin(exact), false);
+  assert.equal(pinFlags([{ workshop: unplaced }]).area, true);
+  assert.equal(pinFlags([{ workshop: exact }]).area, false);
+
+  assert.deepEqual(mapLocationNote(unplaced), {
+    text: "Vị trí khu vực làng Nha Xá, chưa có tọa độ riêng.",
+    links: [{ href: unplaced.source, label: "Xem trang nguồn của cơ sở" }],
+  });
+  assert.equal(workshopPoint(unplaced), null);
+
+  const query = workshop => new URL(mapDirections(workshop).href).searchParams.get("query");
+  assert.equal(query(unplaced), "Làng Nha Xá");
+  assert.match(mapDirections(unplaced).label, /theo địa chỉ/);
+  assert.equal(query({}), villageAreaPoint.join(","));
+  assert.match(mapDirections({}).label, /khu vực làng/);
+  assert.equal(query(exact), "20.6658388,106.0174378");
 });
 
 test("specialty search accepts unaccented words and respects visitor availability", () => {
@@ -30,7 +55,7 @@ test("directory summary counts only matching workshops with coordinates", () => 
   assert.match(summary(""), /^Có nhận khách: 1\/2 .*3\/3 cơ sở\.$/);
   assert.match(summary("", true), /^Có nhận khách: 1\/1 .*2\/3 cơ sở\.$/);
   assert.match(summary("mai"), /^Có nhận khách: 0\/1 .*1\/3 cơ sở\.$/);
-  assert.match(summary("truc"), /^Không có ghim/);
+  assert.match(summary("truc"), /^Không có cơ sở nào có tọa độ/);
   assert.equal(summary("mai", true), "Đang hiển thị 0/3 cơ sở.");
 });
 

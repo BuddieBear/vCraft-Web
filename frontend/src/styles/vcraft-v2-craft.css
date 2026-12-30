@@ -2403,6 +2403,12 @@ dialog.cart-dialog .button-primary {
   box-shadow: 0 3px 10px rgba(32, 22, 16, 0.35);
 }
 
+/* A dashed ring, not only the colour, says the pin marks the area rather than the workshop. */
+.workshop-pin.is-area .map-pin-number {
+  border-style: dashed;
+  box-shadow: 0 0 0 1px #5e426b, 0 3px 10px rgba(32, 22, 16, 0.35);
+}
+
 @media (max-width: 900px) {
   #ban-do .artisan-map-layout {
     grid-template-columns: minmax(0, 1fr);
