@@ -97,16 +97,22 @@ function renderReconciliation(reconciliation) {
   return wrap;
 }
 
+// Transfer closes once goods are on the way, except for an order placed before pay-before-ship
+// that is still unpaid on the road: it has to be paid and reconciled before it can be delivered.
+export function transferClosed(order) {
+  const parts = order?.fulfillments ?? [];
+  if (parts.some(part => part.status === "SHIPPING" && part.paymentStatus === "UNPAID")) return false;
+  return ["SHIPPING", "DELIVERED"].includes(order?.status)
+    || parts.some(part => ["SHIPPING", "DELIVERED"].includes(part.status));
+}
+
 export function renderBankTransferBox(order, { compact = false, notify } = {}) {
   const box = makeEl("section", compact ? "bank-transfer-box is-compact" : "bank-transfer-box");
   box.setAttribute("aria-label", "Thông tin chuyển khoản ngân hàng");
 
   const instructions = order?.paymentInstructions ?? null;
   const reconciliation = order?.transferReconciliation ?? null;
-  const transferClosed = ["SHIPPING", "DELIVERED"].includes(order?.status)
-    || (order?.fulfillments ?? []).some(part => ["SHIPPING", "DELIVERED"].includes(part.status));
-
-  if (transferClosed) {
+  if (transferClosed(order)) {
     const closedHeading = makeEl("h4", "bank-transfer-title", "Chuyển khoản ngân hàng (đã đóng)");
     box.append(closedHeading);
     box.append(makeEl(

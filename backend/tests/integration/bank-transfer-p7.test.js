@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { prisma } from "../../src/database/prisma.js";
 import { reconcileBankTransferTransaction } from "../../src/repositories/bank-transfer.repository.js";
+import { transitionWorkshopOrder } from "../../src/repositories/retail.repository.js";
 import { assertIsolatedTestDatabase } from "../test-env.js";
 
 test("reconcileBankTransferTransaction handles validation, history, underpaid/exact/overpaid and audit logs", async () => {
@@ -182,6 +183,30 @@ test("reconcileBankTransferTransaction handles validation, history, underpaid/ex
         assert.equal(logs[0].metadata.matchStatus, "UNDERPAID");
         assert.equal(logs[1].metadata.matchStatus, "EXACT");
         assert.equal(logs[2].metadata.matchStatus, "OVERPAID");
+
+        // A synthetic row as main left it: one workshop already shipping, nothing paid yet.
+        const legacy = await makeOrder({
+            buyerId: buyer.id,
+            status: "CONFIRMED",
+            fulfillments: [
+                { artisanId: workshopA.id, status: "SHIPPING" },
+                { artisanId: workshopB.id, status: "CONFIRMED" },
+            ],
+        });
+        const move = (workshop, status) => transitionWorkshopOrder({ id: admin.id, role: "ADMIN" }, legacy.id, workshop.id, status, false);
+        const reconcile = receivedAmount => reconcileBankTransferTransaction({ orderId: legacy.id, actorId: admin.id, receivedAmount });
+        await assert.rejects(() => move(workshopA, "DELIVERED"), { code: "PAYMENT_CONFIRMATION_REQUIRED" });
+        await assert.rejects(() => move(workshopB, "SHIPPING"), { code: "PAYMENT_CONFIRMATION_REQUIRED" });
+        assert.equal((await reconcile(450000)).paymentStatus, "UNPAID");
+        await assert.rejects(() => move(workshopA, "DELIVERED"), { code: "PAYMENT_CONFIRMATION_REQUIRED" });
+        assert.equal((await reconcile(500000)).paymentStatus, "PAID");
+        await assert.rejects(() => reconcile(500000), { code: "TRANSFER_CLOSED_FOR_SHIPPING" });
+        await move(workshopA, "DELIVERED");
+        await move(workshopB, "SHIPPING");
+        await move(workshopB, "DELIVERED");
+        const delivered = await prisma.retailOrder.findUniqueOrThrow({ where: { id: legacy.id }, include: { fulfillments: true } });
+        assert.deepEqual([delivered.status, delivered.paymentStatus], ["DELIVERED", "PAID"]);
+        assert.ok(delivered.fulfillments.every(part => part.status === "DELIVERED" && part.paymentStatus === "PAID"));
     } finally {
         if (createdOrders.length) {
             await prisma.auditLog.deleteMany({ where: { targetRecordId: { in: createdOrders } } });

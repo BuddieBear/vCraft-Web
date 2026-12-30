@@ -348,6 +348,18 @@ test("retail/order-card shows Admin reconcile form only for non-cancelled BANK_T
     });
     assert.equal(closedCard.findAll(el => el.className.includes("reconcile-form")).length, 0);
   }
+
+  // An order from before pay-before-ship: on the road and unpaid, so it can still be paid and reconciled
+  const part = paymentStatus => ({ artisanId: "a", status: "SHIPPING", paymentStatus, artisan: { workshopName: "Xưởng A" } });
+  for (const [paymentStatus, forms] of [["UNPAID", 1], ["PAID", 0]]) {
+    const card = renderRetailOrderCard({ ...order, status: "SHIPPING", paymentStatus, fulfillments: [part(paymentStatus)] }, {
+      seller: false,
+      appendAction() {},
+      onReconcile() {},
+    });
+    assert.equal(card.findAll(el => el.tagName === "FORM").length, forms);
+    assert.equal(/đã đóng/.test(card.textContent), forms === 0);
+  }
 });
 
 test("renderPaymentResultCard displays verified status, expiry, recheck, retry VNPay, and orders link", t => {
