@@ -109,9 +109,9 @@ export function batchQr(code, { label, forWorkshop = false } = {}) {
       status.textContent = "Trình duyệt đang chặn cửa sổ in. Hãy cho phép popup hoặc bấm Tải PNG.";
       return;
     }
-    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Tem QR lô ${escapeText(code)}</title>
-      <style>body{font-family:system-ui,sans-serif;text-align:center;padding:28px;color:#281917}img{width:240px;height:240px;border:1px solid #d5c8b5;padding:8px}h1{font-size:20px;margin:0 0 12px}p{font-size:12px;word-break:break-all;margin:10px 0 0}</style></head>
-      <body><h1>vCraft · Lô ${escapeText(code)}</h1><img src="${escapeText(previewUrl)}" alt="QR lô ${escapeText(code)}"><p>${escapeText(landingUrl)}</p></body></html>`);
+    // CSP (style-src 'self') drops style blocks in this window; style attributes are allowed.
+    win.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Tem QR lô ${escapeText(code)}</title></head>
+      <body style="font-family:system-ui,sans-serif;text-align:center;padding:28px;color:#281917"><h1 style="font-size:20px;margin:0 0 12px">vCraft · Lô ${escapeText(code)}</h1><img style="width:240px;height:240px;border:1px solid #d5c8b5;padding:8px" src="${escapeText(previewUrl)}" alt="QR lô ${escapeText(code)}"><p style="font-size:12px;word-break:break-all;margin:10px 0 0">${escapeText(landingUrl)}</p></body></html>`);
     win.document.close();
     win.focus();
     setTimeout(() => { win.print(); }, 200);

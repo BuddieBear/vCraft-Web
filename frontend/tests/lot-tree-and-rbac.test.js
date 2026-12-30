@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { groupLotsByWorkshopAndProduct } from "../src/components/lot-tree.js";
 import { batchQr } from "../src/components/batch-qr.js";
 import { AUDIT_ACTION_LABELS, AUDIT_TARGET_LABELS } from "../src/pages/admin-system.page.js";
@@ -62,4 +63,8 @@ test("admin audit labels cover batch moderation actions and table", () => {
   assert.equal(AUDIT_ACTION_LABELS.BATCH_HIDDEN_BY_ADMIN, "Ban quản lý ẩn lô sản xuất");
   assert.equal(AUDIT_ACTION_LABELS.BATCH_UNHIDDEN_BY_ADMIN, "Ban quản lý hiện lại lô sản xuất");
   assert.equal(AUDIT_TARGET_LABELS.product_batches, "Lô sản xuất");
+});
+
+test("the QR label window has no style block, which the CSP (style-src 'self') would drop", () => {
+  assert.doesNotMatch(readFileSync(new URL("../src/components/batch-qr.js", import.meta.url), "utf8"), /<style[\s>]/);
 });
