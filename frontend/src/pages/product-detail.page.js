@@ -236,6 +236,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     grid.insertAdjacentHTML("beforeend", renderProductionGuide(product, { cover: src, reference, showTraceLink: true, showQr: true }));
     const description = section.querySelector(".product-description");
     const actions = section.querySelector(".detail-actions");
+    const specs = section.querySelector(".detail-specs");
     const wholesale = document.createElement("a");
     wholesale.className = "button button-outline";
     wholesale.href = quoteDraftPath(slug, reference);
