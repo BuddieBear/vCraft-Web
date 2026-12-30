@@ -95,3 +95,90 @@ trap - EXIT
 ```
 
 Sau khi lấy bản mã đã chọn, chạy `prod build web` rồi `prod up -d --wait --wait-timeout 180`. Kiểm tra health, ảnh cũ và đăng nhập. Nếu cần quay lại, dùng phiên bản tương thích với schema hiện tại. Khi migration không tương thích, khôi phục bản sao vào database và volume mới, kiểm tra trước khi chuyển lưu lượng. Không trỏ ứng dụng công khai vào dữ liệu kiểm thử.
+
+## 5. Chạy image từ GHCR sau Cloudflare Tunnel
+
+Cách này độc lập với mục 1–4: không build trên VPS, không Nginx hay Certbot. [compose.release.yaml](../compose.release.yaml) (project `vcraft-release`, volume riêng) chạy PostgreSQL 18 và app. App chỉ mở ở `127.0.0.1:5000`, PostgreSQL không mở cổng. Cần Docker Engine, Compose plugin từ 2.24.4, Git, OpenSSL, curl và `cloudflared` cài trực tiếp trên VPS.
+
+Mỗi lần push lên `main`, CI đẩy image linux/amd64 lên GHCR và tạo artifact `release` chứa `image.txt` (tên image kèm digest). Tải artifact từ trang Actions; GitHub giữ artifact có thời hạn nên hãy lưu lại `image.txt` của các bản đã chạy. Nếu package GHCR còn private, đăng nhập bằng personal access token (classic) chỉ có quyền `read:packages`: `docker login ghcr.io -u <tên-github>`.
+
+### Tệp cần có và lần chạy đầu
+
+Chỉ có image và compose là **chưa đủ**: compose còn mount [init.sql](../deploy/vps/init.sql), [configure-roles.sql](../database/postgresql/configure-roles.sql) và [grant-runtime.sql](../database/postgresql/grant-runtime.sql). Hãy clone repo và checkout đúng commit đã tạo ra image (commit của lần chạy CI có artifact đó).
+
+```bash
+git clone https://github.com/BuddieBear/vCraft-Web.git
+cd vCraft-Web
+git checkout <commit>
+cp .env.release.example .env.release
+chmod 600 .env.release
+for key in PG_ADMIN_PASSWORD MIGRATOR_PASSWORD APP_PASSWORD JWT_SECRET; do
+    sed -i "s|^$key=$|$key=$(openssl rand -hex 36)|" .env.release
+done
+nano .env.release   # dán dòng trong image.txt vào sau IMAGE=
+dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
+dc config -q
+dc pull
+dc up -d --wait --wait-timeout 180
+dc ps -a
+curl -fsS http://127.0.0.1:5000/api/health
+```
+
+Chỉ tạo `.env.release` một lần (chạy lại `cp` sẽ ghi đè secret); trong phiên Bash mới, khai báo lại hàm `dc`. `migrate` và `grants` phải kết thúc với mã 0; khi lỗi xem `dc logs --tail 50 db migrate grants web`. Giữ bản sao `.env.release` ở nơi an toàn. Mật khẩu PostgreSQL chỉ được tạo khi volume còn trống: **đổi mật khẩu trong tệp env về sau không đổi role PostgreSQL**, phải `ALTER ROLE` tương ứng.
+
+### Seed dữ liệu demo (tùy chọn, chỉ database demo)
+
+Seed từ chối chạy ở production nên lệnh một lần này đặt `NODE_ENV=development`. Seed **không tạo lô hàng**, vì vậy chưa mua được sản phẩm cho đến khi một xưởng hoàn thành lô.
+
+```bash
+read -rs -p 'Mật khẩu demo 12–72 byte: ' SEED_DEMO_PASSWORD
+export SEED_DEMO_PASSWORD
+dc run --rm --no-deps -e NODE_ENV=development -e SEED_DEMO_PASSWORD migrate npm run db:seed
+unset SEED_DEMO_PASSWORD
+```
+
+Các tài khoản mẫu dùng chung mật khẩu này. Đổi mật khẩu tài khoản quản trị (`admin`) trước khi chia sẻ.
+
+### Trỏ tunnel
+
+Trong cấu hình Cloudflare Tunnel, thêm public hostname `vcraftgroup4.dpdns.org` với service `http://127.0.0.1:5000`. `cloudflared` phải là proxy duy nhất trước app (`TRUST_PROXY=1`). Không bật Managed Transform **Remove visitor IP headers** (mọi khách sẽ bị tính chung một IP); tắt Rocket Loader và Email Address Obfuscation như [hướng dẫn triển khai](deploy.md#3-phương-án-a--chạy-trên-máy-cá-nhân--cloudflare-tunnel-cloudflared).
+
+### Sao lưu trước khi cập nhật
+
+```bash
+(
+    set -eu
+    umask 077
+    backup="$HOME/vcraft-backups/$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$backup"
+    grep '^IMAGE=' .env.release > "$backup/image.env"
+    git rev-parse HEAD > "$backup/commit.txt"
+    dc stop web
+    trap 'dc start web' EXIT
+    dc exec -T db pg_dump -U postgres -Fc vcraft > "$backup/database.dump"
+    dc run --rm --no-deps -T web tar -C /app/storage/uploads -czf - . > "$backup/uploads.tar.gz"
+    dc exec -T db pg_restore -l < "$backup/database.dump" >/dev/null
+    tar -tzf "$backup/uploads.tar.gz" >/dev/null
+    echo "Đã sao lưu vào $backup"
+)
+```
+
+### Cập nhật theo image.txt mới
+
+Sau khi sao lưu, đặt `image.txt` mới ở ngoài thư mục repo, ví dụ `~/image.txt`:
+
+```bash
+git fetch origin
+git checkout <commit-mới>
+sed -i "s|^IMAGE=.*|IMAGE=$(cat ~/image.txt)|" .env.release
+dc pull web
+dc up -d --wait --wait-timeout 180
+dc ps -a
+curl -fsS http://127.0.0.1:5000/api/health
+```
+
+### Quay lại digest cũ
+
+Chạy lại đúng khối lệnh cập nhật với commit và `image.txt` cũ. Việc này **chỉ đổi mã ứng dụng, không gỡ migration**: image cũ chỉ chạy đúng nếu schema mới còn tương thích. Nếu không tương thích, khôi phục bản sao lưu vào database và volume mới rồi kiểm tra trước khi mở lại tunnel.
+
+**Không bao giờ chạy `dc down -v`**: lệnh này xóa cả database lẫn ảnh upload.
