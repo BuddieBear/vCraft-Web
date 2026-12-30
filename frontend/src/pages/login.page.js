@@ -246,6 +246,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
 
         <nav class="account-links" aria-label="Điều hướng tài khoản" hidden>
           ${navItem(sitePaths.notifications, "Thông báo")}
+          ${navItem(sitePaths.myOrders, "Đơn hàng của tôi", "BUYER")}
           ${navItem(sitePaths.wholesale, "Yêu cầu đặt sỉ", "BUYER")}
           ${navItem(sitePaths.journal, "Nhật ký lô", "BUYER")}
           ${navItem(sitePaths.workshop, "Xưởng của tôi", "ARTISAN")}
@@ -255,7 +256,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
           ${navItem(sitePaths.dashboard, "Tổng quan thống kê", "ADMIN")}
           ${navItem(sitePaths.wholesale, "Điều phối đặt sỉ", "ADMIN")}
           ${navItem(sitePaths.retailOrders, "Đơn bán lẻ", "ADMIN")}
-          ${navItem(sitePaths.news, "Quản lý tin cộng đồng", "ADMIN")}
+          ${navItem(sitePaths.news, "Quản lý tin & ưu đãi", "ADMIN")}
         </nav>
 
         <div class="account-settings" hidden>

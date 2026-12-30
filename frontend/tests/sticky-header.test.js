@@ -48,7 +48,7 @@ test("sticky headers switch at the scroll threshold and restore their state afte
   const header = { dataset: {} };
   const sync = mountStickyHeader(header, { isHome: true });
   assert.deepEqual(header.dataset, { surface: "hero", scrolled: "false" });
-  assert.equal(themeMeta.content, "#111d29");
+  assert.equal(themeMeta.content, "#fcfaf6");
   window.scrollY = 41;
   send("scroll");
   window.scrollY = 300;
@@ -57,7 +57,7 @@ test("sticky headers switch at the scroll threshold and restore their state afte
   assert.deepEqual(header.dataset, { surface: "hero", scrolled: "false" });
   tick();
   assert.deepEqual(header.dataset, { surface: "light", scrolled: "true" });
-  assert.equal(themeMeta.content, "#fff9ef");
+  assert.equal(themeMeta.content, "#fffefa");
 
   window.scrollY = 0;
   send("scroll");

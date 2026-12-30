@@ -68,6 +68,74 @@ function createImagePlaceholder() {
   return placeholder;
 }
 
+function buildTactileProfile(product) {
+  const text = `${product?.name || ""} ${product?.silkType || ""} ${product?.category?.name || ""}`.toLowerCase();
+  if (text.includes("satin")) {
+    return {
+      gloss: 5, drape: 5, breathability: 4,
+      note: "Mặt vải bóng mượt, độ rủ cao; phù hợp may áo dài, sơ mi và trang phục lễ hội.",
+    };
+  }
+  if (text.includes("khăn") || text.includes("scarf")) {
+    return {
+      gloss: 4, drape: 5, breathability: 5,
+      note: "Nhẹ, mềm rủ và thoáng khí; nên giặt tay nhẹ bằng nước lạnh và phơi bóng mát.",
+    };
+  }
+  if (text.includes("hoa") || text.includes("gấm") || text.includes("brocade")) {
+    return {
+      gloss: 4, drape: 3, breathability: 3,
+      note: "Cấu trúc sợi dày dặn hơn để giữ hoa văn dệt chìm rõ nét trên bề mặt lụa.",
+    };
+  }
+  return {
+    gloss: 4, drape: 4, breathability: 5,
+    note: "Chất lụa tơ tằm thoáng nhẹ tự nhiên, giữ nếp mềm mại khi mặc hàng ngày.",
+  };
+}
+
+function createTactileLedger(product) {
+  const profile = buildTactileProfile(product);
+  const box = document.createElement("section");
+  box.className = "detail-tactile";
+  box.setAttribute("aria-label", "Cảm giác mặt vải");
+
+  const heading = document.createElement("h3");
+  heading.className = "detail-tactile-title";
+  heading.textContent = "Sổ mẫu & cảm giác mặt vải";
+
+  const rows = document.createElement("div");
+  rows.className = "detail-tactile-rows";
+  for (const [label, score] of [
+    ["Độ bóng", profile.gloss],
+    ["Độ rủ", profile.drape],
+    ["Độ thoáng", profile.breathability],
+  ]) {
+    const row = document.createElement("div");
+    row.className = "detail-tactile-row";
+    const name = document.createElement("span");
+    name.className = "detail-tactile-label";
+    name.textContent = label;
+    const track = document.createElement("span");
+    track.className = "tactile-track";
+    track.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("span");
+    fill.className = `tactile-fill tactile-fill--${score}`;
+    track.append(fill);
+    const value = document.createElement("span");
+    value.className = "detail-tactile-score";
+    value.textContent = `${score}/5`;
+    row.append(name, track, value);
+    rows.append(row);
+  }
+
+  const note = document.createElement("p");
+  note.className = "detail-tactile-note";
+  note.textContent = profile.note;
+  box.append(heading, rows, note);
+  return box;
+}
+
 export async function mountProductDetail(section, { slug, reference }, addToCart, account, notify = () => {}) {
   activeCleanups.get(section)?.();
   activeCleanups.delete(section);
@@ -223,6 +291,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     grid.insertAdjacentHTML("beforeend", renderProductionGuide(product, { cover: src, reference, showTraceLink: true, showQr: true }));
     const description = section.querySelector(".product-description");
     const specs = section.querySelector(".detail-specs");
+    specs.after(createTactileLedger(product));
     const actions = section.querySelector(".detail-actions");
     const wholesale = document.createElement("a");
     wholesale.className = "button button-outline";

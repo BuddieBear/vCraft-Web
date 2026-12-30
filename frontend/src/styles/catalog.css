@@ -37,9 +37,18 @@
 
 .catalog .catalog-tools {
   min-width: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
+  padding: 18px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+@media (min-width: 851px) {
+  .catalog .catalog-tools {
+    position: sticky;
+    top: 88px;
+    align-self: start;
+  }
 }
 
 .catalog .category-list button { overflow-wrap: anywhere; }

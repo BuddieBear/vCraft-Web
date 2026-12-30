@@ -19,8 +19,10 @@ export const workshopStatusLabels = Object.freeze({
 export const workshopStatusLabel = code => labelFor(workshopStatusLabels, code);
 
 export const newsCategories = Object.freeze({
-  PRICE_ANNOUNCEMENT: "Giá nguyên liệu", POWER_OUTAGE: "Lịch cúp điện",
-  POLICY_SUPPORT: "Chính sách", FESTIVAL_EVENT: "Sự kiện",
+  FESTIVAL_EVENT: "Khuyến mãi & Sự kiện",
+  PRICE_ANNOUNCEMENT: "Giá nguyên vật liệu",
+  POWER_OUTAGE: "Lịch cúp điện",
+  POLICY_SUPPORT: "Chính sách hỗ trợ",
 });
 export const newsCategoryLabel = code => labelFor(newsCategories, code, "Khác");
 export const newsStates = Object.freeze({

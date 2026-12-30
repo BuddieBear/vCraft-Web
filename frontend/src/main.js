@@ -25,7 +25,7 @@ const pages = new Map([
   [sitePaths.paymentResult, { id: "thanh-toan", titleId: "payment-result-title", className: "section-shell wholesale payment-result-page", title: "Kết quả thanh toán" }],
   [sitePaths.retailOrders, { id: "don-ban-le", titleId: "retail-orders-title", className: "section-shell wholesale", title: "Đơn bán lẻ" }],
   [sitePaths.map, { id: "ban-do", titleId: "map-title", className: "section-shell wholesale", title: "Bản đồ làng nghề" }],
-  [sitePaths.news, { id: "tin-tuc", titleId: "news-title", className: "section-shell wholesale", title: "Tin cộng đồng" }],
+  [sitePaths.news, { id: "tin-tuc", titleId: "news-title", className: "section-shell wholesale", title: "Tin tức & Ưu đãi" }],
   [sitePaths.notifications, { id: "thong-bao", titleId: "notifications-title", className: "section-shell wholesale", title: "Thông báo" }],
   [sitePaths.administration, { id: "quan-ly-xuong", titleId: "admin-title", className: "section-shell wholesale", title: "Quản lý xưởng" }],
   [sitePaths.dashboard, { id: "quan-tri", titleId: "dashboard-title", className: "section-shell wholesale", title: "Tổng quan quản trị" }],
@@ -59,12 +59,13 @@ function renderPage() {
   const header = document.querySelector("#header");
   const footer = document.querySelector("#footer");
   const notice = document.querySelector("#notice");
-  const brand = '<img src="/public/favicon.svg" width="38" height="38" alt=""><span translate="no">vCraft</span>';
+  const brand = '<img src="/public/favicon.svg?v=2" width="38" height="38" alt=""><span translate="no">vCraft</span>';
 
   header.innerHTML = `
     <div class="header-inner section-shell">
       <div class="brand-lockup">
         <a class="brand" href="${sitePaths.home}" aria-label="vCraft — Trang chủ">${brand}</a>
+        <span class="brand-note">Làng lụa Nha Xá</span>
       </div>
       <button class="icon-button menu-toggle" type="button" aria-label="Mở menu" aria-expanded="false" aria-controls="nav">${icon("menu")}</button>
       <nav class="nav-links" id="nav" aria-label="Điều hướng chính">
@@ -73,12 +74,11 @@ function renderPage() {
         <a href="${sitePaths.artisans}">Xưởng lụa</a>
         <a href="${sitePaths.journal}">Nhật ký lô</a>
         <a data-trade href="${sitePaths.wholesale}">Đặt sỉ</a>
-        <a href="${sitePaths.myOrders}" data-buyer-orders-nav hidden>Đơn của tôi</a>
         <a href="${sitePaths.retailOrders}" data-role-nav hidden>Đơn bán lẻ</a>
         <a href="${sitePaths.workshop}" data-workshop-nav hidden>Xưởng của tôi</a>
         <a href="${sitePaths.dashboard}" data-dashboard-nav hidden>Tổng quan</a>
         <a href="${sitePaths.administration}" data-administration-nav hidden>Quản lý xưởng</a>
-        <a href="${sitePaths.news}" data-news-nav>Tin tức</a>
+        <a href="${sitePaths.news}" data-news-nav>Tin tức &amp; Ưu đãi</a>
         <a class="mobile-map" href="${sitePaths.map}">Bản đồ làng nghề</a>
       </nav>
       <div class="header-actions">
@@ -99,7 +99,7 @@ function renderPage() {
         <a href="${path === sitePaths.home ? "#" + homeFaqId : sitePaths.about + "#" + homeFaqId}">Câu hỏi thường gặp</a>
         <a href="${sitePaths.artisans}">Hồ sơ xưởng</a>
         <a href="${path === sitePaths.home ? "#" + homeMapId : sitePaths.map}">Bản đồ làng nghề</a>
-        <a href="${sitePaths.news}">Tin cộng đồng</a>
+        <a href="${sitePaths.news}">Tin tức &amp; Ưu đãi</a>
         <a href="https://sodulich.ninhbinh.gov.vn/vi/du-lich-lang-nghe/nghe-det-lua-nha-xa-hon-lua-gan-nghin-nam-ben-bo-song-hong-2408.html">Nghề dệt Nha Xá ${icon("upRight")}</a>
       </nav>
       <nav class="footer-links" aria-label="Sản phẩm và đặt hàng">
@@ -165,7 +165,6 @@ function renderPage() {
   const retailLink = header.querySelector(`a[href="${sitePaths.retailOrders}"]`);
   const nav = header.querySelector("#nav");
   const tradeLink = header.querySelector("[data-trade]");
-  const buyerOrdersLink = header.querySelector("[data-buyer-orders-nav]");
   const workshopLink = header.querySelector("[data-workshop-nav]");
   const dashboardLink = header.querySelector("[data-dashboard-nav]");
   const administrationLink = header.querySelector("[data-administration-nav]");
@@ -180,24 +179,21 @@ function renderPage() {
   }
   function syncNavigation(profile) {
     const role = profile?.role || "GUEST";
-    const buyer = role === "BUYER";
     const artisan = role === "ARTISAN";
     const admin = role === "ADMIN";
     header.dataset.role = role;
     header.querySelector('a[href="' + sitePaths.journal + '"]').hidden = false;
-    buyerOrdersLink.hidden = !buyer;
     retailLink.hidden = !artisan && !admin;
     retailLink.textContent = artisan ? "Đơn bán của tôi" : "Đơn bán lẻ";
     workshopLink.hidden = !artisan;
     dashboardLink.hidden = !admin;
     dashboardLink.textContent = "Quản trị";
     administrationLink.hidden = !admin;
-    newsLink.textContent = admin ? "Quản lý tin" : "Tin tức";
+    newsLink.textContent = admin ? "Quản lý tin & ưu đãi" : "Tin tức & Ưu đãi";
     tradeLink.href = artisan ? sitePaths.bidding : sitePaths.wholesale;
     tradeLink.textContent = artisan ? "Đấu thầu" : admin ? "Điều phối đặt sỉ" : "Đặt sỉ";
     const currentLinks = [
       [tradeLink, path === tradeLink.href],
-      [buyerOrdersLink, path === sitePaths.myOrders],
       [retailLink, path === sitePaths.retailOrders],
       [workshopLink, path === sitePaths.workshop],
       [dashboardLink, path === sitePaths.dashboard],

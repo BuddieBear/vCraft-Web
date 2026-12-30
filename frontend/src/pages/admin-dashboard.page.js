@@ -179,14 +179,22 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     <div data-dashboard-access></div>
     <div class="dashboard-content" hidden>
       <div class="trade-toolbar dashboard-toolbar">
-        <label class="retail-filter">Khoảng thống kê
-          <select name="days" data-days>
-            <option value="7">7 ngày gần đây</option>
-            <option value="30" selected>30 ngày gần đây</option>
-            <option value="90">90 ngày gần đây</option>
-            <option value="365">365 ngày</option>
-          </select>
-        </label>
+        <div class="dashboard-period-group">
+          <div class="dashboard-period-pills" role="group" aria-label="Chọn nhanh khoảng thống kê">
+            <button type="button" class="dashboard-period-pill" data-day-pill="7" aria-pressed="false">7 ngày</button>
+            <button type="button" class="dashboard-period-pill" data-day-pill="30" aria-pressed="true">30 ngày</button>
+            <button type="button" class="dashboard-period-pill" data-day-pill="90" aria-pressed="false">90 ngày</button>
+            <button type="button" class="dashboard-period-pill" data-day-pill="365" aria-pressed="false">365 ngày</button>
+          </div>
+          <label class="retail-filter sr-only">Khoảng thống kê
+            <select name="days" data-days>
+              <option value="7">7 ngày gần đây</option>
+              <option value="30" selected>30 ngày gần đây</option>
+              <option value="90">90 ngày gần đây</option>
+              <option value="365">365 ngày</option>
+            </select>
+          </label>
+        </div>
         <button class="button button-outline" type="button" data-refresh>Tải lại số liệu</button>
       </div>
       <section class="dashboard-export-group" aria-labelledby="dashboard-export-title">
@@ -201,6 +209,12 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
         <p role="status" data-export-status></p>
       </section>
       <div class="dashboard-data">
+        <section class="dashboard-triage-strip" data-triage aria-labelledby="dashboard-triage-title" hidden>
+          <div class="dashboard-triage-head">
+            <h2 id="dashboard-triage-title">Việc cần xử lý ngay</h2>
+          </div>
+          <div class="dashboard-triage-grid" data-triage-grid></div>
+        </section>
         <div class="dashboard-kpis" data-kpis></div>
         <div class="dashboard-trend" data-trend></div>
         <div class="dashboard-grid" data-breakdown></div>
@@ -214,6 +228,9 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
   const content = section.querySelector(".dashboard-content");
   const dataRegion = section.querySelector(".dashboard-data");
   const daysSelect = section.querySelector("[data-days]");
+  const dayPills = [...section.querySelectorAll("[data-day-pill]")];
+  const triageEl = section.querySelector("[data-triage]");
+  const triageGridEl = section.querySelector("[data-triage-grid]");
   const refreshBtn = section.querySelector("[data-refresh]");
   const exportButtons = [...section.querySelectorAll("[data-export]")];
   const exportStatus = section.querySelector("[data-export-status]");
@@ -234,6 +251,26 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     const { pendingWorkshops, identityReviews, pendingDispatch, awaitingAllocation } = platform.actionRequired;
     const reviews = pendingWorkshops + identityReviews;
     const actionCount = reviews + pendingDispatch + awaitingAllocation;
+
+    triageEl.hidden = false;
+    triageGridEl.replaceChildren(
+      ...[
+        { label: "Hồ sơ xưởng chờ duyệt", count: reviews, href: sitePaths.administration },
+        { label: "Yêu cầu đặt sỉ cần điều phối", count: pendingDispatch, href: sitePaths.wholesale },
+        { label: "Yêu cầu chờ phân công xưởng", count: awaitingAllocation, href: sitePaths.wholesale },
+      ].map(({ label, count, href }) => {
+        const link = document.createElement("a");
+        link.className = "dashboard-triage-card" + (count > 0 ? " is-urgent" : "");
+        link.href = href;
+        const text = document.createElement("span");
+        text.textContent = label;
+        const badge = document.createElement("span");
+        badge.className = "dashboard-triage-count";
+        badge.textContent = String(count);
+        link.append(text, badge);
+        return link;
+      }),
+    );
 
     kpisEl.replaceChildren(
       kpiCard({
@@ -316,7 +353,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
       ["Tài khoản người mua hoạt động", String(platform.totalBuyers)],
       ["Sản phẩm đang công bố", String(platform.publishedProducts)],
       ["Lô truy xuất đã hoàn thành", String(platform.completedBatches)],
-      ["Tin cộng đồng đã đăng", String(platform.publishedNews)],
+      ["Tin cộng đồng & ưu đãi đã đăng", String(platform.publishedNews)],
       ["Bản nháp đặt sỉ chưa gửi", String(platform.draftCount)],
     ]) {
       const row = document.createElement("div");
@@ -338,7 +375,7 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
         "Chỉ số hệ sinh thái vCraft",
         `${liveLabel} · Cập nhật lúc ${formatDateTimeVN(data.generatedAt)}`,
         pulseList,
-        { href: sitePaths.news, label: "Quản lý tin cộng đồng" },
+        { href: sitePaths.news, label: "Quản lý tin & ưu đãi" },
       ),
     );
   }
@@ -434,7 +471,23 @@ export function mountAdminDashboard(section, account, notify = () => {}) {
     }
   }
 
+  function syncDayPills(value) {
+    for (const pill of dayPills) {
+      pill.setAttribute("aria-pressed", String(pill.dataset.dayPill === String(value)));
+    }
+  }
+  for (const pill of dayPills) {
+    pill.addEventListener("click", () => {
+      if (daysSelect.value === pill.dataset.dayPill) return;
+      daysSelect.value = pill.dataset.dayPill;
+      syncDayPills(daysSelect.value);
+      exportController?.abort();
+      exportStatus.textContent = "";
+      load();
+    });
+  }
   daysSelect.addEventListener("change", () => {
+    syncDayPills(daysSelect.value);
     exportController?.abort();
     exportStatus.textContent = "";
     load();

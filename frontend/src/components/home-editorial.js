@@ -56,6 +56,106 @@ export function createHeritageStrip(metrics = HERITAGE_METRICS) {
   return section;
 }
 
+export const NATURAL_DYE_PALETTE = [
+  {
+    key: "cunau",
+    name: "Củ nâu",
+    tone: "Nâu đồng trầm",
+    summary: "Nhuộm nhiều lượt bằng nước củ nâu giã nhỏ, giữ sắc ấm mộc mạc và bền màu theo thời gian.",
+    note: "Thường dùng cho áo dài truyền thống, khăn choàng thu đông và dòng vải dệt thủ công.",
+  },
+  {
+    key: "cham",
+    name: "Lá chàm",
+    tone: "Chàm sâu ven sông",
+    summary: "Ủ và nhúng liên tiếp để sắc chàm ăn sâu vào từng sợi tơ tằm mà vẫn giữ độ mềm thoáng.",
+    note: "Phù hợp cho khăn lụa, trang phục thường nhật và quà tặng mang nét trầm tĩnh.",
+  },
+  {
+    key: "dau",
+    name: "Vỏ cây dâu",
+    tone: "Vàng tơ ấm",
+    summary: "Lên tông vàng mật dịu nhẹ hài hòa với ánh óng tự nhiên của sợi kén tằm Nha Xá.",
+    note: "Nổi bật dưới ánh sáng tự nhiên, dễ phối cùng phụ kiện gỗ, mây và gốm men ngà.",
+  },
+  {
+    key: "sen",
+    name: "Cánh sen",
+    tone: "Hồng phai dịu",
+    summary: "Cho sắc đỏ mận – hồng sen thanh nhã, tạo điểm nhấn mềm mại mà không gắt mắt.",
+    note: "Được ưa chuộng ở các bộ sưu tập áo dài lễ hội và khăn lụa làm quà biếu.",
+  },
+];
+
+export function createNaturalDyeStrip(palette = NATURAL_DYE_PALETTE) {
+  const section = document.createElement("section");
+  section.className = "home-dye-ledger section-shell";
+  section.setAttribute("aria-labelledby", "home-dye-title");
+  section.dataset.reveal = "";
+
+  const heading = document.createElement("header");
+  heading.className = "section-heading";
+  const intro = document.createElement("div");
+  const title = document.createElement("h2");
+  title.id = "home-dye-title";
+  title.textContent = "Bảng sắc nhuộm tự nhiên Nha Xá";
+  const subtitle = document.createElement("p");
+  subtitle.textContent = "Chọn một sắc nhuộm bên dưới để xem nhanh nguồn gốc màu và gợi ý ứng dụng mặt vải.";
+  intro.append(title, subtitle);
+  heading.append(intro);
+
+  const grid = document.createElement("div");
+  grid.className = "dye-ledger-grid";
+  grid.setAttribute("role", "group");
+  grid.setAttribute("aria-label", "Chọn sắc nhuộm tự nhiên");
+
+  const note = document.createElement("p");
+  note.className = "dye-ledger-note";
+  note.setAttribute("role", "status");
+  const buttons = [];
+
+  function selectDye(index) {
+    const dye = palette[index];
+    if (!dye) return;
+    buttons.forEach((button, idx) => {
+      button.setAttribute("aria-pressed", String(idx === index));
+    });
+    note.textContent = `${dye.name} (${dye.tone}): ${dye.note}`;
+  }
+
+  palette.forEach((dye, index) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "dye-swatch-card";
+    card.setAttribute("aria-pressed", String(index === 0));
+
+    const chip = document.createElement("span");
+    chip.className = `dye-swatch-chip dye-swatch--${dye.key}`;
+    chip.setAttribute("aria-hidden", "true");
+
+    const name = document.createElement("strong");
+    name.className = "dye-swatch-title";
+    name.textContent = dye.name;
+
+    const tone = document.createElement("span");
+    tone.className = "dye-swatch-tone";
+    tone.textContent = dye.tone;
+
+    const desc = document.createElement("span");
+    desc.className = "dye-swatch-desc";
+    desc.textContent = dye.summary;
+
+    card.append(chip, name, tone, desc);
+    card.addEventListener("click", () => selectDye(index));
+    buttons.push(card);
+    grid.append(card);
+  });
+
+  selectDye(0);
+  section.append(heading, grid, note);
+  return section;
+}
+
 export function createCraftProcess(stages = CRAFT_PROCESS_STAGES) {
   const section = document.createElement("section");
   section.className = "home-process section-shell";

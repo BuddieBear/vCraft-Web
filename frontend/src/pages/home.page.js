@@ -4,7 +4,7 @@ import { mediaUrl, request } from "../api/http.js";
 import { mountVillageFaqAndContact } from "../components/village-info.js";
 import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { createSilkSeal, createSilkShowcase } from "../components/silk-emblem.js";
-import { createCraftProcess, createHeritageStrip } from "../components/home-editorial.js";
+import { createCraftProcess, createHeritageStrip, createNaturalDyeStrip } from "../components/home-editorial.js";
 import { mountScrollReveal } from "../components/scroll-reveal.js";
 import { mountSilkCarousel } from "../components/silk-carousel.js";
 
@@ -147,7 +147,7 @@ export function renderHome(container) {
 
   const heritage = createHeritageStrip();
   heritage.prepend(createSilkSeal().element);
-  container.querySelector(".home-story").after(heritage);
+  container.querySelector(".home-story").after(heritage, createNaturalDyeStrip());
   const showcase = createSilkShowcase();
   showcase.dataset.reveal = "";
   container.querySelector(".home-order").after(showcase, createCraftProcess());

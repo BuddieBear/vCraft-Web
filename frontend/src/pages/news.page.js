@@ -137,6 +137,16 @@ function renderPublicNewsCard(item) {
   const copy = document.createElement("div");
   copy.className = "news-preview-copy";
   copy.append(articleBadges(item, false), articleMeta(item), heading);
+  const rawContent = String(item.content ?? "").replace(/\s+/g, " ").trim();
+  if (rawContent) {
+    const excerpt = document.createElement("p");
+    excerpt.className = "promo-excerpt";
+    excerpt.textContent = rawContent.length > 165 ? rawContent.slice(0, 162).trimEnd() + "…" : rawContent;
+    copy.append(excerpt);
+  }
+  const cta = articleLink(item, "Xem chi tiết");
+  cta.className = "text-link promo-cta";
+  copy.append(cta);
   addPicture(card, item);
   card.append(copy);
   return card;
@@ -159,13 +169,13 @@ export function mountNewsArticle(section, slug) {
 async function renderNewsArticle(section, slug, { signal, isCurrent }, retry) {
   section.innerHTML = `
     <article class="news-article trade-card">
-      <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
+      <h1 id="news-title" class="page-title">Tin tức &amp; Ưu đãi</h1>
       <p role="status">Đang tải bài viết…</p>
     </article>`;
   const breadcrumb = createBreadcrumb([
     { label: "Trang chủ", href: sitePaths.home },
-    { label: "Tin cộng đồng", href: sitePaths.news },
-    { label: "Bài viết" },
+    { label: "Tin tức & Ưu đãi", href: sitePaths.news },
+    { label: "Chi tiết bài viết" },
   ]);
   section.prepend(breadcrumb.element);
   const article = section.querySelector("article");
@@ -187,7 +197,7 @@ async function renderNewsArticle(section, slug, { signal, isCurrent }, retry) {
     if (!isCurrent()) return;
     status.replaceWith(createErrorState({
       error, onRetry: retry, live: "assertive",
-      actions: [{ label: "Về bảng tin cộng đồng", href: sitePaths.news }],
+      actions: [{ label: "Về Tin tức & Ưu đãi", href: sitePaths.news }],
     }));
   }
 }
@@ -197,27 +207,27 @@ export function mountNews(section, account) {
   const statusOptions = Object.entries(newsStates).map(([key, label]) => `<option value="${key}">${label}</option>`).join("");
   section.innerHTML = `
     <div class="village-intro news-intro">
-      <p class="eyebrow"><span></span>Bản tin Nha Xá</p>
-      <h1 id="news-title" class="page-title">Tin cộng đồng</h1>
-      <p>Sự kiện, giá nguyên liệu và thông báo dành cho các xưởng lụa.</p>
+      <p class="eyebrow"><span></span>Bản tin làng lụa Nha Xá</p>
+      <h1 id="news-title" class="page-title">Tin tức &amp; Ưu đãi</h1>
+      <p>Thông báo giá nguyên vật liệu, lịch cúp điện, chính sách hỗ trợ và các chương trình khuyến mãi từ các xưởng lụa Nha Xá.</p>
     </div>
     <div class="news-filter-bar">
       <div class="news-search-row">
-        <label class="search-field">${icon("search")}<span class="sr-only">Tìm theo tiêu đề tin cộng đồng</span>
-          <input id="news-search" type="search" maxlength="100" placeholder="Tìm theo tiêu đề tin cộng đồng…">
+        <label class="search-field">${icon("search")}<span class="sr-only">Tìm tin cộng đồng, khuyến mãi…</span>
+          <input id="news-search" type="search" maxlength="100" placeholder="Tìm tin cộng đồng, khuyến mãi…">
         </label>
         <label class="retail-filter" data-news-status-filter hidden>Trạng thái bài viết
           <select data-news-state>${statusOptions}</select>
         </label>
         <button class="button button-outline" type="button" data-clear-filters hidden>Xóa bộ lọc</button>
       </div>
-      <div class="category-list news-filter-tabs" role="group" aria-label="Lọc tin theo danh mục"></div>
+      <div class="category-list news-filter-tabs" role="group" aria-label="Lọc bài viết theo danh mục"></div>
     </div>
     <details class="trade-card news-editor" hidden>
-      <summary>Quản lý tin</summary>
+      <summary>Quản lý tin &amp; ưu đãi</summary>
       <form class="account-form">
         <label>Tiêu đề<input name="title" maxlength="255" required></label>
-        <label>Đường dẫn bài viết<input name="slug" placeholder="lich-le-hoi-nha-xa" maxlength="280" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="${slugError}" required></label>
+        <label>Đường dẫn chương trình<input name="slug" placeholder="uu-dai-mua-le-hoi-nha-xa" maxlength="280" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="${slugError}" required></label>
         <label>Danh mục<select name="category">${options}</select></label>
         <label>Nội dung<textarea name="content" maxlength="50000" required></textarea></label>
         <label>URL ảnh bìa<input name="thumbnailUrl" type="text" inputmode="url" maxlength="500" placeholder="https://… hoặc /uploads/…"></label>
@@ -333,8 +343,8 @@ export function mountNews(section, account) {
         onClick() { editor.open = true; titleInput.focus(); },
       } : { label: "Giới thiệu làng lụa Nha Xá", href: sitePaths.about };
     return createEmptyState({
-      title: filtered ? "Không tìm thấy tin cộng đồng phù hợp" : "Chưa có tin cộng đồng",
-      description: filtered ? "Thử tìm bằng từ khóa khác hoặc xóa bộ lọc." : "Tin về làng nghề và các thông báo mới sẽ xuất hiện ở đây.",
+      title: filtered ? "Không tìm thấy bài viết phù hợp" : "Chưa có tin tức & ưu đãi",
+      description: filtered ? "Thử tìm bằng từ khóa khác hoặc xóa bộ lọc." : "Tin cộng đồng và các chương trình ưu đãi mới sẽ xuất hiện ở đây.",
       actions: [{ ...action, primary: true }],
     });
   }
@@ -393,7 +403,7 @@ export function mountNews(section, account) {
       let confirmed;
       try {
         confirmed = await confirmAction({
-          title: "Xóa bài tin cộng đồng",
+          title: "Xóa bài viết",
           message: "Bạn có chắc muốn xóa bài “" + item.title + "”? Thao tác này không thể hoàn tác.",
           confirmLabel: "Xóa bài viết",
           cancelLabel: "Giữ lại",
@@ -478,7 +488,7 @@ export function mountNews(section, account) {
           more.hidden = true;
           list.replaceChildren(createErrorState({
             error, onRetry: () => load(append, message, keepPages), live: "assertive",
-            actions: [{ label: "Về bảng tin cộng đồng", href: sitePaths.news }],
+            actions: [{ label: "Về Tin tức & Ưu đãi", href: sitePaths.news }],
           }));
         }
       }
