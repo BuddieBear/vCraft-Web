@@ -134,7 +134,12 @@ h3 {
   --header-ink: var(--ink);
   --header-accent: var(--rust);
   --header-line: var(--line);
+  min-height: 70px;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
+}
+#main-content {
+  min-height: 60svh;
 }
 #header::after {
   height: 2px;

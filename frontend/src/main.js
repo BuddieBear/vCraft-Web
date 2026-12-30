@@ -178,7 +178,7 @@ function renderPage() {
     else if (bounds.right > right) nav.scrollLeft += bounds.right - right;
   }
   function syncNavigation(profile) {
-    const role = profile?.role || "GUEST";
+    const role = profile?.role || account.roleHint || "GUEST";
     const artisan = role === "ARTISAN";
     const admin = role === "ADMIN";
     header.dataset.role = role;

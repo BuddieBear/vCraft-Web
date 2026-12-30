@@ -347,6 +347,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     syncErrorSlot();
   }
 
+  const profileKey = profile => profile
+    ? `${profile.id ?? ""}:${profile.role ?? ""}:${profile.artisan?.verificationStatus ?? ""}:${Boolean(profile.artisan?.isSuspended)}`
+    : "GUEST";
+  let settledProfileKey;
   let paused = false;
   async function load(message, savedScrollY = window.scrollY) {
     if (paused) return;
@@ -378,6 +382,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       return;
     }
     if (signal.aborted) return;
+    settledProfileKey = profileKey(profile);
     if (query && !quoteId && !journal && !bidding && !workshop) {
       const heading = profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : title;
       container.querySelector("[data-area]").textContent =
@@ -572,7 +577,16 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     load();
     if (!recentLoaded) loadRecentLots();
   });
-  account.onChange(() => { saveFeedback?.clear(); pages.clear(); openSections.clear(); discardView(); load(); });
+  account.onChange((nextProfile) => {
+    const nextKey = profileKey(nextProfile ?? account.profile);
+    if (settledProfileKey === undefined || nextKey === settledProfileKey) return;
+    settledProfileKey = undefined;
+    saveFeedback?.clear();
+    pages.clear();
+    openSections.clear();
+    discardView();
+    load();
+  });
   const edited = new WeakSet();
   function markEdited(event) {
     if (event.target.form) edited.add(event.target.form);

@@ -310,6 +310,8 @@ export function mountBuyerOrders(section, account, notify) {
     content.replaceChildren(list);
   }
 
+  let initialResolved = false;
+
   async function load(message = "", savedScrollY = window.scrollY) {
     if (paused) return;
     searchControl.cancel();
@@ -331,6 +333,8 @@ export function mountBuyerOrders(section, account, notify) {
       if (!isCurrent()) return;
       access.replaceChildren();
     }
+    initialResolved = true;
+    actorKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
 
     const allowed = account.profile?.role === "BUYER";
     access.hidden = allowed;
@@ -520,9 +524,10 @@ export function mountBuyerOrders(section, account, notify) {
   });
 
   account.onChange(() => {
+    const nextKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
+    if (!initialResolved || (actorKey !== null && nextKey === actorKey)) return;
     confirmController?.abort();
     cachedList = null;
-    const nextKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
     if (actorKey !== null && nextKey !== null && actorKey !== nextKey) {
       activeKind = "all";
       search.value = "";
@@ -531,7 +536,7 @@ export function mountBuyerOrders(section, account, notify) {
       syncKindButtons();
       syncClearButton();
     }
-    if (nextKey !== null) actorKey = nextKey;
+    actorKey = nextKey;
     content.replaceChildren();
     load();
   });
