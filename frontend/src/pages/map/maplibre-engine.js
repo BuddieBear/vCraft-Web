@@ -164,6 +164,7 @@ export function createMapLibreAdapter(ml, mapNode, {
   let activePopup = null;
   let activePopupAnchor = null;
   let buildingsGeoJson = null;
+  let styleReady = false;
   let workshopMarkers = [];
   let workshopCaptions = [];
   let localLandmarkMarkers = [];
@@ -248,6 +249,7 @@ export function createMapLibreAdapter(ml, mapNode, {
   }
 
   gl.on("style.load", () => {
+    styleReady = true;
     if (currentMode === "vector") attachBuildingsLayer();
   });
 
@@ -259,7 +261,8 @@ export function createMapLibreAdapter(ml, mapNode, {
     .then(data => {
       if (signal?.aborted) return;
       buildingsGeoJson = data;
-      if (gl.isStyleLoaded()) attachBuildingsLayer();
+      // Not isStyleLoaded(): it stays false while tiles load, and then nothing would ever add the layer.
+      if (styleReady) attachBuildingsLayer();
     })
     .catch(() => {
       if (!signal?.aborted) onBuildingsStatus("Chưa tải được lớp công trình.");
