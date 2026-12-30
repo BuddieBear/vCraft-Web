@@ -46,8 +46,8 @@ export function mountCatalog(container) {
           <fieldset class="price-filter-group">
             <legend class="control-label">Khoảng giá (VNĐ)</legend>
             <div class="price-inputs">
-              <input id="catalog-min-price" type="number" placeholder="Từ (VD: 500000)" inputmode="decimal" min="0" step="1000" aria-label="Giá tối thiểu (VNĐ)">
-              <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="decimal" min="0" step="1000" aria-label="Giá tối đa (VNĐ)">
+              <input id="catalog-min-price" type="number" placeholder="Từ (VD: 500000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối thiểu (VNĐ)">
+              <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối đa (VNĐ)">
             </div>
             <div class="price-presets" aria-label="Khoảng giá nhanh">
               <button type="button" class="price-preset-chip" data-min="" data-max="500000" aria-pressed="false">&le; 500 nghìn</button>
