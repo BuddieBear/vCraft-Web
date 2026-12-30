@@ -7,7 +7,8 @@ import { mediaUrl } from "../../api/http.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, createAllocationMeter, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteLabel, quoteMeta, quoteProgress, renderBidBadges, statusPill, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
+import { allocatedPriceCents, decimalFromCents } from "../../data/quote-pricing.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { bidImageAudience, draftImageAudience, imageGallery, mountImageSelection, quoteImageAudience, saveDraftAttachments } from "./images.js";
 import { mountDraftDetails, mountQuoteDetailFields, quoteDetails, quoteSpecificationsField } from "./buyer-draft.js";
@@ -780,13 +781,24 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       return quoteJournalPath(quote.id);
     }, { primary: true, prepare: prepareAcceptance });
     const choices = [];
+    const highlights = summarizeBidHighlights(options);
+    const meter = createAllocationMeter();
     const preview = paragraph("");
     preview.className = "quote-allocation-preview";
     preview.setAttribute("aria-live", "polite");
-    bids.querySelector('button[type="submit"]').before(paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫."), preview);
+    const compareNote = highlights.count >= 2
+      ? paragraph(`So sánh ${highlights.count} báo giá · Giá tốt nhất ${formatPrice(highlights.lowestPrice)}${highlights.fastestDays != null ? ` · Giao nhanh nhất ${highlights.fastestDays} ngày` : ""}`)
+      : null;
+    if (compareNote) {
+      compareNote.className = "quote-compare-banner";
+      bids.prepend(compareNote);
+    }
+    bids.querySelector('button[type="submit"]').before(paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫."), meter.box, preview);
     for (const bid of options) {
       const option = document.createElement("div");
       option.className = "quote-bid-option";
+      if (highlights.bestPriceIds.has(bid.id)) option.classList.add("is-best-price");
+      if (highlights.fastestIds.has(bid.id)) option.classList.add("is-fastest");
       const label = document.createElement("label");
       label.className = "trade-choice";
       const choice = document.createElement("input");
@@ -795,13 +807,25 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       choice.value = bid.id;
       const late = today + bid.proposedCompletionDays * 86400000 > due;
       const details = document.createElement("span");
+      const head = document.createElement("span");
+      head.className = "quote-bid-head";
       const name = document.createElement("strong");
       name.textContent = workshopName(bid);
+      head.append(name);
+      const badges = renderBidBadges(bid, highlights);
+      if (badges) head.append(badges);
       const price = document.createElement("span");
       price.textContent = "Tổng giá chào · " + formatPrice(bid.proposedPrice);
       const duration = document.createElement("span");
       duration.textContent = `Thời gian hoàn thành · ${bid.proposedCompletionDays} ngày`;
-      details.append(name, price, duration);
+      details.append(head, price);
+      if (quote.targetQuantity > 0) {
+        const unitPrice = document.createElement("span");
+        unitPrice.className = "quote-bid-unit-price";
+        unitPrice.textContent = `Đơn giá ước tính · ${formatPrice(decimalFromCents(allocatedPriceCents(bid.proposedPrice, 1, quote.targetQuantity)))} / sản phẩm`;
+        details.append(unitPrice);
+      }
+      details.append(duration);
       if (bid.maxCapacity != null) {
         const capacity = document.createElement("span");
         capacity.className = "quote-bid-capacity";
@@ -847,7 +871,9 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         allocation.hidden = quantity.disabled = !(multiple && choice.checked);
         if (quantity.disabled) clearFormFieldError(quantity);
       }
-      allocationPreview(preview, quote, options, checked.map(({ choice, quantity }) => ({ bidId: choice.value, quantity: multiple ? Number(quantity.value) : quote.targetQuantity })));
+      const currentAllocations = checked.map(({ choice, quantity }) => ({ bidId: choice.value, quantity: multiple ? Number(quantity.value) : quote.targetQuantity }));
+      allocationPreview(preview, quote, options, currentAllocations);
+      updateAllocationMeter(meter, quote, options, currentAllocations);
     }
     bids.addEventListener("input", syncQuantities);
     syncQuantities();
@@ -864,6 +890,20 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   }
   for (const assignment of quote.assignments) {
     panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}`));
+  }
+  if (quote.assignments.length >= 2) {
+    const meter = createAllocationMeter("Phân bổ đơn hàng đã chốt");
+    const assignmentBids = quote.assignments.map((assignment, index) => ({
+      id: assignment.id ?? `assign-${index}`,
+      artisan: assignment.artisan,
+      maxCapacity: null,
+    }));
+    const assignmentParts = quote.assignments.map((assignment, index) => ({
+      bidId: assignment.id ?? `assign-${index}`,
+      quantity: assignment.allocatedQuantity,
+    }));
+    updateAllocationMeter(meter, quote, assignmentBids, assignmentParts);
+    panel.append(meter.box);
   }
   if (quote.status === "DELIVERED") {
     const items = quote.assignments.filter(assignment => assignment.status === "COMPLETED").flatMap(assignment => {

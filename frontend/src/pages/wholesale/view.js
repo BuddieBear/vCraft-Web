@@ -181,6 +181,160 @@ export function allocationPreview(output, quote, bids, allocations) {
   if (overBudget) output.textContent += " · Vượt ngân sách tối đa.";
   return !zeroPrice && !overBudget;
 }
+
+export function summarizeBidHighlights(bids = []) {
+  const eligible = bids.filter(bid => bid && bid.status !== "WITHDRAWN" && bid.available !== false);
+  const empty = { bestPriceIds: new Set(), fastestIds: new Set(), lowestPrice: null, fastestDays: null, count: eligible.length };
+  if (eligible.length < 2) return empty;
+  const parsed = eligible.map(bid => ({
+    id: bid.id,
+    price: moneyCents(bid.proposedPrice),
+    days: Number(bid.proposedCompletionDays),
+  }));
+  let minPrice = parsed[0].price;
+  let maxPrice = parsed[0].price;
+  let minDays = parsed[0].days;
+  let maxDays = parsed[0].days;
+  for (const item of parsed) {
+    if (item.price < minPrice) minPrice = item.price;
+    if (item.price > maxPrice) maxPrice = item.price;
+    if (Number.isFinite(item.days)) {
+      if (!Number.isFinite(minDays) || item.days < minDays) minDays = item.days;
+      if (!Number.isFinite(maxDays) || item.days > maxDays) maxDays = item.days;
+    }
+  }
+  const bestPriceIds = new Set();
+  const fastestIds = new Set();
+  if (minPrice < maxPrice) {
+    for (const item of parsed) {
+      if (item.price === minPrice) bestPriceIds.add(item.id);
+    }
+  }
+  if (Number.isFinite(minDays) && Number.isFinite(maxDays) && minDays < maxDays) {
+    for (const item of parsed) {
+      if (item.days === minDays) fastestIds.add(item.id);
+    }
+  }
+  return {
+    bestPriceIds,
+    fastestIds,
+    lowestPrice: decimalFromCents(minPrice),
+    fastestDays: Number.isFinite(minDays) ? minDays : null,
+    count: eligible.length,
+  };
+}
+
+export function renderBidBadges(bid, highlights) {
+  if (!bid || !highlights) return null;
+  const bestPrice = highlights.bestPriceIds?.has(bid.id);
+  const fastest = highlights.fastestIds?.has(bid.id);
+  if (!bestPrice && !fastest) return null;
+  const group = document.createElement("span");
+  group.className = "quote-bid-badges";
+  if (bestPrice) {
+    const tag = document.createElement("span");
+    tag.className = "quote-bid-badge is-best-price";
+    tag.textContent = "Giá tốt nhất";
+    group.append(tag);
+  }
+  if (fastest) {
+    const tag = document.createElement("span");
+    tag.className = "quote-bid-badge is-fastest";
+    tag.textContent = "Giao nhanh nhất";
+    group.append(tag);
+  }
+  return group;
+}
+
+export function summarizeAllocationMeter(quote, bids = [], allocations = []) {
+  const target = Number(quote?.targetQuantity) || 0;
+  const valid = allocations.filter(item => Number.isInteger(item?.quantity) && item.quantity > 0);
+  const assigned = valid.reduce((sum, item) => sum + item.quantity, 0);
+  const remaining = target - assigned;
+  const denominator = Math.max(target, assigned, 1);
+  let hasOverCapacity = false;
+  const segments = valid.map(item => {
+    const bid = bids.find(entry => entry.id === item.bidId);
+    const overCapacity = bid?.maxCapacity != null && item.quantity > bid.maxCapacity;
+    if (overCapacity) hasOverCapacity = true;
+    const sharePercent = target > 0 ? Math.round((item.quantity / target) * 100) : 0;
+    const widthPercent = Math.max(2, Math.round((item.quantity / denominator) * 1000) / 10);
+    return {
+      bidId: item.bidId,
+      name: bid ? workshopName(bid) : "Xưởng",
+      quantity: item.quantity,
+      sharePercent,
+      widthPercent,
+      overCapacity,
+    };
+  });
+  const rawPercent = target > 0 ? Math.round((assigned / target) * 100) : 0;
+  const percent = Math.min(100, rawPercent);
+  let state = "partial";
+  if (!valid.length) state = "empty";
+  else if (hasOverCapacity) state = "over-capacity";
+  else if (remaining < 0) state = "excess";
+  else if (remaining === 0) state = "exact";
+  return { target, assigned, remaining, percent, rawPercent, state, segments };
+}
+
+export function createAllocationMeter(label = "Phân bổ số lượng đa xưởng") {
+  const box = document.createElement("div");
+  box.className = "quote-allocation-meter";
+  box.setAttribute("role", "region");
+  box.setAttribute("aria-label", label);
+  const head = document.createElement("div");
+  head.className = "quote-allocation-head";
+  const summary = document.createElement("strong");
+  summary.className = "quote-allocation-summary";
+  const status = document.createElement("span");
+  status.className = "quote-allocation-state";
+  head.append(summary, status);
+  const track = document.createElement("div");
+  track.className = "quote-allocation-track";
+  track.setAttribute("aria-hidden", "true");
+  const legend = document.createElement("ul");
+  legend.className = "quote-allocation-legend";
+  box.append(head, track, legend);
+  return { box, summary, status, track, legend };
+}
+
+export function updateAllocationMeter(meter, quote, bids = [], allocations = []) {
+  if (!meter?.box) return null;
+  const info = summarizeAllocationMeter(quote, bids, allocations);
+  meter.box.dataset.state = info.state;
+  meter.summary.textContent = `Đã phân bổ ${info.assigned} / ${info.target} sản phẩm (${info.rawPercent}%)`;
+  if (info.state === "empty") meter.status.textContent = "Chưa chọn xưởng";
+  else if (info.state === "over-capacity") meter.status.textContent = "Có xưởng vượt năng lực";
+  else if (info.state === "excess") meter.status.textContent = `Vượt ${Math.abs(info.remaining)} sản phẩm`;
+  else if (info.state === "exact") meter.status.textContent = "Đủ số lượng · Sẵn sàng chốt";
+  else meter.status.textContent = `Còn thiếu ${info.remaining} sản phẩm`;
+
+  const bars = [];
+  const legendItems = [];
+  info.segments.forEach((segment, index) => {
+    const tone = String(index % 5);
+    const bar = document.createElement("span");
+    bar.className = segment.overCapacity ? "quote-allocation-seg is-danger" : "quote-allocation-seg";
+    bar.dataset.segTone = tone;
+    if (bar.style) bar.style.width = `${segment.widthPercent}%`;
+    bars.push(bar);
+
+    const item = document.createElement("li");
+    item.dataset.segTone = tone;
+    const dot = document.createElement("span");
+    dot.className = "quote-allocation-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    text.textContent = `${segment.name} · ${segment.quantity} sản phẩm (${segment.sharePercent}%)${segment.overCapacity ? " · Vượt năng lực" : ""}`;
+    item.append(dot, text);
+    legendItems.push(item);
+  });
+  meter.track.replaceChildren(...bars);
+  meter.legend.replaceChildren(...legendItems);
+  meter.legend.hidden = !legendItems.length;
+  return info;
+}
 export const get = async (path, signal) => (await request(path, { auth: true, signal })).data;
 export const write = (path, body, method = "POST") => request(path, { method, body, auth: true });
 

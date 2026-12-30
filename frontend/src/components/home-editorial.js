@@ -211,3 +211,199 @@ export function createCraftProcess(stages = CRAFT_PROCESS_STAGES) {
   section.append(heading, list);
   return section;
 }
+
+export const NHA_XA_TIMELINE_ERAS = [
+  {
+    id: "era-13",
+    period: "Thế kỷ XIII–XIV",
+    label: "Tổ nghề Trần Khánh Dư",
+    title: "Khởi nguồn nghề dệt bên tả ngạn sông Hồng",
+    image: "hero-nha-xa.webp",
+    alt: "Người thợ hong tấm lụa nâu đồng trong sân xưởng làng Nha Xá",
+    summary: "Theo truyền tích làng nghề, Nhân Huệ Vương Trần Khánh Dư khi về vùng tả ngạn sông Hồng đã truyền dạy dân làng trồng dâu, nuôi tằm và dệt lụa, đặt nền móng cho hơn 700 năm giữ nghề ở Nha Xá.",
+    highlights: ["Bãi dâu ven sông Hồng", "Đền Lảnh Giang", "Khung cửi gỗ truyền đời"],
+    ctaLabel: "Gặp gỡ các xưởng giữ nghề",
+    href: sitePaths.artisans,
+  },
+  {
+    id: "era-17",
+    period: "Thế kỷ XVII–XIX",
+    label: "Nhuộm thảo mộc",
+    title: "Bí quyết nhuộm củ nâu, cánh kiến và phơi lụa triền đê",
+    image: "stage-nhuom-mau.webp",
+    alt: "Tấm lụa đang được nhúng vào nước nhuộm tự nhiên trong xưởng",
+    summary: "Nghệ nhân Nha Xá tận dụng nguồn nguyên liệu sẵn có quanh làng như củ nâu, lá chàm, cánh kiến, hoa hòe để nhuộm nhiều lượt rồi phơi đón gió triền đê sông Hồng, giữ sắc trầm ấm và bền màu.",
+    highlights: ["Củ nâu · Lá chàm · Cánh kiến", "Nhuộm nhiều nước thủ công", "Sắc trầm ấm bền màu"],
+    ctaLabel: "Khám phá mẫu lụa Nha Xá",
+    href: sitePaths.catalog,
+  },
+  {
+    id: "era-20",
+    period: "Thế kỷ XX",
+    label: "Hoa văn cổ Nha Xá",
+    title: "Khung cửi hoa văn sen, chữ Thọ và lụa gấm Bắc Bộ",
+    image: "silk-brocade.webp",
+    alt: "Cận cảnh tấm lụa gấm với hoa văn dệt nổi truyền thống",
+    summary: "Bên cạnh lụa trơn và đũi tơ tằm, các hộ dệt phát triển thêm lụa hoa, lụa gấm và satin tơ tằm mang họa tiết cổ điển như hoa sen, chữ Thọ, tứ quý, đáp ứng cả nhu cầu mặc lễ hội lẫn đặt dệt số lượng lớn.",
+    highlights: ["Hoa sen · Chữ Thọ · Tứ quý", "Lụa gấm & satin tơ tằm", "Đơn đặt dệt truyền thống"],
+    ctaLabel: "Đặt dệt theo yêu cầu riêng",
+    href: sitePaths.wholesale,
+  },
+  {
+    id: "era-now",
+    period: "Hiện tại · vCraft",
+    label: "Triển lãm số & QR",
+    title: "Số hóa di sản làng nghề và truy xuất từng lô lụa",
+    image: "nha-xa-weaver.webp",
+    alt: "Người thợ nâng mép tấm lụa đỏ bên cửa sổ nhìn ra sông",
+    summary: "Mỗi xưởng có không gian giới thiệu riêng trên vCraft, ghi chép nhật ký sản xuất 5 công đoạn theo từng lô và phát hành chứng thư xuất xứ số có dấu triện son tra cứu trực tiếp bằng mã QR.",
+    highlights: ["Hồ sơ từng xưởng lụa", "Nhật ký 5 công đoạn", "Chứng thư xuất xứ mã QR"],
+    ctaLabel: "Xem nhật ký lô sản xuất",
+    href: sitePaths.journal,
+  },
+];
+
+let nextTimelineId = 0;
+
+export function createHeritageTimeline(eras = NHA_XA_TIMELINE_ERAS) {
+  const section = document.createElement("section");
+  section.className = "home-timeline section-shell";
+  const titleId = ++nextTimelineId === 1 ? "home-timeline-title" : "home-timeline-title-" + nextTimelineId;
+  section.setAttribute("aria-labelledby", titleId);
+  section.dataset.reveal = "";
+
+  const heading = document.createElement("header");
+  heading.className = "section-heading home-timeline-heading";
+  const intro = document.createElement("div");
+  const eyebrow = document.createElement("p");
+  eyebrow.className = "eyebrow";
+  const bar = document.createElement("span");
+  eyebrow.append(bar, "Di sản hơn 700 năm");
+  const title = document.createElement("h2");
+  title.id = titleId;
+  const emphasis = document.createElement("em");
+  emphasis.textContent = "Làng lụa Nha Xá";
+  title.append("Dòng thời gian ", emphasis);
+  const subtitle = document.createElement("p");
+  subtitle.textContent = "Chọn từng chặng lịch sử để theo dõi hành trình từ khung cửi ven sông Hồng đến nền tảng truy xuất số.";
+  intro.append(eyebrow, title, subtitle);
+
+  const navControls = document.createElement("div");
+  navControls.className = "timeline-nav-controls";
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "button button-outline timeline-step-btn";
+  prevBtn.textContent = "Chặng trước";
+  prevBtn.setAttribute("aria-label", "Chặng lịch sử trước");
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "button button-outline timeline-step-btn";
+  nextBtn.textContent = "Chặng sau";
+  nextBtn.setAttribute("aria-label", "Chặng lịch sử tiếp theo");
+  navControls.append(prevBtn, nextBtn);
+  heading.append(intro, navControls);
+
+  const rail = document.createElement("div");
+  rail.className = "timeline-rail";
+  rail.setAttribute("role", "group");
+  rail.setAttribute("aria-label", "Chọn giai đoạn lịch sử làng lụa Nha Xá");
+
+  const stage = document.createElement("article");
+  stage.className = "timeline-stage";
+  const media = document.createElement("figure");
+  media.className = "timeline-media";
+  const image = document.createElement("img");
+  image.width = 640;
+  image.height = 400;
+  image.loading = "lazy";
+  image.decoding = "async";
+  media.append(image);
+
+  const copy = document.createElement("div");
+  copy.className = "timeline-copy";
+  const periodPill = document.createElement("p");
+  periodPill.className = "timeline-period-pill";
+  const stageTitle = document.createElement("h3");
+  const summary = document.createElement("p");
+  summary.className = "timeline-summary";
+  const tags = document.createElement("ul");
+  tags.className = "timeline-tags";
+  tags.setAttribute("role", "list");
+  const cta = document.createElement("a");
+  cta.className = "button button-outline timeline-cta";
+  copy.append(periodPill, stageTitle, summary, tags, cta);
+  stage.append(media, copy);
+
+  const live = document.createElement("p");
+  live.className = "sr-only";
+  live.setAttribute("role", "status");
+
+  const buttons = [];
+  let activeIndex = 0;
+
+  function selectEra(index, announce = false) {
+    if (!eras.length) return;
+    const normalized = ((index % eras.length) + eras.length) % eras.length;
+    const era = eras[normalized];
+    activeIndex = normalized;
+    buttons.forEach((btn, idx) => {
+      btn.setAttribute("aria-pressed", String(idx === normalized));
+    });
+    image.src = asset(era.image);
+    image.alt = era.alt;
+    periodPill.textContent = `${era.period} · ${era.label}`;
+    stageTitle.textContent = era.title;
+    summary.textContent = era.summary;
+    const tagNodes = (era.highlights ?? []).map(text => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      return li;
+    });
+    tags.replaceChildren(...tagNodes);
+    cta.textContent = era.ctaLabel;
+    cta.href = era.href;
+    if (announce) {
+      live.textContent = `Đang xem ${era.period}: ${era.title}.`;
+    }
+  }
+
+  eras.forEach((era, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "timeline-era-btn";
+    button.dataset.era = era.id;
+    button.setAttribute("aria-pressed", String(index === 0));
+    const step = document.createElement("span");
+    step.className = "timeline-era-step";
+    step.textContent = String(index + 1).padStart(2, "0");
+    const period = document.createElement("strong");
+    period.className = "timeline-era-period";
+    period.textContent = era.period;
+    const label = document.createElement("span");
+    label.className = "timeline-era-label";
+    label.textContent = era.label;
+    button.append(step, period, label);
+    button.addEventListener("click", () => selectEra(index, true));
+    buttons.push(button);
+    rail.append(button);
+  });
+
+  rail.addEventListener("keydown", event => {
+    const delta = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1
+      : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!delta) return;
+    const current = buttons.indexOf(event.target);
+    if (current < 0) return;
+    event.preventDefault();
+    const next = ((current + delta) + buttons.length) % buttons.length;
+    selectEra(next, true);
+    buttons[next].focus();
+  });
+
+  prevBtn.addEventListener("click", () => selectEra(activeIndex - 1, true));
+  nextBtn.addEventListener("click", () => selectEra(activeIndex + 1, true));
+
+  if (eras.length) selectEra(0, false);
+  section.append(heading, rail, stage, live);
+  return section;
+}

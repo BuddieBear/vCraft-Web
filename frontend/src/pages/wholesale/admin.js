@@ -1,6 +1,6 @@
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { batchStatusLabel, wholesaleStatusLabel } from "../../data/display-labels.js";
-import { allocationPreview, bidText, card, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, createAllocationMeter, listSection, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, renderBidBadges, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
 import { confirmAction, formatPrice } from "../../components/ui.js";
 import { formatDateTimeVN, formatNumberVN, formatUtcDateVN } from "../../data/formatters.js";
 import { sitePaths } from "../../site-paths.js";
@@ -116,8 +116,11 @@ function renderQuoteDetails(details, quote, form, signal) {
   appendDetailList(details, "Xưởng đã được mời", invited, "Chưa mời xưởng chào giá.", (item, recipient) => {
     item.textContent = workshopName(recipient);
   });
+  const bidHighlights = summarizeBidHighlights(quote.bids);
   appendDetailList(details, "Báo giá", quote.bids, "Chưa có báo giá.", (item, bid) => {
     const availability = bid.available === false ? " · Xưởng không còn nhận đơn mới" : "";
+    const badges = renderBidBadges(bid, bidHighlights);
+    if (badges) item.append(badges);
     item.append(paragraph(`${bidText(bid)} · ${wholesaleStatusLabel(bid.status)} · Lần sửa ${bid.revision}${availability}`));
     if (bid.note) {
       const note = paragraph(bid.note);
@@ -237,11 +240,16 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       label.append(bidText(bid) + " · Số lượng", input);
       allocate.prepend(label);
     }
+    const meter = createAllocationMeter();
     const preview = paragraph("");
     preview.className = "quote-allocation-preview";
     preview.setAttribute("aria-live", "polite");
-    allocate.querySelector('button[type="submit"]').before(preview);
-    const sync = () => allocationPreview(preview, quote, bids, bids.map(bid => ({ bidId: bid.id, quantity: Number(allocate.elements.namedItem(bid.id).value) })));
+    allocate.querySelector('button[type="submit"]').before(meter.box, preview);
+    const sync = () => {
+      const currentAllocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(allocate.elements.namedItem(bid.id).value) }));
+      allocationPreview(preview, quote, bids, currentAllocations);
+      updateAllocationMeter(meter, quote, bids, currentAllocations);
+    };
     allocate.addEventListener("input", () => {
       if (sumErrorField) {
         clearFormFieldError(sumErrorField);
