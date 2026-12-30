@@ -19,9 +19,10 @@ const landmarks = [
   { name: "Đền Lảnh Giang", point: [20.6689599, 106.0253848], description: "Di tích ở tổ dân phố Yên Lạc, bên sông Hồng." },
 ];
 
-// The 3D tour only visits the sourced landmarks above; the last stop is a camera overview, not a pin.
+// The 3D tour adds no coordinate of its own. It starts over the houses at the village point: the OSM
+// village node used by the landmark label sits in open fields, with nothing to see in 3D.
 const villageTourStops = [
-  { name: "Làng lụa Nha Xá", point: village, zoom: 17.2, pitch: 55, bearing: -16 },
+  { name: "Làng lụa Nha Xá", point: villageAreaPoint, zoom: 17.2, pitch: 55, bearing: -16 },
   { name: "Đền Lảnh Giang · ven sông Hồng", point: [20.6689599, 106.0253848], zoom: 17.1, pitch: 52, bearing: -35 },
   { name: "Toàn cảnh Làng lụa Nha Xá", point: villageAreaPoint, zoom: 15.8, pitch: 48, bearing: -14 },
 ];
