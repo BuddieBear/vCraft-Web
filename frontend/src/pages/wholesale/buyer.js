@@ -3,11 +3,10 @@ import { confirmAction, formatPrice } from "../../components/ui.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
-import { mediaUrl } from "../../api/http.js";
 import { declineReasonError } from "../../data/input-values.js";
 import { allocatedPriceCents, daysLate, decimalFromCents, expectedDeliveryDate } from "../../data/quote-pricing.js";
 import { weaveMatchReason, weaveTypeLabel } from "../../data/weave-types.js";
-import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
+import { quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
 import { allocationPreview, bidTerms, bidText, capacityMessage, card, createAllocationMeter, deliveryText, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, renderBidBadges, statusPill, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
@@ -562,25 +561,6 @@ export async function buyerView(root, { form, query, signal }) {
     matchingNote.hidden = !matching;
   };
   for (const radio of fields.querySelectorAll('input[name="routing"]')) radio.addEventListener("change", syncRouting);
-  const link = document.createElement("a");
-  link.className = "text-link";
-  link.href = sample ? productPagePath(sample.slug, source.reference) : sitePaths.catalog;
-  link.textContent = sample ? "Xem mẫu " + sample.name : "Chọn mẫu từ danh mục";
-  create.append(link);
-  if (sample) {
-    const src = mediaUrl(source.reference ? sample.image : sample.mediaUrls?.[0]);
-    if (src) {
-      const thumbnail = document.createElement("img");
-      thumbnail.alt = "";
-      thumbnail.referrerPolicy = "no-referrer";
-      thumbnail.decoding = "async";
-      thumbnail.loading = "lazy";
-      thumbnail.src = src;
-      thumbnail.width = thumbnail.height = 64;
-      link.classList.add("quote-sample");
-      link.prepend(thumbnail);
-    }
-  }
   if ((sample || customName || workshopNameParam) && selectedWorkshops.size === 0) {
     const dispatchRadio = fields.querySelector('input[name="routing"][value="dispatch"]');
     if (dispatchRadio) dispatchRadio.checked = true;
