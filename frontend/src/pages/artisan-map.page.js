@@ -811,7 +811,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       workshopName: workshop.name,
       visitorStatusUnknown: Boolean(workshop.visitorStatusUnknown),
       isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
-      contactHours: "Giờ liên hệ: " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
+      contactHours: workshop.location?.workingHours?.trim() ? "Giờ liên hệ: " + workshop.location.workingHours.trim() : "",
       action: "Xem gian trưng bày",
       href: referenceWorkshopPath(workshop.slug),
       productsAction: "Xem mẫu lụa của cơ sở",
