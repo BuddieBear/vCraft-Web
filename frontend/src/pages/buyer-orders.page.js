@@ -12,7 +12,7 @@ const browseProducts = { label: "Khám phá sản phẩm đang bán", href: site
 const createWholesaleAction = { label: "Tạo yêu cầu đặt sỉ", href: sitePaths.wholesale, primary: true };
 const requiredRole = "Người mua";
 const kindLabels = {
-  all: "Tất cả",
+  all: "Đang xử lý",
   retail: "Mua lẻ",
   wholesale: "Đặt sỉ",
   delivered: "Giao thành công",
@@ -124,7 +124,7 @@ export function mountBuyerOrders(section, account, notify) {
         <a class="button button-primary" href="${sitePaths.wholesale}">Tạo yêu cầu đặt sỉ</a>
       </div>
       <div class="buyer-kind-pills" role="group" aria-label="Lọc theo loại và trạng thái đơn">
-        <button type="button" class="button button-outline is-active" data-kind="all" aria-pressed="true">Tất cả (0)</button>
+        <button type="button" class="button button-outline is-active" data-kind="all" aria-pressed="true">Đang xử lý (0)</button>
         <button type="button" class="button button-outline" data-kind="retail" aria-pressed="false">Mua lẻ (0)</button>
         <button type="button" class="button button-outline" data-kind="wholesale" aria-pressed="false">Đặt sỉ (0)</button>
         <button type="button" class="button button-outline" data-kind="delivered" aria-pressed="false">Giao thành công (0)</button>
@@ -163,6 +163,7 @@ export function mountBuyerOrders(section, account, notify) {
   let confirmController = null;
   let restoreFocus;
   let actorKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
+  let cachedList = null;
   const requests = createLatestRequest();
   const mutations = createSubmitGuard();
 
@@ -389,6 +390,7 @@ export function mountBuyerOrders(section, account, notify) {
 
       const retailRows = Array.isArray(retailRes?.data) ? retailRes.data : [];
       const wholesaleRows = Array.isArray(wholesaleRes?.data) ? wholesaleRes.data : [];
+      cachedList = { query: q, retailRows, wholesaleRows };
 
       const details = captureDetails(content);
       preserveScroll(() => {
@@ -427,6 +429,11 @@ export function mountBuyerOrders(section, account, notify) {
       activeKind = key;
       syncKindButtons();
       syncClearButton();
+      if (!detailId && cachedList && cachedList.query === getTrimmedQuery()) {
+        syncUrl();
+        renderUnifiedList(cachedList.retailRows, cachedList.wholesaleRows);
+        return;
+      }
       load();
     });
   }
@@ -470,6 +477,7 @@ export function mountBuyerOrders(section, account, notify) {
           body: { status: "CANCELLED" },
         });
         if (buyer !== account.profile) return;
+        cachedList = null;
         notify?.("Đã hủy đơn hàng. Đơn đã được chuyển sang mục Đã hủy.", "success");
         await load("Đã hủy đơn hàng. Đơn đã được chuyển sang mục Đã hủy.", savedScrollY);
         updated = true;
@@ -492,7 +500,7 @@ export function mountBuyerOrders(section, account, notify) {
     load();
   });
 
-  refresh.addEventListener("click", () => load());
+  refresh.addEventListener("click", () => { cachedList = null; load(); });
   clearBtn.addEventListener("click", clearFilters);
 
   const searchControl = bindDebouncedSearch(search, {
@@ -506,12 +514,14 @@ export function mountBuyerOrders(section, account, notify) {
       syncClearButton();
     },
     onSearch() {
+      cachedList = null;
       load();
     },
   });
 
   account.onChange(() => {
     confirmController?.abort();
+    cachedList = null;
     const nextKey = account.profile ? `${account.profile.id}:${account.profile.role}` : null;
     if (actorKey !== null && nextKey !== null && actorKey !== nextKey) {
       activeKind = "all";

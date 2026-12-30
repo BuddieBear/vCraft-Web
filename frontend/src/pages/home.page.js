@@ -74,6 +74,7 @@ export function renderHome(container) {
         </div>
         <span class="sr-only" aria-live="polite"></span>
         <div class="hero-arrows">
+          <button type="button" data-hero-pause aria-pressed="false" aria-label="Tạm dừng trình chiếu">Tạm dừng</button>
           <button type="button" data-step="-1" aria-label="Câu chuyện trước">${icon("arrow")}</button>
           <button type="button" data-step="1" aria-label="Câu chuyện tiếp theo">${icon("arrow")}</button>
         </div>
@@ -217,6 +218,8 @@ function mountStories(container) {
   const announcement = hero.querySelector("[aria-live]");
   let current = 0;
   let inView = true;
+  let manualPaused = false;
+  const pauseBtn = hero.querySelector("[data-hero-pause]");
 
   function advance(step, manual) {
     slides[current].inert = true;
@@ -229,7 +232,17 @@ function mountStories(container) {
   }
 
   function syncPlayback() {
-    hero.classList.toggle("is-paused", document.hidden || !inView);
+    hero.classList.toggle("is-paused", manualPaused || document.hidden || !inView);
+  }
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", () => {
+      manualPaused = !manualPaused;
+      pauseBtn.setAttribute("aria-pressed", String(manualPaused));
+      pauseBtn.textContent = manualPaused ? "Tiếp tục" : "Tạm dừng";
+      pauseBtn.setAttribute("aria-label", manualPaused ? "Tiếp tục trình chiếu" : "Tạm dừng trình chiếu");
+      syncPlayback();
+    });
   }
 
   hero.addEventListener("animationend", event => {

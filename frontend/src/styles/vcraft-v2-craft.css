@@ -56,6 +56,8 @@
   --indigo-deep: #251316;
   --rust: #682237;
   --line: #e0d3bf;
+  --muted: var(--soft-ink);
+  --control-border: #9c8973;
   --gold: #efc97d;
   --gold-thread: #c8963e;
   --serif: "Newsreader", Georgia, "Times New Roman", serif;
@@ -301,6 +303,11 @@ h3 {
   letter-spacing: 0;
 }
 
+#header .brand {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 #header .nav-links a {
   font-family: var(--serif);
   font-optical-sizing: auto;
@@ -318,6 +325,86 @@ h3 {
   font-optical-sizing: auto;
   font-size: 0.98rem;
   font-weight: 600;
+}
+
+@media (max-width: 1360px) and (min-width: 931px) {
+  #header .nav-links a {
+    font-size: 0.94rem;
+  }
+  #header .header-actions :is(a, button) {
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 930px) {
+  #header .brand-note {
+    display: none;
+  }
+  #header .header-inner {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px;
+  }
+  #header .brand {
+    font-size: 1.5rem;
+    gap: 7px;
+  }
+}
+
+/* Projector 1280x720 Hero & Catalog sticky fit */
+@media (min-width: 761px) and (max-height: 780px) {
+  .hero-slide {
+    min-height: clamp(440px, 60svh, 520px);
+  }
+  .hero-copy {
+    padding-block: 28px 72px;
+  }
+  .hero .hero-slide-title {
+    margin-top: 12px;
+    font-size: clamp(2.5rem, 4.2vw, 3.9rem);
+  }
+  .hero-intro {
+    margin-top: 12px;
+  }
+  .hero-actions {
+    margin-top: 18px;
+  }
+  .hero-controls {
+    bottom: 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero-copy {
+    padding-block: 88px 124px;
+  }
+}
+
+@media (max-width: 560px) {
+  .hero-arrows [data-hero-pause] {
+    font-size: 0.72rem;
+    padding-inline: 10px;
+  }
+}
+
+.hero-arrows [data-hero-pause] {
+  min-width: auto;
+  width: auto;
+  padding-inline: 12px;
+  border-radius: 999px;
+  font: 600 0.78rem/1 var(--sans);
+  white-space: nowrap;
+}
+
+@media (min-width: 851px) {
+  .catalog .catalog-tools {
+    max-height: calc(100dvh - 104px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.catalog .skeleton-block.skeleton-image {
+  aspect-ratio: 4 / 5;
 }
 
 .village-intro {
@@ -473,6 +560,13 @@ dialog.cart-dialog .button-primary {
 .not-found-header {
   background: var(--paper);
   border-bottom: 2px solid var(--gold-thread);
+  color: var(--ink);
+}
+.not-found-brand .brand {
+  color: var(--ink);
+}
+.not-found-brand > span {
+  color: var(--soft-ink);
 }
 
 /* Catalog 4:5 Portrait Editorial Ratio */
@@ -807,7 +901,7 @@ dialog.cart-dialog .button-primary {
 
 .button-outline {
   background: var(--white);
-  border-color: #d5c5ae;
+  border-color: var(--control-border);
   color: var(--ink);
   box-shadow: 0 1px 2px rgba(37, 19, 22, 0.05);
 }
@@ -900,7 +994,7 @@ dialog.cart-dialog .button-primary {
   :is(input:not([type="checkbox"], [type="radio"], [type="file"], .search-field input, .sort-field input), select:not(.sort-field select), textarea) {
   min-height: 44px;
   padding: 9px 14px;
-  border: 1px solid #d5c5ae;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background-color: var(--white);
   color: var(--ink);
@@ -915,9 +1009,15 @@ dialog.cart-dialog .button-primary {
 }
 
 :is(.retail-filter, .trade-toolbar, .dashboard-toolbar, .dashboard-panel, .account-form, .wholesale-filter-bar, .news-search-row, .retail-toolbar, [data-workshop-filter], .filter-bar)
-  :is(input:not([type="checkbox"], [type="radio"], [type="file"], .search-field input, .sort-field input), select:not(.sort-field select), textarea):focus-visible,
+  :is(input:not([type="checkbox"], [type="radio"], [type="file"], .search-field input, .sort-field input), select:not(.sort-field select), textarea):focus-visible {
+  border-color: var(--rust);
+  outline: 3px solid var(--rust);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(104, 34, 55, 0.16);
+}
+
 :is(.retail-filter, .trade-toolbar, .dashboard-toolbar, .dashboard-panel, .account-form, .wholesale-filter-bar, .news-search-row, .retail-toolbar, [data-workshop-filter], .filter-bar)
-  :is(input:not([type="checkbox"], [type="radio"], [type="file"], .search-field input, .sort-field input), select:not(.sort-field select), textarea):focus {
+  :is(input:not([type="checkbox"], [type="radio"], [type="file"], .search-field input, .sort-field input), select:not(.sort-field select), textarea):focus:not(:focus-visible) {
   border-color: var(--rust);
   outline: none;
   box-shadow: 0 0 0 3px rgba(104, 34, 55, 0.16);
@@ -932,7 +1032,7 @@ dialog.cart-dialog .button-primary {
 
 .search-field,
 .sort-field {
-  border: 1px solid #d5c5ae;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--white);
   box-shadow: 0 1px 2px rgba(37, 19, 22, 0.04);
@@ -1857,13 +1957,15 @@ dialog.cart-dialog .button-primary {
   }
   #cart-dialog ol.quote-progress,
   :is(main, #dat-si, #dau-thau, #xuong-cua-toi, #trien-lam, #don-hang-cua-toi) ol.quote-progress {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    padding: 10px 4px 8px;
+    grid-template-columns: repeat(6, minmax(84px, 1fr));
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding: 10px 8px 10px;
   }
   #cart-dialog ol.quote-progress > li,
   :is(main, #dat-si, #dau-thau, #xuong-cua-toi, #trien-lam, #don-hang-cua-toi) ol.quote-progress > li {
-    font-size: 0.66rem;
-    padding: 0 2px;
+    font-size: 0.74rem;
+    padding: 0 4px;
   }
   #cart-dialog ol.quote-progress > li::before,
   :is(main, #dat-si, #dau-thau, #xuong-cua-toi, #trien-lam, #don-hang-cua-toi) ol.quote-progress > li::before {
@@ -2203,13 +2305,13 @@ dialog.cart-dialog .button-primary {
 
 /* 14. Clearer Interactive Map (/ban-do) */
 #ban-do .artisan-map {
-  height: 580px;
+  height: clamp(380px, calc(100dvh - 250px), 560px);
   border-radius: 12px;
   border: 1px solid var(--line);
 }
 
 #ban-do .map-workshops {
-  max-height: 540px;
+  max-height: clamp(320px, calc(100dvh - 310px), 520px);
 }
 
 .map-places button[aria-pressed="true"] {
@@ -2450,4 +2552,38 @@ dialog.cart-dialog .button-primary {
 .admin-batch-list {
   display: grid;
   gap: 14px;
+}
+
+/* 15. Clean print stylesheet for QR lots, products, and orders */
+@media print {
+  #header,
+  #footer,
+  .backoffice-bar,
+  .scroll-top-button,
+  .toast-stack,
+  .catalog-tools,
+  .map-places,
+  .hero-controls,
+  .hero-arrows {
+    display: none !important;
+  }
+  body,
+  main,
+  .trace-main {
+    background: #fff !important;
+    color: #000 !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .lot-tree-card,
+  .journal-order,
+  .retail-order,
+  .batch-qr,
+  .production-qr,
+  .detail-grid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

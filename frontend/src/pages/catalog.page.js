@@ -45,13 +45,13 @@ export function mountCatalog(container) {
           <fieldset class="price-filter-group">
             <legend class="control-label">Khoảng giá (VNĐ)</legend>
             <div class="price-inputs">
-              <input id="catalog-min-price" type="number" placeholder="Từ (VD: 500000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối thiểu (VNĐ)">
-              <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối đa (VNĐ)">
+              <input id="catalog-min-price" type="number" placeholder="Từ (VD: 500000)" inputmode="decimal" min="0" step="1000" aria-label="Giá tối thiểu (VNĐ)">
+              <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="decimal" min="0" step="1000" aria-label="Giá tối đa (VNĐ)">
             </div>
             <div class="price-presets" aria-label="Khoảng giá nhanh">
-              <button type="button" class="price-preset-chip" data-min="" data-max="499999.99" aria-pressed="false">&lt; 500 nghìn</button>
+              <button type="button" class="price-preset-chip" data-min="" data-max="500000" aria-pressed="false">&le; 500 nghìn</button>
               <button type="button" class="price-preset-chip" data-min="500000" data-max="1500000" aria-pressed="false">500 nghìn – 1,5 triệu</button>
-              <button type="button" class="price-preset-chip" data-min="1500000.01" data-max="" aria-pressed="false">&gt; 1,5 triệu</button>
+              <button type="button" class="price-preset-chip" data-min="1500000" data-max="" aria-pressed="false">&ge; 1,5 triệu</button>
             </div>
             <p id="price-filter-error" class="filter-error" role="alert" hidden></p>
           </fieldset>

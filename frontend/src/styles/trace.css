@@ -1,5 +1,5 @@
 .trace-header {
-  background: var(--indigo);
+  background: var(--indigo-deep);
   color: var(--white);
 }
 
@@ -19,7 +19,7 @@
 }
 
 .trace-header :is(.brand, .text-link) { min-height: 44px; }
-.trace-header .brand img { filter: brightness(0) invert(1); }
+.trace-header .brand img { filter: none; border-radius: 6px; }
 .trace-header .text-link { color: var(--gold); }
 .trace-header :focus-visible { outline-color: var(--gold); }
 

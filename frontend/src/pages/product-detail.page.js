@@ -254,7 +254,19 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     }
     const isContact = !reference && (product.pricingMode === "CONTACT" || product.price === null);
     const isFixed = !reference && product.pricingMode === "FIXED" && product.price !== null;
-    workshopName.textContent = reference ? product.workshopName : product.artisan.workshopName;
+    const wsLabel = reference ? product.workshopName : product.artisan.workshopName;
+    const wsHref = reference
+      ? (product.workshopSlug ? referenceWorkshopPath(product.workshopSlug) : null)
+      : (product.artisan?.id ? verifiedWorkshopPath(product.artisan.id) : null);
+    if (wsHref) {
+      const wsLink = document.createElement("a");
+      wsLink.className = "text-link";
+      wsLink.href = wsHref;
+      wsLink.textContent = wsLabel;
+      workshopName.replaceChildren(wsLink);
+    } else {
+      workshopName.textContent = wsLabel;
+    }
     title.textContent = product.name;
     if (!reference && product.isUniquePiece) {
       const badge = document.createElement("span");

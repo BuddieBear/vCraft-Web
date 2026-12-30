@@ -118,7 +118,7 @@
 .product-detail-page .detail-source { line-height: 1.5; }
 
 /* Keep the purchasing controls and their feedback together above long stories. */
-.product-detail-page .detail-copy > :is(.product-description, .detail-specs, .detail-story) {
+.product-detail-page .detail-copy > :is(.product-description, .detail-specs, .detail-tactile, .detail-story) {
   order: 1;
 }
 

@@ -384,6 +384,9 @@ export function createMapLibreAdapter(ml, mapNode, {
       return gl.project([point[1], point[0]]);
     },
     closePopup,
+    onceMoveEnd(cb) {
+      gl.once("moveend", cb);
+    },
     setView(point, zoom, { animate = true } = {}) {
       const options = {
         center: [point[1], point[0]],
@@ -393,15 +396,18 @@ export function createMapLibreAdapter(ml, mapNode, {
       if (animate) gl.flyTo({ ...options, duration: 650, essential: true });
       else gl.jumpTo(options);
     },
-    fitBounds(points, { padding = 64, maxZoom = 17, animate = true } = {}) {
+    fitBounds(points, { padding = { top: 48, right: 68, bottom: 54, left: 44 }, maxZoom = 17, animate = true } = {}) {
       if (!points.length) return;
       if (points.length === 1) {
         this.setView(points[0], Math.min(maxZoom, 17.2), { animate });
         return;
       }
+      const resolvedPadding = typeof padding === "number"
+        ? { top: padding, right: Math.max(padding, 68), bottom: padding, left: padding }
+        : padding;
       const bounds = new ml.LngLatBounds([points[0][1], points[0][0]], [points[0][1], points[0][0]]);
       for (const point of points.slice(1)) bounds.extend([point[1], point[0]]);
-      gl.fitBounds(bounds, { padding, maxZoom, duration: animate ? 600 : 0 });
+      gl.fitBounds(bounds, { padding: resolvedPadding, maxZoom, duration: animate ? 600 : 0 });
     },
     setStyleMode(mode) {
       if (mode === currentMode) return;

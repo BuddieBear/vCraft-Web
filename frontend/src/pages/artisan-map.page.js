@@ -197,6 +197,7 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
       coordinates.textContent = point ? `Tọa độ: ${formatCoordinates(point)} · ${note}` : "Chưa có tọa độ công khai.";
     } else {
       coordinates.textContent = note;
+      if (point) coordinates.title = `Tọa độ: ${formatCoordinates(point)}`;
     }
     card.append(coordinates);
   }
@@ -511,9 +512,12 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
               if (!isActive()) return;
               setRegional(false);
               viewChanged = true;
-              glAdapter.setView(point, Math.max(glAdapter.getZoom(), 17.5), { animate: true });
+              const targetZoom = Math.max(glAdapter.getZoom(), 17.5);
+              glAdapter.onceMoveEnd(() => {
+                if (isActive()) handle.focus();
+              });
+              glAdapter.setView(point, targetZoom, { animate: true });
               mapNode.scrollIntoView({ block: "nearest" });
-              handle.focus();
             });
             card.append(show);
           }
