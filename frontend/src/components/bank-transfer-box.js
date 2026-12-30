@@ -157,7 +157,9 @@ export function renderBankTransferBox(order, { compact = false, notify } = {}) {
     statusEl,
     notify,
   });
-  if (payableAmount !== null) {
+  if (order.paymentStatus === "PAID" || payableAmount === 0) {
+    appendDetailRow(fields, "Số tiền cần chuyển", order.paymentStatus === "PAID" ? "Đã ghi nhận thanh toán, không chuyển thêm" : "Đơn đã hủy, không cần chuyển");
+  } else if (payableAmount !== null) {
     appendDetailRow(fields, "Số tiền cần chuyển", formatPrice(payableAmount));
   }
 

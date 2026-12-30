@@ -119,7 +119,8 @@ export async function presentBankTransferInstructions(order) {
     const payableAmount = Number(order.totalAmount ?? originalAmount);
 
     let { qrPayload, qrDataUrl } = snapshot;
-    if (payableAmount <= 0) {
+    // A paid order keeps its transfer record, but no code that would take the money a second time.
+    if (payableAmount <= 0 || order.paymentStatus === "PAID") {
         qrPayload = null;
         qrDataUrl = null;
     } else if (payableAmount !== originalAmount) {

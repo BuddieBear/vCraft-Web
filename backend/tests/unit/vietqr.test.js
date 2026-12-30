@@ -244,5 +244,13 @@ test("presentBankTransferInstructions keeps original snapshot bank account and r
         assert.equal(cancelled.payableAmount, 0);
         assert.equal(cancelled.qrPayload, null);
         assert.equal(cancelled.qrDataUrl, null);
+
+        const paid = await presentBankTransferInstructions({
+            totalAmount: 1000000,
+            paymentStatus: "PAID",
+            paymentInstructions: snapshot,
+        });
+        assert.equal(paid.qrPayload, null);
+        assert.equal(paid.qrDataUrl, null);
     });
 });
