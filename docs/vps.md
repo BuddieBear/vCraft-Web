@@ -106,35 +106,56 @@ Mỗi lần push lên `main`, CI đẩy image linux/amd64 lên GHCR và tạo ar
 
 Chỉ có image và compose là **chưa đủ**: compose còn mount [init.sql](../deploy/vps/init.sql), [configure-roles.sql](../database/postgresql/configure-roles.sql) và [grant-runtime.sql](../database/postgresql/grant-runtime.sql). Hãy clone repo và checkout đúng commit đã tạo ra image (commit của lần chạy CI có artifact đó).
 
+Đặt `image.txt` tại `~/image.txt`. Mỗi khối lệnh dưới đây tự chạy được trong phiên Bash mới, với repo ở `~/vCraft-Web`; dán cả khối, gồm hai dấu ngoặc. Thay `DAN_SHA_COMMIT` bằng SHA của commit trước khi dán.
+
 ```bash
-git clone https://github.com/BuddieBear/vCraft-Web.git
-cd vCraft-Web
-git checkout <commit>
-cp .env.release.example .env.release
-chmod 600 .env.release
-for key in PG_ADMIN_PASSWORD MIGRATOR_PASSWORD APP_PASSWORD JWT_SECRET; do
-    sed -i "s|^$key=$|$key=$(openssl rand -hex 36)|" .env.release
-done
-nano .env.release   # dán dòng trong image.txt vào sau IMAGE=
-dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
-dc config -q
-dc pull
-dc up -d --wait --wait-timeout 180
-dc ps -a
-curl -fsS http://127.0.0.1:5000/api/health
+(
+    set -eu
+    commit=DAN_SHA_COMMIT
+    image="$(cat ~/image.txt)"
+    [[ $image =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "image.txt không hợp lệ" >&2; exit 1; }
+    [ -d ~/vCraft-Web/.git ] || git clone https://github.com/BuddieBear/vCraft-Web.git ~/vCraft-Web
+    cd ~/vCraft-Web
+    git checkout "$commit"
+    cp -n .env.release.example .env.release || test -f .env.release
+    chmod 600 .env.release
+    for key in PG_ADMIN_PASSWORD MIGRATOR_PASSWORD APP_PASSWORD JWT_SECRET; do
+        sed -i "s|^$key=$|$key=$(openssl rand -hex 36)|" .env.release
+    done
+    sed -i "s|^IMAGE=$|IMAGE=$image|" .env.release
+    dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
+    dc config -q
+    dc pull
+    dc up -d --wait --wait-timeout 180
+    dc ps -a
+    curl -fsS http://127.0.0.1:5000/api/health
+)
 ```
 
-Chỉ tạo `.env.release` một lần (chạy lại `cp` sẽ ghi đè secret); trong phiên Bash mới, khai báo lại hàm `dc`. `migrate` và `grants` phải kết thúc với mã 0; khi lỗi xem `dc logs --tail 50 db migrate grants web`. Giữ bản sao `.env.release` ở nơi an toàn. Mật khẩu PostgreSQL chỉ được tạo khi volume còn trống: **đổi mật khẩu trong tệp env về sau không đổi role PostgreSQL**, phải `ALTER ROLE` tương ứng.
+Khối này chỉ điền các giá trị còn trống trong `.env.release`, nên chạy lại không thay secret hay image đã có; đổi image bằng khối cập nhật bên dưới. `migrate` và `grants` phải kết thúc với mã 0. Khi lỗi, xem log:
+
+```bash
+(cd ~/vCraft-Web && docker compose --env-file .env.release -f compose.release.yaml logs --tail 50 db migrate grants web)
+```
+
+ Giữ bản sao `.env.release` ở nơi an toàn. Mật khẩu PostgreSQL chỉ được tạo khi volume còn trống: **đổi mật khẩu trong tệp env về sau không đổi role PostgreSQL**, phải `ALTER ROLE` tương ứng.
 
 ### Seed dữ liệu demo (tùy chọn, chỉ database demo)
 
 Seed từ chối chạy ở production nên lệnh một lần này đặt `NODE_ENV=development`. Seed **không tạo lô hàng**, vì vậy chưa mua được sản phẩm cho đến khi một xưởng hoàn thành lô.
 
 ```bash
-read -rs -p 'Mật khẩu demo 12–72 byte: ' SEED_DEMO_PASSWORD
-export SEED_DEMO_PASSWORD
-dc run --rm --no-deps -e NODE_ENV=development -e SEED_DEMO_PASSWORD migrate npm run db:seed
-unset SEED_DEMO_PASSWORD
+(
+    set -eu
+    cd ~/vCraft-Web
+    ls .env.release >/dev/null
+    dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
+    dc config -q
+    read -rs -p 'Mật khẩu demo 12–72 byte: ' SEED_DEMO_PASSWORD
+    echo
+    export SEED_DEMO_PASSWORD
+    dc run --rm --no-deps -e NODE_ENV=development -e SEED_DEMO_PASSWORD migrate npm run db:seed
+)
 ```
 
 Các tài khoản mẫu dùng chung mật khẩu này. Đổi mật khẩu tài khoản quản trị (`admin`) trước khi chia sẻ.
@@ -149,6 +170,10 @@ Trong cấu hình Cloudflare Tunnel, thêm public hostname `vcraftgroup4.dpdns.o
 (
     set -eu
     umask 077
+    cd ~/vCraft-Web
+    ls .env.release >/dev/null
+    dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
+    dc config -q
     backup="$HOME/vcraft-backups/$(date +%Y%m%d-%H%M%S)"
     mkdir -p "$backup"
     grep '^IMAGE=' .env.release > "$backup/image.env"
@@ -165,16 +190,26 @@ Trong cấu hình Cloudflare Tunnel, thêm public hostname `vcraftgroup4.dpdns.o
 
 ### Cập nhật theo image.txt mới
 
-Sau khi sao lưu, đặt `image.txt` mới ở ngoài thư mục repo, ví dụ `~/image.txt`:
+Sau khi sao lưu, ghi đè `~/image.txt` bằng tệp mới và thay `DAN_SHA_COMMIT` bằng commit tương ứng. Tệp thiếu, sai dạng hoặc image không tải được thì khối dừng trước khi đổi mã hay `.env.release`.
 
 ```bash
-git fetch origin
-git checkout <commit-mới>
-sed -i "s|^IMAGE=.*|IMAGE=$(cat ~/image.txt)|" .env.release
-dc pull web
-dc up -d --wait --wait-timeout 180
-dc ps -a
-curl -fsS http://127.0.0.1:5000/api/health
+(
+    set -eu
+    commit=DAN_SHA_COMMIT
+    cd ~/vCraft-Web
+    ls .env.release >/dev/null
+    dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
+    dc config -q
+    image="$(cat ~/image.txt)"
+    [[ $image =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "image.txt không hợp lệ" >&2; exit 1; }
+    docker pull "$image"
+    git fetch origin
+    git checkout "$commit"
+    sed -i "s|^IMAGE=.*|IMAGE=$image|" .env.release
+    dc up -d --wait --wait-timeout 180
+    dc ps -a
+    curl -fsS http://127.0.0.1:5000/api/health
+)
 ```
 
 ### Quay lại digest cũ
