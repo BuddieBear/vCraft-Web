@@ -909,7 +909,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     viewChanged = true;
     const activeMap = glAdapter || map;
     activeMap?.closePopup();
-    activeMap?.fitBounds(workshopPoints, { padding: glAdapter ? 80 : [80, 80], maxZoom: 18, animate: Boolean(glAdapter) });
+    const pad = Math.max(80, spreadRadius + 24); // the ring of shared pins reaches past its anchor
+    activeMap?.fitBounds(workshopPoints, { padding: glAdapter ? pad : [pad, pad], maxZoom: 18, animate: Boolean(glAdapter) });
   }, { signal });
   mapReset.addEventListener("click", () => {
     stopTour(true);

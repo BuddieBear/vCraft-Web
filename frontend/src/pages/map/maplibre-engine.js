@@ -285,7 +285,8 @@ export function createMapLibreAdapter(ml, mapNode, {
       closeButton: true,
       closeOnClick: true,
       offset,
-      maxWidth,
+      maxWidth: Math.min(parseInt(maxWidth, 10), mapNode.clientWidth - 16) + "px",
+      anchor: "bottom",
     })
       .setLngLat([point[1], point[0]])
       .setDOMContent(domContent)
@@ -305,7 +306,21 @@ export function createMapLibreAdapter(ml, mapNode, {
     });
     activePopup = popup;
     activePopupAnchor = anchorEl ?? null;
+    revealPopup(popupEl);
     return popup;
+  }
+
+  // MapLibre has no auto-pan. The popup stays above its pin, so one pan brings all of it into the map.
+  function revealPopup(popupEl, retry = true) {
+    if (!popupEl) return;
+    const box = popupEl.getBoundingClientRect(), frame = mapNode.getBoundingClientRect();
+    const shift = (low, high, min, max) => low < min ? low - min : high > max ? high - max : 0;
+    const dx = shift(box.left, box.right, frame.left + 8, frame.right - 8);
+    const dy = shift(box.top, box.bottom, frame.top + 8, frame.bottom - 8);
+    if (!dx && !dy) return;
+    // A tilted view moves by a little less or more than asked, so check once again.
+    if (retry) gl.once("moveend", () => popupEl.isConnected && revealPopup(popupEl, false));
+    gl.panBy([dx, dy], { duration: 250 });
   }
 
   function clearMarkers(list) {

@@ -533,6 +533,7 @@
   color: var(--ink);
   font: 600 11px/1.3 var(--sans, sans-serif);
 }
+.artisan-map .maplibregl-popup { z-index: 3; } /* above the zoom buttons, so its close button stays clickable */
 .artisan-map .maplibregl-popup-content {
   padding: 12px 14px;
   border: 1px solid var(--line);
