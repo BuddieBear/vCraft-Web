@@ -2309,14 +2309,58 @@ dialog.cart-dialog .button-primary {
 }
 
 /* 14. Clearer Interactive Map (/ban-do) */
+#ban-do.section-shell {
+  width: min(1440px, calc(100% - 32px));
+}
+
+#ban-do .artisan-map-layout {
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 20px;
+}
+
 #ban-do .artisan-map {
-  height: clamp(380px, calc(100dvh - 250px), 560px);
+  height: clamp(500px, calc(100dvh - 165px), 760px);
   border-radius: 12px;
   border: 1px solid var(--line);
 }
 
+#ban-do .artisan-map-layout.is-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#ban-do .artisan-map-layout.is-expanded .artisan-map {
+  height: clamp(560px, calc(100dvh - 140px), 860px);
+}
+
 #ban-do .map-workshops {
-  max-height: clamp(320px, calc(100dvh - 310px), 520px);
+  max-height: clamp(420px, calc(100dvh - 260px), 660px);
+}
+
+.home-map .artisan-map {
+  height: clamp(440px, 60vh, 580px);
+}
+
+.map-pin-caption {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 152px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.94);
+  border: 1px solid rgba(104, 34, 55, 0.35);
+  color: var(--indigo-deep);
+  font: 600 0.72rem/1.25 var(--sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(32, 22, 16, 0.18);
+  pointer-events: none;
+}
+
+.workshop-pin.is-open .map-pin-caption {
+  border-color: rgba(23, 92, 62, 0.45);
 }
 
 .map-places button[aria-pressed="true"] {
@@ -2360,8 +2404,14 @@ dialog.cart-dialog .button-primary {
 }
 
 @media (max-width: 900px) {
+  #ban-do .artisan-map-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
   #ban-do .artisan-map {
-    height: clamp(380px, 58vh, 480px);
+    height: clamp(400px, 62vh, 520px);
+  }
+  .map-pin-caption {
+    display: none;
   }
 }
 

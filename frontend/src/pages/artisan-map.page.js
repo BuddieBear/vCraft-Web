@@ -12,23 +12,32 @@ const villageBounds = [[20.6594, 106.0145], [20.6694, 106.030]];
 const landmarks = [
   { name: "Làng lụa Nha Xá", point: village, description: "Làng dệt lụa truyền thống ở phường Duy Tân, Ninh Bình." },
   { name: "Ngã tư Nha Xá", point: [20.66320, 106.01890], description: "Khu trung tâm giao thương và các gian trưng bày lụa Nha Xá." },
+  { name: "Đường Mương Nha Xá", point: [20.66450, 106.02050], description: "Tuyến đường tập trung nhiều hộ dệt và gian trưng bày lụa truyền thống." },
+  { name: "Cầu Yên Lệnh – Sông Hồng", point: [20.65970, 106.02460], description: "Cửa ngõ kết nối làng nghề Nha Xá bên hữu ngạn sông Hồng." },
   { name: "Đền Lảnh Giang", point: [20.6689599, 106.0253848], description: "Di tích ở tổ dân phố Yên Lạc, bên sông Hồng." },
 ];
 
+const villageTourStops = [
+  { name: "Ngã tư Nha Xá · Nhaxasilk", point: [20.66320, 106.01890], zoom: 17.5, pitch: 55, bearing: -16 },
+  { name: "Đường Mương · Vũ Việt Silk", point: [20.66449, 106.01972], zoom: 17.6, pitch: 56, bearing: 22 },
+  { name: "Đền Lảnh Giang · ven sông Hồng", point: [20.66896, 106.02538], zoom: 17.1, pitch: 52, bearing: -35 },
+  { name: "Toàn cảnh Làng lụa Nha Xá", point: [20.66310, 106.02020], zoom: 15.8, pitch: 48, bearing: -14 },
+];
+
 const zoneCoordinates = new Map([
-  ["hoat-ha-silk", { latitude: 20.66320, longitude: 106.01890, zone: "Khu vực Ngã tư làng Nha Xá" }],
+  ["hoat-ha-silk", { latitude: 20.66348, longitude: 106.01932, zone: "Khu vực Ngã tư làng Nha Xá" }],
   ["nhaxasilk", { latitude: 20.66320, longitude: 106.01890, zone: "Khu vực Ngã tư Nha Xá" }],
   ["vu-viet-silk", { latitude: 20.6644888, longitude: 106.019715, zone: "Đường Mương Nha Xá · gần Đền Lảnh Giang" }],
-  ["mon-silk", { latitude: 20.663089, longitude: 106.015528, zone: "Tổ dân phố Nha Xá · trung tâm làng nghề" }],
-  ["ngoc-tam-silk", { latitude: 20.663089, longitude: 106.015528, zone: "Ngõ 37, tổ dân phố Nha Xá · trung tâm làng nghề" }],
+  ["mon-silk", { latitude: 20.66362, longitude: 106.01692, zone: "Tổ dân phố Nha Xá · trung tâm làng nghề" }],
+  ["ngoc-tam-silk", { latitude: 20.66262, longitude: 106.01622, zone: "Ngõ 37, tổ dân phố Nha Xá · trung tâm làng nghề" }],
   ["son-thuy-silk", { latitude: 20.663089, longitude: 106.015528, zone: "Tổ dân phố Nha Xá · trung tâm làng nghề" }],
-  ["htx-hong-tien", { latitude: 20.663089, longitude: 106.015528, zone: "Tổ dân phố Nha Xá · khu trung tâm làng nghề" }],
-  ["hong-duc-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · ven sông Hồng (chân cầu Yên Lệnh)" }],
-  ["ngoc-an-y", { latitude: 20.66024, longitude: 106.02325, zone: "Làng Nha Xá · khu vực xã Mộc Nam cũ" }],
-  ["hai-huyen-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · ven sông Hồng" }],
-  ["moc-tra-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Khu vực làng lụa Nha Xá · chân cầu Yên Lệnh" }],
-  ["nguyet-hung-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · khu dân cư truyền thống" }],
-  ["thuc-lien-silk", { latitude: 20.66024, longitude: 106.02325, zone: "Làng nghề Nha Xá · ven sông Hồng" }],
+  ["htx-hong-tien", { latitude: 20.66212, longitude: 106.01762, zone: "Tổ dân phố Nha Xá · khu trung tâm làng nghề" }],
+  ["hong-duc-silk", { latitude: 20.66048, longitude: 106.02268, zone: "Làng nghề Nha Xá · ven sông Hồng (chân cầu Yên Lệnh)" }],
+  ["ngoc-an-y", { latitude: 20.66128, longitude: 106.02102, zone: "Làng Nha Xá · khu vực xã Mộc Nam cũ" }],
+  ["hai-huyen-silk", { latitude: 20.66188, longitude: 106.02382, zone: "Làng nghề Nha Xá · ven sông Hồng" }],
+  ["moc-tra-silk", { latitude: 20.65996, longitude: 106.02182, zone: "Khu vực làng lụa Nha Xá · chân cầu Yên Lệnh" }],
+  ["nguyet-hung-silk", { latitude: 20.66522, longitude: 106.02115, zone: "Đường Mương · khu dân cư truyền thống" }],
+  ["thuc-lien-silk", { latitude: 20.66398, longitude: 106.02288, zone: "Làng nghề Nha Xá · ven sông Hồng" }],
 ]);
 
 function namesMatch(left, right) {
@@ -307,7 +316,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       <div>
         ${embedded ? "" : '<p class="eyebrow"><span></span>Ghé thăm Nha Xá</p>'}
         <${headingTag} id="${titleId}" class="page-title">Bản đồ làng nghề</${headingTag}>
-        <p>Chọn số trên bản đồ để xem xưởng và nghệ nhân. Các ghim có đường nối dùng chung một vị trí.</p></div>
+        <p>Chọn ghim trên bản đồ hoặc tên xưởng bên cạnh để xem địa chỉ, sản phẩm và chỉ đường thực tế tại làng Nha Xá.</p></div>
       <button class="button button-outline map-reset" type="button" data-map-reset hidden>${icon("pin")} Về Nha Xá</button>
     </div>
     <div class="artisan-map-layout">
@@ -316,6 +325,8 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
           <button type="button" data-map-style="vector" aria-pressed="true">Bản đồ Vector</button>
           <button type="button" data-map-style="satellite" aria-pressed="false">Ảnh vệ tinh</button>
           <button type="button" data-map-3d aria-pressed="true" hidden>Góc nhìn 3D</button>
+          <button type="button" data-map-tour aria-pressed="false" hidden>Tham quan Nha Xá 3D</button>
+          ${embedded ? "" : '<button type="button" data-map-expand aria-pressed="false">Mở rộng bản đồ</button>'}
           <button type="button" data-map-region>${villages.length} làng nghề</button>
           <button type="button" data-map-all>Xem các xưởng trên bản đồ</button>
         </div>
@@ -359,6 +370,9 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const vectorBtn = section.querySelector('[data-map-style="vector"]');
   const satelliteBtn = section.querySelector('[data-map-style="satellite"]');
   const toggle3dBtn = section.querySelector("[data-map-3d]");
+  const tourBtn = section.querySelector("[data-map-tour]");
+  const expandBtn = section.querySelector("[data-map-expand]");
+  const mapLayout = section.querySelector(".artisan-map-layout");
   const region = section.querySelector("[data-map-region]");
   const allPins = section.querySelector("[data-map-all]");
   const legend = section.querySelector(".map-legend");
@@ -379,12 +393,27 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   let viewChanged = false;
   let fittingVillage = false;
   let incomplete = false;
+  let tourTimer = null;
+  let tourStep = 0;
+
+  function stopTour(clearText = false) {
+    if (tourTimer) {
+      clearTimeout(tourTimer);
+      tourTimer = null;
+    }
+    if (tourBtn) {
+      tourBtn.setAttribute("aria-pressed", "false");
+      tourBtn.textContent = "Tham quan Nha Xá 3D";
+    }
+    if (clearText && mapStatus.textContent.startsWith("Đang tham quan:")) mapStatus.textContent = "";
+  }
 
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
   const isActive = () => !signal.aborted && mapNode.isConnected;
   function cleanup() {
     if (signal.aborted) return;
+    stopTour(false);
     mountedMaps.delete(section);
     observer.disconnect();
     lifecycle.abort();
@@ -666,12 +695,17 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         glAdapter = createMapLibreAdapter(ml, mapNode, {
           embedded,
           initialCenter: village,
-          initialZoom: 16,
+          initialZoom: 16.4,
           initialPitch: default3d ? 48 : 0,
           initialBearing: default3d ? -14 : 0,
           vectorStyle,
           signal,
-          onUserMove: () => { if (!fittingVillage) viewChanged = true; },
+          onUserMove: () => {
+            if (!fittingVillage) {
+              viewChanged = true;
+              stopTour(true);
+            }
+          },
         });
         glAdapter.setBuildingsStatusHandler(text => {
           if (isActive()) section.querySelector("[data-building-status]").textContent = text;
@@ -679,6 +713,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         region.setAttribute("aria-pressed", "false");
         toggle3dBtn.hidden = false;
         toggle3dBtn.setAttribute("aria-pressed", String(default3d));
+        if (tourBtn) tourBtn.hidden = false;
         glAdapter.setLandmarkMarkers(landmarks, villages);
         if (!list.hasAttribute("aria-busy")) refreshDirectory();
         mapStatus.textContent = "";
@@ -807,12 +842,57 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   satelliteBtn.addEventListener("click", () => setMapStyle("satellite"), { signal });
   toggle3dBtn.addEventListener("click", () => {
     if (!glAdapter) return;
+    stopTour(true);
     const next = !glAdapter.is3D();
     glAdapter.set3D(next);
     toggle3dBtn.setAttribute("aria-pressed", String(next));
   }, { signal });
+  if (tourBtn) {
+    tourBtn.addEventListener("click", () => {
+      if (!glAdapter) return;
+      if (tourTimer) {
+        stopTour(true);
+        return;
+      }
+      setRegional(false);
+      glAdapter.closePopup();
+      if (!glAdapter.is3D()) {
+        glAdapter.set3D(true);
+        toggle3dBtn.setAttribute("aria-pressed", "true");
+      }
+      tourStep = 0;
+      tourBtn.setAttribute("aria-pressed", "true");
+      tourBtn.textContent = "Dừng tham quan";
+      const runStop = () => {
+        if (!isActive() || !glAdapter) {
+          stopTour(false);
+          return;
+        }
+        const stop = villageTourStops[tourStep];
+        mapStatus.textContent = `Đang tham quan: ${stop.name} (${tourStep + 1}/${villageTourStops.length})`;
+        fittingVillage = true;
+        glAdapter.flyTourStop(stop);
+        fittingVillage = false;
+        tourStep = (tourStep + 1) % villageTourStops.length;
+        tourTimer = setTimeout(runStop, 4200);
+      };
+      runStop();
+    }, { signal });
+  }
+  if (expandBtn && mapLayout) {
+    expandBtn.addEventListener("click", () => {
+      const expanded = mapLayout.classList.toggle("is-expanded");
+      expandBtn.setAttribute("aria-pressed", String(expanded));
+      expandBtn.textContent = expanded ? "Thu gọn bản đồ" : "Mở rộng bản đồ";
+      setTimeout(() => {
+        glAdapter?.resize?.();
+        map?.invalidateSize?.();
+      }, 60);
+    }, { signal });
+  }
   mapRetry.addEventListener("click", loadMap, { signal });
   region.addEventListener("click", () => {
+    stopTour(true);
     if (region.getAttribute("aria-pressed") === "true") {
       viewChanged = false;
       showVillage();
@@ -825,6 +905,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   }, { signal });
   allPins.addEventListener("click", () => {
     if (!workshopPoints.length) return;
+    stopTour(true);
     setRegional(false);
     viewChanged = true;
     const activeMap = glAdapter || map;
@@ -832,6 +913,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     activeMap?.fitBounds(workshopPoints, { padding: glAdapter ? 80 : [80, 80], maxZoom: 18, animate: Boolean(glAdapter) });
   }, { signal });
   mapReset.addEventListener("click", () => {
+    stopTour(true);
     viewChanged = false;
     showVillage();
   }, { signal });

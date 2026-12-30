@@ -151,8 +151,8 @@ export async function fetchVectorStyle(signal) {
 export function createMapLibreAdapter(ml, mapNode, {
   embedded = false,
   initialCenter,
-  initialZoom = 16,
-  initialPitch = 45,
+  initialZoom = 16.4,
+  initialPitch = 48,
   initialBearing = -14,
   vectorStyle,
   signal,
@@ -171,9 +171,12 @@ export function createMapLibreAdapter(ml, mapNode, {
   let onBuildingsStatus = () => {};
 
   const SPIDER_ZOOM_THRESHOLD = 15.2;
+  const CAPTION_ZOOM_THRESHOLD = 15.6;
   function syncSpiderOffsets() {
-    const spread = gl.getZoom() >= SPIDER_ZOOM_THRESHOLD;
-    for (const { marker, baseOffset, lineEl } of workshopMarkerMeta) {
+    const zoom = gl.getZoom();
+    const spread = zoom >= SPIDER_ZOOM_THRESHOLD;
+    const showCaptions = zoom >= CAPTION_ZOOM_THRESHOLD;
+    for (const { marker, baseOffset, lineEl, captionEl } of workshopMarkerMeta) {
       if (spread) {
         marker.setOffset(baseOffset);
         if (lineEl) lineEl.hidden = false;
@@ -181,6 +184,7 @@ export function createMapLibreAdapter(ml, mapNode, {
         marker.setOffset([0, 0]);
         if (lineEl) lineEl.hidden = true;
       }
+      if (captionEl) captionEl.hidden = !showCaptions;
     }
   }
 
@@ -380,6 +384,19 @@ export function createMapLibreAdapter(ml, mapNode, {
     getZoom() {
       return gl.getZoom();
     },
+    resize() {
+      gl.resize();
+    },
+    flyTourStop({ point, zoom = 17.2, pitch = 55, bearing = -18, duration = 1800 }) {
+      gl.flyTo({
+        center: [point[1], point[0]],
+        zoom,
+        pitch,
+        bearing,
+        duration,
+        essential: true,
+      });
+    },
     latLngToContainerPoint(point) {
       return gl.project([point[1], point[0]]);
     },
@@ -462,7 +479,16 @@ export function createMapLibreAdapter(ml, mapNode, {
       const hoverLabel = document.createElement("span");
       hoverLabel.className = "map-pin-hover-label";
       hoverLabel.textContent = label;
-      btn.append(pin, hoverLabel);
+      let captionEl = null;
+      if (!referenceOnly) {
+        captionEl = document.createElement("span");
+        captionEl.className = "map-pin-caption";
+        captionEl.textContent = label;
+        captionEl.hidden = gl.getZoom() < CAPTION_ZOOM_THRESHOLD;
+        btn.append(pin, captionEl, hoverLabel);
+      } else {
+        btn.append(pin, hoverLabel);
+      }
 
       const baseOffset = Array.isArray(offset) ? offset : [0, 0];
       const spread = gl.getZoom() >= SPIDER_ZOOM_THRESHOLD;
@@ -477,7 +503,7 @@ export function createMapLibreAdapter(ml, mapNode, {
         if (event.key === "Escape") closePopup();
       });
       workshopMarkers.push(marker);
-      workshopMarkerMeta.push({ marker, baseOffset, lineEl });
+      workshopMarkerMeta.push({ marker, baseOffset, lineEl, captionEl });
       if (!regionalMode) marker.addTo(gl);
       return {
         focus() {
