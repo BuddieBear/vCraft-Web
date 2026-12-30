@@ -50,6 +50,7 @@ const summaryFields = {
     price: true,
     pricingMode: true,
     saleUnit: true,
+    weaveType: true,
     stockQuantity: true,
     isUniquePiece: true,
     averageRating: true,
