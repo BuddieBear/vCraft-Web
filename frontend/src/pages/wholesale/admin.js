@@ -206,6 +206,15 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
     let sumErrorField;
     const allocate = form("", "Lưu phân công", async values => {
       const allocations = bids.map(bid => ({ bidId: bid.id, quantity: Number(values.get(bid.id)) }));
+      const exceeded = allocations.find(({ bidId, quantity }) => {
+        const bid = bids.find(entry => entry.id === bidId);
+        return bid?.maxCapacity != null && quantity > bid.maxCapacity;
+      });
+      if (exceeded) {
+        const bid = bids.find(entry => entry.id === exceeded.bidId);
+        const message = `${workshopName(bid)} chỉ nhận tối đa ${bid.maxCapacity} sản phẩm.`;
+        throw Object.assign(new Error(message), { fields: [{ name: bid.id, message }] });
+      }
       if (allocations.reduce((total, allocation) => total + allocation.quantity, 0) !== quote.targetQuantity) {
         sumErrorField = allocate.elements.namedItem(bids[0]?.id);
         const message = `Tổng số lượng phân công phải bằng ${quote.targetQuantity} sản phẩm.`;
@@ -221,7 +230,7 @@ function renderQuotes(root, allQuotes, { button, form, expand, list }, pageSigna
       input.type = "number";
       input.name = bid.id;
       input.min = 1;
-       input.max = quote.targetQuantity;
+       input.max = bid.maxCapacity != null ? Math.min(quote.targetQuantity, bid.maxCapacity) : quote.targetQuantity;
        input.step = "1";
       input.required = true;
       if (bids.length === 1) input.value = quote.targetQuantity;

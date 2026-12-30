@@ -7,10 +7,10 @@ import { mediaUrl } from "../../api/http.js";
 import { vietnamToday } from "../../data/input-values.js";
 import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidText, card, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
+import { allocationPreview, bidText, card, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { bidImageAudience, draftImageAudience, imageGallery, mountImageSelection, quoteImageAudience, saveDraftAttachments } from "./images.js";
-import { mountDraftDetails, mountQuoteDetailFields, quoteDetailFields, quoteDetails, quoteSpecificationsField } from "./buyer-draft.js";
+import { mountDraftDetails, mountQuoteDetailFields, quoteCreateDetailFields, quoteDetails, quoteSpecificationsField } from "./buyer-draft.js";
 
 const broadcastConfirmation = {
   title: "Gửi rộng yêu cầu?", message: "Tất cả xưởng đủ điều kiện có thể xem yêu cầu và ảnh đính kèm.",
@@ -151,34 +151,6 @@ async function draftSource(query, signal) {
 export async function buyerView(root, { form, query, list, signal }) {
   const create = card(root, "Tạo yêu cầu", "Gửi yêu cầu để nhận báo giá. Bạn sẽ chọn xưởng và chốt giá trước khi sản xuất.", "h2");
   create.classList.add("quote-create");
-  const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.", "h2");
-  const shortcut = document.createElement("a");
-  shortcut.className = "text-link";
-  shortcut.href = "#yeu-cau-cua-ban";
-  shortcut.textContent = "Xem yêu cầu đã tạo và báo giá";
-  history.id = "yeu-cau-cua-ban";
-  history.tabIndex = -1;
-  create.append(shortcut);
-  list(history, {
-    key: "buyer-quotes", path: "/wholesale/quotes", label: "yêu cầu của bạn", empty: "Bạn chưa có yêu cầu đặt sỉ.",
-    emptyAction: { label: "Khám phá mẫu lụa tham khảo", href: sitePaths.catalog, description: "Bạn có thể chọn một mẫu lụa để bắt đầu yêu cầu báo giá." },
-    filter: { statuses: quoteFilterStatuses, placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
-    render(quotes, target) {
-      const items = document.createElement("ul");
-      items.className = "quote-links";
-      for (const quote of quotes) {
-        const item = document.createElement("li");
-        const link = document.createElement("a");
-        link.className = "text-link";
-        link.href = quotePagePath(quote.id);
-        link.textContent = quote.title;
-        item.append(link, statusPill(progressStatus(quote), quoteLabel(quote)), quoteMeta(quote));
-        if (hasQuoteJournal(quote.status)) item.append(journalLink(quote.id));
-        items.append(item);
-      }
-      target.append(items);
-    },
-  });
   const source = await draftSource(query, signal).catch(error => ({ error }));
   if (signal.aborted) return;
   const sample = source?.product;
@@ -187,20 +159,29 @@ export async function buyerView(root, { form, query, list, signal }) {
   );
   const priceNote = listedPrice ? `${listedPrice} (mẫu ${sample.name})\n\n` : "";
   const selectedWorkshops = new Map();
+  const customName = (query.get("ten") || "").trim().slice(0, 120);
+  const workshopNameParam = (query.get("xuongTen") || "").trim().slice(0, 150);
+  const workshopIdParam = (query.get("xuong") || "").trim();
   if (sample?.artisan?.id) selectedWorkshops.set(sample.artisan.id, sample.artisan.workshopName);
+  if (!selectedWorkshops.size && workshopIdParam && /^[0-9a-f-]{36}$/i.test(workshopIdParam)) {
+    selectedWorkshops.set(workshopIdParam, workshopNameParam || "Xưởng đã chọn");
+  }
   const fields = form(`
-    ${quoteDetailFields}
-    <p>${draftImageAudience} Khi gửi, quyền xem ảnh tải lên theo nơi nhận yêu cầu. Liên kết ảnh vẫn công khai.</p>
-    ${quoteImageFields}
+    ${quoteCreateDetailFields}
     ${quoteSpecificationsField}
-    <fieldset class="quote-workshops">
+    <details class="quote-optional-panel">
+      <summary>Đính kèm ảnh mẫu / logo (tùy chọn, tối đa 4 ảnh)</summary>
+      <p>${draftImageAudience} Khi gửi, quyền xem ảnh tải lên theo nơi nhận yêu cầu. Liên kết ảnh vẫn công khai.</p>
+      ${quoteImageFields}
+    </details>
+    <fieldset class="quote-workshops quote-routing-grid">
       <legend>Hình thức gửi yêu cầu</legend>
-      <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng nhận trực tiếp</label>
-      <label class="trade-choice"><input type="radio" name="routing" value="matching"> Gửi xưởng có sản phẩm cùng loại lụa</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng trực tiếp</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="matching"> Xưởng cùng loại lụa</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="dispatch"> Ban quản lý điều phối</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="broadcast"> Gửi rộng tất cả xưởng</label>
       <p data-matching-note hidden>Chọn loại lụa ở trên để gửi. Khi lưu nháp, bạn có thể để trống.</p>
-      <label class="trade-choice"><input type="radio" name="routing" value="dispatch"> Nhờ Ban quản lý điều phối xưởng phù hợp</label>
-      <label class="trade-choice"><input type="radio" name="routing" value="broadcast"> Gửi rộng tới tất cả xưởng đủ điều kiện (không chọn loại lụa)</label>
-      <p>Lưu nháp để giữ yêu cầu riêng. Khi mở lại, bạn chọn cách gửi trước khi mời chào giá.</p>
+      <p>Bấm "Lưu nháp" để giữ yêu cầu riêng và chỉnh sau.</p>
     </fieldset>
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
@@ -234,16 +215,30 @@ export async function buyerView(root, { form, query, list, signal }) {
     matchingNote.hidden = !matching;
   };
   for (const radio of fields.querySelectorAll('input[name="routing"]')) radio.addEventListener("change", syncRouting);
+  if ((sample || customName || workshopNameParam) && selectedWorkshops.size === 0) {
+    const dispatchRadio = fields.querySelector('input[name="routing"][value="dispatch"]');
+    if (dispatchRadio) dispatchRadio.checked = true;
+  }
   syncRouting();
   mountWorkshopPicker(fields, list, "buyer-workshops", selectedWorkshops, () => {
     if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
   });
   if (source?.error) create.append(paragraph("Chưa tải được mẫu lụa. Bạn có thể nhập thông tin để đặt sỉ."));
+  const topLinks = document.createElement("div");
+  topLinks.className = "quote-create-links";
   const link = document.createElement("a");
   link.className = "text-link";
   link.href = sample ? productPagePath(sample.slug, source.reference) : sitePaths.catalog;
   link.textContent = sample ? "Xem mẫu " + sample.name : "Chọn mẫu từ danh mục";
-  create.append(link);
+  topLinks.append(link);
+  if (sitePaths.myOrders) {
+    const ordersLink = document.createElement("a");
+    ordersLink.className = "text-link";
+    ordersLink.href = `${sitePaths.myOrders}?loai=si`;
+    ordersLink.textContent = "Xem đơn hàng trong Tài khoản";
+    topLinks.append(ordersLink);
+  }
+  create.append(topLinks);
   if (sample) {
     const src = mediaUrl(source.reference ? sample.image : sample.mediaUrls?.[0]);
     if (src) {
@@ -268,6 +263,12 @@ export async function buyerView(root, { form, query, list, signal }) {
       specifications.maxLength -= priceNote.length;
     }
     specifications.value = specs.join("\n");
+  } else if (customName || workshopNameParam) {
+    if (customName) fields.elements.namedItem("title").value = customName;
+    const specs = [];
+    if (customName) specs.push("Sản phẩm quan tâm: " + customName);
+    if (workshopNameParam) specs.push("Xưởng: " + workshopNameParam);
+    fields.elements.namedItem("specifications").value = specs.join("\n");
   }
   create.append(fields);
 }
@@ -288,6 +289,13 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   setBreadcrumbLabel?.(initialTitle, quote.id);
   const panel = card(root, quote.title, quote.targetQuantity + " sản phẩm", "h2");
   panel.classList.add("quote-detail");
+  if (sitePaths.myOrders) {
+    const myOrdersLink = document.createElement("a");
+    myOrdersLink.className = "text-link";
+    myOrdersLink.href = `${sitePaths.myOrders}?loai=si`;
+    myOrdersLink.textContent = "Xem trong Đơn của tôi";
+    panel.append(myOrdersLink);
+  }
   const heading = panel.querySelector(":scope > h2");
   const summary = panel.querySelector(":scope > p");
   const facts = document.createElement("div");
@@ -482,6 +490,16 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       const allocations = bidIds.map(bidId => ({
         bidId, quantity: bidIds.length === 1 ? quote.targetQuantity : Number(values.get("quantity-" + bidId)),
       }));
+      const exceeded = allocations.find(({ bidId, quantity }) => {
+        const bid = options.find(entry => entry.id === bidId);
+        return bid?.maxCapacity != null && quantity > bid.maxCapacity;
+      });
+      if (exceeded) {
+        const bid = options.find(entry => entry.id === exceeded.bidId);
+        const fieldName = bidIds.length === 1 ? "bid" : "quantity-" + exceeded.bidId;
+        const message = `${workshopName(bid)} chỉ nhận tối đa ${bid.maxCapacity} sản phẩm.`;
+        throw Object.assign(new Error(message), { fields: [{ name: fieldName, message }] });
+      }
       if (allocations.reduce((total, item) => total + item.quantity, 0) !== quote.targetQuantity) {
         sumErrorField = bids.elements.namedItem("quantity-" + bidIds[0]);
         const message = `Tổng số lượng chia cho các xưởng phải bằng ${quote.targetQuantity}.`;
@@ -526,6 +544,12 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       const duration = document.createElement("span");
       duration.textContent = `Thời gian hoàn thành · ${bid.proposedCompletionDays} ngày`;
       details.append(name, price, duration);
+      if (bid.maxCapacity != null) {
+        const capacity = document.createElement("span");
+        capacity.className = "quote-bid-capacity";
+        capacity.textContent = `Năng lực tối đa · ${bid.maxCapacity} sản phẩm`;
+        details.append(capacity);
+      }
       if (late) {
         const warning = document.createElement("span");
         warning.className = "quote-bid-warning";
@@ -546,7 +570,7 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       quantity.type = "number";
       quantity.name = "quantity-" + bid.id;
       quantity.min = "1";
-      quantity.max = String(quote.targetQuantity);
+      quantity.max = String(bid.maxCapacity != null ? Math.min(quote.targetQuantity, bid.maxCapacity) : quote.targetQuantity);
       quantity.required = true;
       allocation.append("Số lượng giao cho " + workshopName(bid), quantity);
       option.append(allocation);

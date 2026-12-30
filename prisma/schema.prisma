@@ -563,6 +563,7 @@ model Bid {
   artisanId              String    @map("artisan_id") @db.Uuid
   proposedPrice          Decimal   @map("proposed_price") @db.Decimal(12, 2)
   proposedCompletionDays Int       @map("proposed_completion_days")
+  maxCapacity            Int?      @map("max_capacity")
   note                   String?   @db.Text
   sampleImages           String[]  @default([]) @map("sample_images")
   status                 BidStatus @default(SUBMITTED)

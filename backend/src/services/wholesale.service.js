@@ -160,13 +160,14 @@ export function closeExpiredDispatch({ userId, quoteId }) {
     return closeExpiredDispatchRecord(id(userId), id(quoteId), deadlinePassed, quotePagePath(quoteId));
 }
 
-export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDays, note = null, sampleImages, expectedRevision }, action = "create") {
+export function submitBid({ userId, quoteId, proposedPrice, proposedCompletionDays, maxCapacity = null, note = null, sampleImages, expectedRevision }, action = "create") {
     if (action === "withdraw") return submitBidRecord({ userId: id(userId), quoteId: id(quoteId), expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
     id(userId); id(quoteId); positive(proposedCompletionDays);
+    if (maxCapacity !== null) positive(maxCapacity);
     const price = money(proposedPrice, bidPriceMax);
     if (sampleImages !== undefined && (!Array.isArray(sampleImages) || sampleImages.some((sample) => typeof sample !== "string" || sample.length > 500))) throw new Error("Invalid images");
     if (note != null && (typeof note !== "string" || note.length > 10000)) throw new Error("Invalid note");
-    return submitBidRecord({ userId, quoteId, price, proposedCompletionDays, note, sampleImages, expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
+    return submitBidRecord({ userId, quoteId, price, proposedCompletionDays, maxCapacity, note, sampleImages, expectedRevision }, deadlinePassed, quotePagePath(quoteId), action);
 }
 
 /**

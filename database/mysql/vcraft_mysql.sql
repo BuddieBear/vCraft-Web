@@ -189,6 +189,7 @@ CREATE TABLE bids (
     `artisan_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     `proposed_price` DECIMAL(12,2) NOT NULL,
     `proposed_completion_days` INTEGER NOT NULL,
+    `max_capacity` INTEGER NULL,
     `note` LONGTEXT NULL,
     `sample_images` JSON NOT NULL DEFAULT (JSON_ARRAY()),
     `status` ENUM('SUBMITTED', 'ACCEPTED', 'REJECTED', 'WITHDRAWN') NOT NULL DEFAULT 'SUBMITTED',
@@ -201,6 +202,7 @@ CREATE TABLE bids (
     CHECK (JSON_SCHEMA_VALID('{"type":"array","items":{"type":"string"}}', sample_images)),
     CHECK (proposed_price > 0),
     CHECK (proposed_completion_days > 0),
+    CHECK (max_capacity IS NULL OR max_capacity >= 1),
     KEY idx_bids_artisan (artisan_id),
     CONSTRAINT bids_quotation_request_id_fkey FOREIGN KEY (quotation_request_id) REFERENCES quotation_requests(id) ON DELETE CASCADE,
     CONSTRAINT bids_artisan_id_fkey FOREIGN KEY (artisan_id) REFERENCES artisan_profiles(id) ON DELETE CASCADE

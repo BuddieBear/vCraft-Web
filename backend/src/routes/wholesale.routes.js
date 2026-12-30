@@ -14,7 +14,7 @@ const urls = z.array(z.union([mediaUrl, z.string().max(500).refine(value => Bool
 const maxBudget = money.refine(value => validPositiveAmount(value, quoteBudgetMax)).nullish();
 const workshopIds = z.array(uuid).max(100);
 const revision = z.number().int().nonnegative().max(2147483647);
-const bid = z.object({ proposedPrice: money.refine(value => validPositiveAmount(value, bidPriceMax), bidPriceError), proposedCompletionDays: z.number().int().positive().max(2147483647), note: z.string().max(10000).nullable().optional(), sampleImages: urls.optional() }).strict();
+const bid = z.object({ proposedPrice: money.refine(value => validPositiveAmount(value, bidPriceMax), bidPriceError), proposedCompletionDays: z.number().int().positive().max(2147483647), maxCapacity: z.number().int().positive().max(2147483647).nullable().optional(), note: z.string().max(10000).nullable().optional(), sampleImages: urls.optional() }).strict();
 const allocations = z.array(z.object({ bidId: uuid, quantity: z.number().int().positive().max(2147483647) }).strict()).min(1).max(100);
 const searchQ = z.string().max(100).refine(value => value.trim().length > 0 && !value.includes("\0"), "Từ khóa tìm kiếm không hợp lệ.").optional();
 const weaveType = z.enum(["LUA_VAN", "LUA_GAM", "LUA_SATIN", "LUA_TWILL", "LUA_TO_TAM_THO", "PHU_KIEN_LUA"]);

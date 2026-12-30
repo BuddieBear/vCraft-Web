@@ -78,6 +78,29 @@ test("buyer progress distinguishes dispatch, private drafts and expired requests
   assert.deepEqual(current("PENDING_DISPATCH"), ["Chờ Ban quản lý điều phối"]);
   assert.deepEqual(current("DRAFT"), ["Bản nháp riêng"]);
   assert.deepEqual(current("EXPIRED"), []);
+
+  const bidding = quoteProgress("ARTISANS_BIDDING");
+  assert.equal(bidding.dataset.stepCount, "6");
+  assert.equal(bidding.children[0].dataset.stepSymbol, "✓");
+  assert.equal(bidding.children[0].dataset.nextLine, "done");
+  assert.equal(bidding.children[1].dataset.stepSymbol, "✓");
+  assert.equal(bidding.children[1].dataset.nextLine, "done");
+  assert.equal(bidding.children[2].dataset.stepSymbol, "3");
+  assert.equal(bidding.children[2]["aria-current"], "step");
+  assert.equal(bidding.children[2].dataset.nextLine, undefined);
+  assert.equal(bidding.children[5].dataset.stepSymbol, "6");
+
+  const delivered = quoteProgress("DELIVERED");
+  assert.ok(delivered.children.every(item => item.dataset.stepSymbol === "✓" && item.dataset.completed === ""));
+  assert.equal(delivered.children[5]["aria-current"], "step");
+
+  const cancelled = quoteProgress("CANCELLED");
+  assert.equal(cancelled.className, "retail-order-stepper is-cancelled");
+  assert.equal(cancelled.children[1].children[0].textContent, "Yêu cầu đặt sỉ đã hủy");
+
+  const expired = quoteProgress("EXPIRED");
+  assert.equal(expired.className, "retail-order-stepper is-cancelled is-expired");
+  assert.equal(expired.children[1].children[0].textContent, "Yêu cầu đặt sỉ đã quá hạn");
 });
 
 test("allocation preview distinguishes missing choices, incomplete, excess and valid quantities", () => {
@@ -133,4 +156,27 @@ test("routing never falls back to a broader audience by accident", async () => {
   for (const mode of ["direct", "matching", "broadcast", "dispatch"]) {
     assert.deepEqual(quoteRouting(mode, true, new Map(), ""), { submitMode: "DRAFT" });
   }
+});
+
+test("allocation preview enforces workshop maxCapacity individually and in combination", () => {
+  const output = {};
+  const quote = { targetQuantity: 5000, maxBudget: null };
+  const bids = [
+    { id: "a", proposedPrice: "200000000", maxCapacity: 3000, artisan: { workshopName: "Hộ A" } },
+    { id: "b", proposedPrice: "210000000", maxCapacity: 2500, artisan: { workshopName: "Hộ B" } },
+  ];
+  assert.equal(allocationPreview(output, quote, bids, [{ bidId: "a", quantity: 5000 }]), false);
+  assert.match(output.textContent, /Hộ A.*tối đa 3000/);
+
+  assert.equal(allocationPreview(output, quote, bids, [
+    { bidId: "a", quantity: 3500 },
+    { bidId: "b", quantity: 1500 },
+  ]), false);
+  assert.match(output.textContent, /Hộ A.*tối đa 3000/);
+
+  assert.equal(allocationPreview(output, quote, bids, [
+    { bidId: "a", quantity: 3000 },
+    { bidId: "b", quantity: 2000 },
+  ]), true);
+  assert.match(output.textContent, /204\.000\.000/);
 });

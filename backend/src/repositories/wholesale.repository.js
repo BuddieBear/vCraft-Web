@@ -128,7 +128,7 @@ function artisanQuoteFields(artisanId) {
         id: true, title: true, specifications: true, targetQuantity: true, deadline: true, maxBudget: true,
         preferredWeaveType: true, attachmentUrls: true, status: true,
         assignments: { where: { artisanId }, select: { id: true } },
-        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, sampleImages: true, revision: true } },
+        bids: { where: { artisanId }, select: { id: true, proposedPrice: true, proposedCompletionDays: true, maxCapacity: true, status: true, note: true, sampleImages: true, revision: true } },
     };
 }
 
@@ -196,7 +196,7 @@ const workshopName = { select: { workshopName: true } };
 const adminQuoteRelations = {
     buyer: { select: { fullName: true } },
     targetArtisan: { select: { workshopName: true, verificationStatus: true, isSuspended: true, user: { select: { isActive: true, role: true } } } },
-    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, status: true, note: true, revision: true, artisan: bidWorkshop } },
+    bids: { select: { id: true, artisanId: true, proposedPrice: true, proposedCompletionDays: true, maxCapacity: true, status: true, note: true, revision: true, artisan: bidWorkshop } },
     recipients: { select: { artisanId: true, artisan: workshopName } },
     assignments: { select: { id: true, bidId: true, artisanId: true, allocatedQuantity: true, agreedPrice: true, status: true, artisan: workshopName,
         batches: { select: { id: true, batchCode: true, status: true, totalQuantity: true,
@@ -586,7 +586,7 @@ export async function submitBid(data, deadlinePassed, linkUrl, action = "create"
         if (action !== "create" && existing.revision !== data.expectedRevision) throw new ApiError(409, "BID_STATE_CHANGED", "Báo giá đã thay đổi. Vui lòng tải lại yêu cầu.");
         if (!withdrawing) await checkWholesaleImages(data.userId, data.sampleImages, existing?.sampleImages);
         const values = withdrawing ? { status: "WITHDRAWN" } : {
-            status: "SUBMITTED", proposedPrice: data.price, proposedCompletionDays: data.proposedCompletionDays, note: data.note,
+            status: "SUBMITTED", proposedPrice: data.price, proposedCompletionDays: data.proposedCompletionDays, maxCapacity: data.maxCapacity ?? null, note: data.note,
             sampleImages: action === "create" ? (data.sampleImages ?? []) : data.sampleImages,
         };
         const bid = existing ? await tx.bid.update({ where: key, data: { ...values, revision: { increment: 1 } } }) : await tx.bid.create({ data: { quotationRequestId: data.quoteId, artisanId: artisan.id, ...values } });
@@ -618,6 +618,7 @@ export async function acceptBids(userId, quoteId, bidIds, deadlinePassed, linkUr
         if (bids.some(bid => bid.revision !== (bidVersions ? bidVersions[bid.id] : 0))) {
             throw new ApiError(409, "BID_STATE_CHANGED", "Có báo giá vừa thay đổi. Hãy tải lại và kiểm tra giá trước khi chốt.");
         }
+        checkSelectedCapacity(quote, bids);
         if (allocations) await createAssignments(tx, quote, bids, allocations);
         else if (quote.maxBudget !== null) {
             if (bids.length > 1) throw new ApiError(409, "ALLOCATIONS_REQUIRED", "Cần chia số lượng cho từng xưởng trước khi chốt yêu cầu có ngân sách.");
@@ -642,9 +643,23 @@ async function lockEligibleWorkshops(tx, workshopIds) {
     if (active.length !== ids.length) throw new ApiError(409, "ARTISAN_UNAVAILABLE", "Xưởng không còn nhận đơn mới. Hãy kiểm tra lại báo giá.");
 }
 
+function checkSelectedCapacity(quote, bids) {
+    if (bids.some(bid => bid.maxCapacity == null)) return;
+    const combined = bids.reduce((sum, bid) => sum + BigInt(bid.maxCapacity), 0n);
+    if (combined < BigInt(quote.targetQuantity)) {
+        throw new ApiError(409, "BID_CAPACITY_EXCEEDED",
+            `Tổng năng lực tối đa của các xưởng đã chọn (${combined}) chưa đủ số lượng yêu cầu (${quote.targetQuantity}).`);
+    }
+}
+
 async function createAssignments(tx, quote, bids, allocations) {
     const quantities = new Map(allocations.map(({ bidId, quantity }) => [bidId, quantity]));
     if (bids.length !== quantities.size || allocations.reduce((sum, item) => sum + item.quantity, 0) !== quote.targetQuantity || bids.some(({ id }) => !quantities.has(id))) throw new Error("Allocations must cover accepted bids and requested quantity");
+    const exceeded = bids.find(bid => bid.maxCapacity != null && quantities.get(bid.id) > bid.maxCapacity);
+    if (exceeded) {
+        throw new ApiError(409, "BID_CAPACITY_EXCEEDED",
+            `Số lượng phân bổ (${quantities.get(exceeded.id)}) vượt quá năng lực tối đa (${exceeded.maxCapacity}) của xưởng.`);
+    }
     const terms = bids.map(bid => ({ bid, quantity: quantities.get(bid.id), price: allocatedPriceCents(bid.proposedPrice, quantities.get(bid.id), quote.targetQuantity) }));
     if (terms.some(term => term.price === 0n)) throw new ApiError(409, "INVALID_ALLOCATION_PRICE", "Giá phần hàng phải ít nhất 0,01 ₫. Hãy điều chỉnh số lượng chia cho từng xưởng.");
     checkBudget(quote, terms.reduce((sum, term) => sum + term.price, 0n));

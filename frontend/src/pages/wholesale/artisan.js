@@ -103,7 +103,8 @@ export async function artisanBidView(root, tools) {
   if (bid) {
     const offer = document.createElement("div");
     offer.className = "quote-bid-option";
-    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), statusPill(bid.status));
+    const capacityNote = bid.maxCapacity != null ? ` · Tối đa ${formatNumberVN(bid.maxCapacity)} sản phẩm` : "";
+    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày${capacityNote}`), statusPill(bid.status));
     if (bid.note) offer.append(paragraph(bid.note));
     const audience = bid.status === "WITHDRAWN" ? "Chỉ xưởng xem được ảnh tải lên của báo giá đã rút." : bidImageAudience;
     if (bid.sampleImages?.length) offer.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", audience, signal));
@@ -123,6 +124,7 @@ export async function artisanBidView(root, tools) {
     <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="${bidPriceMax}" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
+    <label>Năng lực tối đa (sản phẩm, để trống nếu nhận đủ đơn)<input name="maxCapacity" type="number" min="1" max="2147483647" step="1" placeholder="Ví dụ: ${quote.targetQuantity}"></label>
     <p>${bidImageAudience}</p>
     <div data-image-selection></div>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -131,10 +133,20 @@ export async function artisanBidView(root, tools) {
     if (!validPositiveAmount(proposedPrice, bidPriceMax)) {
       throw Object.assign(new Error(bidPriceError), { fields: [{ name: "proposedPrice", message: bidPriceError }] });
     }
+    const rawCapacity = (values.get("maxCapacity") ?? "").trim();
+    let maxCapacity = null;
+    if (rawCapacity !== "") {
+      const parsedCapacity = Number(rawCapacity);
+      if (!Number.isInteger(parsedCapacity) || parsedCapacity < 1 || parsedCapacity > 2147483647) {
+        const message = "Nhập năng lực tối đa là số nguyên dương.";
+        throw Object.assign(new Error(message), { fields: [{ name: "maxCapacity", message }] });
+      }
+      maxCapacity = parsedCapacity;
+    }
     const sampleImages = await samples.collect(values);
     if (signal.aborted) return false;
     await write(path, {
-      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")), note: values.get("note")?.trim() || null,
+      proposedPrice, proposedCompletionDays: Number(values.get("proposedCompletionDays")), maxCapacity, note: values.get("note")?.trim() || null,
       sampleImages,
       ...(editing && { expectedRevision: bid.revision }),
     }, editing ? "PATCH" : "POST");
@@ -146,6 +158,7 @@ export async function artisanBidView(root, tools) {
   if (bid) {
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
+    bidForm.elements.namedItem("maxCapacity").value = bid.maxCapacity ?? "";
     bidForm.elements.namedItem("note").value = bid.note || "";
   }
   mountMoneyPreview(bidForm.elements.namedItem("proposedPrice"), { label: "Tổng giá chào" });

@@ -501,3 +501,65 @@ test("admin sees batch progress and can log follow-up for a suspended assigned w
     assert.equal(history.length, 1);
     assert.equal(history[0].metadata?.reason, reason);
 });
+
+test("allocations cannot exceed workshop maxCapacity in buyer accept or admin assignment", async t => {
+    const { buyer, account, workshop, createQuote } = await fixture(t);
+    const admin = await account("ADMIN");
+    const artisanA = await workshop("Capacity A");
+    const artisanB = await workshop("Capacity B");
+
+    const quote = await createQuote("Capacity quote", {
+        targetQuantity: 5000,
+        artisanIds: [artisanA.profile.id, artisanB.profile.id],
+        submitMode: "SEND",
+    });
+    const bidA = await request(artisanA, "POST", `${quotePath(quote.id)}/bids`, {
+        proposedPrice: "200000000", proposedCompletionDays: 20, maxCapacity: 3000,
+    }, 201);
+    const bidB = await request(artisanB, "POST", `${quotePath(quote.id)}/bids`, {
+        proposedPrice: "210000000", proposedCompletionDays: 25, maxCapacity: 2500,
+    }, 201);
+    assert.equal(bidA.maxCapacity, 3000);
+    assert.equal(bidB.maxCapacity, 2500);
+
+    // 1) Buyer accepting only A (capacity 3000 < 5000) is blocked.
+    const singleAccept = await send(buyer, "POST", `${quotePath(quote.id)}/accept`, {
+        bidIds: [bidA.id],
+        bidVersions: { [bidA.id]: bidA.revision },
+    });
+    assert.equal(singleAccept.status, 409);
+    assert.equal(singleAccept.payload?.error?.code, "BID_CAPACITY_EXCEEDED");
+
+    // 2) Buyer allocating 3500 to A (> 3000) is blocked with zero assignments created.
+    const overAccept = await send(buyer, "POST", `${quotePath(quote.id)}/accept`, {
+        bidIds: [bidA.id, bidB.id],
+        bidVersions: { [bidA.id]: bidA.revision, [bidB.id]: bidB.revision },
+        allocations: [{ bidId: bidA.id, quantity: 3500 }, { bidId: bidB.id, quantity: 1500 }],
+    });
+    assert.equal(overAccept.status, 409);
+    assert.equal(overAccept.payload?.error?.code, "BID_CAPACITY_EXCEEDED");
+    assert.equal(await prisma.orderAssignment.count({ where: { quotationRequestId: quote.id } }), 0);
+
+    // 3) Buyer accepts A+B without allocations (combined capacity 5500 >= 5000) -> 200 BUYER_ACCEPTED.
+    const accepted = await request(buyer, "POST", `${quotePath(quote.id)}/accept`, {
+        bidIds: [bidA.id, bidB.id],
+        bidVersions: { [bidA.id]: bidA.revision, [bidB.id]: bidB.revision },
+    });
+    assert.equal(accepted.status, "BUYER_ACCEPTED");
+
+    // 4) Admin assigning 3500 to A (> 3000) is blocked.
+    const overAssign = await send(admin, "POST", `${quotePath(quote.id)}/assignments`, {
+        allocations: [{ bidId: bidA.id, quantity: 3500 }, { bidId: bidB.id, quantity: 1500 }],
+    });
+    assert.equal(overAssign.status, 409);
+    assert.equal(overAssign.payload?.error?.code, "BID_CAPACITY_EXCEEDED");
+
+    // 5) Admin assigning 3000 + 2000 succeeds and creates 2 OrderAssignments.
+    const assigned = await request(admin, "POST", `${quotePath(quote.id)}/assignments`, {
+        allocations: [{ bidId: bidA.id, quantity: 3000 }, { bidId: bidB.id, quantity: 2000 }],
+    }, 201);
+    assert.equal(assigned.length, 2);
+    const byBid = new Map(assigned.map(row => [row.bidId, row.allocatedQuantity]));
+    assert.equal(byBid.get(bidA.id), 3000);
+    assert.equal(byBid.get(bidB.id), 2000);
+});
