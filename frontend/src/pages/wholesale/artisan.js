@@ -318,8 +318,12 @@ function mountBatchForm(details, assignmentId, remaining, { form, list }, pageSi
 
 export function renderBatch(target, batch, { button, form }, canCancel = false) {
   const options = typeof canCancel === "object" && canCancel !== null
-    ? { canCancel: Boolean(canCancel.canCancel), canEditQuantity: Boolean(canCancel.canEditQuantity) }
-    : { canCancel: Boolean(canCancel), canEditQuantity: false };
+    ? {
+      canCancel: Boolean(canCancel.canCancel),
+      canEditQuantity: Boolean(canCancel.canEditQuantity),
+      readOnly: Boolean(canCancel.readOnly),
+    }
+    : { canCancel: Boolean(canCancel), canEditQuantity: false, readOnly: false };
   const isStandalone = batch.orderAssignmentId == null;
   const allocated = Number(batch.allocatedQuantity ?? 0);
   const block = document.createElement("div");
@@ -339,7 +343,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     block.append(notice);
   }
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
-  if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
+  if (["IN_PROGRESS", "COMPLETED"].includes(batch.status) && !batch.isHidden) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}`, forWorkshop: true }));
     const link = document.createElement("a");
     link.className = "text-link";
@@ -353,7 +357,12 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     return { refresh: [batch.orderAssignmentId ? "assignments" : "my-products"] };
   }
   const batchId = batch.id;
-  const editable = batch.status === "IN_PROGRESS";
+  const editable = batch.status === "IN_PROGRESS" && !options.readOnly;
+  if (options.readOnly && batch.status === "IN_PROGRESS") {
+    const note = paragraph("Xưởng đang tạm đình chỉ nên không thể chỉnh sửa nhật ký lô tự sản xuất.");
+    note.className = "field-hint";
+    block.append(note);
+  }
   if (editable && startedOn) {
     if (!startShown) {
       block.append(paragraph("Có công đoạn ghi trước ngày bắt đầu sản xuất. Sửa ngày bắt đầu của lô trước khi lưu công đoạn đó hoặc hoàn thành lô."));

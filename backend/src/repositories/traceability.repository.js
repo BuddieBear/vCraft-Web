@@ -26,6 +26,17 @@ const editableOwner = userId => ({
     product: { artisan: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } } },
 });
 
+export const editableStandaloneOwner = userId => ({
+    product: { artisan: { userId, verificationStatus: "APPROVED", isSuspended: false, user: { isActive: true, role: "ARTISAN" } } },
+});
+
+export const editableBatchOwner = userId => ({
+    OR: [
+        { orderAssignmentId: null, ...editableStandaloneOwner(userId) },
+        { orderAssignmentId: { not: null }, ...editableOwner(userId) },
+    ],
+});
+
 function privateLog(batchId, log) {
     return { ...log, evidenceImageUrls: log.evidenceImageUrls.flatMap(url => {
         const filename = publicImageFilename(url);
@@ -130,7 +141,7 @@ export function isLegacyPrivateImage(filename) {
 
 export function findUploadBatch(userId, id) {
     return prisma.productBatch.findFirst({
-        where: { id, status: "IN_PROGRESS", ...editableOwner(userId) },
+        where: { id, status: "IN_PROGRESS", ...editableBatchOwner(userId) },
         select: { id: true },
     });
 }
@@ -202,7 +213,7 @@ export async function listOwnedBatches(userId, { skip, take, assignmentId, produ
         logs: batch.logs.map(log => privateLog(batch.id, log)),
     }));
 }
-const editableBatch = userId => ({ ...editableOwner(userId), status: "IN_PROGRESS" });
+const editableBatch = userId => ({ ...editableBatchOwner(userId), status: "IN_PROGRESS" });
 
 async function logImages(batch, urls = [], previous = []) {
     const checked = [];
@@ -331,7 +342,7 @@ export function updateOwnedStandaloneBatch(userId, batchId, { totalQuantity, rea
         const batch = await tx.productBatch.findFirst({
             where: {
                 id: batchId,
-                ...editableOwner(userId),
+                ...editableStandaloneOwner(userId),
                 orderAssignmentId: null,
                 status: { in: ["IN_PROGRESS", "COMPLETED"] },
             },
@@ -382,7 +393,7 @@ export function cancelOwnedStandaloneBatch(userId, batchId, { reason } = {}) {
         const batch = await tx.productBatch.findFirst({
             where: {
                 id: batchId,
-                ...editableOwner(userId),
+                ...editableStandaloneOwner(userId),
                 orderAssignmentId: null,
             },
             select: { id: true, batchCode: true, status: true },

@@ -644,6 +644,51 @@ test("a start date later than a stage is hidden and the workshop is told to fix 
   assert.match(contradictory, /Có công đoạn ghi trước ngày bắt đầu sản xuất/);
 });
 
+test("renderBatch hides QR and public link when batch is moderated (isHidden: true)", t => {
+  setupDom(t);
+  const target = new MockElement("div");
+  renderBatch(target, {
+    id: "b-hidden",
+    batchCode: "NX-HIDDEN-1",
+    totalQuantity: 10,
+    orderAssignmentId: null,
+    status: "COMPLETED",
+    isHidden: true,
+    hiddenReason: "Ảnh minh chứng không hợp lệ",
+    productionSteps: ["Ươm tơ"],
+    logs: [],
+  }, { button: () => new MockElement("button"), form: createFormFactory([]) }, false);
+
+  assert.match(target.textContent, /Lô này đang bị Ban quản lý tạm ẩn/);
+  assert.match(target.textContent, /Ảnh minh chứng không hợp lệ/);
+  assert.doesNotMatch(target.textContent, /Xem nhật ký lô/);
+  assert.doesNotMatch(target.textContent, /Mã QR lô/);
+});
+
+test("renderBatch hides edit, log, and complete controls when readOnly is true (suspended workshop)", t => {
+  setupDom(t);
+  const forms = [];
+  const target = new MockElement("div");
+  renderBatch(target, {
+    id: "b-suspended",
+    batchCode: "NX-SUSP-1",
+    totalQuantity: 5,
+    orderAssignmentId: null,
+    status: "IN_PROGRESS",
+    startedAt: "2026-12-20T00:00:00.000Z",
+    createdAt: "2026-12-20T03:00:00.000Z",
+    productionSteps: ["Ươm tơ"],
+    logs: [],
+  }, { button: () => new MockElement("button"), form: createFormFactory(forms) }, {
+    canCancel: false,
+    canEditQuantity: false,
+    readOnly: true,
+  });
+
+  assert.match(target.textContent, /Xưởng đang tạm đình chỉ/);
+  assert.equal(forms.length, 0);
+});
+
 test("the wholesale journal shows each entry date and says when it was entered afterwards (#71)", t => {
   const { doc } = setupDom(t);
   // The mock does not parse stage.innerHTML, so give each stage something to fill in.

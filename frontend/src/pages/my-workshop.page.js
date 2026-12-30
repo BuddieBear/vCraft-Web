@@ -1,6 +1,7 @@
 import { uploadImages } from "../api/media.js";
 import { mountMoneyPreview, validMoneyInput } from "../components/money-preview.js";
 import { mediaUrl, request } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { materialPicks, mountQuickPicks } from "../components/quick-picks.js";
 import { formatPrice } from "../components/ui.js";
 import { pricingModeLabels, saleUnitLabel, saleUnits } from "../data/display-labels.js";
@@ -69,7 +70,7 @@ function picture(url, alt) {
   const src = mediaUrl(url);
   if (!src) return null;
   const image = document.createElement("img");
-  image.src = src;
+  applyResponsiveImage(image, src, "(max-width: 760px) 100vw, 480px");
   image.alt = alt;
   image.width = 480;
   image.height = 360;
@@ -599,7 +600,16 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
         key, path: "/traceability/mine?" + new URLSearchParams({ productId: product.id }),
         label: "lô của " + product.name, empty: "Sản phẩm chưa có lô.",
         render(rows, batchTarget) {
-          for (const batch of rows) renderBatch(batchTarget, batch, tools, isSuspended ? false : { canCancel: true, canEditQuantity: true });
+          for (const batch of rows) {
+            renderBatch(
+              batchTarget,
+              batch,
+              tools,
+              isSuspended
+                ? { canCancel: false, canEditQuantity: false, readOnly: true }
+                : { canCancel: true, canEditQuantity: true },
+            );
+          }
         },
       }, pageSignal);
     },
