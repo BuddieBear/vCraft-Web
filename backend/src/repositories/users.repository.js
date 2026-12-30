@@ -3,6 +3,7 @@ import { db } from "../database/adapter.js";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { ApiError } from "../middlewares/api-error.js";
+import { checkVillageArea, OUTSIDE_AREA_WARNING } from "../data/village-area.js";
 import { sitePaths } from "../../../frontend/src/site-paths.js";
 import { notificationSelect } from "./notifications.repository.js";
 import { publishNotificationsCreated } from "../realtime/notification-stream.js";
@@ -73,7 +74,7 @@ export async function listAdminArtisansWithCounts({ skip, take, status = "PENDIN
         return { rows, counts };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
-export async function decideArtisan(adminId, id, { status, expectedVersion, reason }) {
+export async function decideArtisan(adminId, id, { status, expectedVersion, reason, basis, exceptionReason }) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
@@ -88,9 +89,15 @@ export async function decideArtisan(adminId, id, { status, expectedVersion, reas
         };
         const result = await tx.artisanProfile.updateMany({ where: { id, reviewVersion: expectedVersion, verificationStatus: workshop.verificationStatus, user: { isActive: true, role: "ARTISAN" } }, data });
         if (!result.count) throw new ApiError(409, "STALE_WORKSHOP_REVIEW", "Hồ sơ vừa thay đổi. Mở lại minh chứng trước khi xét duyệt.");
+        // Checked on the coordinates this approval would publish, after the version guard so a stale review still gets 409.
+        const area = accepted ? checkVillageArea(identity ? { ...workshop, ...workshop.pendingIdentity } : workshop) : null;
+        if (area?.outsideArea && !exceptionReason) {
+            const message = `${OUTSIDE_AREA_WARNING}. Ghi lý do ngoại lệ trước khi duyệt.`;
+            throw new ApiError(400, "OUTSIDE_AREA_EXCEPTION_REQUIRED", message, [{ name: "exceptionReason", message }]);
+        }
         await tx.auditLog.create({ data: {
             userId: adminId, action: `ARTISAN_${identity ? "IDENTITY_" : ""}${status}`, targetTable: "artisan_profiles", targetRecordId: id,
-            metadata: { expectedVersion, ...(reason && { reason }), ...(identity && { proposedIdentity: workshop.pendingIdentity }) },
+            metadata: { expectedVersion, ...(reason && { reason }), ...(area && { basis, ...area, ...(area.outsideArea && { exceptionReason }) }), ...(identity && { proposedIdentity: workshop.pendingIdentity }) },
         } });
         createdNotifications.push(await tx.notification.create({
             data: {

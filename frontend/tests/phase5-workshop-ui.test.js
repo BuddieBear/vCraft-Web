@@ -245,6 +245,31 @@ test("B-L05: renderEvidence renders before/after identity comparison table and h
   assert.equal(table.querySelectorAll(".identity-diff-badge").length, 2);
 });
 
+test("#74: renderEvidence flags coordinates outside the area and shows the recorded basis or its absence", t => {
+  const { document } = setupDom(t);
+  const workshop = {
+    workshopName: "Xưởng xa", address: "Đà Nẵng", latitude: 16.05, longitude: 108.2, verificationStatus: "APPROVED",
+    galleryImages: [], certificates: [], user: { fullName: "Nguyễn Văn A", email: "a@example.test" },
+    areaCheck: { outsideArea: true, distanceKm: 551.23, radiusKm: 5, warning: "Ngoài khu vực Nha Xá, cần kiểm tra" },
+    latestDecision: null, latestApproval: null,
+  };
+  const target = document.createElement("div");
+  renderEvidence(target, workshop);
+  assert.match(target.textContent, /Ngoài khu vực Nha Xá, cần kiểm tra\. Tọa độ hồ sơ cách làng Nha Xá khoảng 551,23 km/);
+  assert.match(target.textContent, /Chưa ghi căn cứ/);
+  assert.doesNotMatch(target.textContent, /giả/);
+
+  const approval = {
+    action: "ARTISAN_APPROVED", decidedAt: "2026-12-29T03:00:00.000Z", decidedBy: "Ban quản lý", basis: "Đã gọi điện <b>đối chiếu</b>",
+    exceptionReason: "Xưởng phụ", reason: null, outsideArea: true, distanceKm: 551.23,
+  };
+  renderEvidence(target, { ...workshop, latestDecision: approval, latestApproval: approval });
+  for (const text of ["Ban quản lý", "Đã gọi điện <b>đối chiếu</b>", "Xưởng phụ", "551,23 km từ làng Nha Xá"]) {
+    assert.ok(target.textContent.includes(text), text);
+  }
+  assert.doesNotMatch(target.textContent, /Chưa ghi căn cứ/);
+});
+
 test("B-L05: workshop status banner shows latest identity rejection reason while approved", t => {
   setupDom(t);
   const banner = renderWorkshopStatusBanner({

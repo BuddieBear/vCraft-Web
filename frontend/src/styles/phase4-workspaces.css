@@ -259,6 +259,16 @@
 
   & .workshop-review-evidence dd { margin: 0; }
 
+  & .admin-area-warning {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--status-warning-line);
+    border-radius: 4px;
+    background: var(--status-warning-bg);
+    color: var(--status-warning-ink);
+    font-weight: 600;
+  }
+
   & .admin-identity-diff {
     display: grid;
     gap: 8px;
