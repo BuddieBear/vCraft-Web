@@ -564,7 +564,7 @@ function renderProduct(target, product, categories, tools, pageSignal, { isSuspe
   panel.append(badges, paragraph(`Tồn kho ${product.stockQuantity} · ${productionStepTitles(product.productionSteps).length} công đoạn`));
   // Buyers can only order the part of the stock that has a completed journal.
   const recording = product.recordingQuantity ?? 0;
-  const unlotted = isContact ? 0 : Math.max(0, product.stockQuantity - product.coveredQuantity - recording);
+  const unlotted = isContact ? 0 : Math.max(0, product.stockQuantity - product.coveredQuantity - recording - (product.hiddenQuantity ?? 0));
   if (!isContact && product.stockQuantity > 0) {
     panel.append(paragraph(`Đã có nhật ký, đang mở bán ${product.coveredQuantity} · Đang ghi nhật ký ${recording} · Chưa có lô ${unlotted}`));
     if (product.hasHiddenLot) panel.append(paragraph("Có lô đang bị Ban quản lý ẩn nên hàng thuộc lô đó không mở bán."));

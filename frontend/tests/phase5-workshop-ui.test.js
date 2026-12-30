@@ -412,10 +412,10 @@ test("the product panel separates covered, being recorded and unlotted stock (#6
     list(_target, options) { if (options.key === "my-products") products = options; },
   };
   await workshopView(root, tools);
-  const render = (stockQuantity, coveredQuantity, recordingQuantity) => {
+  const render = (stockQuantity, coveredQuantity, recordingQuantity, hiddenQuantity = 0) => {
     const target = document.createElement("div");
     products.render([{ id: "p", name: "Lụa", slug: "lua", price: "1000", pricingMode: "FIXED", saleUnit: "METER", isPublished: false,
-      stockQuantity, coveredQuantity, recordingQuantity, mediaUrls: [], productionSteps: [] }], target, tools.signal);
+      stockQuantity, coveredQuantity, recordingQuantity, hiddenQuantity, hasHiddenLot: hiddenQuantity > 0, mediaUrls: [], productionSteps: [] }], target, tools.signal);
     return target.textContent;
   };
   const partly = render(10, 4, 5);
@@ -424,6 +424,11 @@ test("the product panel separates covered, being recorded and unlotted stock (#6
   const recording = render(10, 4, 6);
   assert.match(recording, /Đang ghi nhật ký 6 · Chưa có lô 0/);
   assert.doesNotMatch(recording, /Tạo lô cho/);
+  // Units held in a hidden lot are not offered for a new lot, and the note says why.
+  const hidden = render(20, 10, 0, 10);
+  assert.match(hidden, /đang mở bán 10 · Đang ghi nhật ký 0 · Chưa có lô 0/);
+  assert.match(hidden, /Có lô đang bị Ban quản lý ẩn/);
+  assert.doesNotMatch(hidden, /Tạo lô cho/);
 });
 
 test("A-M04 / B-M07: profileForm returns contextual message and shows inline feedback", async t => {

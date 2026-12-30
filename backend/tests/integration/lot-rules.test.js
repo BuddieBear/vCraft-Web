@@ -282,6 +282,80 @@ test("a lot hidden by the admin stops being sold, keeps its orders and comes bac
     assert.ok((await listed()).includes(product.id));
 });
 
+const hide = async (admin, lot, isHidden = true) => expect(await call(`/admin/batches/${lot.id}/visibility`, {
+    token: admin.token, method: "PATCH", body: { isHidden, reason: "Ảnh minh chứng sai lô" },
+}), 200);
+
+test("units of a hidden lot cannot be sold again through a second lot", async () => {
+    const [product, other] = [await newProduct("Lụa bán lại"), await newProduct("Lụa cùng giỏ")];
+    const [buyer, admin] = [await account("BUYER"), await account("ADMIN")];
+    const hidden = await coveredLot(prisma, product.id, 10);
+    await coveredLot(prisma, other.id, 1);
+    expect(await put(buyer, product, 1), 200);
+    expect(await put(buyer, other, 1), 200);
+    await hide(admin, hidden);
+    await coveredLot(prisma, product.id, 10);
+
+    const refused = async () => {
+        assert.equal(await buyable(product), 0);
+        assert.ok(!(await listed()).includes(product.id));
+        expect(await put(buyer, product, 2), 409, "INSUFFICIENT_STOCK");
+        const [line] = expect(await call("/retail/cart", { token: buyer.token }), 200);
+        assert.equal(line.product.unavailableReason, "NO_JOURNAL");
+        expect(await checkout(buyer, [[product, 1], [other, 1]]), 409, "INSUFFICIENT_STOCK");
+        expect(await call("/retail/checkout", { token: buyer.token, body: {
+            recipientName: "Khách kiểm thử", recipientPhone: "0912345678", paymentMethod: "COD",
+            shippingAddress: "Làng lụa Nha Xá, phường Duy Tân, Ninh Bình", partialSelection: true,
+            confirmedItems: [{ productId: product.id, saleUnit: "PIECE", quantity: 1, unitPrice: "100" }],
+        } }), 409, "INSUFFICIENT_STOCK");
+        assert.deepEqual([await stockOf(product), await stockOf(other)], [10, 10]);
+        assert.equal(await prisma.retailOrder.count({ where: { buyerId: buyer.id } }), 0);
+    };
+    await refused();
+    let row = await ownRow(product);
+    assert.deepEqual([row.coveredQuantity, row.hiddenQuantity, row.recordingQuantity, row.hasHiddenLot], [0, 10, 0, true]);
+
+    await hide(admin, hidden, false);
+    assert.equal(await buyable(product), 10);
+    await hide(admin, hidden);
+    await refused();
+
+    await prisma.product.update({ where: { id: product.id }, data: { stockQuantity: 20 } });
+    assert.equal(await buyable(product), 10);
+    assert.ok((await listed()).includes(product.id));
+    row = await ownRow(product);
+    assert.deepEqual([row.coveredQuantity, row.hiddenQuantity, row.recordingQuantity], [10, 10, 0]);
+    // A cart line above the limit is stopped inside the checkout transaction, not only on the cart.
+    const line = { userId_productId: { userId: buyer.id, productId: product.id } };
+    await prisma.cartItem.update({ where: line, data: { quantity: 11 } });
+    assert.match(expect(await checkout(buyer, [[product, 11], [other, 1]]), 409, "INSUFFICIENT_STOCK").message, /chỉ còn 10/);
+    expect(await put(buyer, product, 10), 200);
+    expect(await checkout(buyer, [[product, 10], [other, 1]]), 201);
+    assert.deepEqual([await stockOf(product), await buyable(product)], [10, 0]);
+    assert.equal(await prisma.retailItemLot.count({ where: { batchId: hidden.id } }), 0);
+});
+
+test("hidden lots hold back their remaining units whatever their status, except cancelled ones", async () => {
+    const admin = await account("ADMIN");
+    const product = await newProduct("Lụa lô ẩn dở");
+    await coveredLot(prisma, product.id, 4, { status: "IN_PROGRESS", completedAt: null, isHidden: true });
+    await coveredLot(prisma, product.id, 5, { status: "CANCELLED", completedAt: null, isHidden: true });
+    await coveredLot(prisma, product.id, 10);
+    assert.equal(await buyable(product), 6);
+    const row = await ownRow(product);
+    assert.deepEqual([row.coveredQuantity, row.hiddenQuantity, row.recordingQuantity], [6, 4, 0]);
+
+    const sold = await newProduct("Lụa lô ẩn bán dở");
+    const buyer = await account("BUYER");
+    const first = await coveredLot(prisma, sold.id, 6);
+    expect(await put(buyer, sold, 4), 200);
+    expect(await checkout(buyer, [[sold, 4]]), 201);
+    await hide(admin, first);
+    await coveredLot(prisma, sold.id, 10);
+    // 6 on the shelf, 2 of the hidden lot unsold: 4 may be sold.
+    assert.equal(await buyable(sold), 4);
+});
+
 test("#69 a checkout that cannot cover every line writes nothing", async () => {
     const [kept, lost] = [await newProduct("Lụa giữ"), await newProduct("Lụa mất lô")];
     const buyer = await account("BUYER");

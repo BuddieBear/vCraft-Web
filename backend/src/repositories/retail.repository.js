@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { restoreStock } from "./retail-stock.js";
-import { notCovered, openLots, withBuyableQuantity } from "./lot-coverage.js";
+import { buyableUnits, notCovered, openLots, withBuyableQuantity } from "./lot-coverage.js";
 import { openPaymentAttempt, invalidatePaymentAttempt } from "./payment.repository.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
@@ -42,15 +42,20 @@ const lotDetails = { select: { quantity: true, batch: { select: { batchCode: tru
 // Called after reserving product stock in the same serializable transaction, so two checkouts
 // cannot take the same lot quantity. Every unit must come from a lot, or nothing is sold.
 async function allocateRetailLots(tx, product, quantity) {
+    const open = (await openLots(tx, [product.id])).get(product.id);
+    // The quantity is already off the shelf: add it back to judge it by the shared rule.
+    const { stockQuantity } = await tx.product.findUniqueOrThrow({ where: { id: product.id }, select: { stockQuantity: true } });
+    const buyable = buyableUnits(stockQuantity + quantity, open);
+    if (quantity > buyable) throw notCovered(product.name, buyable, product.saleUnit);
     const lots = [];
     let missing = quantity;
-    for (const { batchId, remaining } of (await openLots(tx, [product.id])).get(product.id) ?? []) {
+    for (const { batchId, remaining } of open.lots) {
         const take = Math.min(missing, remaining);
         lots.push({ batchId, quantity: take });
         missing -= take;
-        if (!missing) return lots;
+        if (!missing) break;
     }
-    throw notCovered(product.name, quantity - missing, product.saleUnit);
+    return lots;
 }
 
 function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: { include: { lots: lotDetails } }, fulfillments: fulfillmentWithWorkshop } }); }

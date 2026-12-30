@@ -4,7 +4,7 @@ import { db } from "../database/adapter.js";
 import { recordProductHidden } from "./audit-log.repository.js";
 import { demoWorkshopDomain } from "../data/demo-workshop.js";
 import { tradingWorkshop } from "./artisans.repository.js";
-import { coveredProductIds, withBuyableQuantity } from "./lot-coverage.js";
+import { buyableUnits, coveredProductIds, openLots, withBuyableQuantity } from "./lot-coverage.js";
 
 const publicProducts = {
     isPublished: true,
@@ -150,25 +150,26 @@ export async function createOwnedProduct(userId, data) {
         return tx.product.create({ data: { ...data, artisanId: workshop.id } });
     });
 }
-// The workshop sees how much of its stock has a completed journal (coveredQuantity)
-// and how much of the rest already sits in an open lot (recordingQuantity).
+// The workshop sees how much of its stock is on sale (coveredQuantity), how much is held back
+// in hidden lots (hiddenQuantity) and how much of the rest sits in an open lot (recordingQuantity).
 export async function listOwnedProducts(userId, { skip, take }) {
     const products = await prisma.product.findMany({ where: { artisan: { userId, user: { isActive: true, role: "ARTISAN" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take });
+    const ids = products.map(product => product.id);
     const open = await prisma.productBatch.groupBy({
-        by: ["productId"], where: { productId: { in: products.map(product => product.id) }, orderAssignmentId: null, status: "IN_PROGRESS" },
+        by: ["productId"], where: { productId: { in: ids }, orderAssignmentId: null, status: "IN_PROGRESS", isHidden: false },
         _sum: { totalQuantity: true },
     });
     const recording = new Map(open.map(row => [row.productId, row._sum.totalQuantity]));
-    // Units of a hidden lot show up as "Chưa có lô"; this flag lets the screen say why.
-    const hidden = await prisma.productBatch.findMany({
-        where: { productId: { in: products.map(product => product.id) }, orderAssignmentId: null, status: "COMPLETED", isHidden: true },
-        select: { productId: true }, distinct: ["productId"],
+    const lots = await openLots(prisma, ids);
+    return products.map(product => {
+        const coveredQuantity = buyableUnits(product.stockQuantity, lots.get(product.id));
+        // Hidden units are not "without a lot": the screen must not offer a new lot for them.
+        const hiddenQuantity = Math.min(product.stockQuantity, lots.get(product.id)?.hidden ?? 0);
+        return {
+            ...product, coveredQuantity, hiddenQuantity, hasHiddenLot: hiddenQuantity > 0,
+            recordingQuantity: Math.min(product.stockQuantity - hiddenQuantity - coveredQuantity, recording.get(product.id) ?? 0),
+        };
     });
-    const hasHidden = new Set(hidden.map(row => row.productId));
-    return (await withBuyableQuantity(prisma, products)).map(({ buyableQuantity, ...product }) => ({
-        ...product, coveredQuantity: buyableQuantity, hasHiddenLot: hasHidden.has(product.id),
-        recordingQuantity: Math.min(product.stockQuantity - buyableQuantity, recording.get(product.id) ?? 0),
-    }));
 }
 export async function replaceOwnedProduct(userId, id, { expectedStockQuantity, expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {
