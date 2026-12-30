@@ -321,8 +321,8 @@ function mountProductFilteredWorkshopPicker(
     const chosenTitle = customMode ? "" : rawValue.trim();
     options.replaceChildren();
     notes.clear();
+    // Before a product is chosen, keep the workshop the buyer arrived with; the product filter below may still drop it.
     if (!customMode && !chosenTitle) {
-      selected.clear();
       const hint = document.createElement("p");
       hint.className = "field-hint";
       hint.textContent = "Hãy chọn sản phẩm cần đặt ở trên để xem các xưởng đang bán mặt hàng này.";
