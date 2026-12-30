@@ -108,6 +108,13 @@ export function describeBidPricing({ proposedPrice, targetQuantity, maxQuantity 
   return text;
 }
 
+/** A new bid starts from "all of it, from today"; a stored bid shows only what it holds. */
+export function bidTermDefaults(quote, bid) {
+  return bid
+    ? { maxQuantity: bid.maxQuantity ?? "", earliestStartDate: bid.earliestStartDate?.slice(0, 10) ?? "" }
+    : { maxQuantity: quote.targetQuantity, earliestStartDate: vietnamToday() };
+}
+
 function appendCutoff(panel, quote) {
   if (quote.bidDeadline) panel.append(paragraph("Hạn nhận báo giá · " + formatUtcDateVN(quote.bidDeadline)));
   if (["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status) && biddingClosed(quote)) {
@@ -187,9 +194,10 @@ export async function artisanBidView(root, tools) {
   const startDate = bidForm.elements.namedItem("earliestStartDate");
   startDate.min = vietnamToday();
   startDate.dataset.minMessage = bidStartDateError;
+  const terms = bidTermDefaults(quote, bid);
+  capacity.value = terms.maxQuantity;
+  startDate.value = terms.earliestStartDate;
   if (bid) {
-    capacity.value = bid.maxQuantity ?? "";
-    startDate.value = bid.earliestStartDate?.slice(0, 10) ?? "";
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
     bidForm.elements.namedItem("note").value = bid.note || "";

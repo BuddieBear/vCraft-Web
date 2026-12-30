@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { allocationPreview, mountPageList, progressStatus, quoteProgress } from "../src/pages/wholesale/view.js";
+import { bidTermDefaults } from "../src/pages/wholesale/artisan.js";
+import { vietnamToday } from "../src/data/input-values.js";
 
 test("keyboard paging keeps focus on a pager button that still works", async t => {
   const document = { body: {}, activeElement: null };
@@ -179,4 +181,13 @@ test("allocation preview enforces workshop maxQuantity individually and in combi
     { bidId: "b", quantity: 2000 },
   ]), true);
   assert.match(output.textContent, /204\.000\.000/);
+});
+
+test("a new bid is prefilled with the requested quantity from today; a stored bid keeps its own terms", () => {
+  const quote = { targetQuantity: 40 };
+  assert.deepEqual(bidTermDefaults(quote, undefined), { maxQuantity: 40, earliestStartDate: vietnamToday() });
+  assert.deepEqual(bidTermDefaults(quote, { maxQuantity: 25, earliestStartDate: "2099-01-05T00:00:00.000Z" }),
+    { maxQuantity: 25, earliestStartDate: "2099-01-05" });
+  assert.deepEqual(bidTermDefaults(quote, { maxQuantity: null, earliestStartDate: null }),
+    { maxQuantity: "", earliestStartDate: "" });
 });
