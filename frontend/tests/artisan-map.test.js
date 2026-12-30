@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterMapWorkshops, formatCoordinates, isAreaPin, mapDirections, mapLocationNote, mountArtisanMap, pinFlags, pinOffset, revealWorkshopMatches, villageAreaPoint, workshopPoint, workshopSummary } from "../src/pages/artisan-map.page.js";
+import { filterMapWorkshops, formatCoordinates, isAreaPin, mapDirections, mapLocationNote, mountArtisanMap, pinFlags, pinGroups, pinOffset, revealWorkshopMatches, villageAreaPoint, workshopPoint, workshopSummary } from "../src/pages/artisan-map.page.js";
 import { NHA_XA_VILLAGE_POINT } from "../../backend/src/data/village-area.js";
 
 test("shared coordinates have distinct numbered targets without moving the geographic point", () => {
@@ -247,4 +247,11 @@ test("storefront workshop list follows every page including an exact multiple", 
     assert.deepEqual(await loadRegisteredWorkshops(undefined, fetchPage), rows);
     assert.equal(calls, Math.ceil(total / 100));
   }
+});
+
+test("a phone-width map collapses a large shared ring into one pin so it cannot cover its neighbours", () => {
+  const twelve = Array.from({ length: 12 }, (_, index) => index);
+  assert.equal(pinGroups(twelve, 343).length, 1);
+  assert.equal(pinGroups(twelve, 969).length, 12);
+  assert.equal(pinGroups(twelve.slice(0, 5), 343).length, 5);
 });

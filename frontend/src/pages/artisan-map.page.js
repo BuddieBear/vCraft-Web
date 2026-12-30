@@ -144,10 +144,10 @@ export function mapLocationNote(workshop) {
   return { text: "Vị trí khu vực làng Nha Xá, chưa có tọa độ riêng.", links };
 }
 
-// ponytail: up to 16 shared pins spread into one ring; a bigger group would leave a phone screen, so it becomes one "N×" pin.
-const maxSpreadPins = 16;
-function pinGroups(entries) {
-  return entries.length > maxSpreadPins ? [entries] : entries.map(entry => [entry]);
+// ponytail: shared pins spread into one ring up to 16, or 8 on a phone-width map where a bigger ring covers
+// the neighbouring pins; above that they become one "N×" pin. Collision layout would be the upgrade.
+export function pinGroups(entries, mapWidth) {
+  return entries.length > (mapWidth && mapWidth <= 480 ? 8 : 16) ? [entries] : entries.map(entry => [entry]);
 }
 
 /** Pin appearance for a group of workshops sharing a point; both map engines use it. */
@@ -511,7 +511,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     }
     workshopPoints = [...points.values()].map(({ point }) => point);
     spreadRadius = Math.max(0, ...[...points.values()]
-      .map(({ entries }) => Math.hypot(...pinOffset(0, pinGroups(entries).length))));
+      .map(({ entries }) => Math.hypot(...pinOffset(0, pinGroups(entries, mapNode.clientWidth).length))));
     allPins.disabled = !workshopPoints.length;
     if (glAdapter) {
       glAdapter.clearWorkshopMarkers();
@@ -520,7 +520,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         showVillage();
       }
       for (const { point, entries } of points.values()) {
-        const groups = pinGroups(entries);
+        const groups = pinGroups(entries, mapNode.clientWidth);
         groups.forEach((group, index) => {
           const popup = document.createElement("div");
           popup.className = "map-popup";
@@ -572,7 +572,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
         showVillage();
       }
       for (const { point, entries } of points.values()) {
-        const groups = pinGroups(entries);
+        const groups = pinGroups(entries, mapNode.clientWidth);
         groups.forEach((group, index) => {
           const popup = document.createElement("div");
           popup.className = "map-popup";
