@@ -195,6 +195,10 @@ svg { flex: 0 0 auto; }
   .nav-links a { font-size: .86rem; }
   #header .nav-links a:focus-visible { outline-offset: -2px; }
 }
+/* The artisan's longer nav runs into the brand note just above the compact breakpoint. */
+@media (min-width: 1361px) and (max-width: 1439px) {
+  #header[data-role="ARTISAN"] .brand-note { display: none; }
+}
 @media (min-width: 931px) {
   #header[data-role="ADMIN"] #nav :is([data-trade], [data-role-nav], [data-administration-nav], [data-news-nav]),
   #header[data-role="ARTISAN"] #nav :is([data-trade], [data-role-nav]) {
