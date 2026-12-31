@@ -20,6 +20,11 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
     const buyers = [];
     const fixtures = [];
     let suspendedWorkshop;
+    const fakeBank = {
+        BANK_TRANSFER_BANK_BIN: "970436", BANK_TRANSFER_ACCOUNT_NUMBER: "0000000000", BANK_TRANSFER_ACCOUNT_NAME: "TAI KHOAN THU",
+    };
+    // Empty, not deleted: the repo .env must not decide whether the first attempt is rejected.
+    for (const key of Object.keys(fakeBank)) process.env[key] = "";
 
     async function call(path, { token, body, method = body === undefined ? "GET" : "POST" } = {}) {
         const headers = token ? { Authorization: "Bearer " + token } : {};
@@ -132,6 +137,20 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         for (const method of ["VNPAY", "MOMO"]) {
             expectStatus(await checkout(buyer1, [checked(a, 2), checked(b)], method), 422, "PAYMENT_METHOD_UNAVAILABLE");
         }
+        // Without a beneficiary there is nothing to transfer to: reject before any order, stock or cart change.
+        // lotBuyer has an empty cart and spare checkout quota (buyer1 uses all 12 of its limit below).
+        expectStatus(await set(lotBuyer, a, 2), 200);
+        const untouched = async () => [
+            await prisma.retailOrder.count({ where: { buyer: { email: "retail-qa19-" + suffix + "-lots@example.test" } } }),
+            await stock(a), expectStatus(await cart(lotBuyer), 200).map(({ quantity }) => quantity),
+        ];
+        const untouchedBefore = await untouched();
+        const unavailable = await checkout(lotBuyer, [checked(a, 2)], "BANK_TRANSFER");
+        expectStatus(unavailable, 422, "PAYMENT_METHOD_UNAVAILABLE");
+        assert.doesNotMatch(unavailable.json.error.message, /hoặc chuyển khoản/);
+        assert.deepEqual(await untouched(), untouchedBefore);
+        expectStatus(await set(lotBuyer, a, 0), 200);
+        Object.assign(process.env, fakeBank);
         const previousStock = await stock(a);
         await prisma.product.update({ where: { id: a.id }, data: { saleUnit: "BOX" } });
         expectStatus(await checkout(buyer1, [checked(a, 2), checked(b)]), 409, "CART_CHANGED");
@@ -141,6 +160,7 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         assertPrivate(placed);
         const transfer = expectStatus(placed, 201);
         assert.equal(transfer.paymentMethod, "BANK_TRANSFER");
+        assert.equal(transfer.paymentInstructions.accountNumber, fakeBank.BANK_TRANSFER_ACCOUNT_NUMBER);
         assert.equal(transfer.paymentStatus, "UNPAID");
         assert.equal(transfer.status, "PENDING");
         assert.equal(transfer.totalAmount, "404.6");

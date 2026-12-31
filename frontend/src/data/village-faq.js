@@ -25,7 +25,7 @@ export const faqItems = Object.freeze([
     category: "retail",
     question: "Đơn mua lẻ thanh toán như thế nào?",
     answer:
-      "Bạn có thể thanh toán khi nhận hàng hoặc chuyển khoản. Sau khi giao hàng thành công và xác nhận thu tiền, bạn có thể theo dõi trạng thái từng kiện hàng và gửi đánh giá xác minh ngay trong ngăn kéo giỏ hàng.",
+      "Bạn có thể thanh toán khi nhận hàng, hoặc chọn phương thức khác nếu có ở bước đặt hàng. Sau khi giao hàng thành công và xác nhận thu tiền, bạn có thể theo dõi trạng thái từng kiện hàng và gửi đánh giá xác minh ngay trong ngăn kéo giỏ hàng.",
     linkLabel: "Mở danh mục sản phẩm",
     linkHref: `${sitePaths.catalog}?mua=1`,
   },

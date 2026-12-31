@@ -2,6 +2,7 @@ import { checkoutOrder, findBuyerOrder, listArtisanOrdersWithCounts, listAdminOr
 import { ApiError } from "../middlewares/api-error.js";
 import { normalizeVietnamesePhone, shippingAddressMin, validRecipientPhone } from "../../../frontend/src/data/input-values.js";
 import { retailPaymentMethods } from "../../../frontend/src/data/payment-labels.js";
+import { bankTransferConfigured } from "../config/bank-transfer.js";
 import { onlinePaymentsEnabled, vnpayPaymentsEnabled } from "../config/payment.js";
 import { buildBankTransferSnapshot, presentBankTransferInstructions } from "./vietqr.service.js";
 import { buildVnpayPaymentUrl } from "./vnpay.service.js";
@@ -93,8 +94,9 @@ export async function checkout({ userId, recipientName, recipientPhone, shipping
     if (shippingAddress.trim().length < shippingAddressMin) throw new Error("Invalid shippingAddress");
     if (shippingNote != null && (typeof shippingNote !== "string" || shippingNote.length > 2000)) throw new Error("Invalid shippingNote");
     if (!["COD", "BANK_TRANSFER", "VNPAY", "MOMO"].includes(paymentMethod)) throw new Error("Invalid paymentMethod");
-    if (!retailPaymentMethods.includes(paymentMethod) && !(paymentMethod === "VNPAY" && onlinePaymentsEnabled())) {
-        throw new ApiError(422, "PAYMENT_METHOD_UNAVAILABLE", "Hiện chỉ hỗ trợ thanh toán khi nhận hàng (COD) hoặc chuyển khoản ngân hàng.");
+    if ((paymentMethod === "BANK_TRANSFER" && !bankTransferConfigured())
+        || (!retailPaymentMethods.includes(paymentMethod) && !(paymentMethod === "VNPAY" && onlinePaymentsEnabled()))) {
+        throw new ApiError(422, "PAYMENT_METHOD_UNAVAILABLE", "Phương thức thanh toán này hiện chưa khả dụng. Hãy chọn thanh toán khi nhận hàng (COD).");
     }
     if (requireConfirmation && !confirmedItems) throw new ApiError(409, "CART_CHANGED", "Hãy tải giỏ và xác nhận giá trước khi đặt hàng.");
 

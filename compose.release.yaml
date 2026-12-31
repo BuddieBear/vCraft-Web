@@ -53,6 +53,13 @@ services:
       TRUST_PROXY: "1"
       PUBLIC_APP_URL: ${SITE_URL}
       QR_BASE_URL: ${SITE_URL}/trace
+      # VNPay stays off until .env.release fills these (docs/vps.md section 5). Bank transfer is not used here.
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-off}
+      VNP_TMN_CODE: ${VNP_TMN_CODE:-}
+      VNP_HASH_SECRET: ${VNP_HASH_SECRET:-}
+      VNP_URL: ${VNP_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
+      VNP_RETURN_URL: ${SITE_URL}/thanh-toan
+      VNP_IPN_URL: ${SITE_URL}/api/payments/vnpay/ipn
     ports:
       - "127.0.0.1:5000:5000"
     volumes:

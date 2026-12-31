@@ -25,7 +25,14 @@ import {
 } from "../data/guest-cart.js";
 
 const browseProducts = { label: "Khám phá sản phẩm đang bán", href: sitePaths.catalog + "?mua=1", primary: true };
-function syncPayment(form, { selectedCount = 0, totalCount = 0 } = {}) {
+function syncPayment(form, { selectedCount = 0, totalCount = 0, enabled = {} } = {}) {
+  // Applied here, not in the template: a redraw reuses the existing form.
+  for (const value of ["BANK_TRANSFER", "VNPAY"]) {
+    const input = form.querySelector(`input[value="${value}"]`);
+    if (!input) continue;
+    input.disabled = input.closest("label").hidden = !enabled[value];
+    if (input.disabled && input.checked) form.querySelector('input[value="COD"]').checked = true;
+  }
   const method = form.elements.namedItem("paymentMethod")?.value || "COD";
   const transferNote = form.querySelector(".checkout-payment-note");
   if (transferNote) transferNote.hidden = method !== "BANK_TRANSFER";
@@ -66,17 +73,20 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
   let merge = null;
   let ordersController = null;
   let ordersExpanded = false;
-  let vnpayEnabled = false;
+  const enabledPayments = { BANK_TRANSFER: false, VNPAY: false };
   let lastCheckoutResult = null;
 
   async function loadPaymentCapabilities() {
     try {
       const res = await request("/payments/capabilities");
-      vnpayEnabled = res?.data?.vnpay?.enabled === true;
+      enabledPayments.BANK_TRANSFER = res?.data?.bankTransfer?.enabled === true;
+      enabledPayments.VNPAY = res?.data?.vnpay?.enabled === true;
     } catch {
       // Keep previous capability state while offline or unavailable.
     }
   }
+
+  const paymentState = () => ({ selectedCount: lastSelectedCount, totalCount: lastTotalCount, enabled: enabledPayments });
 
   function syncOrdersToggle() {
     const toggle = dialog.querySelector("[data-orders-toggle]");
@@ -268,9 +278,9 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
           <legend>Phương thức thanh toán</legend>
           <label><input type="radio" name="paymentMethod" value="COD" checked> ${paymentMethodLabel("COD")}</label>
           <label><input type="radio" name="paymentMethod" value="BANK_TRANSFER"> Chuyển khoản ngân hàng (quét mã QR, giao hàng sau khi xác nhận tiền)</label>
-          ${vnpayEnabled ? `<label><input type="radio" name="paymentMethod" value="VNPAY"> ${paymentMethodLabel("VNPAY")}</label>` : ""}
+          <label><input type="radio" name="paymentMethod" value="VNPAY"> ${paymentMethodLabel("VNPAY")}</label>
           <p class="checkout-payment-note" hidden>Sau khi đặt đơn, bạn quét mã VietQR để chuyển khoản theo đúng mã đơn. Xưởng sẽ bắt đầu giao hàng sau khi thanh toán được xác nhận và chức năng chuyển khoản sẽ tự động đóng khi bước vào giao hàng.</p>
-          ${vnpayEnabled ? '<p class="checkout-vnpay-note" hidden>Sau khi tạo đơn, bạn sẽ được chuyển tới cổng VNPay để thanh toán và giữ kho trong thời gian quy định.</p>' : ""}
+          <p class="checkout-vnpay-note" hidden>Sau khi tạo đơn, bạn sẽ được chuyển tới cổng VNPay để thanh toán và giữ kho trong thời gian quy định.</p>
         </fieldset>
         <button class="button button-primary cart-checkout" type="submit">Đặt hàng · ${paymentMethodLabel("COD")}</button>
         <p class="trade-feedback" data-checkout-status role="status" tabindex="-1"></p>
@@ -457,11 +467,11 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       checkout = mountRecipients(dialog, form, account.profile, currentBuyerId);
       form.addEventListener("change", event => {
         if (event.target.name === "paymentMethod") {
-          syncPayment(form, { selectedCount: lastSelectedCount, totalCount: lastTotalCount });
+          syncPayment(form, paymentState());
         }
       });
     }
-    syncPayment(checkout.form, { selectedCount: lastSelectedCount, totalCount: lastTotalCount });
+    syncPayment(checkout.form, paymentState());
     checkout.form.querySelector('[type="submit"]').disabled = selectedCount === 0 || selectedBlocked.length > 0;
   }
 
@@ -830,10 +840,13 @@ export function mountCart(dialog, updateBadge, notify, account, trigger) {
       buyerId = nextId;
     }
     const owner = account.profile;
-    refresh().then(() => {
+    refresh().then(async () => {
       if (owner !== account.profile) return;
       const url = new URL(location.href);
       if (isBuyer() && url.searchParams.get("openCart") === "1") {
+        // Returning from sign-in renders the form without going through open().
+        await loadPaymentCapabilities();
+        if (owner !== account.profile) return;
         url.searchParams.delete("openCart");
         history.replaceState(history.state, "", url.pathname + (url.search || "") + (url.hash || ""));
         render();
