@@ -168,6 +168,8 @@ Các tài khoản mẫu dùng chung mật khẩu này. Đổi mật khẩu tài 
 
 Trong cấu hình Cloudflare Tunnel, thêm public hostname `www.vcraftgroup4.dpdns.org` (trùng host trong `SITE_URL`) với service `http://127.0.0.1:5000`. `cloudflared` phải là proxy duy nhất trước app (`TRUST_PROXY=1`). Không bật Managed Transform **Remove visitor IP headers** (mọi khách sẽ bị tính chung một IP); tắt Rocket Loader và Email Address Obfuscation như [hướng dẫn triển khai](deploy.md#3-phương-án-a--chạy-trên-máy-cá-nhân--cloudflare-tunnel-cloudflared).
 
+Nếu máy chủ dùng Nginx có sẵn thay cho `cloudflared`: chuyển tiếp HTTPS tới `http://127.0.0.1:5000`, giữ nguyên đường dẫn và query string, đặt `proxy_set_header X-Forwarded-For $remote_addr`, `client_max_body_size 21m`, `proxy_buffering off` và `proxy_read_timeout 3600s`. Vẫn chỉ có một proxy trước app.
+
 ### Bật VNPay sandbox
 
 `compose.release.yaml` và image trên VPS phải từ phiên bản có mục này (xem khối cập nhật bên dưới). Trong `.env.release`, đặt `PAYMENT_PROVIDER=vnpay` và điền `VNP_TMN_CODE`, `VNP_HASH_SECRET`; tệp tạo từ trước chưa có ba dòng này thì chép thêm từ [.env.release.example](../.env.release.example). Giá trị có ký tự `$` phải đặt trong nháy đơn. Giữ kín `VNP_HASH_SECRET`: không commit, không gửi qua chat, không chia sẻ kết quả `docker compose config`.
