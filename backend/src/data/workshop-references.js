@@ -6,7 +6,8 @@ export const workshopReferences = [
         isOpenForVisitors: false,
         visitorStatusUnknown: true,
         location: {
-            address: "Làng nghề dệt lụa Nha Xá, phường Duy Tân, tỉnh Ninh Bình",
+            address: "Số nhà 126, tổ dân phố Nha Xá, phường Duy Tân, tỉnh Ninh Bình",
+            zone: "Tổ dân phố Nha Xá · trung tâm làng nghề",
             phone: "0983348620",
             source: "https://www.globuya.com/VN/Ha-Nam/2199119637039287/L%E1%BB%A5a-t%C6%A1-t%E1%BA%B1m-Mon-Silk",
         },
@@ -21,6 +22,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Làng nghề dệt lụa Nha Xá, phường Duy Tân, tỉnh Ninh Bình",
+            zone: "Làng nghề Nha Xá · ven sông Hồng (chân cầu Yên Lệnh)",
             source: "https://www.globuya.com/VN/Ha-Nam/713058558547019/H%E1%BB%93ng-%C4%90%E1%BB%A9c-Silk---Tinh-Hoa-L%E1%BB%A5a-t%C6%A1-t%E1%BA%B1m",
         },
         knownProducts: ["Vải lụa tơ tằm", "Khăn lụa", "Chăn ga gối lụa", "Váy và phụ kiện lụa"],
@@ -34,6 +36,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Làng Nha Xá, phường Duy Tân, tỉnh Ninh Bình (xã Mộc Hoàn, Hà Nam cũ)",
+            zone: "Làng Nha Xá · khu vực xã Mộc Nam cũ",
             phone: "0877235588",
             source: "https://ngocany.vnsite.vn/gioi-thieu/",
         },
@@ -49,6 +52,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Làng Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Làng nghề Nha Xá · ven sông Hồng",
             source: "https://cdn.congthuong.vn/stores/newspaper_data/2023/122023/25/11/ban-tin-khuyen-cong-so-11-inpdf20231225112033.pdf#page=19",
         },
         knownProducts: ["Vải lụa dệt"],
@@ -62,6 +66,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Số 16, ngõ 37, tổ dân phố Nha Xá, phường Duy Tân, tỉnh Ninh Bình (địa chỉ đăng ký)",
+            zone: "Ngõ 37, tổ dân phố Nha Xá · trung tâm làng nghề",
             phone: "0899806685",
             source: "https://tracuumst.com/0700917232-cong-ty-tnhh-san-xuat-va-thuong-mai-ngoc-tam-silk",
         },
@@ -77,6 +82,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Ngã tư làng Nha Xá, phường Duy Tân, tỉnh Ninh Bình",
+            zone: "Khu vực Ngã tư làng Nha Xá",
             source: "https://www.globuya.com/VN/Ha-Nam/102351005246272/Ho%E1%BA%A1t-H%C3%A0-Silk---L%E1%BB%A5a-t%C6%A1-t%E1%BA%B1m-cao-c%E1%BA%A5p",
         },
         knownProducts: ["Vải gấm hoa", "Vải lụa tơ tằm", "Vải đũi", "Khăn lụa"],
@@ -91,6 +97,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Khu vực làng Nha Xá, phường Duy Tân, tỉnh Ninh Bình (chưa xác nhận địa chỉ riêng của cơ sở)",
+            zone: "Khu vực làng lụa Nha Xá · chân cầu Yên Lệnh",
             source: "https://newasiatours.com/nha-xa-silk-village.html",
         },
         products: [],
@@ -103,6 +110,7 @@ export const workshopReferences = [
         visitorStatusUnknown: true,
         location: {
             address: "Làng Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Làng nghề Nha Xá · khu dân cư truyền thống",
             source: "https://baotintuc.vn/nha-xa-hon-que-gui-trong-tung-vat-lua-post1400354.html",
         },
         knownProducts: ["Vải lụa cung ứng cho xưởng may áo dài, khăn và trang phục truyền thống"],
@@ -128,6 +136,7 @@ export const workshopReferences = [
         description: "Vải lụa hoa, satin đổi sắc, khăn nhuộm tự nhiên và áo dài may sẵn.",
         location: {
             address: "Ngã tư Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Khu vực Ngã tư Nha Xá",
             phone: "0943549019",
             email: "luanhaxa.vn@gmail.com",
             source: "https://nhaxasilk.com/lien-he",
@@ -180,6 +189,7 @@ export const workshopReferences = [
         description: "Vải lụa hoa sen, bồ công anh, chấm bi, cùng khăn lụa và khăn đũi.",
         location: {
             address: "Số 9 đường Mương Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Đường Mương Nha Xá · gần Đền Lảnh Giang",
             latitude: 20.6658388,
             longitude: 106.0174378,
             coordinatePrecision: "address",
@@ -256,6 +266,7 @@ export const workshopReferences = [
         description: "Vải satin và lụa dệt họa tiết của cơ sở Lê Thanh Sơn.",
         location: {
             address: "Làng Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Tổ dân phố Nha Xá · trung tâm làng nghề",
             latitude: 20.663089,
             longitude: 106.015528,
             coordinatePrecision: "area",
@@ -288,6 +299,7 @@ export const workshopReferences = [
         description: "Cơ sở gia đình dệt, nhuộm lụa và làm phụ kiện từ lụa tại Nha Xá.",
         location: {
             address: "Làng Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Làng nghề Nha Xá · ven sông Hồng",
             source: "https://web.archive.org/web/20260611013210/https://nongthon.vietnamtourism.gov.vn/ha-nam-nang-tam-san-pham-lua-to-tam-nha-xa/",
         },
         products: [
@@ -314,6 +326,7 @@ export const workshopReferences = [
         description: "Khăn thêu tay và các dòng sản phẩm được ghi nhận trong bài giới thiệu về hợp tác xã.",
         location: {
             address: "Làng Nha Xá, phường Duy Tân, Ninh Bình",
+            zone: "Tổ dân phố Nha Xá · khu trung tâm làng nghề",
             latitude: 20.663089,
             longitude: 106.015528,
             coordinatePrecision: "area",

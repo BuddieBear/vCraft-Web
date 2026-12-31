@@ -53,7 +53,10 @@ function urlPaths(value) {
         const filename = path.slice("/uploads/".length);
         try {
             safeRelative(filename);
-            return [imageFilename.test(filename.toLowerCase()) ? filename.toLowerCase() : filename];
+            const normalized = filename.toLowerCase();
+            if (imageFilename.test(normalized)) return [normalized];
+            if (normalized.startsWith("thumbs/") && imageFilename.test(normalized.slice(7))) return [normalized];
+            return [filename];
         } catch {
             return null;
         }

@@ -16,17 +16,52 @@ export const quoteFilterStatuses = ["ALL", ...openQuoteStates, "BUYER_ACCEPTED",
 export const hasQuoteJournal = status => quoteSteps.indexOf(status) >= quoteSteps.indexOf("BUYER_ACCEPTED");
 
 export function quoteProgress(status) {
-  if (status === "CANCELLED") return statusPill(status);
+  if (status === "CANCELLED" || status === "EXPIRED") {
+    const expired = status === "EXPIRED";
+    const box = document.createElement("div");
+    box.className = expired ? "retail-order-stepper is-cancelled is-expired" : "retail-order-stepper is-cancelled";
+    box.setAttribute("role", "status");
+    box.setAttribute("aria-label", "Tiến độ đặt sỉ");
+
+    const node = document.createElement("span");
+    node.className = "retail-step-node is-cancelled";
+    node.setAttribute("aria-hidden", "true");
+    node.textContent = expired ? "!" : "✕";
+
+    const copy = document.createElement("div");
+    copy.className = "retail-step-cancel-copy";
+
+    const label = document.createElement("strong");
+    label.className = "retail-step-label";
+    label.textContent = expired ? "Yêu cầu đặt sỉ đã quá hạn" : "Yêu cầu đặt sỉ đã hủy";
+
+    const sub = document.createElement("span");
+    sub.className = "retail-step-sub";
+    sub.textContent = expired
+      ? "Đã quá ngày cần hàng khi chưa chốt phương án"
+      : "Đơn đặt sỉ không còn hiệu lực xử lý";
+
+    copy.append(label);
+    copy.append(sub);
+    box.append(node);
+    box.append(copy);
+    return box;
+  }
   const steps = status === "PENDING_DISPATCH" ? [status, ...quoteSteps.slice(1)] : quoteSteps;
   const current = steps.indexOf(status);
   if (current < 0) return statusPill(status);
   const list = document.createElement("ol");
   list.className = "quote-progress";
   list.setAttribute("aria-label", "Tiến độ đặt sỉ");
+  list.dataset.stepCount = String(steps.length);
   for (const [index, step] of steps.entries()) {
     const item = document.createElement("li");
+    const isCompleted = index < current || (status === "DELIVERED" && index === current);
     item.textContent = wholesaleStatusLabel(step);
-    if (index < current) item.dataset.completed = "";
+    item.dataset.stepKey = step;
+    item.dataset.stepSymbol = isCompleted ? "✓" : String(index + 1);
+    if (isCompleted) item.dataset.completed = "";
+    if (index < steps.length - 1 && index < current) item.dataset.nextLine = "done";
     if (index === current) item.setAttribute("aria-current", "step");
     list.append(item);
   }
@@ -134,6 +169,14 @@ export function allocationPreview(output, quote, bids, allocations) {
       return false;
     }
   }
+  const selectedBids = allocations.map(item => bids.find(entry => entry.id === item.bidId)).filter(Boolean);
+  if (selectedBids.length && selectedBids.every(bid => bid.maxQuantity != null)) {
+    const totalCap = selectedBids.reduce((sum, bid) => sum + BigInt(bid.maxQuantity), 0n);
+    if (totalCap < BigInt(quote.targetQuantity)) {
+      output.textContent = `Tổng năng lực tối đa của các xưởng đã chọn (${totalCap}) chưa đủ ${quote.targetQuantity} sản phẩm.`;
+      return false;
+    }
+  }
   const remaining = quote.targetQuantity - allocations.reduce((sum, item) => sum + item.quantity, 0);
   if (remaining) {
     output.textContent = `Đang ${remaining > 0 ? "thiếu" : "thừa"} ${Math.abs(remaining)} sản phẩm so với tổng ${quote.targetQuantity}.`;
@@ -147,6 +190,160 @@ export function allocationPreview(output, quote, bids, allocations) {
   if (zeroPrice) output.textContent += " · Có phần hàng dưới 0,01 ₫.";
   if (overBudget) output.textContent += " · Vượt ngân sách tối đa.";
   return !zeroPrice && !overBudget;
+}
+
+export function summarizeBidHighlights(bids = []) {
+  const eligible = bids.filter(bid => bid && bid.status !== "WITHDRAWN" && bid.available !== false);
+  const empty = { bestPriceIds: new Set(), fastestIds: new Set(), lowestPrice: null, fastestDays: null, count: eligible.length };
+  if (eligible.length < 2) return empty;
+  const parsed = eligible.map(bid => ({
+    id: bid.id,
+    price: moneyCents(bid.proposedPrice),
+    days: Number(bid.proposedCompletionDays),
+  }));
+  let minPrice = parsed[0].price;
+  let maxPrice = parsed[0].price;
+  let minDays = parsed[0].days;
+  let maxDays = parsed[0].days;
+  for (const item of parsed) {
+    if (item.price < minPrice) minPrice = item.price;
+    if (item.price > maxPrice) maxPrice = item.price;
+    if (Number.isFinite(item.days)) {
+      if (!Number.isFinite(minDays) || item.days < minDays) minDays = item.days;
+      if (!Number.isFinite(maxDays) || item.days > maxDays) maxDays = item.days;
+    }
+  }
+  const bestPriceIds = new Set();
+  const fastestIds = new Set();
+  if (minPrice < maxPrice) {
+    for (const item of parsed) {
+      if (item.price === minPrice) bestPriceIds.add(item.id);
+    }
+  }
+  if (Number.isFinite(minDays) && Number.isFinite(maxDays) && minDays < maxDays) {
+    for (const item of parsed) {
+      if (item.days === minDays) fastestIds.add(item.id);
+    }
+  }
+  return {
+    bestPriceIds,
+    fastestIds,
+    lowestPrice: decimalFromCents(minPrice),
+    fastestDays: Number.isFinite(minDays) ? minDays : null,
+    count: eligible.length,
+  };
+}
+
+export function renderBidBadges(bid, highlights) {
+  if (!bid || !highlights) return null;
+  const bestPrice = highlights.bestPriceIds?.has(bid.id);
+  const fastest = highlights.fastestIds?.has(bid.id);
+  if (!bestPrice && !fastest) return null;
+  const group = document.createElement("span");
+  group.className = "quote-bid-badges";
+  if (bestPrice) {
+    const tag = document.createElement("span");
+    tag.className = "quote-bid-badge is-best-price";
+    tag.textContent = "Giá tốt nhất";
+    group.append(tag);
+  }
+  if (fastest) {
+    const tag = document.createElement("span");
+    tag.className = "quote-bid-badge is-fastest";
+    tag.textContent = "Giao nhanh nhất";
+    group.append(tag);
+  }
+  return group;
+}
+
+export function summarizeAllocationMeter(quote, bids = [], allocations = []) {
+  const target = Number(quote?.targetQuantity) || 0;
+  const valid = allocations.filter(item => Number.isInteger(item?.quantity) && item.quantity > 0);
+  const assigned = valid.reduce((sum, item) => sum + item.quantity, 0);
+  const remaining = target - assigned;
+  const denominator = Math.max(target, assigned, 1);
+  let hasOverCapacity = false;
+  const segments = valid.map(item => {
+    const bid = bids.find(entry => entry.id === item.bidId);
+    const overCapacity = bid?.maxQuantity != null && item.quantity > bid.maxQuantity;
+    if (overCapacity) hasOverCapacity = true;
+    const sharePercent = target > 0 ? Math.round((item.quantity / target) * 100) : 0;
+    const widthPercent = Math.max(2, Math.round((item.quantity / denominator) * 1000) / 10);
+    return {
+      bidId: item.bidId,
+      name: bid ? workshopName(bid) : "Xưởng",
+      quantity: item.quantity,
+      sharePercent,
+      widthPercent,
+      overCapacity,
+    };
+  });
+  const rawPercent = target > 0 ? Math.round((assigned / target) * 100) : 0;
+  const percent = Math.min(100, rawPercent);
+  let state = "partial";
+  if (!valid.length) state = "empty";
+  else if (hasOverCapacity) state = "over-capacity";
+  else if (remaining < 0) state = "excess";
+  else if (remaining === 0) state = "exact";
+  return { target, assigned, remaining, percent, rawPercent, state, segments };
+}
+
+export function createAllocationMeter(label = "Phân bổ số lượng đa xưởng") {
+  const box = document.createElement("div");
+  box.className = "quote-allocation-meter";
+  box.setAttribute("role", "region");
+  box.setAttribute("aria-label", label);
+  const head = document.createElement("div");
+  head.className = "quote-allocation-head";
+  const summary = document.createElement("strong");
+  summary.className = "quote-allocation-summary";
+  const status = document.createElement("span");
+  status.className = "quote-allocation-state";
+  head.append(summary, status);
+  const track = document.createElement("div");
+  track.className = "quote-allocation-track";
+  track.setAttribute("aria-hidden", "true");
+  const legend = document.createElement("ul");
+  legend.className = "quote-allocation-legend";
+  box.append(head, track, legend);
+  return { box, summary, status, track, legend };
+}
+
+export function updateAllocationMeter(meter, quote, bids = [], allocations = []) {
+  if (!meter?.box) return null;
+  const info = summarizeAllocationMeter(quote, bids, allocations);
+  meter.box.dataset.state = info.state;
+  meter.summary.textContent = `Đã phân bổ ${info.assigned} / ${info.target} sản phẩm (${info.rawPercent}%)`;
+  if (info.state === "empty") meter.status.textContent = "Chưa chọn xưởng";
+  else if (info.state === "over-capacity") meter.status.textContent = "Có xưởng vượt năng lực";
+  else if (info.state === "excess") meter.status.textContent = `Vượt ${Math.abs(info.remaining)} sản phẩm`;
+  else if (info.state === "exact") meter.status.textContent = "Đủ số lượng · Sẵn sàng chốt";
+  else meter.status.textContent = `Còn thiếu ${info.remaining} sản phẩm`;
+
+  const bars = [];
+  const legendItems = [];
+  info.segments.forEach((segment, index) => {
+    const tone = String(index % 5);
+    const bar = document.createElement("span");
+    bar.className = segment.overCapacity ? "quote-allocation-seg is-danger" : "quote-allocation-seg";
+    bar.dataset.segTone = tone;
+    if (bar.style) bar.style.width = `${segment.widthPercent}%`;
+    bars.push(bar);
+
+    const item = document.createElement("li");
+    item.dataset.segTone = tone;
+    const dot = document.createElement("span");
+    dot.className = "quote-allocation-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    text.textContent = `${segment.name} · ${segment.quantity} sản phẩm (${segment.sharePercent}%)${segment.overCapacity ? " · Vượt năng lực" : ""}`;
+    item.append(dot, text);
+    legendItems.push(item);
+  });
+  meter.track.replaceChildren(...bars);
+  meter.legend.replaceChildren(...legendItems);
+  meter.legend.hidden = !legendItems.length;
+  return info;
 }
 export const get = async (path, signal) => (await request(path, { auth: true, signal })).data;
 export const write = (path, body, method = "POST") => request(path, { method, body, auth: true });
@@ -162,7 +359,7 @@ function filterButton(label) {
 const cleanQuery = value => String(value ?? "").replaceAll("\0", "").slice(0, 100).trim();
 
 export function mountWholesaleFilterBar(target, {
-  key, statuses, defaultStatus = "ALL", placeholder, showWeave = true, initial, signal, onChange, onInput,
+  key, statuses, defaultStatus = "ALL", placeholder, showWeave = true, compactStatus = false, initial, signal, onChange, onInput,
 }) {
   const bar = document.createElement("div");
   bar.className = "wholesale-filter-bar";
@@ -186,36 +383,59 @@ export function mountWholesaleFilterBar(target, {
   for (const [code, label] of Object.entries(weaveTypes)) weave.append(new Option(label, code));
   if (showWeave) row.append(weave);
   weave.value = showWeave && Object.hasOwn(weaveTypes, initial?.weaveType) ? initial.weaveType : "";
-  const clearButton = filterButton("Xóa bộ lọc");
-  row.append(clearButton);
 
-  const tabs = document.createElement("div");
-  tabs.className = "wholesale-status-tabs";
-  tabs.setAttribute("role", "group");
-  tabs.setAttribute("aria-label", "Lọc theo trạng thái");
   let status = statuses.includes(initial?.status) ? initial.status : defaultStatus;
+  let tabs;
+  let statusSelect;
   const controls = new Map();
-  for (const value of statuses) {
-    const button = filterButton(wholesaleStatusLabel(value));
-    button.className = "wholesale-status-tab";
-    button.dataset.status = value;
-    const count = document.createElement("span");
-    count.className = "tab-count";
-    count.dataset.count = value;
-    count.textContent = "0";
-    button.append(count);
-    button.addEventListener("click", () => {
-      if (value === status) return;
-      status = value;
+  const statusOptions = new Map();
+  if (compactStatus) {
+    statusSelect = document.createElement("select");
+    statusSelect.dataset.wholesaleStatus = "";
+    statusSelect.setAttribute("aria-label", "Lọc theo trạng thái");
+    for (const value of statuses) {
+      const baseLabel = value === "ALL" ? "Tất cả trạng thái" : wholesaleStatusLabel(value);
+      const option = new Option(baseLabel, value);
+      statusSelect.append(option);
+      statusOptions.set(value, { option, baseLabel });
+    }
+    statusSelect.value = status;
+    statusSelect.addEventListener("change", () => {
+      if (statusSelect.value === status) return;
+      status = statusSelect.value;
       change();
     });
-    tabs.append(button);
-    controls.set(value, { button, count });
+    row.append(statusSelect);
+  } else {
+    tabs = document.createElement("div");
+    tabs.className = "wholesale-status-tabs";
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "Lọc theo trạng thái");
+    for (const value of statuses) {
+      const button = filterButton(wholesaleStatusLabel(value));
+      button.className = "wholesale-status-tab";
+      button.dataset.status = value;
+      const count = document.createElement("span");
+      count.className = "tab-count";
+      count.dataset.count = value;
+      count.textContent = "0";
+      button.append(count);
+      button.addEventListener("click", () => {
+        if (value === status) return;
+        status = value;
+        change();
+      });
+      tabs.append(button);
+      controls.set(value, { button, count });
+    }
   }
+  const clearButton = filterButton("Xóa bộ lọc");
+  row.append(clearButton);
 
   const getParams = () => ({ q: cleanQuery(search.value), weaveType: weave.value, status });
   const activeCount = () => Number(Boolean(cleanQuery(search.value))) + Number(Boolean(weave.value)) + Number(status !== defaultStatus);
   function sync() {
+    if (statusSelect) statusSelect.value = status;
     for (const [value, { button }] of controls) button.setAttribute("aria-pressed", String(value === status));
     const count = activeCount();
     clearButton.hidden = count === 0;
@@ -229,12 +449,18 @@ export function mountWholesaleFilterBar(target, {
   function clear() {
     status = defaultStatus;
     search.value = weave.value = "";
+    if (statusSelect) statusSelect.value = defaultStatus;
     search.focus();
     change();
   }
   function resetToAll() {
     status = "ALL";
-    controls.get("ALL")?.button.focus();
+    if (statusSelect) {
+      statusSelect.value = "ALL";
+      statusSelect.focus();
+    } else {
+      controls.get("ALL")?.button.focus();
+    }
     change();
   }
   const searchControl = bindDebouncedSearch(search, {
@@ -247,7 +473,8 @@ export function mountWholesaleFilterBar(target, {
   if (signal?.aborted) searchControl.dispose();
   else signal?.addEventListener("abort", searchControl.dispose, { once: true });
   sync();
-  bar.append(row, tabs);
+  if (tabs) bar.append(row, tabs);
+  else bar.append(row);
   target.append(bar);
 
   return {
@@ -255,6 +482,9 @@ export function mountWholesaleFilterBar(target, {
     cancelSearch: searchControl.cancel,
     updateCounts(counts) {
       for (const [value, { count }] of controls) count.textContent = counts == null ? "—" : String(counts[value] ?? 0);
+      for (const [value, { option, baseLabel }] of statusOptions) {
+        option.textContent = `${baseLabel} (${counts == null ? "—" : counts[value] ?? 0})`;
+      }
     },
   };
 }

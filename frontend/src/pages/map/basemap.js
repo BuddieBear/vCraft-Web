@@ -122,16 +122,15 @@ async function loadDetailedStyle(L, signal) {
   return style;
 }
 
-function rasterBasemap(L, map, message, retry, signal) {
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-  const url = local
-    ? "https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png"
-    : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-  const attribution = local
-    ? '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> ' + osmAttribution
-    : osmAttribution;
-  const maxNativeZoom = local ? 20 : 19;
-  const layer = L.tileLayer(url, { maxZoom: 20, maxNativeZoom, attribution });
+function streetBasemap(L, map, message, retry, signal) {
+  const layer = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    {
+      maxZoom: 20,
+      maxNativeZoom: 19,
+      attribution: "Tiles &copy; Esri &mdash; Source: Esri, TomTom, Garmin, OpenStreetMap contributors",
+    },
+  );
   const tiles = new Map();
   let failed = false;
   let loaded = false;
@@ -148,7 +147,6 @@ function rasterBasemap(L, map, message, retry, signal) {
     if (!active) return;
     failed = loaded = timedOut = false;
     clearTimeout(timer);
-    // Leaflet may never emit load if a single tile remains pending.
     timer = setTimeout(() => {
       timedOut = true;
       report();
@@ -169,13 +167,12 @@ function rasterBasemap(L, map, message, retry, signal) {
   layer.on("tileload", event => record(event, true));
   layer.on("tileunload", event => tiles.delete(event.tile));
   function report() {
-    if (!active) return;
+    if (!active || !map._container) return;
     let hasSuccess = loaded;
     let hasError = failed || (timedOut && !tiles.size);
-    // Leaflet retains tiles outside the viewport and across loading batches.
     if (tiles.size) {
       const view = map.getContainer().getBoundingClientRect();
-      const currentZoom = Math.min(maxNativeZoom, Math.round(map.getZoom()));
+      const currentZoom = Math.min(19, Math.round(map.getZoom()));
       for (const [tile, { ok, zoom }] of tiles) {
         if (zoom !== currentZoom) continue;
         const rect = tile.getBoundingClientRect();
@@ -185,12 +182,16 @@ function rasterBasemap(L, map, message, retry, signal) {
         else hasError = true;
       }
     }
-    retry.textContent = !hasSuccess ? "Thử tải lại" : "Thử tải nền chi tiết";
-    message.textContent = !hasError && hasSuccess
-      ? "Đang dùng bản đồ tiêu chuẩn."
-      : hasSuccess
-      ? "Một phần nền bản đồ chưa tải được."
-      : "Chưa tải được nền bản đồ. Ghim và danh sách xưởng kèm tọa độ vẫn có thể sử dụng.";
+    if (!hasError && hasSuccess) {
+      message.textContent = "Đang dùng bản đồ tiêu chuẩn.";
+      retry.textContent = "Thử tải nền chi tiết";
+    } else if (hasSuccess) {
+      message.textContent = "Một phần nền bản đồ chưa tải được.";
+      retry.textContent = "Thử tải nền chi tiết";
+    } else if (hasError) {
+      message.textContent = "Chưa tải được nền bản đồ. Ghim và danh sách xưởng kèm tọa độ vẫn có thể sử dụng.";
+      retry.textContent = "Thử tải lại";
+    }
   }
   layer.on("load", () => {
     clearTimeout(timer);
@@ -203,12 +204,46 @@ function rasterBasemap(L, map, message, retry, signal) {
   });
   function show() {
     active = true;
-    // Redraw can reuse an unfinished batch without a new loading event.
     begin();
-    if (map.hasLayer(layer)) layer.redraw();
+    if (map.hasLayer?.(layer)) layer.redraw?.();
     else layer.addTo(map);
   }
-  return { show, pause, remove: () => layer.removeFrom(map) };
+  return { show, pause, remove: () => layer.removeFrom?.(map) };
+}
+
+function satelliteBasemap(L, map) {
+  let group = null;
+  function ensureGroup() {
+    if (group) return group;
+    const imagery = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 20,
+        maxNativeZoom: 18,
+        attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+      },
+    );
+    const labels = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 20,
+        maxNativeZoom: 19,
+        attribution: "Labels &copy; Esri",
+      },
+    );
+    group = L.layerGroup ? L.layerGroup([imagery, labels]) : imagery;
+    return group;
+  }
+  return {
+    show() {
+      if (!map._container) return;
+      const layer = ensureGroup();
+      if (!map.hasLayer?.(layer)) layer.addTo(map);
+    },
+    remove() {
+      group?.removeFrom?.(map);
+    },
+  };
 }
 
 function waitForVector(gl, signal) {
@@ -240,53 +275,91 @@ function waitForVector(gl, signal) {
   });
 }
 
-export function addBasemap(L, map, feedback) {
+export function addBasemap(L, map, feedback, { initialMode = "vector" } = {}) {
   const retry = feedback.querySelector("button");
   const message = feedback.querySelector("span");
   const listenerController = new AbortController();
-  const raster = rasterBasemap(L, map, message, retry, listenerController.signal);
-  map.once("unload", () => listenerController.abort());
+  const street = streetBasemap(L, map, message, retry, listenerController.signal);
+  const satellite = satelliteBasemap(L, map);
+  let activeVector = null;
+  let currentMode = initialMode;
   let pending = false;
 
-  function useRaster(vector) {
+  map.once("unload", () => listenerController.abort());
+
+  function clearVector() {
+    if (!activeVector) return;
+    if (!activeVector.getMaplibreMap?.()) activeVector.onRemove = () => activeVector.getContainer()?.remove();
+    activeVector.removeFrom?.(map);
+    activeVector = null;
+  }
+
+  function showStreet(fallbackText) {
     if (!map._container) return;
-    if (vector) {
-      if (!vector.getMaplibreMap()) vector.onRemove = () => vector.getContainer()?.remove();
-      vector.removeFrom(map);
-    }
+    currentMode = "street";
+    satellite.remove();
+    clearVector();
     feedback.hidden = false;
-    message.textContent = "Chưa tải được nền chi tiết. Đang tải bản đồ tiêu chuẩn…";
+    message.textContent = fallbackText || "Đang tải bản đồ tiêu chuẩn…";
     retry.textContent = "Thử tải nền chi tiết";
-    raster.show();
+    street.show();
+  }
+
+  function showSatellite() {
+    if (!map._container) return;
+    currentMode = "satellite";
+    street.pause();
+    street.remove();
+    clearVector();
+    satellite.show();
+    feedback.hidden = false;
+    message.textContent = "Đang xem ảnh vệ tinh (Esri World Imagery + nhãn đường).";
+    retry.textContent = "Thử tải nền chi tiết";
   }
 
   async function tryDetailed() {
     if (pending || !map._container) return;
     pending = true;
-    raster.pause();
+    currentMode = "vector";
+    street.pause();
+    satellite.remove();
     retry.disabled = true;
     message.textContent = "Đang tải nền bản đồ chi tiết…";
     feedback.hidden = false;
     let vector;
     try {
       const style = await loadDetailedStyle(L, listenerController.signal);
-      if (!map._container || listenerController.signal.aborted) return;
+      if (!map._container || listenerController.signal.aborted || currentMode !== "vector") return;
       vector = L.maplibreGL({ style, interactive: false, attributionControl: { customAttribution: detailedAttribution } });
       vector.addTo(map);
       const gl = vector.getMaplibreMap();
       await waitForVector(gl, listenerController.signal);
-      if (!map._container || listenerController.signal.aborted) return;
+      if (!map._container || listenerController.signal.aborted || currentMode !== "vector") {
+        vector.removeFrom?.(map);
+        return;
+      }
+      activeVector = vector;
       function onFailure() {
         gl.off("error", onFailure);
         gl.off("webglcontextlost", onFailure);
-        queueMicrotask(() => { if (!listenerController.signal.aborted && map.hasLayer(vector)) useRaster(vector); });
+        queueMicrotask(() => {
+          if (!listenerController.signal.aborted && map.hasLayer?.(vector)) {
+            showStreet("Chưa tải được nền chi tiết. Đang tải bản đồ tiêu chuẩn…");
+          }
+        });
       }
       gl.once("error", onFailure);
       gl.once("webglcontextlost", onFailure);
-      raster.remove();
+      street.remove();
       feedback.hidden = true;
     } catch {
-      if (!listenerController.signal.aborted && map._container) useRaster(vector);
+      if (!listenerController.signal.aborted && map._container && currentMode === "vector") {
+        if (vector) {
+          if (!vector.getMaplibreMap?.()) vector.onRemove = () => vector.getContainer()?.remove();
+          vector.removeFrom?.(map);
+        }
+        showStreet("Chưa tải được nền chi tiết. Đang tải bản đồ tiêu chuẩn…");
+      }
     } finally {
       pending = false;
       retry.disabled = false;
@@ -294,5 +367,18 @@ export function addBasemap(L, map, feedback) {
   }
 
   retry.addEventListener("click", tryDetailed, { signal: listenerController.signal });
-  tryDetailed();
+  if (map._container) {
+    if (initialMode === "street") showStreet("Đang tải bản đồ đường phố…");
+    else if (initialMode === "satellite") showSatellite();
+    else tryDetailed();
+  }
+
+  return {
+    setMode(mode) {
+      if (mode === "satellite") showSatellite();
+      else if (mode === "vector") tryDetailed();
+      else showStreet("Đang tải bản đồ đường phố…");
+    },
+    getMode: () => currentMode,
+  };
 }

@@ -8,7 +8,13 @@ import { buildVnpayPaymentUrl } from "./vnpay.service.js";
 
 async function presentOrder(order) {
     if (!order || order.paymentMethod !== "BANK_TRANSFER" || !order.paymentInstructions) return order;
-    return { ...order, paymentInstructions: await presentBankTransferInstructions(order) };
+    return {
+        ...order,
+        paymentInstructions: await presentBankTransferInstructions({
+            ...order,
+            totalAmount: order.orderTotalAmount ?? order.totalAmount,
+        }),
+    };
 }
 
 function presentOrders(orders) {
@@ -25,7 +31,7 @@ async function listSalesPage({ page, limit, ...filters }, list, { present = fals
     };
 }
 
-export const listSalesWithCounts = (userId, query) => listSalesPage(query, options => listArtisanOrdersWithCounts(userId, options));
+export const listSalesWithCounts = (userId, query) => listSalesPage(query, options => listArtisanOrdersWithCounts(userId, options), { present: true });
 export const listAdminSalesWithCounts = query => listSalesPage(query, listAdminOrdersWithCounts, { present: true });
 export async function changeOrderStatus(actor, id, status, paymentCollected = false) {
     const result = await transitionOrder(actor, id, status, paymentCollected);
@@ -75,7 +81,7 @@ export async function listOrdersWithCounts(userId, { page = 1, limit = 24, statu
 }
 
 // The caller authenticates the user; this service verifies ownership and current data again.
-export async function checkout({ userId, recipientName, recipientPhone, shippingAddress, shippingNote, paymentMethod = "COD", confirmedItems, requireConfirmation = false, clientIp }) {
+export async function checkout({ userId, recipientName, recipientPhone, shippingAddress, shippingNote, paymentMethod = "COD", confirmedItems, partialSelection = false, requireConfirmation = false, clientIp }) {
     if (typeof userId !== "string" || !userId.trim()) throw new Error("Invalid userId");
     const normalizedPhone = typeof recipientPhone === "string" ? normalizeVietnamesePhone(recipientPhone) : recipientPhone;
     if (typeof normalizedPhone !== "string" || !normalizedPhone.trim() || normalizedPhone.length > 20 || !validRecipientPhone(normalizedPhone)) {
@@ -97,7 +103,10 @@ export async function checkout({ userId, recipientName, recipientPhone, shipping
             userId,
             { recipientName: recipientName.trim(), recipientPhone: normalizedPhone, shippingAddress: shippingAddress.trim(), shippingNote, paymentMethod },
             confirmedItems,
-            paymentMethod === "BANK_TRANSFER" ? { buildTransferSnapshot: buildBankTransferSnapshot } : undefined,
+            {
+                ...(paymentMethod === "BANK_TRANSFER" ? { buildTransferSnapshot: buildBankTransferSnapshot } : {}),
+                partialSelection,
+            },
         );
         if (paymentMethod === "VNPAY" && vnpayPaymentsEnabled() && order?.paymentAttempt?.status === "PENDING") {
             const paymentUrl = buildVnpayPaymentUrl({

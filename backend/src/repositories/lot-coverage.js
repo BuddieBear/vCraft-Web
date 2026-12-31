@@ -1,41 +1,52 @@
 import { ApiError } from "../middlewares/api-error.js";
 import { saleUnitLabel } from "../../../frontend/src/data/display-labels.js";
 
-// The one definition of what a buyer may order: shelf stock that also has a completed
-// standalone production journal. Cart, checkout, product API and the in-stock filter use it.
+// The one definition of what a buyer may order: shelf stock that has a completed standalone
+// production journal the admin has not hidden, minus the units still sitting in hidden lots, so
+// a second lot cannot sell them again. Cart, checkout, product API, the in-stock filter and the
+// workshop's card use it.
 
-// ponytail: reads every completed lot of the requested products (all of them for the
+// ponytail: reads every completed or hidden lot of the requested products (all of them for the
 // in-stock filter); move to a SQL view if lots reach tens of thousands.
+/** Per product: sellable lots oldest first, their units (`covered`) and the units in hidden lots. */
 export async function openLots(client, productIds) {
     const batches = await client.productBatch.findMany({
-        where: { orderAssignmentId: null, status: "COMPLETED", ...(productIds && { productId: { in: productIds } }) },
+        where: {
+            orderAssignmentId: null, ...(productIds && { productId: { in: productIds } }),
+            OR: [{ isHidden: false, status: "COMPLETED" }, { isHidden: true, status: { not: "CANCELLED" } }],
+        },
         orderBy: [{ completedAt: "asc" }, { createdAt: "asc" }, { id: "asc" }],
-        select: { id: true, productId: true, totalQuantity: true },
+        select: { id: true, productId: true, totalQuantity: true, isHidden: true },
     });
-    const lots = new Map();
-    if (!batches.length) return lots;
+    const products = new Map();
+    if (!batches.length) return products;
     const allocations = await client.retailItemLot.groupBy({
         by: ["batchId"], where: { batchId: { in: batches.map(batch => batch.id) } },
         _sum: { quantity: true },
     });
     const used = new Map(allocations.map(row => [row.batchId, row._sum.quantity]));
-    for (const { id, productId, totalQuantity } of batches) {
+    for (const { id, productId, totalQuantity, isHidden } of batches) {
         const remaining = totalQuantity - (used.get(id) ?? 0);
         if (remaining <= 0) continue;
-        if (!lots.has(productId)) lots.set(productId, []);
-        lots.get(productId).push({ batchId: id, remaining });
+        if (!products.has(productId)) products.set(productId, { lots: [], covered: 0, hidden: 0 });
+        const entry = products.get(productId);
+        if (isHidden) entry.hidden += remaining;
+        else {
+            entry.lots.push({ batchId: id, remaining });
+            entry.covered += remaining;
+        }
     }
-    return lots;
+    return products;
 }
 
-/** Adds `buyableQuantity` = min(stock, quantity still covered by completed lots). */
+/** max(0, min(stock - units in hidden lots, units in visible completed lots)). */
+export const buyableUnits = (stock, { covered = 0, hidden = 0 } = {}) => Math.max(0, Math.min(stock - hidden, covered));
+
+/** Adds `buyableQuantity` to each product. */
 export async function withBuyableQuantity(client, products) {
     if (!products.length) return products;
     const lots = await openLots(client, products.map(product => product.id));
-    return products.map(product => ({
-        ...product,
-        buyableQuantity: Math.min(product.stockQuantity, (lots.get(product.id) ?? []).reduce((sum, lot) => sum + lot.remaining, 0)),
-    }));
+    return products.map(product => ({ ...product, buyableQuantity: buyableUnits(product.stockQuantity, lots.get(product.id)) }));
 }
 
 export function notCovered(name, buyable, saleUnit) {
@@ -45,5 +56,7 @@ export function notCovered(name, buyable, saleUnit) {
 }
 
 export async function coveredProductIds(client) {
-    return [...(await openLots(client)).keys()];
+    const lots = await openLots(client);
+    const products = await client.product.findMany({ where: { id: { in: [...lots.keys()] } }, select: { id: true, stockQuantity: true } });
+    return products.filter(product => buyableUnits(product.stockQuantity, lots.get(product.id)) > 0).map(product => product.id);
 }

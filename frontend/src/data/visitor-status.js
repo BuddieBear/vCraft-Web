@@ -15,7 +15,7 @@ export function visitorBadgeState(workshop) {
 export function visitSchedule(workshop) {
   if (!acceptsVisitors(workshop)) return "";
   const hours = workshop.openingHours?.trim();
-  return hours ? "Giờ tham quan: " + hours : "Chưa công bố lịch tham quan";
+  return hours ? "Giờ tham quan: " + hours : "";
 }
 
 export function visitorText(workshop) {

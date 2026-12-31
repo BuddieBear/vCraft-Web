@@ -20,6 +20,7 @@ class Element extends EventTarget {
     return this.found.get(selector);
   }
   setAttribute() {}
+  insertAdjacentHTML() {}
   matches() { return false; }
   remove() {}
 }
@@ -54,7 +55,7 @@ test("#75: the verified workshop directory lists each workshop with its visitor 
   renderArtisans(container);
   await new Promise(resolve => setTimeout(resolve, 20));
 
-  const directory = container.querySelector(".workshop-directory");
+  const directory = container.querySelector(".workshop-directory-container");
   const text = textOf(directory);
   assert.match(text, /Xưởng Kiểm Thử/);
   assert.match(text, /Có nhận khách · Giờ tham quan: 08:00–17:00/);

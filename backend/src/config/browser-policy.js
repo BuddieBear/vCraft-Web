@@ -9,7 +9,7 @@ const policy = [
     "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' data: blob: https: http:",
-    "connect-src 'self' https://tiles.openfreemap.org",
+    "connect-src 'self' https://tiles.openfreemap.org https://server.arcgisonline.com",
     "worker-src 'self' blob:",
 ].join("; ");
 

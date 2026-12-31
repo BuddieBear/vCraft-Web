@@ -486,6 +486,12 @@ test("admin sees batch progress and can log follow-up for a suspended assigned w
         batchCode, status, totalQuantity, logs: _count?.logs,
     })), [{ batchCode: batch.batchCode, status: "IN_PROGRESS", totalQuantity: 5, logs: 1 }]);
 
+    // Hiding a lot is a publication decision: what the workshop produced still counts.
+    await prisma.productBatch.update({ where: { id: batch.id }, data: { status: "COMPLETED", isHidden: true } });
+    const [progress] = await request(artisan, "GET", `${wholesale}/assignments`);
+    assert.deepEqual([progress.batchedQuantity, progress.completedQuantity], [5, 5]);
+    await prisma.productBatch.update({ where: { id: batch.id }, data: { status: "IN_PROGRESS", isHidden: false } });
+
     const body = { action: "FOLLOW_UP", reason: `  ${reason}  `, expectedVersion: detail.revision };
     await request(admin, "POST", interventionPath(id), { ...body, action: "PROPOSE" }, 409);
     const before = await Promise.all([notificationCount(buyer), notificationCount(artisan)]);
@@ -501,6 +507,71 @@ test("admin sees batch progress and can log follow-up for a suspended assigned w
     const history = await quoteHistory(admin, id);
     assert.equal(history.length, 1);
     assert.equal(history[0].metadata?.reason, reason);
+});
+
+test("allocations cannot exceed a workshop's declared capacity in buyer accept or admin assignment", async t => {
+    const { buyer, account, workshop, createQuote } = await fixture(t);
+    const admin = await account("ADMIN");
+    const artisanA = await workshop("Capacity A");
+    const artisanB = await workshop("Capacity B");
+
+    const quote = await createQuote("Capacity quote", {
+        targetQuantity: 5000,
+        artisanIds: [artisanA.profile.id, artisanB.profile.id],
+        submitMode: "SEND",
+    });
+    const bidA = await request(artisanA, "POST", `${quotePath(quote.id)}/bids`, {
+        ...bidBody, proposedPrice: "200000000", proposedCompletionDays: 20, maxQuantity: 3000,
+    }, 201);
+    const bidB = await request(artisanB, "POST", `${quotePath(quote.id)}/bids`, {
+        ...bidBody, proposedPrice: "210000000", proposedCompletionDays: 25, maxQuantity: 2500,
+    }, 201);
+    assert.equal(bidA.maxQuantity, 3000);
+    assert.equal(bidB.maxQuantity, 2500);
+
+    // 1) Buyer accepting only A (capacity 3000 < 5000) is blocked.
+    const singleAccept = await send(buyer, "POST", `${quotePath(quote.id)}/accept`, {
+        bidIds: [bidA.id],
+        bidVersions: { [bidA.id]: bidA.revision },
+    });
+    assert.equal(singleAccept.status, 409);
+    assert.equal(singleAccept.payload?.error?.code, "CAPACITY_EXCEEDED");
+
+    // 2) Buyer allocating 3500 to A (> 3000) is blocked with zero assignments created.
+    const overAccept = await send(buyer, "POST", `${quotePath(quote.id)}/accept`, {
+        bidIds: [bidA.id, bidB.id],
+        bidVersions: { [bidA.id]: bidA.revision, [bidB.id]: bidB.revision },
+        allocations: [{ bidId: bidA.id, quantity: 3500 }, { bidId: bidB.id, quantity: 1500 }],
+        deliveryEstimateDate: vietnamToday(),
+    });
+    assert.equal(overAccept.status, 409);
+    assert.equal(overAccept.payload?.error?.code, "CAPACITY_EXCEEDED");
+    assert.equal(await prisma.orderAssignment.count({ where: { quotationRequestId: quote.id } }), 0);
+
+    // 3) Buyer accepts A+B without allocations (combined capacity 5500 >= 5000) -> 200 BUYER_ACCEPTED.
+    const accepted = await request(buyer, "POST", `${quotePath(quote.id)}/accept`, {
+        bidIds: [bidA.id, bidB.id],
+        bidVersions: { [bidA.id]: bidA.revision, [bidB.id]: bidB.revision },
+    });
+    assert.equal(accepted.status, "BUYER_ACCEPTED");
+
+    // 4) Admin assigning 3500 to A (> 3000) is blocked.
+    const overAssign = await send(admin, "POST", `${quotePath(quote.id)}/assignments`, {
+        allocations: [{ bidId: bidA.id, quantity: 3500 }, { bidId: bidB.id, quantity: 1500 }],
+    });
+    assert.equal(overAssign.status, 409);
+    assert.equal(overAssign.payload?.error?.code, "CAPACITY_EXCEEDED");
+
+    // 5) Admin proposing 3000 + 2000 succeeds; the buyer's confirmation creates 2 OrderAssignments.
+    await request(admin, "POST", `${quotePath(quote.id)}/assignments`, {
+        allocations: [{ bidId: bidA.id, quantity: 3000 }, { bidId: bidB.id, quantity: 2000 }],
+    }, 201);
+    const { revision, deliveryEstimateDate } = await quoteDetail(buyer, quote.id);
+    await request(buyer, "POST", `${quotePath(quote.id)}/allocation-response`, {
+        expectedVersion: revision, approve: true, deliveryEstimateDate, acknowledgeLateDelivery: true,
+    });
+    const assigned = (await quoteDetail(buyer, quote.id)).assignments;
+    assert.deepEqual(assigned.map(row => row.allocatedQuantity).sort((a, b) => b - a), [3000, 2000]);
 });
 
 // Issues #68, #72 and #73: proposed splits, bid cutoff and delivery dates, declared capacity.

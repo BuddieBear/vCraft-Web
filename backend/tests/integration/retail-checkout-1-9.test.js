@@ -175,24 +175,46 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
             retailOrderId: transfer.id, rating: 5, comment: "Đánh giá đã xác minh",
         } });
         expectStatus(await review("PRODUCT"), 409);
-        for (const phase of ["CONFIRMED", "SHIPPING"]) {
-            const movedA = await status(artisanA, transfer, phase, workshopA);
-            assertPrivate(movedA);
-            expectStatus(movedA, 200);
-            const movedB = await status(artisanB, transfer, phase, workshopB);
-            assertPrivate(movedB);
-            expectStatus(movedB, 200);
+        for (const [artisan, workshop] of [[artisanA, workshopA], [artisanB, workshopB]]) {
+            const confirmed = await status(artisan, transfer, "CONFIRMED", workshop);
+            assertPrivate(confirmed);
+            expectStatus(confirmed, 200);
             expectStatus(await review("PRODUCT"), 409);
         }
-        expectStatus(await status(artisanA, transfer, "DELIVERED", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
+        // BANK_TRANSFER orders cannot enter SHIPPING before payment is confirmed.
+        expectStatus(await status(artisanA, transfer, "SHIPPING", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
         const paid = async () => Number(expectStatus(await call("/admin/analytics", { token: admin }), 200).retail.paidRevenue);
         const beforePayment = await paid();
-        const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA, true);
+        const reconciled = await call(`/payments/bank-transfer/${transfer.id}/reconcile`, {
+            token: admin,
+            body: { receivedAmount: 405, bankRef: "VCB-TEST-1" },
+        });
+        assertPrivate(reconciled);
+        assert.equal(expectStatus(reconciled, 200).paymentStatus, "PAID");
+        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 40460);
+
+        for (const [artisan, workshop] of [[artisanA, workshopA], [artisanB, workshopB]]) {
+            const shipped = await status(artisan, transfer, "SHIPPING", workshop);
+            assertPrivate(shipped);
+            expectStatus(shipped, 200);
+            expectStatus(await review("PRODUCT"), 409);
+        }
+        // Once in SHIPPING, bank transfer reconciliation is closed.
+        expectStatus(await call(`/payments/bank-transfer/${transfer.id}/reconcile`, {
+            token: admin,
+            body: { receivedAmount: 405, bankRef: "VCB-TEST-2" },
+        }), 409, "TRANSFER_CLOSED_FOR_SHIPPING");
+
+        const deliveredA = await status(artisanA, transfer, "DELIVERED", workshopA);
         assertPrivate(deliveredA);
         expectStatus(deliveredA, 200);
-        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 20250);
-        assert.equal((await getOrder(buyer1)).json.data.paymentStatus, "UNPAID");
-        const deliveredB = await status(admin, transfer, "DELIVERED", workshopB, true);
+        // One workshop delivered: the order waits for the other, and the transfer was counted once, at reconciliation.
+        const partly = (await getOrder(buyer1)).json.data;
+        assert.deepEqual([partly.status, partly.paymentStatus], ["SHIPPING", "PAID"]);
+        assert.deepEqual(new Map(partly.fulfillments.map(part => [part.artisanId, part.status])),
+            new Map([[workshopA.id, "DELIVERED"], [workshopB.id, "SHIPPING"]]));
+        assert.equal(Math.round(((await paid()) - beforePayment) * 100), 40460);
+        const deliveredB = await status(admin, transfer, "DELIVERED", workshopB);
         assertPrivate(deliveredB);
         expectStatus(deliveredB, 200);
         const delivered = (await getOrder(buyer1)).json.data;
@@ -222,7 +244,18 @@ test("retail checkout scopes buyer access, handles payments and reserves the fin
         assert.deepEqual([await stock(a), await stock(b)], stockAfterDelivery.map(quantity => quantity - 1));
         expectStatus(await status(artisanA, cod, "SHIPPING", workshopA), 200);
         expectStatus(await status(artisanA, cod, "DELIVERED", workshopA), 409, "PAYMENT_CONFIRMATION_REQUIRED");
+        // COD is collected part by part, so revenue follows each workshop's own delivery.
+        const beforeCollection = await paid();
+        const collected = async () => Math.round(((await paid()) - beforeCollection) * 100);
+        const codOrder = async () => expectStatus(await call("/retail/orders/" + cod.id, { token: buyer1 }), 200);
         assert.equal(expectStatus(await status(artisanA, cod, "DELIVERED", workshopA, true), 200).paymentStatus, "PAID");
+        assert.equal(await collected(), 10125);
+        assert.equal((await codOrder()).paymentStatus, "UNPAID");
+        for (const state of ["CONFIRMED", "SHIPPING"]) expectStatus(await status(artisanB, cod, state, workshopB), 200);
+        assert.equal(await collected(), 10125);
+        expectStatus(await status(artisanB, cod, "DELIVERED", workshopB, true), 200);
+        assert.equal(await collected(), 30335);
+        assert.equal((await codOrder()).paymentStatus, "PAID");
 
         for (const token of [buyer1, buyer2]) expectStatus(await set(token, last, 1), 200);
         const race = await Promise.all([buyer1, buyer2].map(token => checkout(token, [checked(last)])));

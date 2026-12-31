@@ -1,0 +1,3 @@
+ALTER TABLE "product_batches"
+  ADD COLUMN IF NOT EXISTS "is_hidden" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS "hidden_reason" VARCHAR(500);

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { restoreStock } from "./retail-stock.js";
-import { notCovered, openLots, withBuyableQuantity } from "./lot-coverage.js";
+import { buyableUnits, notCovered, openLots, withBuyableQuantity } from "./lot-coverage.js";
 import { openPaymentAttempt, invalidatePaymentAttempt } from "./payment.repository.js";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../database/prisma.js";
@@ -36,20 +36,26 @@ function reserveStock(tx, product, quantity) {
         });
 }
 
-const lotDetails = { select: { quantity: true, batch: { select: { batchCode: true } } }, orderBy: { batch: { batchCode: "asc" } } };
+// A lot hidden after the sale stays on the order; isHidden stops the screen linking to its 404 page.
+const lotDetails = { select: { quantity: true, batch: { select: { batchCode: true, isHidden: true } } }, orderBy: { batch: { batchCode: "asc" } } };
 
 // Called after reserving product stock in the same serializable transaction, so two checkouts
 // cannot take the same lot quantity. Every unit must come from a lot, or nothing is sold.
 async function allocateRetailLots(tx, product, quantity) {
+    const open = (await openLots(tx, [product.id])).get(product.id);
+    // The quantity is already off the shelf: add it back to judge it by the shared rule.
+    const { stockQuantity } = await tx.product.findUniqueOrThrow({ where: { id: product.id }, select: { stockQuantity: true } });
+    const buyable = buyableUnits(stockQuantity + quantity, open);
+    if (quantity > buyable) throw notCovered(product.name, buyable, product.saleUnit);
     const lots = [];
     let missing = quantity;
-    for (const { batchId, remaining } of (await openLots(tx, [product.id])).get(product.id) ?? []) {
+    for (const { batchId, remaining } of open.lots) {
         const take = Math.min(missing, remaining);
         lots.push({ batchId, quantity: take });
         missing -= take;
-        if (!missing) return lots;
+        if (!missing) break;
     }
-    throw notCovered(product.name, quantity - missing, product.saleUnit);
+    return lots;
 }
 
 function createRetailOrder(tx, data) { return tx.retailOrder.create({ data, include: { items: { include: { lots: lotDetails } }, fulfillments: fulfillmentWithWorkshop } }); }
@@ -80,16 +86,18 @@ async function createOrderNotifications(tx, { data, select }) {
     return tx.notification.createManyAndReturn({ data, select });
 }
 
-export async function checkoutOrder(userId, details, confirmedItems, { buildTransferSnapshot } = {}) {
+export async function checkoutOrder(userId, details, confirmedItems, { buildTransferSnapshot, partialSelection = false } = {}) {
     let createdNotifications = [];
     const result = await prisma.$transaction(async (tx) => {
         createdNotifications = [];
         if (!await findCheckoutBuyer(tx, userId)) throw new Error("Buyer is not active");
-        const items = await findCheckoutItems(tx, userId);
-        if (!items.length) throw new Error("Cart is empty");
+        const allItems = await findCheckoutItems(tx, userId);
+        if (!allItems.length) throw new Error("Cart is empty");
+        let items = allItems;
         if (confirmedItems !== undefined) {
             const confirmed = new Map(confirmedItems.map(item => [item.productId, item]));
-            if (confirmed.size !== items.length || confirmedItems.length !== items.length || items.some(({ product, quantity }) => {
+            items = partialSelection ? allItems.filter(item => confirmed.has(item.product.id)) : allItems;
+            if (confirmed.size !== items.length || confirmedItems.length !== items.length || !items.length || items.some(({ product, quantity }) => {
                 const previous = confirmed.get(product.id);
                 return !previous || previous.saleUnit !== product.saleUnit || previous.quantity !== quantity || !product.price?.equals(previous.unitPrice);
             })) throw new ApiError(409, "CART_CHANGED", "Giỏ hàng, đơn vị bán hoặc giá đã đổi. Hãy kiểm tra lại trước khi đặt hàng.");
@@ -346,7 +354,7 @@ async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest
         where: { ...(ids && { id: { in: ids.map(({ id }) => id) } }), fulfillments: { some: { ...own, ...(status && { status }) } } },
         select: {
             id: true, orderCode: true, recipientName: true, recipientPhone: true, shippingAddress: true,
-            shippingNote: true, paymentMethod: true, paymentInstructions: true, transferReconciliation: true, createdAt: true,
+            shippingNote: true, totalAmount: true, paymentMethod: true, paymentInstructions: true, transferReconciliation: true, createdAt: true,
             fulfillments: { where: own, select: { artisanId: true, status: true, paymentStatus: true } },
             items: { where: own, select: { id: true, productId: true, productNameAtPurchase: true, saleUnitAtPurchase: true, quantity: true, unitPrice: true, subtotal: true, lots: lotDetails, product: lineWithName.product } },
             paymentAttempts: paymentRefundSelect,
@@ -365,6 +373,7 @@ async function artisanOrders(tx, userId, { skip, take, status, q, sort = "newest
             ...order,
             ...part,
             paymentAttempt: latestPaymentAttempt(paymentAttempts),
+            orderTotalAmount: order.totalAmount,
             totalAmount: active,
             originalTotalAmount: original.toString(),
             cancelledAmount: cancelled.toString(),
@@ -412,10 +421,13 @@ function notifyBuyer(tx, order, status, workshopName) {
 
 function nextPayment(order, part, status, paymentCollected) {
     if (order.paymentMethod === "VNPAY" && part.paymentStatus !== "PAID") throw new Error("Invalid order transition");
+    if (order.paymentMethod === "BANK_TRANSFER" && ["SHIPPING", "DELIVERED"].includes(status) && part.paymentStatus !== "PAID") {
+        throw new ApiError(409, "PAYMENT_CONFIRMATION_REQUIRED", "Chỉ bắt đầu giao hàng sau khi đơn chuyển khoản đã được xác nhận thanh toán.");
+    }
     if (progress.indexOf(status) !== progress.indexOf(part.status) + 1 || part.status === "CANCELLED") {
         throw new Error("Invalid order transition");
     }
-    const collectingOnDelivery = status === "DELIVERED" && retailPaymentMethods.includes(order.paymentMethod) && part.paymentStatus === "UNPAID";
+    const collectingOnDelivery = status === "DELIVERED" && order.paymentMethod === "COD" && part.paymentStatus === "UNPAID";
     if (collectingOnDelivery !== paymentCollected || (status === "DELIVERED" && !collectingOnDelivery && part.paymentStatus !== "PAID")) {
         throw new Error("Invalid payment confirmation");
     }

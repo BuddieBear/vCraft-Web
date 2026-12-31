@@ -3,6 +3,18 @@ import { prisma } from "../database/prisma.js";
 import { db } from "../database/adapter.js";
 
 const summaryFields = { id: true, slug: true, title: true, category: true, thumbnailUrl: true, isPinned: true, publishedAt: true };
+const listSelect = { ...summaryFields, content: true };
+
+export function buildNewsExcerpt(content, maxLength = 200) {
+    const clean = String(content ?? "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    if (clean.length <= maxLength) return clean;
+    return clean.slice(0, Math.max(0, maxLength - 1)).trimEnd() + "…";
+}
+
+function toNewsSummary({ content, ...item }) {
+    return { ...item, excerpt: buildNewsExcerpt(content) };
+}
 
 function searchPage(findIds, options, select) {
     return prisma.$transaction(async tx => {
@@ -18,14 +30,16 @@ function omitUndefined(data = {}) {
     return Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
 }
 
-export function listNews({ skip = 0, take = 24, category, q } = {}) {
+export async function listNews({ skip = 0, take = 24, category, q } = {}) {
     const now = new Date();
-    if (q) return searchPage(db.newsSearch.findMatchingPublicNewsIds, { skip, take, category, q, now }, summaryFields);
-    return prisma.communityNews.findMany({
-        where: { publishedAt: { not: null, lte: now }, category },
-        select: summaryFields,
-        orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }, { id: "desc" }], skip, take,
-    });
+    const rows = q
+        ? await searchPage(db.newsSearch.findMatchingPublicNewsIds, { skip, take, category, q, now }, listSelect)
+        : await prisma.communityNews.findMany({
+            where: { publishedAt: { not: null, lte: now }, category },
+            select: listSelect,
+            orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }, { id: "desc" }], skip, take,
+        });
+    return rows.map(toNewsSummary);
 }
 
 export function listPublishedSlugs() {

@@ -3,8 +3,8 @@ import test from "node:test";
 import { setToken } from "../src/api/http.js";
 import { productForm } from "../src/pages/my-workshop.page.js";
 import { renderBatch } from "../src/pages/wholesale/artisan.js";
-import { mountWholesale } from "../src/pages/wholesale.page.js";
 import { renderTimeline } from "../src/pages/traceability.page.js";
+import { mountWholesale } from "../src/pages/wholesale.page.js";
 
 class MockElement extends EventTarget {
   children = [];
@@ -683,6 +683,74 @@ test("a start date later than a stage is hidden and the workshop is told to fix 
   assert.match(contradictory, /Có công đoạn ghi trước ngày bắt đầu sản xuất/);
 });
 
+test("renderBatch hides QR and public link when batch is moderated (isHidden: true)", t => {
+  setupDom(t);
+  const target = new MockElement("div");
+  renderBatch(target, {
+    id: "b-hidden",
+    batchCode: "NX-HIDDEN-1",
+    totalQuantity: 10,
+    orderAssignmentId: null,
+    status: "COMPLETED",
+    isHidden: true,
+    hiddenReason: "Ảnh minh chứng không hợp lệ",
+    productionSteps: ["Ươm tơ"],
+    logs: [],
+  }, { button: () => new MockElement("button"), form: createFormFactory([]) }, false);
+
+  assert.match(target.textContent, /Lô này đang bị Ban quản lý tạm ẩn/);
+  assert.match(target.textContent, /Ảnh minh chứng không hợp lệ/);
+  assert.doesNotMatch(target.textContent, /Xem nhật ký lô/);
+  assert.doesNotMatch(target.textContent, /Mã QR lô/);
+});
+
+test("renderBatch offers only the appending controls on a hidden lot", t => {
+  setupDom(t);
+  const controls = (isHidden, status, orderAssignmentId = null) => {
+    const forms = [], buttons = [];
+    const target = new MockElement("div");
+    renderBatch(target, {
+      id: "b", batchCode: "NX-H", totalQuantity: 5, orderAssignmentId, status, isHidden,
+      startedAt: "2026-12-20T00:00:00.000Z", createdAt: "2026-12-20T03:00:00.000Z", productionSteps: ["Ươm tơ", "Dệt lụa"],
+      logs: [{ id: "l1", stageTitle: "Ươm tơ", description: "Xong", loggedAt: "2026-12-21T03:00:00.000Z", evidenceImageUrls: [], revision: 1 }],
+    }, {
+      button: label => (buttons.push(label), new MockElement("button")),
+      form: createFormFactory(forms),
+    }, { canCancel: true, canEditQuantity: true });
+    return [...forms.map(form => form.label), ...buttons];
+  };
+  assert.deepEqual(controls(true, "IN_PROGRESS"), ["Ghi công đoạn Dệt lụa"]);
+  assert.deepEqual(controls(true, "COMPLETED"), []);
+  assert.deepEqual(controls(true, "IN_PROGRESS", "assignment"), ["Ghi công đoạn Dệt lụa"]);
+  assert.ok(controls(false, "IN_PROGRESS").includes("Lưu công đoạn"));
+  assert.ok(controls(false, "IN_PROGRESS").includes("Hủy lô"));
+  assert.ok(controls(false, "COMPLETED").includes("Lưu số lượng"));
+});
+
+test("renderBatch hides edit, log, and complete controls when readOnly is true (suspended workshop)", t => {
+  setupDom(t);
+  const forms = [];
+  const target = new MockElement("div");
+  renderBatch(target, {
+    id: "b-suspended",
+    batchCode: "NX-SUSP-1",
+    totalQuantity: 5,
+    orderAssignmentId: null,
+    status: "IN_PROGRESS",
+    startedAt: "2026-12-20T00:00:00.000Z",
+    createdAt: "2026-12-20T03:00:00.000Z",
+    productionSteps: ["Ươm tơ"],
+    logs: [],
+  }, { button: () => new MockElement("button"), form: createFormFactory(forms) }, {
+    canCancel: false,
+    canEditQuantity: false,
+    readOnly: true,
+  });
+
+  assert.match(target.textContent, /Xưởng đang tạm đình chỉ/);
+  assert.equal(forms.length, 0);
+});
+
 test("the wholesale journal shows each entry date and says when it was entered afterwards (#71)", t => {
   const { doc } = setupDom(t);
   // The mock does not parse stage.innerHTML, so give each stage something to fill in.
@@ -763,7 +831,7 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
     assert.equal(dom.journalOrderLinks.hidden, true);
   }
 
-  // Case 3: Network error fallback + Admin -> silent fallback, zero chips, hidden toolbar & error.
+  // Case 3: Network error fallback + Admin -> silent fallback for public chips, mounts Admin batch console toolbar.
   {
     t.mock.method(globalThis, "fetch", async () => {
       throw new TypeError("Offline");
@@ -778,7 +846,7 @@ test("journal page hides empty toolbar/error containers and renders quick chips 
 
     assert.equal(dom.lookupInput.placeholder, "Nhập mã lô trên sản phẩm");
     assert.equal(dom.container.querySelector(".lot-quick-chips"), null);
-    assert.equal(dom.toolbar.hidden, true);
+    assert.equal(dom.toolbar.hidden, false);
     assert.equal(dom.errorSlot.hidden, true);
     assert.equal(dom.journalOrderLinks.hidden, true);
   }

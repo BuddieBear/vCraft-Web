@@ -4,6 +4,7 @@ import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { suggestionValue } from "../data/search-highlight.js";
 import { referenceProductCard } from "../components/reference-product-card.js";
+import { renderWorkshopProductCard, wholesaleQuoteHref } from "../components/workshop-product-card.js";
 import { createBreadcrumb } from "../components/breadcrumb.js";
 import { createEmptyState, createErrorState, createSkeleton } from "../components/ui-states.js";
 import { bindDebouncedSearch, bindPageLifecycle, createLatestRequest } from "../components/async-control.js";
@@ -12,7 +13,7 @@ import { visitorText } from "../data/visitor-status.js";
 import { locationNote } from "../data/location-note.js";
 import { appendLocationNote } from "../components/location-note.js";
 
-const workshopLogoExtensions = new Map([
+export const workshopLogoExtensions = new Map([
   ["mon-silk", "svg"],
   ["hong-duc-silk", "svg"],
   ["ngoc-an-y", "webp"], // ngocany.vnsite.vn/gioi-thieu/
@@ -28,7 +29,7 @@ const workshopLogoExtensions = new Map([
   ["htx-hong-tien", "webp"], // Hồ sơ HTX Hồng Tiến trên IDTC
 ]);
 
-function setWorkshopLogo(image, slug, container = null) {
+export function setWorkshopLogo(image, slug, container = null) {
   const extension = workshopLogoExtensions.get(slug);
   if (!extension) return;
   image.classList.add(extension === "svg" ? "is-logo-svg" : "is-logo-webp");
@@ -119,7 +120,6 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
         <img class="is-workshop-logo" alt="" width="480" height="278" decoding="async">
       </div>
     </div>
-    <p class="reference-verification-note" role="note" data-verification-note>Hồ sơ tham khảo từ nguồn công khai · Cơ sở này chưa có liên kết chủ thể đã xác minh, chưa gắn tài khoản giao dịch hoặc đánh giá trực tiếp trên vCraft.</p>
     <p class="reference-status" role="status">Đang tải gian trưng bày…</p>
     <article class="trade-card reference-showroom" hidden>
       <dl>
@@ -138,8 +138,7 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     </section>
     <section class="reference-showroom-products" hidden>
       <h2>Mặt hàng của cơ sở</h2>
-      <div class="reference-grid"></div>
-      <ul class="reference-known-products" hidden></ul>
+      <div class="workshop-products-grid" data-showroom-products></div>
       <p data-products-empty hidden>Chưa tìm được danh mục mặt hàng cụ thể từ nguồn công khai.</p>
       <a class="text-link" data-product-source hidden>Xem nguồn thông tin mặt hàng</a>
     </section>`;
@@ -163,21 +162,6 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     const logoImage = section.querySelector(".showroom-intro img");
     setWorkshopLogo(logoImage, slug, logoFrame);
     if (logoFrame) logoFrame.hidden = !workshopLogoExtensions.has(slug);
-    const verificationNote = section.querySelector("[data-verification-note]");
-    if (verificationNote) {
-      if (workshop.verifiedAccountId) {
-        verificationNote.textContent = "Cơ sở này đã có liên kết tài khoản xưởng xác minh trên vCraft. Bạn có thể xem hồ sơ tài khoản để đặt mua hoặc đánh giá trực tiếp.";
-        const verifiedLink = document.createElement("a");
-        verifiedLink.className = "text-link";
-        verifiedLink.href = verifiedWorkshopPath(workshop.verifiedAccountId);
-        verifiedLink.textContent = "Xem tài khoản xưởng đã xác minh";
-        verificationNote.append(" ", verifiedLink);
-        verificationNote.classList.add("is-verified");
-      } else {
-        verificationNote.textContent = "Hồ sơ tham khảo từ nguồn công khai · Cơ sở này chưa có liên kết chủ thể đã xác minh, chưa gắn tài khoản giao dịch hoặc đánh giá trực tiếp trên vCraft.";
-        verificationNote.classList.remove("is-verified");
-      }
-    }
     info.querySelector("[data-address]").textContent = locationInfo.address;
     info.querySelector("[data-visitors]").textContent = visitorText(workshop);
     info.querySelector("[data-hours]").textContent = [
@@ -188,6 +172,14 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     info.querySelector("[data-source]").textContent = locationInfo.source
       ? new URL(locationInfo.source).hostname.replace(/^www\./, "") : "Chưa công bố";
     const contact = info.querySelector("[data-contact]");
+    const quoteCta = document.createElement("a");
+    quoteCta.className = "button button-primary";
+    quoteCta.href = wholesaleQuoteHref({
+      workshopName: workshop.name,
+      artisanId: workshop.verifiedAccountId || null,
+    });
+    quoteCta.textContent = "Gửi yêu cầu đặt sỉ riêng";
+    contact.append(quoteCta);
     for (const [label, href] of [
       ["Xem bản đồ làng nghề", sitePaths.map],
       ["Xem nguồn thông tin", locationInfo.source],
@@ -230,16 +222,19 @@ async function renderShowroom(section, slug, { signal, isCurrent }, retry) {
     photosEmpty.hidden = photos.childElementCount > 0;
     production.hidden = false;
     const showroom = section.querySelector(".reference-showroom-products");
-    showroom.querySelector(".reference-grid").replaceChildren(...workshop.products.map(product =>
-      referenceProductCard({ ...product, workshopName: workshop.name })));
-    const known = showroom.querySelector("ul");
-    for (const name of workshop.knownProducts ?? []) {
-      const item = document.createElement("li");
-      item.textContent = name;
-      known.append(item);
+    const productGrid = showroom.querySelector("[data-showroom-products]");
+    const workshopMeta = {
+      name: workshop.name,
+      artisanId: workshop.verifiedAccountId || null,
+    };
+    const entries = (workshop.products ?? []).map(product => ({ kind: "reference", data: product }));
+    if (!entries.length) {
+      for (const name of workshop.knownProducts ?? []) {
+        entries.push({ kind: "known", name });
+      }
     }
-    known.hidden = !known.childElementCount;
-    showroom.querySelector("[data-products-empty]").hidden = Boolean(workshop.products.length || known.childElementCount);
+    productGrid.replaceChildren(...entries.map(entry => renderWorkshopProductCard(entry, workshopMeta)));
+    showroom.querySelector("[data-products-empty]").hidden = entries.length > 0;
     const productSource = showroom.querySelector("[data-product-source]");
     const productSourceUrl = workshop.productSource || workshop.source
       || (workshop.knownProducts?.length ? locationInfo.source : null);

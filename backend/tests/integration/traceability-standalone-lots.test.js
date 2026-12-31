@@ -281,12 +281,15 @@ test("standalone lot edit, cancel, allocation guards, audit logs, and public rec
         const recent = await api("/traceability/public/recent");
         assert.equal(recent.status, 200, recent.json?.error?.message);
         assert.ok(Array.isArray(recent.json.data));
-        assert.ok(recent.json.data.length >= 1 && recent.json.data.length <= 6);
+        // The public lot tree lists up to 24 lots with the facts the public lot page already shows.
+        assert.ok(recent.json.data.length >= 1 && recent.json.data.length <= 24);
         assert.ok(recent.json.data.some(item => item.batchCode === allocCode), "Expected active logged batch in recent list");
         assert.ok(!recent.json.data.some(item => item.batchCode === inProgressCode || item.batchCode === completedCode), "Cancelled batches must not appear in public recent lots");
         for (const item of recent.json.data) {
-            assert.deepEqual(Object.keys(item).sort(), ["batchCode", "logCount", "product", "status"]);
-            assert.deepEqual(Object.keys(item.product), ["name"]);
+            assert.deepEqual(Object.keys(item).sort(), ["batchCode", "createdAt", "logCount", "logs", "product", "productionSteps", "startedAt", "status", "totalQuantity"]);
+            assert.deepEqual(Object.keys(item.product).sort(), ["artisan", "id", "name", "saleUnit", "slug"]);
+            assert.deepEqual(Object.keys(item.product.artisan).sort(), ["id", "workshopName"]);
+            for (const log of item.logs) assert.deepEqual(Object.keys(log).sort(), ["loggedAt", "stageTitle", "stepOrder"]);
             assert.ok(["COMPLETED", "IN_PROGRESS"].includes(item.status));
             assert.ok(item.logCount > 0);
         }

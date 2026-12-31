@@ -133,6 +133,7 @@ test("saving draft details sends the required fields and uses the revision retur
   quote.sections.get("details-buyer-quote")?.();
   const editor = quote.forms.get("Lưu thông tin yêu cầu");
   assert.ok(editor, "the draft has a details editor");
+  assert.equal(editor.fields.get("maxBudget").closest().open, true, "a saved budget opens the optional panel");
   assert.deepEqual([...editor.fields.values()].map(field => field.value).sort(),
     ["2099-06-12", "", "40000.25", "8", "Khăn lụa", "LUA_SATIN", "Màu xanh"].sort());
   editor.edit("specifications", "  Viền đỏ  ");
@@ -160,6 +161,13 @@ test("saving draft details sends the required fields and uses the revision retur
     } },
     { path: "/api/wholesale/quotes/buyer-quote/request-dispatch", method: "POST", body: { expectedVersion: 12 } },
   ]);
+});
+
+test("a draft without optional values keeps the optional panel closed", async t => {
+  const quote = await mountQuote(t, { ...draft, maxBudget: null });
+  quote.sections.get("details-buyer-quote")?.();
+  const editor = quote.forms.get("Lưu thông tin yêu cầu");
+  assert.equal(editor.fields.get("maxBudget").closest().open, undefined);
 });
 
 test("an edit conflict preserves the input and keeps both send actions blocked", async t => {
@@ -295,7 +303,8 @@ test("delivery estimates are counted from the server date, not the browser clock
   const quote = await mountQuote(t, { ...draft, status: "ARTISANS_BIDDING", deliveryEstimateDate: "2099-01-01",
     bids: [{ id: "bid-1", status: "SUBMITTED", revision: 0, proposedPrice: "40000", proposedCompletionDays: 5,
       artisan: { workshopName: "Xưởng Nha Xá" } }] });
-  const [, preview] = quote.forms.get("Chốt báo giá").node.querySelector('button[type="submit"]').previous;
+  const preview = quote.forms.get("Chốt báo giá").node.querySelector('button[type="submit"]').previous
+    .find(node => node.className === "quote-allocation-preview");
   assert.match(preview.previous[0].textContent, /Giao dự kiến nếu chốt hôm nay · 6 thg 1, 2099/);
 });
 

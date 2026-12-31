@@ -130,6 +130,28 @@ function mountAvatarEditor(form, getProfile) {
   };
 }
 
+const roleHintKey = "vcraft-role-hint";
+const validRoleHints = new Set(["BUYER", "ARTISAN", "ADMIN"]);
+
+function readRoleHint() {
+  if (!signedIn()) return null;
+  try {
+    const value = globalThis.sessionStorage?.getItem(roleHintKey);
+    return value && validRoleHints.has(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeRoleHint(role) {
+  try {
+    if (role && validRoleHints.has(role)) globalThis.sessionStorage?.setItem(roleHintKey, role);
+    else globalThis.sessionStorage?.removeItem(roleHintKey);
+  } catch {
+    // Blocked storage must not break navigation or sign-in.
+  }
+}
+
 export function mountAccount(dialog, trigger, { notify } = {}) {
   const lifecycle = new AbortController();
   const dialogUx = enhanceDialog(dialog, { trigger, signal: lifecycle.signal });
@@ -191,6 +213,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
     profile = null;
     profileError = undefined;
     if (signedIn()) expiredNoticeShown = false;
+    else writeRoleHint(null);
     const label = signedIn() ? "Tài khoản" : "Đăng nhập";
     trigger.setAttribute("aria-label", label);
     trigger.querySelector("span").textContent = label;
@@ -207,6 +230,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
       const { data } = await request("/auth/me", { auth: true });
       if (pending !== version) return;
       profile = data;
+      writeRoleHint(data?.role);
       for (const listener of users) listener(profile);
     } catch (error) {
       if (pending === version) profileError = error;
@@ -246,6 +270,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
 
         <nav class="account-links" aria-label="Điều hướng tài khoản" hidden>
           ${navItem(sitePaths.notifications, "Thông báo")}
+          ${navItem(sitePaths.myOrders, "Đơn hàng của tôi", "BUYER")}
           ${navItem(sitePaths.wholesale, "Yêu cầu đặt sỉ", "BUYER")}
           ${navItem(sitePaths.journal, "Nhật ký lô", "BUYER")}
           ${navItem(sitePaths.workshop, "Xưởng của tôi", "ARTISAN")}
@@ -255,7 +280,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
           ${navItem(sitePaths.dashboard, "Tổng quan thống kê", "ADMIN")}
           ${navItem(sitePaths.wholesale, "Điều phối đặt sỉ", "ADMIN")}
           ${navItem(sitePaths.retailOrders, "Đơn bán lẻ", "ADMIN")}
-          ${navItem(sitePaths.news, "Quản lý tin cộng đồng", "ADMIN")}
+          ${navItem(sitePaths.news, "Quản lý tin & ưu đãi", "ADMIN")}
         </nav>
 
         <div class="account-settings" hidden>
@@ -593,6 +618,7 @@ export function mountAccount(dialog, trigger, { notify } = {}) {
     open,
     requireSignIn(reason) { location.replace(signInUrl(reason)); },
     get profile() { return profile; },
+    get roleHint() { return profile?.role ?? readRoleHint(); },
     get revokingSelf() { return logoutWrite.pending || passwordWrite.pending; },
     async refreshWorkshop() {
       const previous = profile;

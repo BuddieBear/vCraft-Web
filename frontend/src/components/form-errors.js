@@ -46,6 +46,9 @@ function showError(field, message) {
     note.setAttribute("role", "alert");
     const invalid = field.getAttribute("aria-invalid");
     (field.closest("label") || field).after(note);
+    // A field inside a closed <details> could not show its message or take focus.
+    const panel = field.closest("details");
+    if (panel) panel.open = true;
     field.setAttribute("aria-describedby", [...describedBy(field), note.id].join(" "));
     field.setAttribute("aria-invalid", "true");
     errors.set(field, { note, invalid, ...snapshot });

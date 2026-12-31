@@ -19,7 +19,7 @@ export const frontendDirectory = fileURLToPath(new URL("../../../frontend/", imp
 
 // /trace/* skips the site CSP (see browser-policy.js), so trace pages and their 404 set this one.
 export const traceSecurityHeaders = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' https: http:; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https: http:; base-uri 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
 };
 

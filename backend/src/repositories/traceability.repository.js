@@ -26,6 +26,17 @@ const editableOwner = userId => ({
     product: { artisan: { userId, verificationStatus: "APPROVED", user: { isActive: true, role: "ARTISAN" } } },
 });
 
+export const editableStandaloneOwner = userId => ({
+    product: { artisan: { userId, verificationStatus: "APPROVED", isSuspended: false, user: { isActive: true, role: "ARTISAN" } } },
+});
+
+export const editableBatchOwner = userId => ({
+    OR: [
+        { orderAssignmentId: null, ...editableStandaloneOwner(userId) },
+        { orderAssignmentId: { not: null }, ...editableOwner(userId) },
+    ],
+});
+
 function privateLog(batchId, log) {
     return { ...log, evidenceImageUrls: log.evidenceImageUrls.flatMap(url => {
         const filename = publicImageFilename(url);
@@ -34,9 +45,9 @@ function privateLog(batchId, log) {
     }) };
 }
 
-const activeBatch = { status: { in: ["IN_PROGRESS", "COMPLETED"] } };
+const activeBatch = { status: { in: ["IN_PROGRESS", "COMPLETED"] }, isHidden: false };
 
-export async function listRecentPublicLots(limit = 6) {
+export async function listRecentPublicLots(limit = 24) {
     const rows = await prisma.productBatch.findMany({
         where: {
             ...activeBatch,
@@ -55,14 +66,35 @@ export async function listRecentPublicLots(limit = 6) {
         select: {
             batchCode: true,
             status: true,
-            product: { select: { name: true } },
+            totalQuantity: true,
+            startedAt: true,
+            createdAt: true,
+            productionSteps: true,
+            product: {
+                select: {
+                    id: true,
+                    name: true,
+                    slug: true,
+                    saleUnit: true,
+                    artisan: { select: { id: true, workshopName: true } },
+                },
+            },
+            logs: {
+                orderBy: [{ stepOrder: "asc" }, { loggedAt: "asc" }, { id: "asc" }],
+                select: { stepOrder: true, stageTitle: true, loggedAt: true },
+            },
             _count: { select: { logs: true } },
         },
     });
-    return rows.map(({ batchCode, status, product, _count }) => ({
+    return rows.map(({ batchCode, status, totalQuantity, startedAt, createdAt, productionSteps, product, logs, _count }) => ({
         batchCode,
         status,
-        product: { name: product.name },
+        totalQuantity,
+        startedAt,
+        createdAt,
+        productionSteps,
+        product,
+        logs,
         logCount: _count.logs,
     }));
 }
@@ -109,7 +141,7 @@ export function isLegacyPrivateImage(filename) {
 
 export function findUploadBatch(userId, id) {
     return prisma.productBatch.findFirst({
-        where: { id, status: "IN_PROGRESS", ...editableOwner(userId) },
+        where: { id, status: "IN_PROGRESS", ...editableBatchOwner(userId) },
         select: { id: true },
     });
 }
@@ -181,7 +213,7 @@ export async function listOwnedBatches(userId, { skip, take, assignmentId, produ
         logs: batch.logs.map(log => privateLog(batch.id, log)),
     }));
 }
-const editableBatch = userId => ({ ...editableOwner(userId), status: "IN_PROGRESS" });
+const editableBatch = userId => ({ ...editableBatchOwner(userId), status: "IN_PROGRESS" });
 
 async function logImages(batch, urls = [], previous = []) {
     const checked = [];
@@ -218,11 +250,19 @@ function checkLogOrder(date, startedAt, previous, next) {
     }
 }
 
+// A hidden lot is evidence the board is looking at: it cannot be altered or cancelled by the
+// workshop. Adding a stage and completing stay open, they only append and the lot stays hidden.
+// Call with a row read after lockProductBatch, which makes a hide in flight finish first.
+function refuseHidden(batch) {
+    if (batch?.isHidden) throw new ApiError(409, "BATCH_HIDDEN", "Lô này đang bị Ban quản lý ẩn nên chưa thể sửa hoặc hủy. Hãy liên hệ Ban quản lý để được hiển thị lại.");
+}
+
 export function updateOwnedStartDate(userId, batchId, startedAt) {
     return prisma.$transaction(async tx => {
         await db.locks.lockProductBatch(tx, batchId);
-        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { id: true } });
+        const batch = await tx.productBatch.findFirst({ where: { id: batchId, ...editableBatch(userId) }, select: { isHidden: true } });
         if (!batch) return null;
+        refuseHidden(batch);
         const first = await tx.batchLog.findFirst({ where: { batchId }, orderBy: { loggedAt: "asc" }, select: { loggedAt: true } });
         if (first && vietnamToday(startedAt) > vietnamToday(first.loggedAt)) {
             const message = `Ngày bắt đầu không được sau ngày công đoạn sớm nhất (${dayText(vietnamToday(first.loggedAt))}).`;
@@ -279,8 +319,9 @@ export function completeOwnedBatch(userId, batchId) {
 export function editOwnedLog(userId, batchId, logId, { expectedRevision, ...data }) {
     return prisma.$transaction(async (tx) => {
         await db.locks.lockProductBatch(tx, batchId);
-        const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true, startedAt: true } } } });
+        const record = await tx.batchLog.findFirst({ where: { id: logId, batchId, batch: editableBatch(userId) }, include: { batch: { select: { id: true, orderAssignmentId: true, startedAt: true, isHidden: true } } } });
         if (!record) return null;
+        refuseHidden(record.batch);
         if (record.revision !== expectedRevision) throw new ApiError(409, "LOG_CHANGED", "Công đoạn đã được sửa. Hãy tải lại nhật ký và đối chiếu trước khi lưu.");
         const neighbors = await tx.batchLog.findMany({ where: { batchId, stepOrder: { in: [record.stepOrder - 1, record.stepOrder + 1] } }, select: { loggedAt: true, stepOrder: true } });
         checkLogOrder(data.loggedAt ?? record.loggedAt, record.batch.startedAt, neighbors.find(log => log.stepOrder < record.stepOrder), neighbors.find(log => log.stepOrder > record.stepOrder));
@@ -309,13 +350,14 @@ export function updateOwnedStandaloneBatch(userId, batchId, { totalQuantity, rea
         const batch = await tx.productBatch.findFirst({
             where: {
                 id: batchId,
-                ...editableOwner(userId),
+                ...editableStandaloneOwner(userId),
                 orderAssignmentId: null,
                 status: { in: ["IN_PROGRESS", "COMPLETED"] },
             },
-            select: { id: true, batchCode: true, totalQuantity: true, status: true },
+            select: { id: true, batchCode: true, totalQuantity: true, status: true, isHidden: true },
         });
         if (!batch) return null;
+        refuseHidden(batch);
         const allocation = await tx.retailItemLot.aggregate({
             where: { batchId },
             _sum: { quantity: true },
@@ -365,12 +407,13 @@ export function cancelOwnedStandaloneBatch(userId, batchId, { reason } = {}) {
         const batch = await tx.productBatch.findFirst({
             where: {
                 id: batchId,
-                ...editableOwner(userId),
+                ...editableStandaloneOwner(userId),
                 orderAssignmentId: null,
             },
-            select: { id: true, batchCode: true, status: true },
+            select: { id: true, batchCode: true, status: true, isHidden: true },
         });
         if (!batch) return null;
+        refuseHidden(batch);
         if (!["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
             throw new ApiError(409, "BATCH_CANNOT_CANCEL", "Lô này đã bị hủy hoặc không thể hủy.");
         }
@@ -411,6 +454,7 @@ export function cancelOwnedAssignmentBatch(userId, batchId) {
         if (!reference?.orderAssignmentId) return null;
         await db.locks.lockAssignment(tx, reference.orderAssignmentId);
         await db.locks.lockProductBatch(tx, batchId);
+        refuseHidden(await tx.productBatch.findFirst({ where: { id: batchId, ...editableOwner(userId) }, select: { isHidden: true } }));
         const updated = await tx.productBatch.updateMany({
             where: { id: batchId, ...editableOwner(userId), status: { in: ["IN_PROGRESS", "COMPLETED"] }, orderAssignment: { status: "IN_PRODUCTION" } },
             data: { status: "CANCELLED", completedAt: null },

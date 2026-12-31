@@ -29,6 +29,12 @@ export async function reconcileBankTransferTransaction({ orderId, actorId, recei
         if (order.status === "CANCELLED") {
             throw new ApiError(409, "ORDER_CANCELLED", "Không thể đối chiếu đơn hàng đã hủy.");
         }
+        // An order placed before pay-before-ship can be on the way and still unpaid. Delivery waits
+        // for the payment, so reconciling is its only way out.
+        const unpaidOnTheRoad = order.fulfillments.some(part => part.status === "SHIPPING" && part.paymentStatus === "UNPAID");
+        if (!unpaidOnTheRoad && (["SHIPPING", "DELIVERED"].includes(order.status) || order.fulfillments.some(part => ["SHIPPING", "DELIVERED"].includes(part.status)))) {
+            throw new ApiError(409, "TRANSFER_CLOSED_FOR_SHIPPING", "Đơn hàng đã bước vào giai đoạn giao hàng, chức năng chuyển khoản đã đóng.");
+        }
 
         const expectedAmount = Number(order.totalAmount);
         const received = Number(numericReceived.toFixed(2));

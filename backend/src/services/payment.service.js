@@ -17,6 +17,7 @@ import {
 } from "../repositories/payment.repository.js";
 import { reconcileMockPayments, verifyMockEvent } from "./mock-payment.js";
 import { buildVnpayPaymentUrl, mapVnpayResponseMessage, verifyVnpayCallback } from "./vnpay.service.js";
+import { presentBankTransferInstructions } from "./vietqr.service.js";
 
 function requireMock() {
     if (!mockPaymentsEnabled()) throw new ApiError(404, "NOT_FOUND", "Không tìm thấy cổng thanh toán.");
@@ -129,8 +130,12 @@ export async function receiveVnpayIpn(query, rawUrl) {
     });
 }
 
-export function reconcileBankTransfer({ orderId, actorId, receivedAmount, bankRef, note }) {
-    return reconcileBankTransferTransaction({ orderId, actorId, receivedAmount, bankRef, note });
+export async function reconcileBankTransfer({ orderId, actorId, receivedAmount, bankRef, note }) {
+    const result = await reconcileBankTransferTransaction({ orderId, actorId, receivedAmount, bankRef, note });
+    if (result?.paymentInstructions) {
+        return { ...result, paymentInstructions: await presentBankTransferInstructions(result) };
+    }
+    return result;
 }
 
 export async function expirePendingPayments(now = new Date()) {

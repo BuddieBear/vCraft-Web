@@ -85,6 +85,36 @@ function renderQuoteSummary(root, quote) {
   panel.append(link);
 }
 
+export function describeBidPricing({ proposedPrice, targetQuantity, maxQuantity } = {}) {
+  const priceText = String(proposedPrice ?? "").trim();
+  if (!validPositiveAmount(priceText, bidPriceMax)) return "";
+  if (!Number.isInteger(targetQuantity) || targetQuantity <= 0) return "";
+  const total = Number(priceText);
+  if (!Number.isFinite(total) || total <= 0) return "";
+  const unitPrice = Math.round((total / targetQuantity) * 100) / 100;
+  let text = `Đơn giá quy đổi: ~${formatPrice(unitPrice)} / sản phẩm`;
+  const rawCap = maxQuantity === null || maxQuantity === undefined ? "" : String(maxQuantity).trim();
+  if (rawCap !== "") {
+    const cap = Number(rawCap);
+    if (Number.isInteger(cap) && cap > 0) {
+      if (cap < targetQuantity) {
+        const capTotal = Math.round((total * cap / targetQuantity) * 100) / 100;
+        text += ` · Nếu được giao đủ năng lực tối đa (${formatNumberVN(cap)} sản phẩm): ${formatPrice(capTotal)}`;
+      } else if (cap > targetQuantity) {
+        text += ` · Năng lực vượt số lượng đơn (tối đa giao ${formatNumberVN(targetQuantity)} sản phẩm).`;
+      }
+    }
+  }
+  return text;
+}
+
+/** A new bid starts from "all of it, from today"; a stored bid shows only what it holds. */
+export function bidTermDefaults(quote, bid) {
+  return bid
+    ? { maxQuantity: bid.maxQuantity ?? "", earliestStartDate: bid.earliestStartDate?.slice(0, 10) ?? "" }
+    : { maxQuantity: quote.targetQuantity, earliestStartDate: vietnamToday() };
+}
+
 function appendCutoff(panel, quote) {
   if (quote.bidDeadline) panel.append(paragraph("Hạn nhận báo giá · " + formatUtcDateVN(quote.bidDeadline)));
   if (["SENT_TO_ARTISANS", "ARTISANS_BIDDING"].includes(quote.status) && biddingClosed(quote)) {
@@ -112,7 +142,10 @@ export async function artisanBidView(root, tools) {
   if (bid) {
     const offer = document.createElement("div");
     offer.className = "quote-bid-option";
-    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)} · ${bid.proposedCompletionDays} ngày`), paragraph(bidTerms(bid)), statusPill(bid.status));
+    const unitRate = quote.targetQuantity > 0
+      ? ` (~${formatPrice(Math.round((Number(bid.proposedPrice) / quote.targetQuantity) * 100) / 100)}/sp)`
+      : "";
+    offer.append(paragraph(`Báo giá của bạn · ${formatPrice(bid.proposedPrice)}${unitRate} · ${bid.proposedCompletionDays} ngày`), paragraph(bidTerms(bid)), statusPill(bid.status));
     if (bid.note) offer.append(paragraph(bid.note));
     const audience = bid.status === "WITHDRAWN" ? "Chỉ xưởng xem được ảnh tải lên của báo giá đã rút." : bidImageAudience;
     if (bid.sampleImages?.length) offer.append(imageGallery(bid.sampleImages, "Ảnh mẫu báo giá", audience, signal));
@@ -129,11 +162,12 @@ export async function artisanBidView(root, tools) {
   const editing = bid?.status === "SUBMITTED";
   const path = `/wholesale/quotes/${quote.id}/bids`;
   const bidForm = form(`
-    <p>Chào giá cho đủ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được giao một phần, tiền phần hàng tính theo tỷ lệ số lượng và làm tròn đến 0,01 ₫.</p>
+    <p>Nhập tổng giá chào cho toàn bộ ${formatNumberVN(quote.targetQuantity)} sản phẩm. Nếu được phân bổ một phần (ví dụ theo năng lực tối đa), hệ thống tự tính tiền theo đúng đơn giá × số lượng được giao (làm tròn đến 0,01 ₫).</p>
     <label>Tổng giá chào (đồng)<input name="proposedPrice" type="number" min="0.01" max="${bidPriceMax}" step="0.01" required></label>
     <label>Thời gian hoàn thành (ngày)<input name="proposedCompletionDays" type="number" min="1" max="2147483647" step="1" required></label>
     <label>Số lượng làm được tối đa<input name="maxQuantity" type="number" min="1" max="${quote.targetQuantity}" step="1" required></label>
     <label>Ngày có thể bắt đầu<input name="earliestStartDate" type="date" required></label>
+    <p class="product-price-preview bid-pricing-preview" aria-live="polite" data-bid-pricing-preview hidden></p>
     <p>${bidImageAudience}</p>
     <div data-image-selection></div>
     <label>Ảnh mẫu chào giá (tối đa 4 ảnh)<input name="sampleImages" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -160,14 +194,33 @@ export async function artisanBidView(root, tools) {
   const startDate = bidForm.elements.namedItem("earliestStartDate");
   startDate.min = vietnamToday();
   startDate.dataset.minMessage = bidStartDateError;
+  const terms = bidTermDefaults(quote, bid);
+  capacity.value = terms.maxQuantity;
+  startDate.value = terms.earliestStartDate;
   if (bid) {
-    capacity.value = bid.maxQuantity ?? "";
-    startDate.value = bid.earliestStartDate?.slice(0, 10) ?? "";
     bidForm.elements.namedItem("proposedPrice").value = bid.proposedPrice;
     bidForm.elements.namedItem("proposedCompletionDays").value = bid.proposedCompletionDays;
     bidForm.elements.namedItem("note").value = bid.note || "";
   }
   mountMoneyPreview(bidForm.elements.namedItem("proposedPrice"), { label: "Tổng giá chào" });
+  const priceInput = bidForm.elements.namedItem("proposedPrice");
+  const pricingPreview = bidForm.querySelector("[data-bid-pricing-preview]");
+  const syncBidPricingPreview = () => {
+    if (!pricingPreview) return;
+    const text = describeBidPricing({
+      proposedPrice: priceInput.value,
+      targetQuantity: quote.targetQuantity,
+      maxQuantity: capacity.value,
+    });
+    pricingPreview.textContent = text;
+    pricingPreview.hidden = !text;
+  };
+  priceInput.addEventListener("input", syncBidPricingPreview);
+  priceInput.addEventListener("change", syncBidPricingPreview);
+  capacity.addEventListener("input", syncBidPricingPreview);
+  capacity.addEventListener("change", syncBidPricingPreview);
+  bidForm.addEventListener("reset", () => queueMicrotask(syncBidPricingPreview));
+  syncBidPricingPreview();
   panel.append(bidForm);
   if (editing) panel.append(button("Rút báo giá", async () => {
     await write(path + "/withdraw", { expectedRevision: bid.revision });
@@ -244,6 +297,11 @@ export function createBatchForm(form, { productId, assignmentId, maximum = 21474
   return node;
 }
 
+function pastDateInput(input, value) {
+  input.max = vietnamToday();
+  input.value = value;
+}
+
 function mountBatchForm(details, assignmentId, remaining, { form, list }, pageSignal) {
   const create = createBatchForm(form, { assignmentId, maximum: remaining });
   const submit = create.querySelector('[type="submit"]');
@@ -273,15 +331,14 @@ function mountBatchForm(details, assignmentId, remaining, { form, list }, pageSi
   details.append(create);
 }
 
-function pastDateInput(input, value) {
-  input.max = vietnamToday();
-  input.value = value;
-}
-
 export function renderBatch(target, batch, { button, form }, canCancel = false) {
   const options = typeof canCancel === "object" && canCancel !== null
-    ? { canCancel: Boolean(canCancel.canCancel), canEditQuantity: Boolean(canCancel.canEditQuantity) }
-    : { canCancel: Boolean(canCancel), canEditQuantity: false };
+    ? {
+      canCancel: Boolean(canCancel.canCancel),
+      canEditQuantity: Boolean(canCancel.canEditQuantity),
+      readOnly: Boolean(canCancel.readOnly),
+    }
+    : { canCancel: Boolean(canCancel), canEditQuantity: false, readOnly: false };
   const isStandalone = batch.orderAssignmentId == null;
   const allocated = Number(batch.allocatedQuantity ?? 0);
   const block = document.createElement("div");
@@ -295,8 +352,15 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
   const startedOn = batch.startedAt?.slice(0, 10);
   const startShown = shownStartDate(batch);
   if (startedOn) block.append(paragraph(`${startShown ? `Bắt đầu sản xuất · ${formatUtcDateVN(startShown)} · ` : ""}Lập lô · ${formatDateVN(batch.createdAt)}`));
+  // The server refuses edits and cancellation of a hidden lot (BATCH_HIDDEN); only appending stays.
+  const locked = Boolean(batch.isHidden);
+  if (locked) {
+    const notice = paragraph(`Lô này đang bị Ban quản lý tạm ẩn khỏi trang công khai.${batch.hiddenReason ? " Lý do: " + batch.hiddenReason : ""} Chưa thể sửa hoặc hủy lô; hãy liên hệ Ban quản lý để được hiển thị lại.`);
+    notice.className = "batch-hidden-banner";
+    block.append(notice);
+  }
   if (batch.status === "CANCELLED") block.append(paragraph("Đã hủy lô · Không tính vào số lượng sản xuất."));
-  if (["IN_PROGRESS", "COMPLETED"].includes(batch.status)) {
+  if (["IN_PROGRESS", "COMPLETED"].includes(batch.status) && !batch.isHidden) {
     block.append(batchQr(batch.batchCode, { label: `Mã QR lô ${batch.batchCode}`, forWorkshop: true }));
     const link = document.createElement("a");
     link.className = "text-link";
@@ -310,8 +374,13 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     return { refresh: [batch.orderAssignmentId ? "assignments" : "my-products"] };
   }
   const batchId = batch.id;
-  const editable = batch.status === "IN_PROGRESS";
-  if (editable && startedOn) {
+  const editable = batch.status === "IN_PROGRESS" && !options.readOnly;
+  if (options.readOnly && batch.status === "IN_PROGRESS") {
+    const note = paragraph("Xưởng đang tạm đình chỉ nên không thể chỉnh sửa nhật ký lô tự sản xuất.");
+    note.className = "field-hint";
+    block.append(note);
+  }
+  if (editable && !locked && startedOn) {
     if (!startShown) {
       block.append(paragraph("Có công đoạn ghi trước ngày bắt đầu sản xuất. Sửa ngày bắt đầu của lô trước khi lưu công đoạn đó hoặc hoàn thành lô."));
     }
@@ -332,7 +401,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     const summary = document.createElement("summary");
     summary.textContent = entry.stageTitle + " · " + formatDateVN(entry.loggedAt);
     details.append(summary);
-    if (editable) {
+    if (editable && !locked) {
       details.append(logForm(form, batchId, entry.stageTitle, body => saveBatch("/logs/" + encodeURIComponent(entry.id), body, "PUT"), entry));
     } else {
       details.append(paragraph(entry.description));
@@ -352,7 +421,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     block.append(logForm(form, batchId, stages[step], body => saveBatch("/logs", { ...body, stepOrder: step + 1 })));
   } else if (editable) {
     if (!batch.logs.some(entry => entry.evidenceImageUrls?.length)) {
-      block.append(paragraph("Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. Mở một công đoạn ở trên để tải ảnh."));
+      block.append(paragraph(`Cần ít nhất một ảnh minh chứng trước khi hoàn thành lô. ${locked ? "Liên hệ Ban quản lý để được hiển thị lại rồi tải ảnh." : "Mở một công đoạn ở trên để tải ảnh."}`));
     }
     // A form keeps the refusal (e.g. missing evidence image) next to the button, not at the page top.
     // No lot can grow once finished (order lots never could), so the maker confirms the quantity first.
@@ -368,7 +437,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     }));
   }
   const isActiveBatch = ["IN_PROGRESS", "COMPLETED"].includes(batch.status);
-  if (isStandalone && options.canEditQuantity && isActiveBatch) {
+  if (isStandalone && options.canEditQuantity && isActiveBatch && !locked) {
     const isCompleted = batch.status === "COMPLETED";
     const minQuantity = Math.max(1, allocated);
     // A finished lot can only shrink: more goods need their own lot and journal.
@@ -406,7 +475,7 @@ export function renderBatch(target, batch, { button, form }, canCancel = false) 
     editDetails.append(editForm);
     block.append(editDetails);
   }
-  if (options.canCancel && isActiveBatch) {
+  if (options.canCancel && isActiveBatch && !locked) {
     if (isStandalone) {
       if (allocated > 0) {
         const note = paragraph("Lô đã phân bổ cho đơn bán lẻ, không thể hủy.");

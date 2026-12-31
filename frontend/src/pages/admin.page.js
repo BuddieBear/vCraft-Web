@@ -1,4 +1,5 @@
 import { mediaUrl, request, signedIn } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindFormErrors, clearFormErrors, showFormErrors } from "../components/form-errors.js";
 import { mountCoordinatePicker } from "../components/coordinate-picker.js";
@@ -25,7 +26,7 @@ function evidencePhoto(value, label, lazy = true) {
   link.rel = "noopener noreferrer";
   link.setAttribute("aria-label", "Mở ảnh đầy đủ · " + label);
   const image = document.createElement("img");
-  image.src = src;
+  applyResponsiveImage(image, src, "240px");
   image.width = 240;
   image.height = 180;
   image.alt = label;

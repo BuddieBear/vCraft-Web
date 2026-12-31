@@ -3,17 +3,25 @@ import { mountQuickPicks, quantityPicks } from "../../components/quick-picks.js"
 import { bidDeadlineError, quoteBudgetError, quoteBudgetMax, quoteDeadlineError, validFutureOrTodayDate, validPositiveAmount, vietnamToday } from "../../data/input-values.js";
 import { weaveTypes } from "../../data/weave-types.js";
 
+export const quoteOptionalFields = `
+  <details class="quote-optional-panel">
+    <summary>Tùy chọn thêm</summary>
+    <label>Hạn nhận báo giá (tùy chọn, bỏ trống thì nhận đến ngày cần hàng)<input name="bidDeadline" type="date"></label>
+    <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>
+  </details>`;
+
 export const quoteDetailFields = `
-  <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
-  <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
   <div class="quote-pair">
-    <label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label>
+    <label>Sản phẩm cần đặt<input name="title" required maxlength="255" placeholder="Ví dụ: Khăn lụa in logo"></label>
+    <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+  </div>
+  <div class="quote-pair">
+    <div class="quote-qty-cell"><label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label></div>
     <label>Ngày cần hàng<input name="deadline" type="date" required></label>
   </div>
-  <label>Hạn nhận báo giá (tùy chọn, bỏ trống thì nhận đến ngày cần hàng)<input name="bidDeadline" type="date"></label>
-  <label>Ngân sách tối đa (đồng, tùy chọn)<input name="maxBudget" type="number" min="0.01" max="999999999999.99" step="0.01" placeholder="Bỏ trống nếu không giới hạn"></label>`;
+  ${quoteOptionalFields}`;
 
-export const quoteSpecificationsField = `<label>Ghi chú và quy cách<textarea name="specifications" rows="6" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>`;
+export const quoteSpecificationsField = `<label>Ghi chú và quy cách<textarea name="specifications" rows="3" required maxlength="10000" placeholder="Ví dụ: khăn xanh chàm, 80 × 180 cm, in logo ở góc khăn"></textarea></label>`;
 
 export function quoteDetails(values, priceNote = "") {
   function invalid(name, message) {
@@ -75,6 +83,8 @@ export function mountDraftDetails(form, quote, { onChange, save }) {
     }
     savedValues = fields.map(([, field]) => field.value);
     editor.elements.namedItem("bidDeadline").max = quote.deadline.slice(0, 10);
+    // A saved value must be visible; an empty draft keeps the panel as the buyer left it.
+    if (quote.bidDeadline || quote.maxBudget != null) editor.elements.namedItem("maxBudget").closest("details").open = true;
     updateMoney();
   }
   reset();

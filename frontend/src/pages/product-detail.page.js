@@ -2,7 +2,7 @@ import { formatPrice, icon } from "../components/ui.js";
 import { createSubmitGuard } from "../components/submit-guard.js";
 import { renderProductLots } from "../components/public-lots.js";
 import { mediaUrl, request } from "../api/http.js";
-import { normalizeGallery } from "../data/media-url.js";
+import { applyResponsiveImage, normalizeGallery } from "../data/media-url.js";
 import { getCatalogProduct } from "../api/catalog.js";
 import { quoteDraftPath, referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { silkSummaries } from "../data/silk-summaries.js";
@@ -149,7 +149,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
       image.setAttribute("fetchpriority", "high");
       image.decoding = "async";
       image.referrerPolicy = "no-referrer";
-      image.src = src;
+      applyResponsiveImage(image, src, "(max-width: 900px) 100vw, 560px");
       image.alt = product.name;
       figure.insertBefore(image, caption);
       if (images.length > 1) {
@@ -162,7 +162,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
           button.className = "detail-thumb-btn";
           button.setAttribute("aria-pressed", String(index === 0));
           const thumb = document.createElement("img");
-          thumb.src = thumbSrc;
+          applyResponsiveImage(thumb, thumbSrc, "80px");
           thumb.width = 64;
           thumb.height = 64;
           thumb.alt = product.name + " — ảnh " + (index + 1);
@@ -171,7 +171,7 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
           thumb.referrerPolicy = "no-referrer";
           button.append(thumb);
           button.addEventListener("click", () => {
-            image.src = thumbSrc;
+            applyResponsiveImage(image, thumbSrc, "(max-width: 900px) 100vw, 560px");
             for (const item of thumbs.children) item.setAttribute("aria-pressed", String(item === button));
           });
           thumbs.append(button);
@@ -187,7 +187,19 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     }
     const isContact = !reference && (product.pricingMode === "CONTACT" || product.price === null);
     const isFixed = !reference && product.pricingMode === "FIXED" && product.price !== null;
-    workshopName.textContent = reference ? product.workshopName : product.artisan.workshopName;
+    const wsLabel = reference ? product.workshopName : product.artisan.workshopName;
+    const wsHref = reference
+      ? (product.workshopSlug ? referenceWorkshopPath(product.workshopSlug) : null)
+      : (product.artisan?.id ? verifiedWorkshopPath(product.artisan.id) : null);
+    if (wsHref) {
+      const wsLink = document.createElement("a");
+      wsLink.className = "text-link";
+      wsLink.href = wsHref;
+      wsLink.textContent = wsLabel;
+      workshopName.replaceChildren(wsLink);
+    } else {
+      workshopName.textContent = wsLabel;
+    }
     title.textContent = product.name;
     if (!reference && product.isUniquePiece) {
       const badge = document.createElement("span");
@@ -223,8 +235,8 @@ export async function mountProductDetail(section, { slug, reference }, addToCart
     }
     grid.insertAdjacentHTML("beforeend", renderProductionGuide(product, { cover: src, reference, showTraceLink: true, showQr: true }));
     const description = section.querySelector(".product-description");
-    const specs = section.querySelector(".detail-specs");
     const actions = section.querySelector(".detail-actions");
+    const specs = section.querySelector(".detail-specs");
     const wholesale = document.createElement("a");
     wholesale.className = "button button-outline";
     wholesale.href = quoteDraftPath(slug, reference);

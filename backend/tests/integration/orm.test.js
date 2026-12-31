@@ -228,6 +228,7 @@ test("fresh ORM migration, idempotent seed, pricing and rating rollups", { timeo
         runTestSuite("bank-transfer-p7", fileURLToPath(new URL("./bank-transfer-p7.test.js", import.meta.url)));
         runTestSuite("vnpay-p7", fileURLToPath(new URL("./vnpay-p7.test.js", import.meta.url)));
         runTestSuite("auth-sessions-phase8", fileURLToPath(new URL("./auth-sessions-phase8.test.js", import.meta.url)));
+        runTestSuite("database-queries", fileURLToPath(new URL("./database-queries.test.js", import.meta.url)));
     } finally {
         await prisma.$disconnect();
     }

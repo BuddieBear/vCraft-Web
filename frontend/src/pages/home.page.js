@@ -1,10 +1,11 @@
 import { formatDateVN } from "../data/formatters.js";
 import { asset, icon } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
+import { applyResponsiveImage } from "../data/media-url.js";
 import { mountVillageFaqAndContact } from "../components/village-info.js";
 import { homeContactId, homeFaqId, homeMapId, newsArticlePath, sitePaths } from "../site-paths.js";
 import { createSilkSeal, createSilkShowcase } from "../components/silk-emblem.js";
-import { createCraftProcess, createHeritageStrip } from "../components/home-editorial.js";
+import { createCraftProcess, createHeritageStrip, createHeritageTimeline, createNaturalDyeStrip } from "../components/home-editorial.js";
 import { mountScrollReveal } from "../components/scroll-reveal.js";
 import { mountSilkCarousel } from "../components/silk-carousel.js";
 
@@ -73,6 +74,7 @@ export function renderHome(container) {
         </div>
         <span class="sr-only" aria-live="polite"></span>
         <div class="hero-arrows">
+          <button type="button" data-hero-pause aria-pressed="false" aria-label="Tạm dừng trình chiếu">Tạm dừng</button>
           <button type="button" data-step="-1" aria-label="Câu chuyện trước">${icon("arrow")}</button>
           <button type="button" data-step="1" aria-label="Câu chuyện tiếp theo">${icon("arrow")}</button>
         </div>
@@ -147,7 +149,7 @@ export function renderHome(container) {
 
   const heritage = createHeritageStrip();
   heritage.prepend(createSilkSeal().element);
-  container.querySelector(".home-story").after(heritage);
+  container.querySelector(".home-story").after(heritage, createHeritageTimeline(), createNaturalDyeStrip());
   const showcase = createSilkShowcase();
   showcase.dataset.reveal = "";
   container.querySelector(".home-order").after(showcase, createCraftProcess());
@@ -187,7 +189,7 @@ export function renderHome(container) {
       const src = mediaUrl(thumbnailUrl);
       if (src) {
         const cover = document.createElement("img");
-        cover.src = src;
+        applyResponsiveImage(cover, src, "(max-width: 760px) 100vw, 420px");
         cover.width = 600;
         cover.height = 334;
         cover.decoding = "async";
@@ -216,6 +218,8 @@ function mountStories(container) {
   const announcement = hero.querySelector("[aria-live]");
   let current = 0;
   let inView = true;
+  let manualPaused = false;
+  const pauseBtn = hero.querySelector("[data-hero-pause]");
 
   function advance(step, manual) {
     slides[current].inert = true;
@@ -228,7 +232,17 @@ function mountStories(container) {
   }
 
   function syncPlayback() {
-    hero.classList.toggle("is-paused", document.hidden || !inView);
+    hero.classList.toggle("is-paused", manualPaused || document.hidden || !inView);
+  }
+
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", () => {
+      manualPaused = !manualPaused;
+      pauseBtn.setAttribute("aria-pressed", String(manualPaused));
+      pauseBtn.textContent = manualPaused ? "Tiếp tục" : "Tạm dừng";
+      pauseBtn.setAttribute("aria-label", manualPaused ? "Tiếp tục trình chiếu" : "Tạm dừng trình chiếu");
+      syncPlayback();
+    });
   }
 
   hero.addEventListener("animationend", event => {

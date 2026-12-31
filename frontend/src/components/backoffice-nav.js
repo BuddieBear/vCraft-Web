@@ -9,7 +9,7 @@ const sections = {
       ["administration", "Quản lý xưởng", "hồ sơ chờ duyệt"],
       ["wholesale", "Điều phối đặt sỉ", "yêu cầu cần xử lý"],
       ["retailOrders", "Đơn bán lẻ", "đơn chờ xác nhận"],
-      ["news", "Quản lý tin"],
+      ["news", "Tin tức & Ưu đãi"],
       ["adminSystem", "Hệ thống"],
       ["notifications", "Thông báo", "thông báo chưa đọc"],
     ],

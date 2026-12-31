@@ -27,7 +27,7 @@ export async function getPublicProductionProduct(slug, reference) {
 export function getBuyerPurchasedBatch(code, buyerId) { return findBatchTimeline(code, buyerId); }
 export function getPublicBatch(code) { return findBatchTimeline(code); }
 export function getProductLots(productId) { return listProductLots(productId); }
-export function getRecentPublicLots() { return listRecentPublicLots(6); }
+export function getRecentPublicLots() { return listRecentPublicLots(24); }
 export function canUploadEvidence(userId, id) { return findUploadBatch(userId, id); }
 export function isPublishedEvidence(id, filename, legacy) { return findPublishedImage(id, filename, legacy); }
 

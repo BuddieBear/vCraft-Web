@@ -3,6 +3,7 @@ import test from "node:test";
 import { renderPublicTimeline } from "../src/components/public-lots.js";
 import { qrTargetWarning } from "../src/data/qr-target.js";
 import { addGuestCartItem, loweredMessage, readGuestCart, setGuestCartItemQuantity } from "../src/data/guest-cart.js";
+import { selectable } from "../src/pages/cart/items.js";
 import { renderBatchPage } from "../../backend/src/presenters/traceability.presenter.js";
 
 test("QR target warning covers loopback and private addresses only (#77)", () => {
@@ -76,4 +77,10 @@ test("the guest cart stops at the quantity covered by completed lots (#69)", () 
   assert.throws(() => setGuestCartItemQuantity("p", 7, storage), /chỉ còn 6/);
   setGuestCartItemQuantity("p", 2, storage);
   assert.equal(readGuestCart(storage)[0].quantity, 2);
+});
+
+test("#69: a cart line above the covered quantity is never selected for checkout (stock 10, covered 6, cart 8)", () => {
+  const line = (id, quantity) => ({ product: { id, price: "100", stockQuantity: 10, buyableQuantity: 6 }, quantity });
+  assert.equal(selectable(line("over", 8)), false);
+  assert.equal(selectable(line("within", 6)), true);
 });

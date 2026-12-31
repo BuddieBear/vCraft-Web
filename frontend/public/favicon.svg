@@ -1,13 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#a33824">
-  <title>vCraft — Mái đình và dải lụa Nha Xá</title>
-  <path fill-rule="evenodd" d="
-    M1 13 Q9 19 18 13 Q28 7 32 2 Q36 7 46 13 Q55 19 63 13
-    Q61 25 47 25 H17 Q3 25 1 13 Z
-    M32 10 L25 16 32 21 39 16 Z"/>
-  <path d="
-    M8 28 Q13 29 17 29 C17 43 35 43 40 55 L32 62 C29 51 8 51 8 28 Z
-    M21 29 H30 C30 35 44 37 48 47 L43 52 C38 42 21 44 21 29 Z"/>
-  <path fill="#bf7728" d="
-    M34 29 H43 Q43 32 40 35 L34 32 Z
-    M47 29 Q51 29 56 28 Q56 38 50.5 44 Q48 40 43.5 37 Q47 33 47 29 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>vCraft — Dấu triện làng lụa Nha Xá</title>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#682237"/>
+  <rect x="6" y="6" width="52" height="52" rx="8" fill="none" stroke="#b79868" stroke-width="1.5"/>
+  <path d="M14 27 Q23 20 32 14 Q41 20 50 27" fill="none" stroke="#fcf9f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21 26 L32 18 L43 26" fill="none" stroke="#f4deba" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="32,26 39,33 32,40 25,33" fill="none" stroke="#f4deba" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="32" cy="33" r="2.2" fill="#fcf9f2"/>
+  <path d="M14 45 C22 39 27 49 32 45 C37 41 42 49 50 43" fill="none" stroke="#fcf9f2" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M16 51 H48" stroke="#b79868" stroke-width="1.5" stroke-linecap="round"/>
 </svg>

@@ -17,6 +17,9 @@ export function available(product) {
     product.price != null && buyableLimit(product) > 0;
 }
 
+/** A line can be ticked for checkout only while its quantity fits what may be sold (#69). */
+export const selectable = ({ product, quantity }) => available(product) && quantity <= buyableLimit(product);
+
 export function cartChangeMessage(before, after, fallback) {
   if (!after.length) return "Giỏ hàng hiện trống. Hãy kiểm tra đơn đã đặt trước khi thêm hàng lại.";
   const previous = new Map(before.map(item => [item.product.id, item]));
@@ -45,21 +48,42 @@ export function cartChangeMessage(before, after, fallback) {
   return changes.length ? `${changes.join(". ")}. Hãy kiểm tra lại giỏ trước khi đặt hàng.` : fallback;
 }
 
-function renderCartItem({ product, quantity }, subtotal) {
+function renderCartItem({ product, quantity }, subtotal, { checked = false, canSelect = false, showSinglePay = false } = {}) {
   const line = document.createElement("li");
   line.dataset.product = product.id;
+  line.dataset.selected = String(Boolean(checked && canSelect));
+
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.className = "cart-item-check";
+  checkbox.dataset.action = "toggle-item";
+  checkbox.dataset.product = product.id;
+  checkbox.checked = Boolean(checked && canSelect);
+  checkbox.disabled = !canSelect;
+  checkbox.setAttribute("aria-label", `Chọn ${product.name} để thanh toán`);
+
+  const content = document.createElement("div");
+  content.className = "cart-item-content";
+
   const name = document.createElement(product.slug ? "a" : "strong");
   if (product.slug) {
     name.className = "text-link";
     name.href = productPagePath(product.slug);
   }
   name.textContent = product.name;
+
+  const workshop = document.createElement("p");
+  workshop.className = "cart-item-workshop";
+  workshop.textContent = "Xưởng · " + (product.artisan?.workshopName || "Xưởng lụa Nha Xá");
+
   const price = document.createElement("p");
   const unit = saleUnitLabel(product.saleUnit);
   price.textContent = formatPrice(product.price ?? null, unit);
+
   const sum = document.createElement("p");
   sum.className = "cart-line-subtotal";
   sum.textContent = subtotal === null ? "" : "Thành tiền · " + formatPrice(decimalFromCents(subtotal));
+
   const actions = document.createElement("div");
   actions.className = "quantity";
   actions.innerHTML = `<button type="button" data-action="decrease" aria-label="Giảm số lượng">${icon("minus")}</button>
@@ -69,11 +93,22 @@ function renderCartItem({ product, quantity }, subtotal) {
   const purchasable = available(product);
   const limit = buyableLimit(product);
   actions.querySelector('[data-action="increase"]').disabled = !purchasable || quantity >= limit;
+
+  if (showSinglePay && canSelect) {
+    const paySingle = document.createElement("button");
+    paySingle.type = "button";
+    paySingle.className = "button button-outline cart-pay-single";
+    paySingle.dataset.action = "pay-single";
+    paySingle.dataset.product = product.id;
+    paySingle.textContent = "Thanh toán riêng";
+    actions.append(paySingle);
+  }
+
   const description = document.createElement("div");
   description.className = "cart-item-description";
-  description.append(name, price);
-  line.append(description);
-  if (subtotal !== null) line.append(sum);
+  description.append(name, workshop, price);
+  content.append(description);
+  if (subtotal !== null) content.append(sum);
   if (!purchasable || quantity > limit) {
     const warning = document.createElement("p");
     warning.className = "cart-item-warning";
@@ -82,50 +117,84 @@ function renderCartItem({ product, quantity }, subtotal) {
         ? `Chỉ còn ${limit} có nhật ký sản xuất để bán. Hãy giảm số lượng hoặc xóa sản phẩm.`
         : `Tồn kho hiện chỉ còn ${limit}. Hãy giảm số lượng hoặc xóa sản phẩm.`
       : unavailableMessages[product.unavailableReason] || "Sản phẩm hiện không thể đặt. Hãy xóa khỏi giỏ để tiếp tục.";
-    line.append(warning);
+    content.append(warning);
   }
-  line.append(actions);
+  content.append(actions);
+
+  line.append(checkbox, content);
   return line;
 }
 
-export function renderCartGroups(list, items) {
-  const groups = new Map();
-  let grandTotal = 0n;
-  let hasPriced = false;
+export function renderCartGroups(list, items, { selectedIds = null } = {}) {
+  const workshops = new Set();
+  const selectedWorkshops = new Set();
+  const purchasableIds = [];
   const blocked = [];
+  const selectedBlocked = [];
+  let grandTotal = 0n;
+  let selectedTotal = 0n;
+  let hasPriced = false;
+  let selectedHasPriced = false;
   let removable = false;
+  let selectedCount = 0;
+
+  for (const item of items) {
+    const { product } = item;
+    const isAvail = available(product);
+    if (selectable(item)) purchasableIds.push(product.id);
+    else {
+      blocked.push(product.name);
+      if (!isAvail) removable = true;
+    }
+  }
+
+  const unifiedList = document.createElement("ul");
+  unifiedList.className = "cart-items cart-unified-list";
+  const showSinglePay = purchasableIds.length > 1;
+
   for (const item of items) {
     const { product, quantity } = item;
     const key = product.artisan?.id || "default";
-    let group = groups.get(key);
-    if (!group) {
-      const section = document.createElement("section");
-      section.className = "cart-workshop-group";
-      const header = document.createElement("div");
-      header.className = "cart-workshop-header";
-      const name = document.createElement("h3");
-      name.textContent = product.artisan?.workshopName || "Xưởng lụa Nha Xá";
-      const subtotalLabel = document.createElement("strong");
-      header.append(name, subtotalLabel);
-      const lines = document.createElement("ul");
-      lines.className = "cart-items";
-      section.append(header, lines);
-      list.append(section);
-      group = { lines, subtotalLabel, cents: 0n, hasPriced: false };
-      groups.set(key, group);
-    }
+    workshops.add(key);
+
+    const canSelect = selectable(item);
+    const isSelected = selectedIds instanceof Set ? (selectedIds.has(product.id) && canSelect) : canSelect;
+
     const subtotal = product.price == null ? null : moneyCents(product.price) * BigInt(quantity);
     if (subtotal !== null) {
-      group.cents += subtotal;
-      group.hasPriced = true;
       grandTotal += subtotal;
       hasPriced = true;
     }
-    const unavailable = !available(product);
-    removable ||= unavailable;
-    if (unavailable || quantity > buyableLimit(product)) blocked.push(product.name);
-    group.lines.append(renderCartItem(item, subtotal));
+    if (isSelected) {
+      selectedCount += 1;
+      selectedWorkshops.add(key);
+      if (subtotal !== null) {
+        selectedTotal += subtotal;
+        selectedHasPriced = true;
+      }
+      if (!canSelect) selectedBlocked.push(product.name);
+    }
+
+    unifiedList.append(renderCartItem(item, subtotal, {
+      checked: isSelected,
+      canSelect,
+      showSinglePay,
+    }));
   }
-  for (const group of groups.values()) group.subtotalLabel.textContent = "Tạm tính xưởng · " + (group.hasPriced ? formatPrice(decimalFromCents(group.cents)) : "Liên hệ");
-  return { grandTotal, hasPriced, workshopCount: groups.size, blocked, removable };
+
+  list.append(unifiedList);
+
+  return {
+    grandTotal,
+    selectedTotal,
+    hasPriced,
+    selectedHasPriced,
+    workshopCount: workshops.size,
+    selectedWorkshopCount: selectedWorkshops.size,
+    purchasableIds,
+    selectedCount,
+    blocked,
+    selectedBlocked,
+    removable,
+  };
 }

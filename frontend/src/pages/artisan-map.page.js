@@ -4,6 +4,7 @@ import { request } from "../api/http.js";
 import { icon } from "../components/ui.js";
 import { referenceWorkshopPath, sitePaths, verifiedWorkshopPath } from "../site-paths.js";
 import { addBasemap, loadLeaflet } from "./map/basemap.js";
+import { createMapLibreAdapter, fetchVectorStyle, hasWebGL2, loadMapLibre } from "./map/maplibre-engine.js";
 import { workshopCover } from "../components/workshop-cover.js";
 import { acceptsVisitors, visitorBadgeState, visitSchedule } from "../data/visitor-status.js";
 import { locationNote } from "../data/location-note.js";
@@ -11,10 +12,21 @@ import { appendLocationNote } from "../components/location-note.js";
 
 const village = [20.66024, 106.02325]; // OpenStreetMap node 9959123317.
 const villageBounds = [[20.6594, 106.0145], [20.6694, 106.030]];
+// The backend's NHA_XA_VILLAGE_POINT: the only place a workshop without its own coordinate may be anchored.
+export const villageAreaPoint = [20.663089, 106.015528];
 const landmarks = [
   { name: "Làng lụa Nha Xá", point: village, description: "Làng dệt lụa truyền thống ở phường Duy Tân, Ninh Bình." },
   { name: "Đền Lảnh Giang", point: [20.6689599, 106.0253848], description: "Di tích ở tổ dân phố Yên Lạc, bên sông Hồng." },
 ];
+
+// The 3D tour adds no coordinate of its own. It starts over the houses at the village point: the OSM
+// village node used by the landmark label sits in open fields, with nothing to see in 3D.
+const villageTourStops = [
+  { name: "Làng lụa Nha Xá", point: villageAreaPoint, zoom: 17.2, pitch: 55, bearing: -16 },
+  { name: "Đền Lảnh Giang · ven sông Hồng", point: [20.6689599, 106.0253848], zoom: 17.1, pitch: 52, bearing: -35 },
+  { name: "Toàn cảnh Làng lụa Nha Xá", point: villageAreaPoint, zoom: 15.8, pitch: 48, bearing: -14 },
+];
+
 // Regional reference points, not individual workshop addresses.
 const villages = [
   landmarks[0],
@@ -80,10 +92,10 @@ export function workshopSummary(workshops, total) {
   if (!total) return "";
   const shown = `Đang hiển thị ${workshops.length}/${total} cơ sở.`;
   if (!workshops.length) return shown;
-  const pinned = workshops.filter(workshopPoint);
-  if (!pinned.length) return `Không có ghim tọa độ trong kết quả. ${shown}`;
-  const accepting = pinned.filter(acceptsVisitors).length;
-  return `Có nhận khách: ${accepting}/${pinned.length} cơ sở có ghim. ${shown}`;
+  const located = workshops.filter(workshopPoint);
+  if (!located.length) return `Không có cơ sở nào có tọa độ trong kết quả. ${shown}`;
+  const accepting = located.filter(acceptsVisitors).length;
+  return `Có nhận khách: ${accepting}/${located.length} cơ sở có tọa độ. ${shown}`;
 }
 
 export function revealWorkshopMatches(map, points) {
@@ -107,13 +119,55 @@ export function workshopPoint(workshop) {
     ? [lat, lng] : null;
 }
 
+/** True when the pin marks the village area, not the workshop: no coordinate, or only an area-level one. */
+export function isAreaPin(workshop) {
+  return !workshopPoint(workshop) || workshop.coordinatePrecision === "area";
+}
+
+/** Directions never target a display position: an area pin is reached by its address, else the village point. */
+export function mapDirections(workshop) {
+  const address = workshop.address?.trim();
+  const [query, label] = !isAreaPin(workshop) ? [workshopPoint(workshop).join(","), "Chỉ đường Google Maps ↗"]
+    : address ? [address, "Chỉ đường theo địa chỉ ↗"]
+    : [villageAreaPoint.join(","), "Chỉ đường đến khu vực làng Nha Xá ↗"];
+  return { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query), label };
+}
+
+/** The location note on the map; a workshop without a coordinate still has an area pin here. */
+export function mapLocationNote(workshop) {
+  const point = workshopPoint(workshop);
+  const note = locationNote(workshop, Boolean(point));
+  if (point) return note;
+  const links = [...note.links];
+  if (workshop.source && !links.some(link => link.href === workshop.source)) {
+    links.push({ href: workshop.source, label: "Xem trang nguồn của cơ sở" });
+  }
+  return { text: "Vị trí khu vực làng Nha Xá, chưa có tọa độ riêng.", links };
+}
+
+// ponytail: shared pins spread into one ring up to 16, or 8 on a phone-width map where a bigger ring covers
+// the neighbouring pins; above that they become one "N×" pin. Collision layout would be the upgrade.
+export function pinGroups(entries, mapWidth) {
+  return entries.length > (mapWidth && mapWidth <= 480 ? 8 : 16) ? [entries] : entries.map(entry => [entry]);
+}
+
+/** Pin appearance for a group of workshops sharing a point; both map engines use it. */
+export function pinFlags(group) {
+  return {
+    area: group.every(({ workshop }) => isAreaPin(workshop)),
+    referenceOnly: group.every(({ workshop }) => !workshop.registered),
+    open: group.some(({ workshop }) => acceptsVisitors(workshop)),
+  };
+}
+
 export function formatCoordinates(point) {
   if (!Array.isArray(point) || point.length !== 2) return "";
   const coordinates = workshopPoint({ latitude: point[0], longitude: point[1] });
   return coordinates ? coordinates.map(value => coordinateFormat.format(value)).join(", ") : "";
 }
 
-function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, point = workshopPoint(workshop) }) {
+function workshopInfo(workshop, tag, { headingTag, showCoordinates = false }) {
+  const point = workshopPoint(workshop);
   const card = document.createElement(tag);
   card.className = "map-workshop";
   if (workshop.registered) card.append(workshopCover(workshop));
@@ -136,7 +190,22 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     artisan.textContent = craft.join(" · ");
     card.append(artisan);
   }
-  for (const text of [workshop.address?.trim() || "Địa chỉ chưa công bố", visitSchedule(workshop), workshop.contactHours].filter(Boolean)) {
+  const addressLine = document.createElement("p");
+  addressLine.className = "map-detail-line";
+  const address = workshop.address?.trim();
+  if (address) {
+    const addressLabel = document.createElement("strong");
+    addressLabel.textContent = "Địa chỉ: ";
+    addressLine.append(addressLabel, address);
+  } else addressLine.textContent = "Địa chỉ chưa công bố";
+  card.append(addressLine);
+  if (workshop.zone) {
+    const zoneLine = document.createElement("p");
+    zoneLine.className = "map-zone-tag";
+    zoneLine.textContent = "Khu vực: " + workshop.zone;
+    card.append(zoneLine);
+  }
+  for (const text of [visitSchedule(workshop), workshop.contactHours].filter(Boolean)) {
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
     card.append(paragraph);
@@ -149,7 +218,7 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
   }
   const location = document.createElement("p");
   location.className = "map-coordinates map-location-note";
-  appendLocationNote(location, locationNote(workshop, Boolean(point)));
+  appendLocationNote(location, mapLocationNote(workshop));
   card.append(location);
   const actions = document.createElement("div");
   actions.className = "map-workshop-actions";
@@ -160,6 +229,14 @@ function workshopInfo(workshop, tag, { headingTag, showCoordinates = false, poin
     link.textContent = label;
     actions.append(link);
   }
+  const directions = document.createElement("a");
+  const { href, label } = mapDirections(workshop);
+  directions.className = "text-link";
+  directions.href = href;
+  directions.target = "_blank";
+  directions.rel = "noopener noreferrer";
+  directions.textContent = label;
+  actions.append(directions);
   card.append(actions);
   return card;
 }
@@ -219,16 +296,17 @@ async function addBuildingOutlines(L, map, signal, isActive) {
     attribution: buildingAttribution,
     interactive: false,
     renderer: L.canvas(),
-    style: { color: "#8b7764", weight: 0.55, opacity: 0.65, fillColor: "#a8937e", fillOpacity: 0.56 },
+    style: { color: "#8b7764", weight: 0.7, opacity: 0.7, fillColor: "#c8b39a", fillOpacity: 0.42 },
   });
   function updateVisibility() {
     if (!isActive()) return;
-    if (map.getZoom() >= 15 && map.getBounds().intersects(layer.getBounds())) layer.addTo(map);
+    if (map.getZoom() >= 15 && map.getBounds().intersects(layer.getBounds()) && map._vcraftBasemapMode !== "satellite") layer.addTo(map);
     else layer.removeFrom(map);
   }
   map.on("moveend", updateVisibility);
   signal.addEventListener("abort", () => map.off("moveend", updateVisibility), { once: true });
   updateVisibility();
+  return updateVisibility;
 }
 
 const mountedMaps = new WeakMap();
@@ -247,12 +325,17 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       <div>
         ${embedded ? "" : '<p class="eyebrow"><span></span>Ghé thăm Nha Xá</p>'}
         <${headingTag} id="${titleId}" class="page-title">Bản đồ làng nghề</${headingTag}>
-        <p>Chọn số trên bản đồ để xem xưởng và nghệ nhân. Các ghim có đường nối dùng chung một vị trí.</p></div>
+        <p>Chọn ghim trên bản đồ hoặc tên xưởng bên cạnh để xem địa chỉ, sản phẩm và chỉ đường thực tế tại làng Nha Xá.</p></div>
       <button class="button button-outline map-reset" type="button" data-map-reset hidden>${icon("pin")} Về Nha Xá</button>
     </div>
     <div class="artisan-map-layout">
       <div class="map-panel">
         <div class="map-places" data-map-places hidden>
+          <button type="button" data-map-style="vector" aria-pressed="true">Bản đồ Vector</button>
+          <button type="button" data-map-style="satellite" aria-pressed="false">Ảnh vệ tinh</button>
+          <button type="button" data-map-3d aria-pressed="true" hidden>Góc nhìn 3D</button>
+          <button type="button" data-map-tour aria-pressed="false" hidden>Tham quan Nha Xá 3D</button>
+          ${embedded ? "" : '<button type="button" data-map-expand aria-pressed="false">Mở rộng bản đồ</button>'}
           <button type="button" data-map-region>${villages.length} làng nghề</button>
           <button type="button" data-map-all>Xem các xưởng trên bản đồ</button>
         </div>
@@ -293,6 +376,12 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const mapRetry = section.querySelector("[data-map-retry]");
   const mapReset = section.querySelector("[data-map-reset]");
   const places = section.querySelector("[data-map-places]");
+  const vectorBtn = section.querySelector('[data-map-style="vector"]');
+  const satelliteBtn = section.querySelector('[data-map-style="satellite"]');
+  const toggle3dBtn = section.querySelector("[data-map-3d]");
+  const tourBtn = section.querySelector("[data-map-tour]");
+  const expandBtn = section.querySelector("[data-map-expand]");
+  const mapLayout = section.querySelector(".artisan-map-layout");
   const region = section.querySelector("[data-map-region]");
   const allPins = section.querySelector("[data-map-all]");
   const legend = section.querySelector(".map-legend");
@@ -304,24 +393,43 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
   const clearSearch = section.querySelector(".map-search button");
   const list = section.querySelector(".map-workshops");
   visitsOnly.checked = !embedded && new URLSearchParams(location.search).get("don-khach") === "1";
-  let L, map, markers, localLayer, regionalLayer;
+  let L, map, markers, localLayer, regionalLayer, basemapControl, updateBuildings;
+  let glAdapter = null;
   let workshopsController;
   let workshopPoints = [];
+  let spreadRadius = 0;
   let registered = [];
   let references = [];
   let viewChanged = false;
   let fittingVillage = false;
   let incomplete = false;
+  let tourTimer = null;
+  let tourStep = 0;
+
+  function stopTour(clearText = false) {
+    if (tourTimer) {
+      clearTimeout(tourTimer);
+      tourTimer = null;
+    }
+    if (tourBtn) {
+      tourBtn.setAttribute("aria-pressed", "false");
+      tourBtn.textContent = "Tham quan Nha Xá 3D";
+    }
+    if (clearText && mapStatus.textContent.startsWith("Đang tham quan:")) mapStatus.textContent = "";
+  }
 
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
   const isActive = () => !signal.aborted && mapNode.isConnected;
   function cleanup() {
     if (signal.aborted) return;
+    stopTour(false);
     mountedMaps.delete(section);
     observer.disconnect();
     lifecycle.abort();
     workshopsController?.abort();
+    glAdapter?.remove();
+    glAdapter = null;
     map?.remove();
     map = markers = undefined;
   }
@@ -339,6 +447,11 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
 
   function setRegional(active) {
     if (region.getAttribute("aria-pressed") === String(active)) return;
+    if (glAdapter) {
+      region.setAttribute("aria-pressed", String(active));
+      glAdapter.setRegionalMode(active);
+      return;
+    }
     map.closePopup();
     region.setAttribute("aria-pressed", String(active));
     if (active) {
@@ -354,6 +467,15 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
 
   function showVillage() {
     setRegional(false);
+    if (glAdapter) {
+      const localPoints = workshopPoints.filter(p => Math.abs(p[0] - village[0]) <= 0.015 && Math.abs(p[1] - village[1]) <= 0.02);
+      const targets = [village, ...localPoints];
+      glAdapter.closePopup();
+      fittingVillage = true;
+      glAdapter.fitBounds(targets, { padding: Math.max(68, spreadRadius + 24), maxZoom: 16.6, animate: false });
+      fittingVillage = false;
+      return;
+    }
     const wide = map.getSize().x >= 650;
     const nearby = L.latLngBounds(villageBounds);
     const villageArea = nearby.pad(0.4);
@@ -363,7 +485,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     map.closePopup();
     fittingVillage = true;
     if (!wide && !localPoints.length) map.setView(village, 16);
-    else map.fitBounds(bounds, { paddingTopLeft: [60, 60], paddingBottomRight: [60, 72], maxZoom: 17, animate: false });
+    else {
+      const pad = Math.max(60, spreadRadius + 24);
+      map.fitBounds(bounds, { paddingTopLeft: [pad, pad], paddingBottomRight: [pad, pad + 12], maxZoom: 17, animate: false });
+    }
     fittingVillage = false;
   }
 
@@ -377,29 +502,83 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     list.replaceChildren();
     markers?.clearLayers();
     for (const workshop of workshops) {
-      const point = workshopPoint(workshop);
-      const card = workshopInfo(workshop, "article", { headingTag: cardHeading, showCoordinates: true, point });
-      if (point) {
-        const key = point.join(",");
-        if (!points.has(key)) points.set(key, { point, entries: [] });
-        points.get(key).entries.push({ workshop, card, number: ++number });
-      }
+      // The anchor is where the pin is drawn from; it is never written back to the workshop.
+      const anchor = workshopPoint(workshop) ?? villageAreaPoint;
+      const card = workshopInfo(workshop, "article", { headingTag: cardHeading, showCoordinates: true });
+      const key = anchor.join(",");
+      if (!points.has(key)) points.set(key, { point: anchor, entries: [] });
+      points.get(key).entries.push({ workshop, card, number: ++number });
       list.append(card);
     }
     workshopPoints = [...points.values()].map(({ point }) => point);
+    spreadRadius = Math.max(0, ...[...points.values()]
+      .map(({ entries }) => Math.hypot(...pinOffset(0, pinGroups(entries, mapNode.clientWidth).length))));
     allPins.disabled = !workshopPoints.length;
-    if (map) {
+    if (glAdapter) {
+      glAdapter.clearWorkshopMarkers();
       if (region.getAttribute("aria-pressed") === "true" && (search.value.trim() || visitsOnly.checked)) {
         viewChanged = false;
         showVillage();
       }
       for (const { point, entries } of points.values()) {
-        // Keep very large groups compact and list every member in their popup.
-        const groups = entries.length > 8 ? [entries] : entries.map(entry => [entry]);
+        const groups = pinGroups(entries, mapNode.clientWidth);
         groups.forEach((group, index) => {
           const popup = document.createElement("div");
           popup.className = "map-popup";
-          const label = group.map(({ workshop }) => workshop.workshopName).join(", ");
+          const label = group.map(({ workshop }) => workshop.workshopName).join(", ")
+            + (pinFlags(group).area ? " (vị trí khu vực)" : "");
+          const [dx, dy] = pinOffset(index, groups.length);
+          const spiderLine = groups.length > 1
+            ? { width: Math.hypot(dx, dy), transform: `rotate(${Math.atan2(-dy, -dx)}rad)` }
+            : null;
+          const { area, referenceOnly, open } = pinFlags(group);
+          const handle = glAdapter.addWorkshopMarker({
+            point,
+            label,
+            offset: [dx, dy],
+            area,
+            referenceOnly,
+            open,
+            text: group.length > 1 ? group.length + "×" : String(group[0].number),
+            spiderLine,
+            popupElement: popup,
+          });
+          for (const { workshop, card, number } of group) {
+            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true }));
+            const show = document.createElement("button");
+            show.type = "button";
+            show.className = "text-button map-show-pin";
+            show.textContent = group.length > 1 ? "Xem nhóm xưởng" : "Xem ghim " + number;
+            show.setAttribute("aria-label", "Xem ghim " + workshop.workshopName);
+            show.addEventListener("click", () => {
+              if (!isActive()) return;
+              setRegional(false);
+              viewChanged = true;
+              const targetZoom = Math.max(glAdapter.getZoom(), 17.5);
+              glAdapter.onceMoveEnd(() => {
+                if (isActive()) handle.focus();
+              });
+              glAdapter.setView(point, targetZoom, { animate: true });
+              mapNode.scrollIntoView({ block: "nearest" });
+            });
+            card.append(show);
+          }
+        });
+      }
+      if (!viewChanged) showVillage();
+      if (search.value.trim() || visitsOnly.checked) revealWorkshopMatches(glAdapter, workshopPoints);
+    } else if (map) {
+      if (region.getAttribute("aria-pressed") === "true" && (search.value.trim() || visitsOnly.checked)) {
+        viewChanged = false;
+        showVillage();
+      }
+      for (const { point, entries } of points.values()) {
+        const groups = pinGroups(entries, mapNode.clientWidth);
+        groups.forEach((group, index) => {
+          const popup = document.createElement("div");
+          popup.className = "map-popup";
+          const label = group.map(({ workshop }) => workshop.workshopName).join(", ")
+            + (pinFlags(group).area ? " (vị trí khu vực)" : "");
           const [dx, dy] = pinOffset(index, groups.length);
           const pin = document.createElement("div");
           pin.className = "map-pin-number";
@@ -410,9 +589,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
             line.style.transform = `rotate(${Math.atan2(-dy, -dx)}rad)`;
             pin.append(line);
           }
-          const area = group.every(({ workshop }) => workshop.coordinatePrecision === "area");
-          const referenceOnly = group.every(({ workshop }) => !workshop.registered);
-          const open = group.some(({ workshop }) => acceptsVisitors(workshop));
+          const { area, referenceOnly, open } = pinFlags(group);
           const markerIcon = L.divIcon({
             className: "workshop-pin numbered" + (area ? " is-area" : "") + (referenceOnly ? " is-reference" : "") + (open ? " is-open" : ""),
             html: pin,
@@ -430,7 +607,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
           marker.addTo(markers);
           closePopupOnEscape(map, marker);
           for (const { workshop, card, number } of group) {
-            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, point }));
+            popup.append(workshopInfo(workshop, "div", { headingTag: cardHeading, showCoordinates: true }));
             const show = document.createElement("button");
             show.type = "button";
             show.className = "text-button map-show-pin";
@@ -516,11 +693,56 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     section.querySelector("[data-building-status]").textContent = "";
     section.querySelector("[data-tile-feedback]").hidden = true;
     mapStatus.textContent = "Đang tải bản đồ…";
+
+    if (hasWebGL2()) {
+      try {
+        const [ml, vectorStyle] = await Promise.all([
+          loadMapLibre(),
+          fetchVectorStyle(signal),
+        ]);
+        if (!isActive()) return;
+        mapNode.hidden = false;
+        const default3d = !touchDevice;
+        glAdapter = createMapLibreAdapter(ml, mapNode, {
+          embedded,
+          initialCenter: village,
+          initialZoom: 16.4,
+          initialPitch: default3d ? 48 : 0,
+          initialBearing: default3d ? -14 : 0,
+          vectorStyle,
+          signal,
+          onUserMove: () => {
+            if (!fittingVillage) {
+              viewChanged = true;
+              stopTour(true);
+            }
+          },
+        });
+        glAdapter.setBuildingsStatusHandler(text => {
+          if (isActive()) section.querySelector("[data-building-status]").textContent = text;
+        });
+        region.setAttribute("aria-pressed", "false");
+        toggle3dBtn.hidden = false;
+        toggle3dBtn.setAttribute("aria-pressed", String(default3d));
+        if (tourBtn) tourBtn.hidden = false;
+        glAdapter.setLandmarkMarkers(landmarks, villages);
+        if (!list.hasAttribute("aria-busy")) refreshDirectory();
+        mapStatus.textContent = "";
+        places.hidden = mapReset.hidden = legend.hidden = false;
+        return;
+      } catch {
+        glAdapter?.remove();
+        glAdapter = null;
+        if (!isActive()) return;
+      }
+    }
+
     try {
       L = await loadLeaflet();
       if (!isActive()) return;
       mapNode.hidden = false;
-      map = L.map(mapNode, { dragging: !touchDevice, scrollWheelZoom: false, zoomSnap: 0.25, maxZoom: 20, worldCopyJump: true }).setView(village, 16);
+      map = L.map(mapNode, { dragging: !touchDevice, scrollWheelZoom: !embedded, zoomSnap: 0.25, maxZoom: 20, worldCopyJump: true }).setView(village, 16);
+      map._vcraftBasemapMode = "street";
       map.attributionControl.setPrefix('<a href="https://leafletjs.com" title="Thư viện bản đồ tương tác Leaflet">Leaflet</a>');
       map.on("popupopen", ({ popup }) => {
         popup.getElement()?.querySelector(".leaflet-popup-close-button")?.setAttribute("aria-label", "Đóng thông tin trên bản đồ");
@@ -546,10 +768,10 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       addLandmarks(L, map, cardHeading, localLayer, landmarks);
       addLandmarks(L, map, cardHeading, regionalLayer, villages, true);
       if (!list.hasAttribute("aria-busy")) refreshDirectory();
-      addBasemap(L, map, section.querySelector("[data-tile-feedback]"));
+      basemapControl = addBasemap(L, map, section.querySelector("[data-tile-feedback]"), { initialMode: "street" });
       mapStatus.textContent = "";
       places.hidden = mapReset.hidden = legend.hidden = false;
-      addBuildingOutlines(L, map, signal, isActive).catch(() => {
+      addBuildingOutlines(L, map, signal, isActive).then(updater => { updateBuildings = updater; }).catch(() => {
         if (isActive()) section.querySelector("[data-building-status]").textContent = "Chưa tải được lớp công trình.";
       });
     } catch {
@@ -590,7 +812,7 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
       workshopName: workshop.name,
       visitorStatusUnknown: Boolean(workshop.visitorStatusUnknown),
       isOpenForVisitors: Boolean(workshop.isOpenForVisitors),
-      contactHours: "Giờ liên hệ: " + (workshop.location?.workingHours?.trim() || "Chưa công bố"),
+      contactHours: workshop.location?.workingHours?.trim() ? "Giờ liên hệ: " + workshop.location.workingHours.trim() : "",
       action: "Xem gian trưng bày",
       href: referenceWorkshopPath(workshop.slug),
       productsAction: "Xem mẫu lụa của cơ sở",
@@ -603,8 +825,74 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     refreshDirectory();
   }
 
+  function setMapStyle(mode) {
+    vectorBtn.setAttribute("aria-pressed", String(mode === "vector"));
+    satelliteBtn.setAttribute("aria-pressed", String(mode === "satellite"));
+    if (glAdapter) {
+      glAdapter.setStyleMode(mode);
+      return;
+    }
+    if (!map || !basemapControl) return;
+    const leafletMode = mode === "vector" ? "street" : mode;
+    map._vcraftBasemapMode = leafletMode;
+    basemapControl.setMode(leafletMode);
+    updateBuildings?.();
+  }
+  vectorBtn.addEventListener("click", () => setMapStyle("vector"), { signal });
+  satelliteBtn.addEventListener("click", () => setMapStyle("satellite"), { signal });
+  toggle3dBtn.addEventListener("click", () => {
+    if (!glAdapter) return;
+    stopTour(true);
+    const next = !glAdapter.is3D();
+    glAdapter.set3D(next);
+    toggle3dBtn.setAttribute("aria-pressed", String(next));
+  }, { signal });
+  if (tourBtn) {
+    tourBtn.addEventListener("click", () => {
+      if (!glAdapter) return;
+      if (tourTimer) {
+        stopTour(true);
+        return;
+      }
+      setRegional(false);
+      glAdapter.closePopup();
+      if (!glAdapter.is3D()) {
+        glAdapter.set3D(true);
+        toggle3dBtn.setAttribute("aria-pressed", "true");
+      }
+      tourStep = 0;
+      tourBtn.setAttribute("aria-pressed", "true");
+      tourBtn.textContent = "Dừng tham quan";
+      const runStop = () => {
+        if (!isActive() || !glAdapter) {
+          stopTour(false);
+          return;
+        }
+        const stop = villageTourStops[tourStep];
+        mapStatus.textContent = `Đang tham quan: ${stop.name} (${tourStep + 1}/${villageTourStops.length})`;
+        fittingVillage = true;
+        glAdapter.flyTourStop(stop);
+        fittingVillage = false;
+        tourStep = (tourStep + 1) % villageTourStops.length;
+        tourTimer = setTimeout(runStop, 4200);
+      };
+      runStop();
+    }, { signal });
+  }
+  if (expandBtn && mapLayout) {
+    expandBtn.addEventListener("click", () => {
+      const expanded = mapLayout.classList.toggle("is-expanded");
+      expandBtn.setAttribute("aria-pressed", String(expanded));
+      expandBtn.textContent = expanded ? "Thu gọn bản đồ" : "Mở rộng bản đồ";
+      setTimeout(() => {
+        glAdapter?.resize?.();
+        map?.invalidateSize?.();
+      }, 60);
+    }, { signal });
+  }
   mapRetry.addEventListener("click", loadMap, { signal });
   region.addEventListener("click", () => {
+    stopTour(true);
     if (region.getAttribute("aria-pressed") === "true") {
       viewChanged = false;
       showVillage();
@@ -612,16 +900,21 @@ export function mountArtisanMap(section, { embedded = false } = {}) {
     }
     viewChanged = true;
     setRegional(true);
-    map.fitBounds(villages.map(place => place.point), { padding: [68, 68], animate: false });
+    const activeMap = glAdapter || map;
+    activeMap?.fitBounds(villages.map(place => place.point), { padding: glAdapter ? 68 : [68, 68], animate: Boolean(glAdapter) });
   }, { signal });
   allPins.addEventListener("click", () => {
     if (!workshopPoints.length) return;
+    stopTour(true);
     setRegional(false);
     viewChanged = true;
-    map.closePopup();
-    map.fitBounds(workshopPoints, { padding: [80, 80], maxZoom: 18, animate: false });
+    const activeMap = glAdapter || map;
+    activeMap?.closePopup();
+    const pad = Math.max(80, spreadRadius + 24); // the ring of shared pins reaches past its anchor
+    activeMap?.fitBounds(workshopPoints, { padding: glAdapter ? pad : [pad, pad], maxZoom: 18, animate: Boolean(glAdapter) });
   }, { signal });
   mapReset.addEventListener("click", () => {
+    stopTour(true);
     viewChanged = false;
     showVillage();
   }, { signal });

@@ -6,14 +6,14 @@ import { env } from "./config/env.js";
 import { parseTrustProxy } from "./config/network.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import routes from "./routes/index.js";
-import { uploadDirectory } from "./services/media.service.js";
+import { ensurePublicThumbnail, publicThumbDirectory, uploadDirectory } from "./services/media.service.js";
 import { isLegacyPrivateImage } from "./repositories/traceability.repository.js";
 import { imageFilename } from "../../frontend/src/data/batch-media.js";
 import siteRoutes, { siteNotFound } from "./routes/site.routes.js";
 import { frontendDirectory } from "./config/site-pages.js";
 import { browserDocumentPolicy } from "./config/browser-policy.js";
 import { securityHeaders } from "./middlewares/security-headers.js";
-import { apiLimit } from "./middlewares/rate-limit.js";
+import { apiLimit, thumbnailLimit } from "./middlewares/rate-limit.js";
 
 export const app = express();
 
@@ -45,6 +45,29 @@ app.use(cors({ origin: (origin, done) => done(null, Boolean(origin && origins.in
 app.use("/api", apiLimit);
 app.use("/api/news", express.json({ limit: "256kb" }));
 app.use(express.json({ limit: "64kb" }));
+app.get("/uploads/thumbs/:filename", thumbnailLimit, async (request, response, next) => {
+    const { filename } = request.params;
+    if (!imageFilename.test(filename) || await isLegacyPrivateImage(filename)) {
+        return response.set("Cache-Control", "no-store").status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy ảnh." } });
+    }
+    try {
+        const thumbPath = await ensurePublicThumbnail(filename);
+        if (!thumbPath) {
+            return response.set("Cache-Control", "no-store").status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy ảnh." } });
+        }
+        response.setHeader("Cache-Control", "public, max-age=86400, immutable");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.sendFile(filename, { root: publicThumbDirectory, dotfiles: "deny", cacheControl: false }, (error) => {
+            if (!error || response.headersSent) return error ? next(error) : undefined;
+            if (error.status === 404 || error.code === "ENOENT") {
+                return response.set("Cache-Control", "no-store").status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy ảnh." } });
+            }
+            next(error);
+        });
+    } catch (error) {
+        next(error);
+    }
+});
 app.use("/uploads", async (request, response, next) => {
     const filename = request.path.slice(1);
     if (!imageFilename.test(filename) || await isLegacyPrivateImage(filename)) return response.set("Cache-Control", "no-store").status(404).json({ error: { code: "NOT_FOUND", message: "Không tìm thấy ảnh." } });

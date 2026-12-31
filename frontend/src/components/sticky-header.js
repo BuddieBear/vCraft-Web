@@ -1,4 +1,4 @@
-const themeColors = { hero: "#111d29", light: "#fff9ef" };
+const themeColors = { hero: "#fcfaf6", light: "#fffefa" };
 
 export function resolveHeaderState({ isHome = false, scrollY = 0, threshold = 40 } = {}) {
   const scrolled = Number.isFinite(scrollY) && scrollY > threshold;

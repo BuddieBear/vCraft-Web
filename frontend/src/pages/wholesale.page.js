@@ -1,5 +1,6 @@
 import { request } from "../api/http.js";
 import { batchPath } from "../components/public-lots.js";
+import { renderPublicLotTree } from "../components/lot-tree.js";
 import { refreshBackofficeBadge } from "../components/backoffice-nav.js";
 import { bindFormErrors, clearFormErrors, setFormFieldError, showFormErrors } from "../components/form-errors.js";
 import { bindPageLifecycle } from "../components/async-control.js";
@@ -59,6 +60,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         ${sitePaths.myOrders ? `<a class="text-link" href="${sitePaths.myOrders}" data-my-orders-link hidden>Mở trang đơn hàng đầy đủ</a>` : ""}
       </div>` : ""}
       ${workshop || bidding ? `<a class="text-link" data-workshop-catalog-link href="${sitePaths.catalog}?mua=1">Xem sản phẩm các xưởng</a>` : ""}</div>
+    ${journalIndex ? `<div class="public-lot-tree-slot" data-public-lot-tree hidden></div>` : ""}
     <div class="trade-toolbar" data-wholesale-toolbar hidden>
       <button class="button button-outline" type="button" data-refresh>Tải lại</button>
       <p role="status"></p>
@@ -161,6 +163,11 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         chips.append(link);
       }
       lookup.after(chips);
+      const treeSlot = container.querySelector("[data-public-lot-tree]");
+      if (treeSlot && lots.some(lot => lot.product?.artisan?.workshopName)) {
+        treeSlot.replaceChildren(renderPublicLotTree(lots));
+        treeSlot.hidden = false;
+      }
     } catch {
       // Silent fallback: keep neutral placeholder and render zero chip containers.
     }
@@ -346,6 +353,10 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     syncErrorSlot();
   }
 
+  const profileKey = profile => profile
+    ? `${profile.id ?? ""}:${profile.role ?? ""}:${profile.artisan?.verificationStatus ?? ""}:${Boolean(profile.artisan?.isSuspended)}`
+    : "GUEST";
+  let settledProfileKey;
   let paused = false;
   async function load(message, savedScrollY = window.scrollY) {
     if (paused) return;
@@ -377,6 +388,7 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
       return;
     }
     if (signal.aborted) return;
+    settledProfileKey = profileKey(profile);
     if (query && !quoteId && !journal && !bidding && !workshop) {
       const heading = profile?.role === "ADMIN" ? "Điều phối đặt sỉ" : title;
       container.querySelector("[data-area]").textContent =
@@ -449,15 +461,33 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
         },
         expand: (target, options, parentSignal = signal) => expandable(target, { ...options, openSections, signal: parentSignal }),
       };
+      if (journalIndex && profile.role === "ADMIN") {
+        const { adminBatchesView } = await import("./wholesale/admin-batches.js");
+        if (signal.aborted) return;
+        await adminBatchesView(root, tools);
+        visibleView?.controller.abort();
+        visibleView = { controller, reloadLists };
+        content.replaceChildren(root);
+        setStatus("");
+        setRefreshHidden(false);
+        setCatalogLinkHidden(true);
+        return;
+      }
       if (journalIndex && profile.role !== "BUYER") {
         discardView();
         setStatus("");
-        const artisan = profile.role === "ARTISAN";
-        const link = document.createElement("a");
-        link.className = "button button-primary";
-        link.href = artisan ? sitePaths.bidding + "#don-phan-cong" : sitePaths.wholesale;
-        link.textContent = artisan ? "Xem đơn được phân công" : "Điều phối đặt sỉ";
-        content.append(paragraph("Nhật ký đơn đặt sỉ dành cho tài khoản người mua."), link);
+        const actions = document.createElement("div");
+        actions.className = "trade-toolbar";
+        const workshopLink = document.createElement("a");
+        workshopLink.className = "button button-primary";
+        workshopLink.href = sitePaths.workshop;
+        workshopLink.textContent = "Quản lý lô & in QR của xưởng";
+        const assignLink = document.createElement("a");
+        assignLink.className = "button button-outline";
+        assignLink.href = sitePaths.bidding + "#don-phan-cong";
+        assignLink.textContent = "Xem đơn đặt sỉ được phân công";
+        actions.append(workshopLink, assignLink);
+        content.append(paragraph("Quản lý tạo lô, ghi công đoạn, upload ảnh và tải/in tem QR của xưởng bạn tại Xưởng của tôi."), actions);
         setRefreshHidden(true);
         return;
       }
@@ -553,7 +583,16 @@ export function mountWholesale(container, account, { quoteId, query, bidding = f
     load();
     if (!recentLoaded) loadRecentLots();
   });
-  account.onChange(() => { saveFeedback?.clear(); pages.clear(); openSections.clear(); discardView(); load(); });
+  account.onChange((nextProfile) => {
+    const nextKey = profileKey(nextProfile ?? account.profile);
+    if (settledProfileKey === undefined || nextKey === settledProfileKey) return;
+    settledProfileKey = undefined;
+    saveFeedback?.clear();
+    pages.clear();
+    openSections.clear();
+    discardView();
+    load();
+  });
   const edited = new WeakSet();
   function markEdited(event) {
     if (event.target.form) edited.add(event.target.form);

@@ -3,16 +3,17 @@ import { confirmAction, formatPrice } from "../../components/ui.js";
 import { getCatalogProduct } from "../../api/catalog.js";
 import { clearFormFieldError } from "../../components/form-errors.js";
 import { referenceProductPrice } from "../../components/reference-product-card.js";
-import { mediaUrl } from "../../api/http.js";
 import { declineReasonError } from "../../data/input-values.js";
-import { daysLate, expectedDeliveryDate } from "../../data/quote-pricing.js";
+import { allocatedPriceCents, daysLate, decimalFromCents, expectedDeliveryDate } from "../../data/quote-pricing.js";
 import { weaveMatchReason, weaveTypeLabel } from "../../data/weave-types.js";
-import { productPagePath, quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
+import { quoteJournalPath, quotePagePath, sitePaths } from "../../site-paths.js";
 import { reviewForm } from "../reviews.page.js";
-import { allocationPreview, bidTerms, bidText, capacityMessage, card, deliveryText, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, statusPill, workshopName, write } from "./view.js";
+import { allocationPreview, bidTerms, bidText, capacityMessage, card, createAllocationMeter, deliveryText, get, hasQuoteJournal, markQuoteCard, paragraph, progressStatus, quoteExpired, quoteFilterStatuses, quoteLabel, quoteMeta, quoteProgress, renderBidBadges, statusPill, summarizeBidHighlights, updateAllocationMeter, workshopName, write } from "./view.js";
 import { formatUtcDateVN } from "../../data/formatters.js";
 import { bidImageAudience, draftImageAudience, imageGallery, mountImageSelection, quoteImageAudience, saveDraftAttachments } from "./images.js";
-import { mountDraftDetails, mountQuoteDetailFields, quoteDetailFields, quoteDetails, quoteSpecificationsField } from "./buyer-draft.js";
+import { mountDraftDetails, mountQuoteDetailFields, quoteDetails, quoteOptionalFields, quoteSpecificationsField } from "./buyer-draft.js";
+import { weaveTypes } from "../../data/weave-types.js";
+import { request } from "../../api/http.js";
 
 const broadcastConfirmation = {
   title: "Gửi rộng yêu cầu?", message: "Tất cả xưởng đủ điều kiện có thể xem yêu cầu và ảnh đính kèm.",
@@ -172,63 +173,290 @@ async function draftSource(query, signal) {
   return { reference, product };
 }
 
-export async function buyerView(root, { form, query, list, signal }) {
+const CUSTOM_TITLE_VALUE = "__custom__";
+
+const quoteCreateSelectFields = `
+  <div class="quote-pair">
+    <label>Sản phẩm cần đặt<select name="title" required><option value="">-- Chọn sản phẩm các xưởng đang có --</option></select></label>
+    <label>Loại lụa<select name="preferredWeaveType"><option value="">Chọn loại lụa</option>${Object.entries(weaveTypes).map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}</select></label>
+  </div>
+  <label data-custom-title-wrap hidden>Tên sản phẩm theo yêu cầu<input name="customTitle" maxlength="255" placeholder="Ví dụ: Khăn lụa in logo Trường Đại học Công nghệ" disabled></label>
+  <div class="quote-pair">
+    <div class="quote-qty-cell"><label>Số lượng<input name="targetQuantity" type="number" min="1" max="2147483647" step="1" required></label></div>
+    <label>Ngày cần hàng<input name="deadline" type="date" required></label>
+  </div>
+  ${quoteOptionalFields}`;
+
+export function buildProductWorkshopIndex(products = []) {
+  const byName = new Map();
+  for (const product of products) {
+    const name = typeof product?.name === "string" ? product.name.trim() : "";
+    if (!name) continue;
+    const key = name.toLocaleLowerCase("vi");
+    if (!byName.has(key)) {
+      byName.set(key, {
+        name,
+        weaveType: product.weaveType || "",
+        workshops: new Map(),
+      });
+    }
+    const entry = byName.get(key);
+    if (!entry.weaveType && product.weaveType) entry.weaveType = product.weaveType;
+    const artisanId = product.artisan?.id;
+    const workshopName = product.artisan?.workshopName?.trim();
+    if (artisanId && workshopName && !entry.workshops.has(artisanId)) {
+      entry.workshops.set(artisanId, { id: artisanId, workshopName });
+    }
+  }
+  return [...byName.values()]
+    .map(entry => ({
+      name: entry.name,
+      weaveType: entry.weaveType,
+      workshops: [...entry.workshops.values()].sort((a, b) => a.workshopName.localeCompare(b.workshopName, "vi")),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+}
+
+export function workshopsForProduct(index = [], selectedTitle = "") {
+  const key = typeof selectedTitle === "string" ? selectedTitle.trim().toLocaleLowerCase("vi") : "";
+  if (!key) return [];
+  return index.find(entry => entry.name.toLocaleLowerCase("vi") === key)?.workshops ?? [];
+}
+
+export function resolveCandidateWorkshops(
+  productIndex = [],
+  selectedTitle = "",
+  { initialTitle = "", pinnedWorkshops = [], allWorkshops = [], customMode = false } = {},
+) {
+  const mergeUnique = (lists) => {
+    const byId = new Map();
+    for (const list of lists) {
+      for (const item of list ?? []) {
+        if (item?.id && item?.workshopName && !byId.has(item.id)) {
+          byId.set(item.id, { id: item.id, workshopName: item.workshopName });
+        }
+      }
+    }
+    return [...byId.values()].sort((a, b) => a.workshopName.localeCompare(b.workshopName, "vi"));
+  };
+  if (customMode) return mergeUnique([pinnedWorkshops, allWorkshops]);
+  const cleanTitle = typeof selectedTitle === "string" ? selectedTitle.trim() : "";
+  if (!cleanTitle) return [];
+  const matches = workshopsForProduct(productIndex, cleanTitle);
+  const matchesInitial = Boolean(
+    initialTitle && cleanTitle.toLocaleLowerCase("vi") === initialTitle.trim().toLocaleLowerCase("vi"),
+  );
+  if (matchesInitial && pinnedWorkshops.length) {
+    return mergeUnique([matches, pinnedWorkshops]);
+  }
+  return matches;
+}
+
+async function loadAllPublishedProducts(signal) {
+  const all = [];
+  for (let page = 1; page <= 20; page++) {
+    const result = await request(`/products?limit=100&page=${page}`, { signal });
+    const rows = Array.isArray(result?.data) ? result.data : [];
+    all.push(...rows);
+    if (!result?.pagination?.hasNext || !rows.length) break;
+  }
+  return all;
+}
+
+function mountProductFilteredWorkshopPicker(
+  form,
+  productIndex,
+  titleSelect,
+  weaveSelect,
+  selected,
+  onChange,
+  { initialTitle = "", pinnedWorkshops = [], allWorkshops = [] } = {},
+) {
+  const count = form.querySelector("[data-workshop-selection]");
+  const options = form.querySelector("[data-workshop-options]");
+  const summary = form.querySelector(".quote-selected-workshops");
+  const weaveTypesById = new Map(allWorkshops.map(workshop => [workshop.id, workshop.weaveTypes ?? []]));
+  const notes = new Map();
+  const matchesWeave = id => weaveTypesById.get(id).includes(weaveSelect.value);
+  function showReason(id, note) {
+    note.textContent = weaveSelect.value && weaveTypesById.has(id) ? weaveMatchReason(matchesWeave(id), weaveSelect.value) : "";
+    note.hidden = !note.textContent;
+  }
+
+  function updateSummary() {
+    // Warn, never block: the buyer may hand-pick any workshop.
+    const others = weaveSelect.value
+      ? [...selected].filter(([id]) => weaveTypesById.has(id) && !matchesWeave(id)).map(([, name]) => name) : [];
+    count.textContent = `Đã chọn ${selected.size} xưởng` + (others.length
+      ? `. Lưu ý: ${others.join(", ")} chưa có sản phẩm ${weaveTypeLabel(weaveSelect.value)} đang đăng bán. Bạn vẫn có thể gửi.` : "");
+    summary.hidden = !selected.size;
+    for (const choice of options.querySelectorAll('input[type="checkbox"]')) {
+      choice.checked = selected.has(choice.value);
+    }
+    summary.replaceChildren(...Array.from(selected, ([id, name]) => {
+      const item = document.createElement("li");
+      const remove = document.createElement("button");
+      remove.className = "text-button";
+      remove.type = "button";
+      remove.textContent = "Bỏ chọn";
+      remove.setAttribute("aria-label", "Bỏ chọn " + name);
+      remove.addEventListener("click", () => {
+        remove.dispatchEvent(new Event("change", { bubbles: true }));
+        selected.delete(id);
+        updateSummary();
+        const next = [...options.querySelectorAll('input[type="checkbox"]')].find(choice => choice.value === id)
+          || summary.querySelector("button") || form.querySelector('[type="submit"]');
+        next?.focus();
+      });
+      item.append(document.createTextNode(name), remove);
+      return item;
+    }));
+    onChange?.();
+  }
+
+  function syncBySelectedProduct({ autoFillWeave = true } = {}) {
+    const rawValue = titleSelect.value;
+    const customMode = rawValue === CUSTOM_TITLE_VALUE;
+    const chosenTitle = customMode ? "" : rawValue.trim();
+    options.replaceChildren();
+    notes.clear();
+    // Before a product is chosen, keep the workshop the buyer arrived with; the product filter below may still drop it.
+    if (!customMode && !chosenTitle) {
+      const hint = document.createElement("p");
+      hint.className = "field-hint";
+      hint.textContent = "Hãy chọn sản phẩm cần đặt ở trên để xem các xưởng đang bán mặt hàng này.";
+      options.append(hint);
+      updateSummary();
+      return;
+    }
+
+    if (!customMode) {
+      const entry = productIndex.find(item => item.name.toLocaleLowerCase("vi") === chosenTitle.toLocaleLowerCase("vi"));
+      if (autoFillWeave && entry?.weaveType && weaveSelect) {
+        weaveSelect.value = entry.weaveType;
+        clearFormFieldError(weaveSelect);
+      }
+    }
+
+    const matches = resolveCandidateWorkshops(productIndex, chosenTitle, {
+      initialTitle,
+      pinnedWorkshops,
+      allWorkshops,
+      customMode,
+    });
+    const allowedIds = new Set(matches.map(w => w.id));
+    for (const id of [...selected.keys()]) {
+      if (!allowedIds.has(id)) selected.delete(id);
+    }
+
+    if (!matches.length) {
+      const hint = document.createElement("p");
+      hint.className = "field-hint";
+      hint.textContent = "Chưa có xưởng bán sẵn sản phẩm này trên hệ thống. Bạn có thể chọn Ban quản lý điều phối.";
+      options.append(hint);
+      updateSummary();
+      return;
+    }
+
+    if (!customMode && matches.length === 1 && selected.size === 0) {
+      selected.set(matches[0].id, matches[0].workshopName);
+    }
+
+    for (const workshop of matches) {
+      const label = document.createElement("label");
+      label.className = "trade-choice";
+      const choice = document.createElement("input");
+      choice.type = "checkbox";
+      choice.value = workshop.id;
+      choice.checked = selected.has(workshop.id);
+      choice.addEventListener("change", () => {
+        if (choice.checked) selected.set(workshop.id, workshop.workshopName);
+        else selected.delete(workshop.id);
+        updateSummary();
+      });
+      const text = document.createElement("span");
+      text.className = "quote-choice-text";
+      const name = document.createElement("span");
+      name.textContent = workshop.workshopName;
+      const note = document.createElement("small");
+      notes.set(workshop.id, note);
+      showReason(workshop.id, note);
+      text.append(name, note);
+      label.append(choice, text);
+      options.append(label);
+    }
+    updateSummary();
+  }
+
+  titleSelect.addEventListener("change", () => syncBySelectedProduct({ autoFillWeave: true }));
+  weaveSelect.addEventListener("change", () => {
+    for (const [id, note] of notes) showReason(id, note);
+    updateSummary();
+  });
+  syncBySelectedProduct({ autoFillWeave: false });
+}
+
+export async function buyerView(root, { form, query, signal }) {
   const create = card(root, "Tạo yêu cầu", "Gửi yêu cầu để nhận báo giá. Bạn sẽ chọn xưởng và chốt giá trước khi sản xuất.", "h2");
   create.classList.add("quote-create");
-  const history = card(root, "Yêu cầu của bạn", "Mở yêu cầu để theo dõi báo giá và tiến độ.", "h2");
-  const shortcut = document.createElement("a");
-  shortcut.className = "text-link";
-  shortcut.href = "#yeu-cau-cua-ban";
-  shortcut.textContent = "Xem yêu cầu đã tạo và báo giá";
-  history.id = "yeu-cau-cua-ban";
-  history.tabIndex = -1;
-  create.append(shortcut);
-  list(history, {
-    key: "buyer-quotes", path: "/wholesale/quotes", label: "yêu cầu của bạn", empty: "Bạn chưa có yêu cầu đặt sỉ.",
-    emptyAction: { label: "Khám phá mẫu lụa tham khảo", href: sitePaths.catalog, description: "Bạn có thể chọn một mẫu lụa để bắt đầu yêu cầu báo giá." },
-    filter: { statuses: quoteFilterStatuses, placeholder: "Tìm mã yêu cầu, tiêu đề, loại lụa…" },
-    render(quotes, target) {
-      const items = document.createElement("ul");
-      items.className = "quote-links";
-      for (const quote of quotes) {
-        const item = document.createElement("li");
-        const link = document.createElement("a");
-        link.className = "text-link";
-        link.href = quotePagePath(quote.id);
-        link.textContent = quote.title;
-        item.append(link, statusPill(progressStatus(quote), quoteLabel(quote)), quoteMeta(quote));
-        if (hasQuoteJournal(quote.status)) item.append(journalLink(quote.id));
-        items.append(item);
-      }
-      target.append(items);
-    },
-  });
-  const source = await draftSource(query, signal).catch(error => ({ error }));
+  const [source, publishedProducts, artisansRes] = await Promise.all([
+    draftSource(query, signal).catch(error => ({ error })),
+    loadAllPublishedProducts(signal).catch(() => []),
+    request("/artisans", { signal }).catch(() => null),
+  ]);
   if (signal.aborted) return;
+  const productIndex = buildProductWorkshopIndex(publishedProducts);
+  const allWorkshops = Array.isArray(artisansRes?.data)
+    ? artisansRes.data.filter(w => w?.id && w?.workshopName).map(w => ({ id: w.id, workshopName: w.workshopName, weaveTypes: w.weaveTypes ?? [] }))
+    : [];
   const sample = source?.product;
   const listedPrice = sample?.price == null ? "" : "Giá niêm yết tham khảo · " + (
     source.reference ? referenceProductPrice(sample) : formatPrice(sample.price, saleUnitLabel(sample.saleUnit))
   );
   const priceNote = listedPrice ? `${listedPrice} (mẫu ${sample.name})\n\n` : "";
   const selectedWorkshops = new Map();
+  const customName = (query.get("ten") || "").trim().slice(0, 120);
+  const workshopNameParam = (query.get("xuongTen") || "").trim().slice(0, 150);
+  const workshopIdParam = (query.get("xuong") || "").trim();
   if (sample?.artisan?.id) selectedWorkshops.set(sample.artisan.id, sample.artisan.workshopName);
+  if (!selectedWorkshops.size && workshopIdParam && /^[0-9a-f-]{36}$/i.test(workshopIdParam)) {
+    const matched = allWorkshops.find(w => w.id === workshopIdParam);
+    selectedWorkshops.set(workshopIdParam, matched?.workshopName || workshopNameParam || "Xưởng đã chọn");
+  }
+  const initialTitle = sample?.name || customName || "";
+  const pinnedWorkshops = Array.from(selectedWorkshops, ([id, workshopName]) => ({ id, workshopName }));
   const fields = form(`
-    ${quoteDetailFields}
-    <p>${draftImageAudience} Khi gửi, quyền xem ảnh tải lên theo nơi nhận yêu cầu. Liên kết ảnh vẫn công khai.</p>
-    ${quoteImageFields}
+    ${quoteCreateSelectFields}
     ${quoteSpecificationsField}
-    <fieldset class="quote-workshops">
+    <details class="quote-optional-panel">
+      <summary>Đính kèm ảnh mẫu / logo (tùy chọn, tối đa 4 ảnh)</summary>
+      <p>${draftImageAudience} Khi gửi, quyền xem ảnh tải lên theo nơi nhận yêu cầu. Liên kết ảnh vẫn công khai.</p>
+      ${quoteImageFields}
+    </details>
+    <fieldset class="quote-workshops quote-routing-grid">
       <legend>Hình thức gửi yêu cầu</legend>
-      <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng nhận trực tiếp</label>
-      <label class="trade-choice"><input type="radio" name="routing" value="matching"> Gửi xưởng có sản phẩm cùng loại lụa</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="direct" checked> Chọn xưởng trực tiếp</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="matching"> Xưởng cùng loại lụa</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="dispatch"> Ban quản lý điều phối</label>
+      <label class="trade-choice"><input type="radio" name="routing" value="broadcast"> Gửi rộng tất cả xưởng</label>
       <p data-matching-note hidden>Chọn loại lụa ở trên để gửi. Khi lưu nháp, bạn có thể để trống.</p>
-      <label class="trade-choice"><input type="radio" name="routing" value="dispatch"> Nhờ Ban quản lý điều phối xưởng phù hợp</label>
-      <label class="trade-choice"><input type="radio" name="routing" value="broadcast"> Gửi rộng tới tất cả xưởng đủ điều kiện (không chọn loại lụa)</label>
-      <p>Lưu nháp để giữ yêu cầu riêng. Khi mở lại, bạn chọn cách gửi trước khi mời chào giá.</p>
+      <p>Bấm "Lưu nháp" để giữ yêu cầu riêng và chỉnh sau.</p>
     </fieldset>
     ${workshopFields}`, "Gửi yêu cầu đặt sỉ", async (values, actionMode) => {
     const routing = values.get("routing") || "direct";
-    const { maxBudget, preferredWeaveType, bidDeadline, ...details } = quoteDetails(values, priceNote);
+    const resolvedValues = new Map(values);
+    if (resolvedValues.get("title") === CUSTOM_TITLE_VALUE) {
+      const enteredTitle = String(values.get("customTitle") ?? "").trim();
+      if (!enteredTitle) {
+        const message = "Nhập tên sản phẩm theo yêu cầu riêng.";
+        throw Object.assign(new Error(message), { fields: [{ name: "customTitle", message }] });
+      }
+      resolvedValues.set("title", enteredTitle);
+    }
+    const formValues = {
+      get: name => resolvedValues.get(name) ?? values.get(name),
+    };
+    const { maxBudget, preferredWeaveType, bidDeadline, ...details } = quoteDetails(formValues, priceNote);
     const isDraft = actionMode === "DRAFT";
     const delivery = quoteRouting(routing, isDraft, selectedWorkshops, preferredWeaveType);
     if (!isDraft && !await confirmAction({ ...deliveryConfirmation(routing, selectedWorkshops), signal })) return false;
@@ -247,8 +475,82 @@ export async function buyerView(root, { form, query, list, signal }) {
   }, { primary: true, secondary: { label: "Lưu nháp", mode: "DRAFT" } });
   const attachments = mountQuoteImageSelection(fields, { signal });
   mountQuoteDetailFields(fields);
-  const workshopSection = fields.querySelectorAll("fieldset.quote-workshops")[1];
+
+  const titleSelect = fields.elements.namedItem("title");
+  const customTitleWrap = fields.querySelector("[data-custom-title-wrap]");
+  const customTitleInput = fields.elements.namedItem("customTitle");
   const weaveType = fields.elements.namedItem("preferredWeaveType");
+  const byWeaveGroup = new Map();
+  for (const item of productIndex) {
+    const groupLabel = weaveTypes[item.weaveType] || "Sản phẩm khác";
+    if (!byWeaveGroup.has(groupLabel)) byWeaveGroup.set(groupLabel, []);
+    byWeaveGroup.get(groupLabel).push(item);
+  }
+  for (const [groupLabel, items] of byWeaveGroup.entries()) {
+    const group = document.createElement("optgroup");
+    group.label = groupLabel;
+    for (const item of items) {
+      const option = document.createElement("option");
+      option.value = item.name;
+      option.textContent = item.workshops.length > 1 ? `${item.name} (${item.workshops.length} xưởng)` : item.name;
+      group.append(option);
+    }
+    titleSelect.append(group);
+  }
+  const customChoice = document.createElement("option");
+  customChoice.value = CUSTOM_TITLE_VALUE;
+  customChoice.textContent = "Khác (nhập sản phẩm theo yêu cầu riêng)";
+  titleSelect.append(customChoice);
+
+  const syncCustomTitle = () => {
+    const isCustom = titleSelect.value === CUSTOM_TITLE_VALUE;
+    if (customTitleWrap) customTitleWrap.hidden = !isCustom;
+    if (customTitleInput) {
+      customTitleInput.disabled = !isCustom;
+      customTitleInput.required = isCustom;
+      if (!isCustom) clearFormFieldError(customTitleInput);
+    }
+  };
+  titleSelect.addEventListener("change", syncCustomTitle);
+
+  const ensureTitleOption = value => {
+    const clean = value.trim();
+    if (!clean) return;
+    const existing = [...titleSelect.options].find(opt => opt.value !== CUSTOM_TITLE_VALUE && opt.value.toLocaleLowerCase("vi") === clean.toLocaleLowerCase("vi"));
+    if (existing) {
+      titleSelect.value = existing.value;
+    } else {
+      const customOpt = document.createElement("option");
+      customOpt.value = clean;
+      customOpt.textContent = clean;
+      titleSelect.insertBefore(customOpt, customChoice);
+      titleSelect.value = clean;
+    }
+  };
+
+  if (source?.error) create.append(paragraph("Chưa tải được mẫu lụa. Bạn có thể chọn sản phẩm từ danh sách để đặt sỉ."));
+  if (sample) {
+    ensureTitleOption(sample.name);
+    if (sample.weaveType) weaveType.value = sample.weaveType;
+    const specs = ["Mẫu lụa " + sample.name];
+    if (sample.rawMaterial) specs.push("Chất liệu " + sample.rawMaterial);
+    else if (sample.type) specs.push("Loại mẫu " + sample.type);
+    const specifications = fields.elements.namedItem("specifications");
+    if (listedPrice) {
+      create.append(paragraph(listedPrice));
+      specifications.maxLength -= priceNote.length;
+    }
+    specifications.value = specs.join("\n");
+  } else if (customName || workshopNameParam) {
+    if (customName) ensureTitleOption(customName);
+    const specs = [];
+    if (customName) specs.push("Sản phẩm quan tâm: " + customName);
+    if (workshopNameParam) specs.push("Xưởng: " + workshopNameParam);
+    fields.elements.namedItem("specifications").value = specs.join("\n");
+  }
+  syncCustomTitle();
+
+  const workshopSection = fields.querySelectorAll("fieldset.quote-workshops")[1];
   const matchingNote = fields.querySelector("[data-matching-note]");
   const syncRouting = () => {
     const routing = fields.querySelector('input[name="routing"]:checked')?.value;
@@ -259,43 +561,22 @@ export async function buyerView(root, { form, query, list, signal }) {
     matchingNote.hidden = !matching;
   };
   for (const radio of fields.querySelectorAll('input[name="routing"]')) radio.addEventListener("change", syncRouting);
-  syncRouting();
-  const picker = mountWorkshopPicker(fields, list, "buyer-workshops", selectedWorkshops, () => {
-    if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
-  }, () => weaveType.value);
-  weaveType.addEventListener("change", picker.refresh);
-  if (source?.error) create.append(paragraph("Chưa tải được mẫu lụa. Bạn có thể nhập thông tin để đặt sỉ."));
-  const link = document.createElement("a");
-  link.className = "text-link";
-  link.href = sample ? productPagePath(sample.slug, source.reference) : sitePaths.catalog;
-  link.textContent = sample ? "Xem mẫu " + sample.name : "Chọn mẫu từ danh mục";
-  create.append(link);
-  if (sample) {
-    const src = mediaUrl(source.reference ? sample.image : sample.mediaUrls?.[0]);
-    if (src) {
-      const thumbnail = document.createElement("img");
-      thumbnail.alt = "";
-      thumbnail.referrerPolicy = "no-referrer";
-      thumbnail.decoding = "async";
-      thumbnail.loading = "lazy";
-      thumbnail.src = src;
-      thumbnail.width = thumbnail.height = 64;
-      link.classList.add("quote-sample");
-      link.prepend(thumbnail);
-    }
-    fields.elements.namedItem("title").value = sample.name;
-    if (sample.weaveType) fields.elements.namedItem("preferredWeaveType").value = sample.weaveType;
-    const specs = ["Mẫu lụa " + sample.name];
-    if (sample.rawMaterial) specs.push("Chất liệu " + sample.rawMaterial);
-    else if (sample.type) specs.push("Loại mẫu " + sample.type);
-    const specifications = fields.elements.namedItem("specifications");
-    if (listedPrice) {
-      create.append(paragraph(listedPrice));
-      specifications.maxLength -= priceNote.length;
-    }
-    specifications.value = specs.join("\n");
-    picker.refresh();
+  if ((sample || customName || workshopNameParam) && selectedWorkshops.size === 0) {
+    const dispatchRadio = fields.querySelector('input[name="routing"][value="dispatch"]');
+    if (dispatchRadio) dispatchRadio.checked = true;
   }
+  syncRouting();
+  mountProductFilteredWorkshopPicker(
+    fields,
+    productIndex,
+    titleSelect,
+    weaveType,
+    selectedWorkshops,
+    () => {
+      if (selectedWorkshops.size) clearFormFieldError(fields.querySelector('[name="routing"]'));
+    },
+    { initialTitle, pinnedWorkshops, allWorkshops },
+  );
   create.append(fields);
 }
 
@@ -360,6 +641,13 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   setBreadcrumbLabel?.(initialTitle, quote.id);
   const panel = card(root, quote.title, quote.targetQuantity + " sản phẩm", "h2");
   panel.classList.add("quote-detail");
+  if (sitePaths.myOrders) {
+    const myOrdersLink = document.createElement("a");
+    myOrdersLink.className = "text-link";
+    myOrdersLink.href = `${sitePaths.myOrders}?loai=si`;
+    myOrdersLink.textContent = "Xem trong Đơn của tôi";
+    panel.append(myOrdersLink);
+  }
   const heading = panel.querySelector(":scope > h2");
   const summary = panel.querySelector(":scope > p");
   const facts = document.createElement("div");
@@ -617,15 +905,26 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
     const propose = bids.querySelector('[data-submit-mode="PROPOSE"]');
     if (propose) propose.formNoValidate = true;
     const choices = [];
+    const highlights = summarizeBidHighlights(options);
+    const meter = createAllocationMeter();
     const preview = paragraph("");
     preview.className = "quote-allocation-preview";
     preview.setAttribute("aria-live", "polite");
+    const compareNote = highlights.count >= 2
+      ? paragraph(`So sánh ${highlights.count} báo giá · Giá tốt nhất ${formatPrice(highlights.lowestPrice)}${highlights.fastestDays != null ? ` · Giao nhanh nhất ${highlights.fastestDays} ngày` : ""}`)
+      : null;
+    if (compareNote) {
+      compareNote.className = "quote-compare-banner";
+      bids.prepend(compareNote);
+    }
     const submit = bids.querySelector('button[type="submit"]');
     (submit.closest(".trade-toolbar") ?? submit).before(
-      paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫. Bạn có thể tự chia, hoặc chọn xưởng rồi nhờ Ban quản lý đề xuất và xác nhận sau."), preview);
+      paragraph("Giá từng phần được tính theo tỷ lệ số lượng giao cho xưởng, làm tròn đến 0,01 ₫. Bạn có thể tự chia, hoặc chọn xưởng rồi nhờ Ban quản lý đề xuất và xác nhận sau."), meter.box, preview);
     for (const bid of options) {
       const option = document.createElement("div");
       option.className = "quote-bid-option";
+      if (highlights.bestPriceIds.has(bid.id)) option.classList.add("is-best-price");
+      if (highlights.fastestIds.has(bid.id)) option.classList.add("is-fastest");
       const label = document.createElement("label");
       label.className = "trade-choice";
       const choice = document.createElement("input");
@@ -635,13 +934,25 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
       const delivery = expectedDeliveryDate(quote.deliveryEstimateDate, bid);
       const lateDays = daysLate(delivery, quote.deadline);
       const details = document.createElement("span");
+      const head = document.createElement("span");
+      head.className = "quote-bid-head";
       const name = document.createElement("strong");
       name.textContent = workshopName(bid);
+      head.append(name);
+      const badges = renderBidBadges(bid, highlights);
+      if (badges) head.append(badges);
       const price = document.createElement("span");
       price.textContent = "Tổng giá chào · " + formatPrice(bid.proposedPrice);
       const duration = document.createElement("span");
       duration.textContent = `Thời gian hoàn thành · ${bid.proposedCompletionDays} ngày`;
-      details.append(name, price, duration);
+      details.append(head, price);
+      if (quote.targetQuantity > 0) {
+        const unitPrice = document.createElement("span");
+        unitPrice.className = "quote-bid-unit-price";
+        unitPrice.textContent = `Đơn giá ước tính · ${formatPrice(decimalFromCents(allocatedPriceCents(bid.proposedPrice, 1, quote.targetQuantity)))} / sản phẩm`;
+        details.append(unitPrice);
+      }
+      details.append(duration);
       for (const text of [bidTerms(bid), bid.matchReason, "Giao dự kiến nếu chốt hôm nay · " + formatUtcDateVN(delivery)]) {
         if (!text) continue;
         const line = document.createElement("span");
@@ -688,7 +999,9 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
         allocation.hidden = quantity.disabled = !(multiple && choice.checked);
         if (quantity.disabled) clearFormFieldError(quantity);
       }
-      allocationPreview(preview, quote, options, checked.map(({ choice, quantity }) => ({ bidId: choice.value, quantity: multiple ? Number(quantity.value) : quote.targetQuantity })));
+      const currentAllocations = checked.map(({ choice, quantity }) => ({ bidId: choice.value, quantity: multiple ? Number(quantity.value) : quote.targetQuantity }));
+      allocationPreview(preview, quote, options, currentAllocations);
+      updateAllocationMeter(meter, quote, options, currentAllocations);
     }
     bids.addEventListener("input", syncQuantities);
     syncQuantities();
@@ -706,6 +1019,20 @@ export async function buyerQuoteView(root, { button, form, expand, list, quoteId
   }
   for (const assignment of quote.assignments) {
     panel.append(paragraph(`${workshopName(assignment)} · ${assignment.allocatedQuantity} sản phẩm · ${formatPrice(assignment.agreedPrice)}${deliveryText(assignment)}`));
+  }
+  if (quote.assignments.length >= 2) {
+    const meter = createAllocationMeter("Phân bổ đơn hàng đã chốt");
+    const assignmentBids = quote.assignments.map((assignment, index) => ({
+      id: assignment.id ?? `assign-${index}`,
+      artisan: assignment.artisan,
+      maxQuantity: null,
+    }));
+    const assignmentParts = quote.assignments.map((assignment, index) => ({
+      bidId: assignment.id ?? `assign-${index}`,
+      quantity: assignment.allocatedQuantity,
+    }));
+    updateAllocationMeter(meter, quote, assignmentBids, assignmentParts);
+    panel.append(meter.box);
   }
   if (quote.status === "DELIVERED") {
     const items = quote.assignments.filter(assignment => assignment.status === "COMPLETED").flatMap(assignment => {

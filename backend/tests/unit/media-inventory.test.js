@@ -231,6 +231,24 @@ test("round trips backup and quarantine while preserving unknown files, wholesal
     assert.deepEqual(report(f.restore("--apply", "--maintenance")).restored, []);
 });
 
+test("protects derived thumbnails of referenced uploads and quarantines orphan thumbnails", async t => {
+    const f = await fixture(t);
+    const referenced = image(1);
+    const orphan = image(2);
+    const refThumb = `thumbs/${referenced}`;
+    const orphanThumb = `thumbs/${orphan}`;
+    await Promise.all([f.put(referenced), f.put(refThumb), f.put(orphan), f.put(orphanThumb)]);
+    f.records.product.push({ id: "p1", mediaUrls: [`/uploads/${referenced}`] });
+    f.records.user.push({ id: "u1", avatarUrl: `/uploads/${referenced}` });
+    await f.snapshot();
+    const result = report(f.inventory("--retention-days", "14"));
+    assert.equal(result.files.find(file => file.path === refThumb).status, "referenced");
+    assert.equal(result.files.find(file => file.path === orphanThumb).status, "candidate");
+    assert.deepEqual(result.files.filter(file => file.status === "unknown"), []);
+    assert.deepEqual(result.shared.map(file => file.path), [referenced]);
+    assert.deepEqual(result.missing, []);
+});
+
 test("restore refuses a different application UID before writing files", async t => {
     const f = await fixture(t);
     await f.put(image(1));

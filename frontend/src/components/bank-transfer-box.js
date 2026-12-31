@@ -97,12 +97,33 @@ function renderReconciliation(reconciliation) {
   return wrap;
 }
 
+// Transfer closes once goods are on the way, except for an order placed before pay-before-ship
+// that is still unpaid on the road: it has to be paid and reconciled before it can be delivered.
+export function transferClosed(order) {
+  const parts = order?.fulfillments ?? [];
+  if (parts.some(part => part.status === "SHIPPING" && part.paymentStatus === "UNPAID")) return false;
+  return ["SHIPPING", "DELIVERED"].includes(order?.status)
+    || parts.some(part => ["SHIPPING", "DELIVERED"].includes(part.status));
+}
+
 export function renderBankTransferBox(order, { compact = false, notify } = {}) {
   const box = makeEl("section", compact ? "bank-transfer-box is-compact" : "bank-transfer-box");
   box.setAttribute("aria-label", "Thông tin chuyển khoản ngân hàng");
 
   const instructions = order?.paymentInstructions ?? null;
   const reconciliation = order?.transferReconciliation ?? null;
+  if (transferClosed(order)) {
+    const closedHeading = makeEl("h4", "bank-transfer-title", "Chuyển khoản ngân hàng (đã đóng)");
+    box.append(closedHeading);
+    box.append(makeEl(
+      "p",
+      "bank-transfer-closed-note",
+      "Đơn hàng đã bước vào giai đoạn giao hàng nên chức năng chuyển khoản đã đóng.",
+    ));
+    const recNode = renderReconciliation(reconciliation);
+    if (recNode) box.append(recNode);
+    return box;
+  }
 
   const heading = makeEl("h4", "bank-transfer-title", compact ? "Chuyển khoản ngân hàng" : "Hướng dẫn chuyển khoản ngân hàng");
   box.append(heading);
@@ -142,7 +163,9 @@ export function renderBankTransferBox(order, { compact = false, notify } = {}) {
     statusEl,
     notify,
   });
-  if (payableAmount !== null) {
+  if (order.paymentStatus === "PAID" || payableAmount === 0) {
+    appendDetailRow(fields, "Số tiền cần chuyển", order.paymentStatus === "PAID" ? "Đã ghi nhận thanh toán, không chuyển thêm" : "Đơn đã hủy, không cần chuyển");
+  } else if (payableAmount !== null) {
     appendDetailRow(fields, "Số tiền cần chuyển", formatPrice(payableAmount));
   }
 

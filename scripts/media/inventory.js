@@ -6,6 +6,7 @@ const dayMs = 24 * 60 * 60 * 1000;
 
 function mediaKind(path) {
     if (imageFilename.test(path)) return "upload";
+    if (path.startsWith("thumbs/") && imageFilename.test(path.slice("thumbs/".length))) return "upload-thumb";
     if (path.startsWith("private-batches/")) {
         const parts = batchImageParts(path.replace(/^private-batches\//, "/api/media/batches/"));
         if (parts && !parts.legacy) return "batch";
@@ -26,7 +27,8 @@ export async function inventory(root, snapshot, days) {
     const found = new Set(files.map(file => file.path));
     const classified = files.map(file => {
         const kind = mediaKind(file.path);
-        const references = snapshot.byPath.get(file.path) ?? [];
+        const parentPath = kind === "upload-thumb" ? file.path.slice("thumbs/".length) : null;
+        const references = snapshot.byPath.get(file.path) ?? (parentPath ? snapshot.byPath.get(parentPath) : undefined) ?? [];
         let status;
         if (references.length) status = "referenced";
         else if (kind === "unknown") status = "unknown";
@@ -63,7 +65,8 @@ export async function inventory(root, snapshot, days) {
         files: classified,
         candidates: classified.filter(file => file.status === "candidate"),
         shared: [...classified, ...missing].filter(file =>
-            new Set(file.references.map(({ model, id }) => JSON.stringify([model, id]))).size > 1),
+            file.kind !== "upload-thumb"
+            && new Set(file.references.map(({ model, id }) => JSON.stringify([model, id]))).size > 1),
         missing,
         skipped,
         unresolved: snapshot.unresolved,

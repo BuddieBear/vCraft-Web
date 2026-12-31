@@ -2,9 +2,11 @@ import { listAuditLogs } from "../repositories/audit-log.repository.js";
 import {
     createCategoryTransaction,
     deleteCategoryTransaction,
+    listAdminBatches,
     listAdminBuyers,
     listAdminCategories,
     listAdminProducts,
+    updateBatchVisibilityTransaction,
     updateBuyerStatusTransaction,
     updateCategoryTransaction,
     updateProductVisibilityTransaction,
@@ -121,4 +123,29 @@ export async function updateAdminCategory(adminId, categoryId, body) {
 
 export async function deleteAdminCategory(adminId, categoryId) {
     return deleteCategoryTransaction(adminId, categoryId);
+}
+
+export async function getAdminBatches({ page = 1, limit = 20, q, status = "ALL" } = {}) {
+    const { rows, counts } = await listAdminBatches({
+        skip: (page - 1) * limit,
+        take: limit + 1,
+        q: q?.trim() || undefined,
+        status,
+    });
+    return {
+        data: rows.slice(0, limit),
+        pagination: { page, limit, hasNext: page < 10000 && rows.length > limit },
+        counts,
+    };
+}
+
+export async function changeBatchVisibility(adminId, batchId, { isHidden, reason }) {
+    const { batch, notification } = await updateBatchVisibilityTransaction(adminId, batchId, {
+        isHidden,
+        reason: normalizeOptionalText(reason) ?? undefined,
+    });
+    if (notification) {
+        publishNotificationsCreated([notification]);
+    }
+    return batch;
 }

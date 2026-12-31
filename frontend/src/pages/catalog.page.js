@@ -1,7 +1,7 @@
 import { loadRegisteredWorkshops } from "../data/storefront-workshops.js";
 import { formatPrice, icon, keepFocus } from "../components/ui.js";
 import { mediaUrl, request } from "../api/http.js";
-import { normalizeGallery } from "../data/media-url.js";
+import { applyResponsiveImage, normalizeGallery } from "../data/media-url.js";
 import { productPagePath, sitePaths } from "../site-paths.js";
 import { mountSearchSuggestions } from "../components/search-suggestions.js";
 import { addProductPreview } from "../components/product-preview.js";
@@ -50,9 +50,9 @@ export function mountCatalog(container) {
               <input id="catalog-max-price" type="number" placeholder="Đến (VD: 2000000)" inputmode="decimal" min="0" step="0.01" aria-label="Giá tối đa (VNĐ)">
             </div>
             <div class="price-presets" aria-label="Khoảng giá nhanh">
-              <button type="button" class="price-preset-chip" data-min="" data-max="499999.99" aria-pressed="false">&lt; 500 nghìn</button>
+              <button type="button" class="price-preset-chip" data-min="" data-max="500000" aria-pressed="false">&le; 500 nghìn</button>
               <button type="button" class="price-preset-chip" data-min="500000" data-max="1500000" aria-pressed="false">500 nghìn – 1,5 triệu</button>
-              <button type="button" class="price-preset-chip" data-min="1500000.01" data-max="" aria-pressed="false">&gt; 1,5 triệu</button>
+              <button type="button" class="price-preset-chip" data-min="1500000" data-max="" aria-pressed="false">&ge; 1,5 triệu</button>
             </div>
             <p id="price-filter-error" class="filter-error" role="alert" hidden></p>
           </fieldset>
@@ -169,7 +169,7 @@ export function mountCatalog(container) {
       image.height = 414;
       image.loading = "lazy";
       image.decoding = "async";
-      image.src = src;
+      applyResponsiveImage(image, src, "(max-width: 640px) 50vw, (max-width: 1120px) 33vw, 280px");
       image.alt = product.name;
       imageWrap.append(image);
     } else {

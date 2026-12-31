@@ -21,7 +21,11 @@ const publishedAt = z.string().datetime({ offset: true }).transform((v) => new D
 const newsVersion = z.number().int().nonnegative().max(2147483647);
 const newsBody = z.object({ title: z.string().trim().min(1).max(255), slug: z.string().min(1).max(280).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), category, content: z.string().trim().min(1).max(50000), thumbnailUrl: catalogMediaUrl.nullable().optional(), isPinned: z.boolean().optional(), publishedAt }).strict();
 const newsPutBody = newsBody.extend({ expectedVersion: newsVersion });
-const newsPatchBody = newsBody.partial().extend({ expectedVersion: newsVersion }).strict();
+export const newsPatchBody = newsBody
+    .partial()
+    .extend({ expectedVersion: newsVersion })
+    .strict()
+    .refine(value => Object.keys(value).length > 1, "Vui lòng cung cấp ít nhất một thông tin cần cập nhật.");
 router.get("/admin/list", ...admin, validate({ query: adminQuery }), async (req, res) => {
     const { category, q, status } = req.validatedQuery;
     res.json(await listPage(req.validatedQuery, options => getAdminNews({ ...options, category, q, status })));

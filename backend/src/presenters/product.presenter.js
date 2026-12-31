@@ -6,6 +6,7 @@ function toProductSummary(product) {
         price: product.price?.toString() ?? null,
         pricingMode: product.pricingMode,
         saleUnit: product.saleUnit,
+        weaveType: product.weaveType ?? null,
         stockQuantity: product.stockQuantity,
         buyableQuantity: product.buyableQuantity,
         isUniquePiece: product.isUniquePiece,
