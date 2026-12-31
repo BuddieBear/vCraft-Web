@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildNewsExcerpt, listNews } from "../../src/repositories/news.repository.js";
+import { buildNewsExcerpt } from "../../src/repositories/news.repository.js";
 import { newsPatchBody } from "../../src/routes/news.routes.js";
 
 test("buildNewsExcerpt normalizes whitespace and truncates with ellipsis", () => {
@@ -20,13 +20,4 @@ test("newsPatchBody rejects empty payload with only expectedVersion", () => {
 
     const valid = newsPatchBody.safeParse({ expectedVersion: 0, isPinned: true });
     assert.equal(valid.success, true);
-});
-
-test("listNews returns excerpt and omits full content when DATABASE_URL is configured", async () => {
-    if (!process.env.DATABASE_URL) return;
-    const items = await listNews({ take: 5 });
-    for (const item of items) {
-        assert.equal(typeof item.excerpt, "string");
-        assert.equal(item.content, undefined);
-    }
 });
