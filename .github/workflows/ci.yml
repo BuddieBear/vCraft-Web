@@ -79,6 +79,9 @@ jobs:
             echo "::add-mask::$value"
             sed -i "s|^$key=.*|$key=$value|" .env.release
           done
+          # Fake VNPay values: only prove that compose passes them through. Bank transfer stays unset.
+          sed -i -e 's|^PAYMENT_PROVIDER=.*|PAYMENT_PROVIDER=vnpay|' -e 's|^VNP_TMN_CODE=.*|VNP_TMN_CODE=CIFAKE00|' \
+            -e 's|^VNP_HASH_SECRET=.*|VNP_HASH_SECRET=ci-fake-not-a-secret|' .env.release
           $DC up -d --wait --wait-timeout 180
 
       - name: Smoke test, exposure and proxy checks
@@ -92,6 +95,8 @@ jobs:
             "$STAGING_BASE_URL/api/auth/register"
           node scripts/staging-smoke.js
           $DC exec -T web sh -c 'echo kept > /app/storage/uploads/ci-marker'
+          curl -fsS "$STAGING_BASE_URL/api/payments/capabilities" |
+            jq -e '.data | .vnpay.enabled == true and .vnpay.mode == "sandbox" and .bankTransfer.enabled == false'
 
           # PostgreSQL publishes nothing; the app is bound to loopback only.
           db="$($DC ps -q db)"

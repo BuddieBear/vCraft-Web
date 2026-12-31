@@ -102,7 +102,7 @@ Cách này độc lập với mục 1–4: không build trên VPS, không Nginx 
 
 Mỗi lần push lên `main`, CI đẩy image linux/amd64 lên GHCR và tạo artifact `release` chứa `image.txt` (tên image kèm digest). Chỉ tải `release` từ lần chạy **CI thành công, event `push`, nhánh `main`** trên trang Actions, vì nhánh của bất kỳ ai có quyền ghi cũng có thể tạo artifact cùng tên. GitHub giữ artifact có thời hạn nên hãy lưu lại `image.txt` của các bản đã chạy. Nếu package GHCR còn private, đăng nhập bằng personal access token (classic) chỉ có quyền `read:packages`: `docker login ghcr.io -u <tên-github>`.
 
-Email đặt lại mật khẩu, chuyển khoản ngân hàng và VNPay đang tắt trong `compose.release.yaml`; thêm biến của chúng vào `.env.release` không có tác dụng.
+Email đặt lại mật khẩu đang tắt trong `compose.release.yaml`; thêm biến của nó vào `.env.release` không có tác dụng. Bản release không dùng chuyển khoản ngân hàng nên bước đặt hàng ẩn phương thức này. VNPay sandbox mặc định tắt, xem [Bật VNPay sandbox](#bật-vnpay-sandbox).
 
 ### Tệp cần có và lần chạy đầu
 
@@ -167,6 +167,28 @@ Các tài khoản mẫu dùng chung mật khẩu này. Đổi mật khẩu tài 
 ### Trỏ tunnel
 
 Trong cấu hình Cloudflare Tunnel, thêm public hostname `www.vcraftgroup4.dpdns.org` (trùng host trong `SITE_URL`) với service `http://127.0.0.1:5000`. `cloudflared` phải là proxy duy nhất trước app (`TRUST_PROXY=1`). Không bật Managed Transform **Remove visitor IP headers** (mọi khách sẽ bị tính chung một IP); tắt Rocket Loader và Email Address Obfuscation như [hướng dẫn triển khai](deploy.md#3-phương-án-a--chạy-trên-máy-cá-nhân--cloudflare-tunnel-cloudflared).
+
+### Bật VNPay sandbox
+
+`compose.release.yaml` và image trên VPS phải từ phiên bản có mục này (xem khối cập nhật bên dưới). Trong `.env.release`, đặt `PAYMENT_PROVIDER=vnpay` và điền `VNP_TMN_CODE`, `VNP_HASH_SECRET`; tệp tạo từ trước chưa có ba dòng này thì chép thêm từ [.env.release.example](../.env.release.example). Giá trị có ký tự `$` phải đặt trong nháy đơn. Giữ kín `VNP_HASH_SECRET`: không commit, không gửi qua chat, không chia sẻ kết quả `docker compose config`.
+
+Áp dụng và kiểm tra:
+
+```bash
+(
+    set -eu
+    cd ~/vCraft-Web
+    ls .env.release >/dev/null
+    dc() { docker compose --env-file .env.release -f compose.release.yaml "$@"; }
+    dc config -q
+    dc up -d --wait --wait-timeout 180
+    curl -fsS http://127.0.0.1:5000/api/payments/capabilities
+)
+```
+
+Kết quả đúng: `vnpay` là `{"enabled":true,"mode":"sandbox"}` và `bankTransfer.enabled` là `false`.
+
+Khai báo IPN URL `<SITE_URL>/api/payments/vnpay/ipn` trong cổng merchant thử nghiệm của VNPay (thay `<SITE_URL>` bằng giá trị trong `.env.release`). Thiếu bước này, đơn đã trả tiền vẫn **không chuyển sang đã thanh toán**. Trang người mua quay về (`<SITE_URL>/thanh-toan`) được app tự gửi cho VNPay.
 
 ### Sao lưu trước khi cập nhật
 
